@@ -70,8 +70,8 @@ These frame times say nothing about a real phone or PC. They are here to compare
 
 ## What the numbers say
 
-- Our own code takes about 5 ms a frame on a slow 2-core machine. The rest is drawing. Any frame-rate problem on a real device will be the graphics chip, not the simulation.
-- The heaviest view found is the middle of the pier: 149 draw calls and 911k triangles. Most of those triangles are trees. A sweep of ten places and six directions found nothing heavier.
+- Our own code takes about 5 ms a frame on a slow 2-core machine. The rest is drawing. So if a real device struggles, look at the drawing first.
+- The heaviest views found are from the middle of the pier: up to 149 draw calls looking one way, and 911k triangles looking another. That came from a sweep of ten places in six directions.
 - The scripted capture uses the plaza of Itá-Mirim. The brief asked for the densest "downtown" view and a building to enter. The plaza is the closest match with both.
 
 ## Correction
