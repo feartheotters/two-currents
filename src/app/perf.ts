@@ -125,7 +125,7 @@ export function heapMb(): number | null {
 
 /* -------------------------------- HUD ------------------------------ */
 
-const HUD_STYLE = 'position:fixed;left:8px;bottom:8px;z-index:20;padding:6px 9px;border-radius:8px;background:rgba(0,0,0,.72);color:#b7f5cf;font:11px/1.45 ui-monospace,Menlo,monospace;white-space:pre;pointer-events:none;';
+const HUD_STYLE = 'position:fixed;left:8px;top:112px;z-index:20;padding:6px 9px;border-radius:8px;background:rgba(0,0,0,.72);color:#b7f5cf;font:11px/1.45 ui-monospace,Menlo,monospace;white-space:pre;pointer-events:none;';
 
 export class PerfHud {
   private readonly node = document.createElement('div');

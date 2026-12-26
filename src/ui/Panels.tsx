@@ -171,8 +171,8 @@ function CopyBox({ text }: { text: string }) {
   };
   return (
     <div className="mt-2">
-      <pre className="max-h-48 select-text overflow-auto whitespace-pre-wrap break-words rounded-lg bg-earth-soft/80 p-2 font-mono text-[11px] text-parchment">{text}</pre>
-      <button onClick={copy} className={`${GHOST} mt-1.5`}>{copied ? UI.copied : UI.copy}</button>
+      <button onClick={copy} className={GHOST}>{copied ? UI.copied : UI.copy}</button>
+      <pre className="mt-1.5 max-h-48 select-text overflow-auto whitespace-pre-wrap break-words rounded-lg bg-earth-soft/80 p-2 font-mono text-[11px] text-parchment">{text}</pre>
     </div>
   );
 }
