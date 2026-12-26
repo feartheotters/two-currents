@@ -548,7 +548,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const frameDt = Math.min(MAX_FRAME, frameMs / 1000);
     last = now;
     if (capture && !capture.run.segmentAt(now)) finishCapture(live);
-    live.fps += (1 / Math.max(frameDt, 1e-3) - live.fps) * 0.05;
+    // From the real gap between frames. frameDt is clamped, so it would hide anything slower than 10 fps.
+    live.fps += (1000 / Math.max(frameMs, 1) - live.fps) * 0.05;
     const playing = live.world.state.phase !== 'menu';
     input.enabled = playing && runner === null;
     let intent = input.buildIntent(focus?.id ?? null, frameDt);

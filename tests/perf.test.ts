@@ -1,10 +1,16 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { LOVERS, RESIDENTS } from '../src/data/residents';
-import { Capture, SEGMENTS } from '../src/app/capture';
+import { Capture, CAPTURE_HOUR, CAPTURE_SEED, CAPTURE_START, SEGMENTS } from '../src/app/capture';
+import { MOTOR } from '../src/data/rules';
+import { teleport } from '../src/sim/debug';
+import { buildingAt, findBuilding } from '../src/sim/layout';
+import { playerAgent } from '../src/sim/state';
+import { stepWorld, submitIntent } from '../src/sim/world';
 import { percentile, PerfWindow, type FrameSample } from '../src/app/perf';
 import { createCharacter, initCharacterFactory } from '../src/view/character';
 import { countDrawCalls } from '../src/view/drawCount';
+import { newWorld } from './helpers';
 import { loadCharacterAssets } from './viewHelpers';
 
 const ACTORS = 400;
@@ -28,6 +34,35 @@ describe('frame budget', () => {
     expect(scene.children).toHaveLength(ACTORS);
     expect(count.main).toBeGreaterThanOrEqual(ACTORS);
     expect(count.total, JSON.stringify(count)).toBeLessThanOrEqual(DRAW_CALL_BUDGET);
+  });
+});
+
+describe('capture route', () => {
+  it('walks, sprints, and ends up inside the longhouse, using intents only', () => {
+    const world = newWorld('kaue', CAPTURE_SEED);
+    world.state.clock.hours = CAPTURE_HOUR;
+    teleport(world.state, 'kaue', CAPTURE_START);
+    const player = playerAgent(world.state);
+    const house = findBuilding('maloca_2');
+    if (!player || !house) throw new Error('setup');
+    const capture = new Capture();
+    const top = { walk: 0, sprint: 0, enter: 0 };
+    const travelled = { walk: 0, sprint: 0, enter: 0 };
+    let last = { x: player.body.x, z: player.body.z };
+    for (let ms = 0; capture.segmentAt(ms); ms += 1000 / 60) {
+      const segment = capture.segmentAt(ms);
+      if (!segment) break;
+      submitIntent(world, capture.intent(world.state, ms, 1 / 60));
+      stepWorld(world, 1 / 60);
+      top[segment.id] = Math.max(top[segment.id], Math.hypot(player.body.vx, player.body.vz));
+      travelled[segment.id] += Math.hypot(player.body.x - last.x, player.body.z - last.z);
+      last = { x: player.body.x, z: player.body.z };
+    }
+    expect(travelled.walk).toBeGreaterThan(20);
+    expect(top.walk).toBeLessThan(MOTOR.runSpeed);
+    expect(top.sprint).toBeGreaterThan(MOTOR.runSpeed);
+    expect(travelled.sprint).toBeGreaterThan(travelled.walk * 1.8);
+    expect(buildingAt(player.body.x, player.body.z)?.id).toBe(house.id);
   });
 });
 
