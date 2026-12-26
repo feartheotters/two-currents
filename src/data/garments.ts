@@ -1,31 +1,52 @@
 /* ================================================================== */
-/*  Wardrobe. Every garment is its own mesh on one of five layers,     */
+/*  Wardrobe. Every garment is its own mesh on one of the layers,      */
 /*  built by the character factory from the shape described here.      */
-/*  Heights are in metres on the unscaled base body (1.83 m tall,      */
-/*  arms out to the sides).                                            */
+/*                                                                     */
+/*  No garment states a size. A shape is written in ratios, and its    */
+/*  fitProfile says which bones it hangs from and which of the         */
+/*  wearer's BodyMetrics set its dimensions. Change the body and the   */
+/*  garment is cut to fit.                                             */
 /* ================================================================== */
 
 import type { LayerId } from '../sim/types';
+import type { BodyMetrics, BoneName } from './bodies';
 
-/** A band of the body surface. Garment shells are grown from the body mesh inside these. */
-export interface BodyBand {
-  yMin: number;
-  yMax: number;
-  /** Distance from the body's centre line, to pick torso vs arms. */
-  xMin: number;
-  xMax: number;
+/** A band round the trunk, placed from the garment's first anchor bone. */
+export interface TrunkBand {
+  /** Lower and upper edge above the anchor joint, as shares of the wearer's height. */
+  from: number;
+  to: number;
+  /** Farthest distance from the centre line, as a multiple of shoulderWidth. */
+  outer: number;
+}
+
+/** A band round one limb. Follows the limb, so it works whatever pose the body rests in. */
+export interface LimbBand {
+  bone: BoneName;
+  /** Start and end along the bone: 0 at its joint, 1 at the next joint. */
+  from: number;
+  to: number;
+}
+
+export type BodyBand = TrunkBand | LimbBand;
+
+export interface FitProfile {
+  /** Bones the garment is placed from. The first is the origin; rings use one ring per bone. */
+  anchors: BoneName[];
+  /** The garment's own dimensions, as multiples of the wearer's metrics. Each shape says which it reads. */
+  scales: Partial<BodyMetrics>;
 }
 
 export type GarmentShape =
-  /** A second skin grown from the body inside the bands. Deforms with the body. */
-  | { kind: 'shell'; bands: BodyBand[]; offset: number }
-  /** A flared tube from the waist, skinned to the pelvis and thighs. */
-  | { kind: 'skirt'; top: number; length: number; flare: number }
-  /** Rigid rings on bones: headbands, armbands. */
-  | { kind: 'rings'; bones: string[]; radius: number; tube: number; lift: number; feathers?: number }
-  /** A cord round the neck with a carved stone. */
+  /** A second skin grown from the body inside the bands. Deforms with the body. scales.height = thickness. */
+  | { kind: 'shell'; bands: BodyBand[] }
+  /** A flared tube from the waist, skinned to the pelvis and thighs. scales.hipWidth = waistband width, scales.height = length. */
+  | { kind: 'skirt'; rise: number; flare: number }
+  /** Rigid rings round bones. scales.headScale (of head height) or scales.limbGirth = radius. `lift` is 0-1 along the bone, `tube` a share of the radius. */
+  | { kind: 'rings'; tube: number; lift: number; feathers?: number }
+  /** A cord round the neck with a carved stone. scales.height = cord radius. */
   | { kind: 'pendant'; stone: string }
-  /** Flat soles under both feet. */
+  /** Flat soles under both feet. scales.height = length. */
   | { kind: 'soles' };
 
 export interface GarmentDef {
@@ -35,24 +56,33 @@ export interface GarmentDef {
   color: string;
   roughness: number;
   shape: GarmentShape;
+  fitProfile: FitProfile;
 }
 
-const TORSO = { xMin: 0, xMax: 0.215 };
+const TORSO = { outer: 0.63 };
+
+function bothSides(limb: 'upperarm' | 'lowerarm' | 'thigh' | 'calf', from: number, to: number): LimbBand[] {
+  return [{ bone: `${limb}_l`, from, to }, { bone: `${limb}_r`, from, to }];
+}
+
+/** A thin cloth layer, and a painted line that sits just off the skin. */
+const CLOTH: Partial<BodyMetrics> = { height: 0.0066 };
+const PAINT: Partial<BodyMetrics> = { height: 0.0016 };
 
 export const GARMENTS: readonly GarmentDef[] = [
-  { id: 'palm_fibre_band', layer: 'head', label: 'Palm-fibre headband', color: '#c9a660', roughness: 0.9, shape: { kind: 'rings', bones: ['Head'], radius: 0.098, tube: 0.012, lift: 0.105 } },
-  { id: 'feather_circlet', layer: 'head', label: 'Macaw-feather circlet', color: '#b3261e', roughness: 0.8, shape: { kind: 'rings', bones: ['Head'], radius: 0.1, tube: 0.011, lift: 0.11, feathers: 9 } },
-  { id: 'cotton_wrap', layer: 'torso', label: 'Woven cotton wrap', color: '#d9cba6', roughness: 0.95, shape: { kind: 'shell', bands: [{ yMin: 1.2, yMax: 1.44, ...TORSO }], offset: 0.012 } },
-  { id: 'bark_cloth_sash', layer: 'torso', label: 'Bark-cloth sash', color: '#8a5b3c', roughness: 0.95, shape: { kind: 'shell', bands: [{ yMin: 1.08, yMax: 1.3, ...TORSO }], offset: 0.012 } },
-  { id: 'fibre_cape', layer: 'torso', label: 'Buriti-fibre cape', color: '#b79c63', roughness: 1, shape: { kind: 'shell', bands: [{ yMin: 1.3, yMax: 1.53, xMin: 0, xMax: 0.3 }], offset: 0.016 } },
-  { id: 'fibre_skirt', layer: 'legs', label: 'Buriti-fibre skirt', color: '#b99c5f', roughness: 1, shape: { kind: 'skirt', top: 1.05, length: 0.5, flare: 1.5 } },
-  { id: 'cotton_kilt', layer: 'legs', label: 'Woven cotton kilt', color: '#cfbe97', roughness: 0.95, shape: { kind: 'skirt', top: 1.05, length: 0.36, flare: 1.28 } },
-  { id: 'tanga', layer: 'legs', label: 'Painted tanga', color: '#a4522a', roughness: 0.85, shape: { kind: 'shell', bands: [{ yMin: 0.86, yMax: 1.05, ...TORSO }], offset: 0.011 } },
-  { id: 'fibre_sandals', layer: 'feet', label: 'Plaited fibre sandals', color: '#9c7d48', roughness: 1, shape: { kind: 'soles' } },
-  { id: 'muiraquita_half', layer: 'adornment', label: 'Greenstone frog half', color: '#3a2a1c', roughness: 0.9, shape: { kind: 'pendant', stone: '#10B981' } },
-  { id: 'seed_armbands', layer: 'adornment', label: 'Seed armbands', color: '#6b2f1d', roughness: 0.7, shape: { kind: 'rings', bones: ['upperarm_l', 'upperarm_r'], radius: 0.052, tube: 0.011, lift: 0.14 } },
-  { id: 'urucum_paint', layer: 'adornment', label: 'Urucum body paint', color: '#b23a1f', roughness: 0.8, shape: { kind: 'shell', bands: [{ yMin: 1.3, yMax: 1.6, xMin: 0.5, xMax: 0.72 }, { yMin: 0.22, yMax: 0.4, xMin: 0, xMax: 0.3 }], offset: 0.003 } },
-  { id: 'genipap_paint', layer: 'adornment', label: 'Genipap line paint', color: '#1e2530', roughness: 0.8, shape: { kind: 'shell', bands: [{ yMin: 1.3, yMax: 1.6, xMin: 0.3, xMax: 0.44 }, { yMin: 0.55, yMax: 0.7, xMin: 0, xMax: 0.3 }], offset: 0.003 } },
+  { id: 'palm_fibre_band', layer: 'head', label: 'Palm-fibre headband', color: '#c9a660', roughness: 0.9, shape: { kind: 'rings', tube: 0.122, lift: 0.404 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.377 } } },
+  { id: 'feather_circlet', layer: 'head', label: 'Macaw-feather circlet', color: '#b3261e', roughness: 0.8, shape: { kind: 'rings', tube: 0.11, lift: 0.423, feathers: 9 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.385 } } },
+  { id: 'cotton_wrap', layer: 'torso', label: 'Woven cotton wrap', color: '#d9cba6', roughness: 0.95, shape: { kind: 'shell', bands: [{ from: -0.063, to: 0.0684, ...TORSO }] }, fitProfile: { anchors: ['spine_03'], scales: CLOTH } },
+  { id: 'bark_cloth_sash', layer: 'torso', label: 'Bark-cloth sash', color: '#8a5b3c', roughness: 0.95, shape: { kind: 'shell', bands: [{ from: -0.0514, to: 0.0689, ...TORSO }] }, fitProfile: { anchors: ['spine_02'], scales: CLOTH } },
+  { id: 'fibre_cape', layer: 'torso', label: 'Buriti-fibre cape', color: '#b79c63', roughness: 1, shape: { kind: 'shell', bands: [{ from: -0.0082, to: 0.1176, outer: 0.8 }] }, fitProfile: { anchors: ['spine_03'], scales: { height: 0.0087 } } },
+  { id: 'fibre_skirt', layer: 'legs', label: 'Buriti-fibre skirt', color: '#b99c5f', roughness: 1, shape: { kind: 'skirt', rise: 0.0727, flare: 1.5 }, fitProfile: { anchors: ['pelvis', 'thigh_l', 'thigh_r'], scales: { hipWidth: 1.02, height: 0.2734 } } },
+  { id: 'cotton_kilt', layer: 'legs', label: 'Woven cotton kilt', color: '#cfbe97', roughness: 0.95, shape: { kind: 'skirt', rise: 0.0727, flare: 1.28 }, fitProfile: { anchors: ['pelvis', 'thigh_l', 'thigh_r'], scales: { hipWidth: 1.02, height: 0.1968 } } },
+  { id: 'tanga', layer: 'legs', label: 'Painted tanga', color: '#a4522a', roughness: 0.85, shape: { kind: 'shell', bands: [{ from: -0.0312, to: 0.0727, ...TORSO }] }, fitProfile: { anchors: ['pelvis'], scales: { height: 0.006 } } },
+  { id: 'fibre_sandals', layer: 'feet', label: 'Plaited fibre sandals', color: '#9c7d48', roughness: 1, shape: { kind: 'soles' }, fitProfile: { anchors: ['foot_l', 'foot_r'], scales: { height: 0.1476 } } },
+  { id: 'muiraquita_half', layer: 'adornment', label: 'Greenstone frog half', color: '#3a2a1c', roughness: 0.9, shape: { kind: 'pendant', stone: '#10B981' }, fitProfile: { anchors: ['neck_01', 'spine_03'], scales: { height: 0.0448 } } },
+  { id: 'seed_armbands', layer: 'adornment', label: 'Seed armbands', color: '#6b2f1d', roughness: 0.7, shape: { kind: 'rings', tube: 0.21, lift: 0.51 }, fitProfile: { anchors: ['upperarm_l', 'upperarm_r'], scales: { limbGirth: 0.106 } } },
+  { id: 'urucum_paint', layer: 'adornment', label: 'Urucum body paint', color: '#b23a1f', roughness: 0.8, shape: { kind: 'shell', bands: [...bothSides('lowerarm', 0.12, 0.93), ...bothSides('calf', 0.31, 0.73)] }, fitProfile: { anchors: ['lowerarm_l', 'lowerarm_r', 'calf_l', 'calf_r'], scales: PAINT } },
+  { id: 'genipap_paint', layer: 'adornment', label: 'Genipap line paint', color: '#1e2530', roughness: 0.8, shape: { kind: 'shell', bands: [...bothSides('upperarm', 0.39, 0.9), ...bothSides('thigh', 0.58, 0.955)] }, fitProfile: { anchors: ['upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r'], scales: PAINT } },
 ];
 
 export function findGarment(id: string): GarmentDef | undefined {
@@ -63,5 +93,5 @@ export function garmentsFor(layer: LayerId): GarmentDef[] {
   return GARMENTS.filter((garment) => garment.layer === layer);
 }
 
-/** Layers that are hidden while a character's `undressed` flag is set. */
+/** Layers that are hidden while a character's `undressed` flag is set. Head, face and adornment stay. */
 export const CLOTHING_LAYERS: readonly LayerId[] = ['torso', 'legs', 'feet'];

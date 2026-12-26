@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { appearanceKey } from '../sim/appearance';
 import { horizontalSpeed } from '../sim/controller';
 import { angleDelta } from '../sim/math';
-import type { AgentState, GameState } from '../sim/types';
+import type { BodyMetrics } from '../data/bodies';
+import type { AgentState, GameState, Variant } from '../sim/types';
 import { createCharacter, type Character } from './character';
 
 interface Avatar {
@@ -29,7 +30,16 @@ export class CharacterLayer {
   /** How many character models were drawn last frame. */
   visibleCount = 0;
 
+  private readonly metrics = new Map<Variant, BodyMetrics>();
+
   constructor(private readonly scene: THREE.Scene) {}
+
+  /** Tries out body proportions on everyone of a variant. Null goes back to data/bodies.ts. Not saved. */
+  setMetrics(variant: Variant, metrics: BodyMetrics | null): void {
+    if (metrics) this.metrics.set(variant, metrics);
+    else this.metrics.delete(variant);
+    for (const [id, avatar] of this.avatars) if (avatar.character.variant === variant) this.remove(id);
+  }
 
   get(agentId: string): Character | undefined {
     return this.avatars.get(agentId)?.character;
@@ -38,7 +48,7 @@ export class CharacterLayer {
   private ensure(agent: AgentState): Avatar {
     let avatar = this.avatars.get(agent.id);
     if (!avatar) {
-      const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance });
+      const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
       avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0 };
       this.avatars.set(agent.id, avatar);

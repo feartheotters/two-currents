@@ -5,7 +5,7 @@ import { appearanceKey, clearLayer, resolveAppearance, setLayer, setUndressed } 
 import { LAYER_IDS, type LayerState } from '../src/sim/types';
 import { newWorld } from './helpers';
 
-const BARE: LayerState = { head: null, torso: null, legs: null, feet: null, adornment: null };
+const BARE: LayerState = { head: null, face: null, torso: null, legs: null, feet: null, adornment: null };
 
 describe('resolveAppearance', () => {
   it('returns one piece per filled layer, in layer order', () => {
@@ -18,7 +18,7 @@ describe('resolveAppearance', () => {
   });
 
   it('hides clothing layers when undressed but keeps head and adornment', () => {
-    const layers: LayerState = { head: 'palm_fibre_band', torso: 'cotton_wrap', legs: 'fibre_skirt', feet: 'fibre_sandals', adornment: 'muiraquita_half' };
+    const layers: LayerState = { head: 'palm_fibre_band', face: null, torso: 'cotton_wrap', legs: 'fibre_skirt', feet: 'fibre_sandals', adornment: 'muiraquita_half' };
     const resolved = resolveAppearance('yara', { layers, undressed: true });
     expect(resolved.undressed).toBe(true);
     expect(resolved.pieces.map((piece) => piece.layer)).toEqual(['head', 'adornment']);
@@ -26,10 +26,10 @@ describe('resolveAppearance', () => {
   });
 
   it('clears each layer independently', () => {
-    const layers: LayerState = { head: 'palm_fibre_band', torso: 'cotton_wrap', legs: 'fibre_skirt', feet: 'fibre_sandals', adornment: 'muiraquita_half' };
+    const layers: LayerState = { head: 'palm_fibre_band', face: null, torso: 'cotton_wrap', legs: 'fibre_skirt', feet: 'fibre_sandals', adornment: 'muiraquita_half' };
     for (const layer of LAYER_IDS) {
       const resolved = resolveAppearance('yara', { layers: { ...layers, [layer]: null }, undressed: false });
-      expect(resolved.pieces.map((piece) => piece.layer)).toEqual(LAYER_IDS.filter((id) => id !== layer));
+      expect(resolved.pieces.map((piece) => piece.layer)).toEqual(LAYER_IDS.filter((id) => id !== layer && layers[id] !== null));
     }
     expect(resolveAppearance('yara', { layers: BARE, undressed: false }).pieces).toEqual([]);
   });

@@ -1,8 +1,9 @@
 /* Side panels: journal, pack and attire, pause, and the dev panel. */
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { actions, getGame } from '../app/game';
 import { useUi } from '../app/store';
+import { BODIES, METRIC_KEYS, type BodyMetrics } from '../data/bodies';
 import { findGarment, garmentsFor } from '../data/garments';
 import { findItem } from '../data/items';
 import { LANDMARKS } from '../data/places';
@@ -13,7 +14,7 @@ import { listGallery } from '../sim/gallery';
 import { listScenes } from '../sim/scenes';
 import { playerAgent } from '../sim/state';
 import { readStat } from '../sim/stats';
-import { LAYER_IDS, type GameState } from '../sim/types';
+import { LAYER_IDS, type GameState, type Variant } from '../sim/types';
 import { CoopStub, Settings } from './Menu';
 import { BUTTON, GHOST, HEADING, LABEL, PANEL } from './styles';
 
@@ -83,7 +84,7 @@ function Pack({ state }: { state: GameState }) {
       </ul>
       <p className={`${LABEL} mt-4`}>{UI.attire}</p>
       <div className="mt-1 space-y-2">
-        {LAYER_IDS.map((layer) => (
+        {LAYER_IDS.filter((layer) => garmentsFor(layer).length > 0).map((layer) => (
           <div key={layer}>
             <div className="font-ui text-xs text-parchment-dark">{UI.layers[layer]}</div>
             <div className="mt-1 flex flex-wrap gap-1.5">
@@ -116,13 +117,13 @@ function Pause() {
   );
 }
 
-function Dev({ state }: { state: GameState }) {
+function WorldTab({ state }: { state: GameState }) {
   const hud = useUi((ui) => ui.hud);
   const player = playerAgent(state);
   if (!player || !state.playerChar) return null;
   const charId = state.playerChar;
   return (
-    <Sheet title={UI.dev}>
+    <>
       <p className="font-ui text-xs text-parchment-dark">
         {hud?.fps} fps · {UI.perf} {hud?.drawCalls} · {UI.people} {hud?.people} · seed {state.meta.seed} · save v{state.meta.version}
       </p>
@@ -155,6 +156,108 @@ function Dev({ state }: { state: GameState }) {
           <button key={scene.id} onClick={() => actions.replayScene(scene.id)} className={GHOST}>{scene.id}</button>
         ))}
       </div>
+    </>
+  );
+}
+
+function CopyBox({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = (): void => {
+    const done = (): void => setCopied(true);
+    // Embedded viewers may refuse the clipboard; the text stays selectable either way.
+    navigator.clipboard?.writeText(text).then(done).catch(() => setCopied(false));
+  };
+  return (
+    <div className="mt-2">
+      <pre className="max-h-48 select-text overflow-auto whitespace-pre-wrap break-words rounded-lg bg-earth-soft/80 p-2 font-mono text-[11px] text-parchment">{text}</pre>
+      <button onClick={copy} className={`${GHOST} mt-1.5`}>{copied ? UI.copied : UI.copy}</button>
+    </div>
+  );
+}
+
+/** Edits survive closing the panel, because the world keeps showing them. */
+const drafts: Partial<Record<Variant, BodyMetrics>> = {};
+
+function BodyTab({ initial }: { initial: Variant }) {
+  const [variant, setVariant] = useState<Variant>(initial);
+  const [json, setJson] = useState<string | null>(null);
+  const [, redraw] = useState(0);
+  const base = BODIES[variant].metrics;
+  const metrics = drafts[variant] ?? base;
+  const change = (next: BodyMetrics | undefined): void => {
+    drafts[variant] = next;
+    setJson(null);
+    actions.devSetMetrics(variant, next ?? null);
+    redraw((n) => n + 1);
+  };
+  const log = (): void => {
+    const text = JSON.stringify(metrics);
+    console.info(`[body metrics] ${variant} ${text}`);
+    setJson(text);
+  };
+  return (
+    <>
+      <div className="flex gap-1.5">
+        {(['masc', 'fem'] as const).map((id) => (
+          <button key={id} aria-pressed={variant === id} onClick={() => { setVariant(id); setJson(null); }} className={`${GHOST} ${variant === id ? 'border-terracotta-light' : ''}`}>{UI.variants[id]}</button>
+        ))}
+      </div>
+      <p className="mt-2 font-ui text-xs text-parchment-dark/80">{UI.metricsHelp}</p>
+      {METRIC_KEYS.map((key) => (
+        <label key={key} className="mt-2 block font-ui text-xs">
+          <span className="flex justify-between"><span>{UI.metrics[key]}</span><span>{metrics[key].toFixed(3)}{key === 'headScale' ? '' : ' m'}</span></span>
+          <input
+            type="range"
+            aria-label={UI.metrics[key]}
+            min={base[key] * 0.7}
+            max={base[key] * 1.4}
+            step={0.001}
+            value={metrics[key]}
+            onChange={(event) => change({ ...metrics, [key]: Number(Number(event.target.value).toFixed(4)) })}
+            className="w-full accent-terracotta-light"
+          />
+        </label>
+      ))}
+      <div className="mt-3 flex gap-1.5">
+        <button onClick={log} className={BUTTON}>{UI.logJson}</button>
+        <button onClick={() => change(undefined)} className={GHOST}>{UI.reset}</button>
+      </div>
+      {json && <CopyBox text={json} />}
+    </>
+  );
+}
+
+function PerfTab() {
+  const perfOn = useUi((ui) => ui.perfOn);
+  const captureText = useUi((ui) => ui.captureText);
+  return (
+    <>
+      <div className="flex flex-wrap gap-1.5">
+        <button onClick={() => actions.togglePerf()} aria-pressed={perfOn} className={GHOST}>{UI.perfOverlay}: {perfOn ? UI.on : UI.off}</button>
+        <button onClick={() => actions.runCapture()} className={BUTTON}>{UI.runCapture}</button>
+      </div>
+      <p className="mt-2 font-ui text-xs text-parchment-dark/80">{UI.captureHelp}</p>
+      {captureText && <p className={`${LABEL} mt-3`}>{UI.lastCapture}</p>}
+      {captureText && <CopyBox text={captureText} />}
+    </>
+  );
+}
+
+type DevTab = keyof typeof UI.devTabs;
+
+function Dev({ state }: { state: GameState }) {
+  // A finished capture reopens this panel, so start on its results.
+  const [tab, setTab] = useState<DevTab>(useUi.getState().captureText ? 'perf' : 'world');
+  return (
+    <Sheet title={UI.dev}>
+      <div className="mb-3 flex gap-1.5" role="tablist">
+        {(Object.keys(UI.devTabs) as DevTab[]).map((id) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`${GHOST} ${tab === id ? 'border-terracotta-light' : ''}`}>{UI.devTabs[id]}</button>
+        ))}
+      </div>
+      {tab === 'world' && <WorldTab state={state} />}
+      {tab === 'body' && <BodyTab initial={playerAgent(state)?.variant ?? 'masc'} />}
+      {tab === 'perf' && <PerfTab />}
     </Sheet>
   );
 }

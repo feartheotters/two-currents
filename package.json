@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "perf": "vite --open \"/?perf=1\"",
     "assets": "node scripts/buildAssets.mjs",
     "placeholders": "vite-node scripts/generatePlaceholders.ts",
     "typecheck": "tsc --noEmit",

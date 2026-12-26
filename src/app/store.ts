@@ -75,6 +75,10 @@ export interface UiState {
   toasts: Array<{ id: number; text: string }>;
   panel: Panel;
   ending: { id: EndingId; title: string; summary: string } | null;
+  /** The performance read-out is on. */
+  perfOn: boolean;
+  /** JSON of the last performance capture, for copying out. */
+  captureText: string | null;
   /** Bumped when journal, pack or attire data changes, so open panels redraw. */
   revision: number;
 }
@@ -96,6 +100,8 @@ export const useUi = create<UiState>(() => ({
   toasts: [],
   panel: null,
   ending: null,
+  perfOn: false,
+  captureText: null,
   revision: 0,
 }));
 

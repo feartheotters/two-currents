@@ -6,7 +6,7 @@
 
 export type CharId = 'yara' | 'kaue';
 export type Variant = 'masc' | 'fem';
-export type LayerId = 'head' | 'torso' | 'legs' | 'feet' | 'adornment';
+export type LayerId = 'head' | 'face' | 'torso' | 'legs' | 'feet' | 'adornment';
 export type Heat = 'plain' | 'warm';
 export type Phase = 'menu' | 'playing' | 'ended';
 export type MoveMode = 'foot' | 'swim' | 'canoe';
@@ -19,7 +19,7 @@ export type ActNumber = 0 | 1 | 2 | 3;
 export type JournalKind = 'note' | 'sign' | 'rumor' | 'event';
 
 export const CHAR_IDS: readonly CharId[] = ['yara', 'kaue'];
-export const LAYER_IDS: readonly LayerId[] = ['head', 'torso', 'legs', 'feet', 'adornment'];
+export const LAYER_IDS: readonly LayerId[] = ['head', 'face', 'torso', 'legs', 'feet', 'adornment'];
 
 /** Animation states. The view maps each one to a clip and crossfades between them. */
 export type AnimKey =

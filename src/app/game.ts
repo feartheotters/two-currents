@@ -26,12 +26,15 @@ import { companionAgent, createInitialState, playerAgent, startGame } from '../s
 import { flagKey, partnerOf } from '../sim/stats';
 import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
 import { createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World } from '../sim/world';
-import type { CharId, GameState, Heat, LayerId, WorldEvent } from '../sim/types';
+import type { BodyMetrics } from '../data/bodies';
+import type { CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
 import { createView, type View } from '../view/engine';
 import { SoundScape } from './audio';
+import { Capture, CAPTURE_HOUR, CAPTURE_SEED, CAPTURE_START, type CaptureResult } from './capture';
 import { Cinema, MENU_SHOT_SECONDS, MENU_TOUR } from './cinema';
 import { Input } from './input';
 import { WorldOverlay } from './overlay';
+import { describeDevice, heapMb, PerfHud, PerfWindow, type PerfSnapshot } from './perf';
 import { nearestFocus, pickAt } from './picking';
 import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type SceneView } from './store';
 
@@ -58,6 +61,10 @@ const sceneQueue: Array<{ id: string; replay: boolean }> = [];
 const storage = browserStorage();
 const sound = new SoundScape();
 let cinema: Cinema | null = null;
+const perf = new PerfWindow();
+let perfHud: PerfHud | null = null;
+let capture: { run: Capture; before: GameState; resolve: (result: CaptureResult) => void } | null = null;
+let lastCapture: CaptureResult | null = null;
 
 export function getGame(): Game | null {
   return game;
@@ -174,10 +181,64 @@ function adoptWorld(next: GameState): void {
 
 function saveNow(announce: boolean): void {
   const current = state();
-  if (!current || current.phase === 'menu') return;
+  // A performance capture plays in a throwaway world. It must never reach the player's save.
+  if (!current || current.phase === 'menu' || capture) return;
   const saved = saveGame(storage, current);
   useUi.setState({ hasSave: saved || useUi.getState().hasSave });
   if (announce && saved) pushToast(narrate('toast_saved'));
+}
+
+/* ---------------------------- Performance -------------------------- */
+
+export interface PerfHandle {
+  /** Rolling five-second figures. */
+  snapshot(): PerfSnapshot;
+  reset(): void;
+  /** Plays the scripted 60-second route and resolves with its figures. */
+  capture(): Promise<CaptureResult>;
+  readonly lastCapture: CaptureResult | null;
+}
+
+export const perfHandle: PerfHandle = {
+  snapshot: () => perf.snapshot(),
+  reset: () => perf.reset(),
+  capture: startCapture,
+  get lastCapture() {
+    return lastCapture;
+  },
+};
+
+export function setPerfHud(on: boolean): void {
+  perfHud?.dispose();
+  perfHud = on ? new PerfHud() : null;
+  if (on) Object.assign(window, { __PERF__: perfHandle });
+  useUi.setState({ perfOn: on });
+}
+
+function startCapture(): Promise<CaptureResult> {
+  const before = state();
+  if (!game || !before || capture) return Promise.reject(new Error('A capture is already running, or the game is not ready.'));
+  setPerfHud(true);
+  const fresh = startGame(createInitialState(CAPTURE_SEED), 'kaue', CAPTURE_SEED);
+  adoptWorld(fresh);
+  actions.devSetHour(CAPTURE_HOUR);
+  teleport(fresh, 'kaue', CAPTURE_START);
+  perf.reset();
+  return new Promise((resolve) => {
+    capture = { run: new Capture(), before, resolve };
+  });
+}
+
+/** Puts the player's own world back and reports. */
+function finishCapture(live: Game): void {
+  if (!capture) return;
+  const { run, before, resolve } = capture;
+  capture = null;
+  lastCapture = run.result(describeDevice(live.view.renderer.getContext()), heapMb());
+  adoptWorld(before);
+  useUi.setState({ captureText: JSON.stringify(lastCapture, null, 1), panel: 'dev' });
+  console.info(`[perf capture] ${JSON.stringify(lastCapture)}`);
+  resolve(lastCapture);
 }
 
 /* ------------------------------- Wheel ----------------------------- */
@@ -332,6 +393,17 @@ export const actions = {
     setUndressed(current, current.playerChar, undressed);
     bumpRevision();
   },
+  /** Tries body proportions on everyone of a variant. Null restores data/bodies.ts. */
+  devSetMetrics(variant: Variant, metrics: BodyMetrics | null): void {
+    game?.view.characters.setMetrics(variant, metrics);
+  },
+  togglePerf(): void {
+    setPerfHud(!useUi.getState().perfOn);
+  },
+  runCapture(): void {
+    useUi.setState({ panel: null, captureText: null });
+    void startCapture();
+  },
   devTeleport(place: string): void {
     const current = state();
     if (current?.playerChar) teleport(current, current.playerChar, place);
@@ -471,12 +543,21 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
   const timers = { hud: 0, focus: 0, save: 0 };
   let last = performance.now();
   const frame = (now: number): void => {
-    const frameDt = Math.min(MAX_FRAME, (now - last) / 1000);
+    const workStart = performance.now();
+    const frameMs = now - last;
+    const frameDt = Math.min(MAX_FRAME, frameMs / 1000);
     last = now;
+    if (capture && !capture.run.segmentAt(now)) finishCapture(live);
     live.fps += (1 / Math.max(frameDt, 1e-3) - live.fps) * 0.05;
     const playing = live.world.state.phase !== 'menu';
     input.enabled = playing && runner === null;
-    const intent = input.buildIntent(focus?.id ?? null, frameDt);
+    let intent = input.buildIntent(focus?.id ?? null, frameDt);
+    if (capture) {
+      intent = capture.run.intent(live.world.state, now, frameDt);
+      input.yaw = intent.look.yaw;
+      input.pitch = intent.look.pitch;
+      sceneQueue.length = 0;
+    }
     if (playing && !runner) submitIntent(live.world, intent);
     stepSimulation(live, frameDt, carry);
     if (!runner && sceneQueue.length > 0) startNextScene();
@@ -498,6 +579,11 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
     sound.update(current, playerAgent(current), frameDt);
 
+    const sample = { at: now, frameMs, cpuMs: performance.now() - workStart, calls: view.renderer.info.render.calls, tris: view.renderer.info.render.triangles, actors: Object.keys(current.agents).length, drawn: view.characters.visibleCount };
+    perf.record(sample);
+    capture?.run.record(sample);
+    perfHud?.update(perf, now, capture ? `capture: ${capture.run.segmentAt(now)?.name ?? 'finishing'}` : '');
+
     timers.hud += frameDt;
     timers.focus += frameDt;
     timers.save += frameDt;
@@ -517,6 +603,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+  if (new URLSearchParams(window.location.search).get('perf') === '1') setPerfHud(true);
   useUi.setState({ ready: true, hasSave: storage.getItem(LATEST_KEY) !== null });
   return live;
 }
