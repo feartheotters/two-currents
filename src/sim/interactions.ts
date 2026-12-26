@@ -1,0 +1,279 @@
+/* ================================================================== */
+/*  Built-in interaction handlers: what each affordance does when the  */
+/*  actor arrives. New behaviour is added with registerInteraction();  */
+/*  nothing here is wired to a specific target.                        */
+/* ================================================================== */
+
+import { clueProseIdFor, clueSceneIdFor } from '../data/clues';
+import { findItem } from '../data/items';
+import { BLUFF, PORT, nearestLandmark } from '../data/places';
+import { LOVERS } from '../data/residents';
+import { CLOCK, MOTOR, RULES } from '../data/rules';
+import { registerInteraction, type InteractionContext } from './affordances';
+import { placeClue, unreadClueAt } from './clues';
+import { findBuilding, findObject } from './layout';
+import { clamp } from './math';
+import { clearPath, walkTo } from './mover';
+import { nearestPassable } from './nav';
+import { bumpStat, flagKey } from './stats';
+import { idleTask, standingHeight } from './state';
+import { routeStatus } from './water';
+import type { AgentState, AnimKey, ClueMeaning, GameState, Settlement } from './types';
+
+/* ----------------------------- Helpers ----------------------------- */
+
+function addJournal(state: GameState, kind: 'note' | 'sign' | 'rumor' | 'event', proseId: string, vars: Record<string, string> = {}): void {
+  state.journal.push({ id: state.meta.journalSeq, hours: state.clock.hours, kind, proseId, vars });
+  state.meta.journalSeq += 1;
+}
+
+function pose(state: GameState, agent: AgentState, anim: AnimKey, seconds: number, targetId: string | null = null): void {
+  agent.task = { ...idleTask(agent.body.x, agent.body.z), kind: 'wait', anim, until: state.clock.seconds + seconds, targetId };
+}
+
+function speak(context: InteractionContext, speaker: AgentState, proseId: string, vars: Record<string, string> = {}, seconds = 5): void {
+  speaker.speech = { proseId, vars, until: context.state.clock.seconds + seconds };
+  context.emit({ type: 'speech', agentId: speaker.id, proseId, vars });
+}
+
+function warm(npc: AgentState, towardId: string, amount: number): void {
+  npc.relationships[towardId] = clamp((npc.relationships[towardId] ?? 0) + amount, -100, 100);
+}
+
+function once(state: GameState, key: string): boolean {
+  if ((state.flags[key] ?? 0) > 0) return false;
+  state.flags[key] = 1;
+  return true;
+}
+
+function homeOf(context: InteractionContext): Settlement {
+  return LOVERS[context.charId].settlement;
+}
+
+/** Which town's ground a point is on, if any. */
+function townAt(x: number, z: number): Settlement | null {
+  if (Math.hypot(x - BLUFF.x, z - BLUFF.z) < BLUFF.flatRadius + 12) return 'ita_mirim';
+  if (Math.hypot(x - PORT.x, z - PORT.z) < 75 || Math.hypot(x - PORT.bayX, z - PORT.bayZ) < 55) return 'igapo_acu';
+  return null;
+}
+
+/** True when someone in that town thinks well enough of the actor to vouch for them. */
+function welcomeIn(context: InteractionContext, town: Settlement): boolean {
+  return Object.values(context.state.agents).some((agent) => agent.kind === 'resident' && agent.settlement === town && (agent.relationships[context.actor.id] ?? 0) >= 45);
+}
+
+/* ------------------------------ Social ----------------------------- */
+
+function greet(context: InteractionContext): void {
+  const npc = context.target.agent;
+  if (!npc) return;
+  if (npc.kind === 'companion') return meetCompanion(context, npc);
+  const feeling = npc.relationships[context.actor.id] ?? 0;
+  if (once(context.state, flagKey(context.charId, `greeted_${npc.id}_${Math.floor(context.state.clock.hours / 6)}`))) warm(npc, context.actor.id, 3);
+  pose(context.state, context.actor, 'gesture', 1.8, npc.id);
+  pose(context.state, npc, 'gesture', 2.4, context.actor.id);
+  speak(context, npc, feeling >= 10 ? 'greet_warm_1' : 'greet_cool_1', { name: context.actor.name }, 3.5);
+}
+
+function meetCompanion(context: InteractionContext, companion: AgentState): void {
+  bumpStat(context.state, context.charId, 'personal.warmth', once(context.state, flagKey(context.charId, 'met_on_trail')) ? 1 : 0);
+  pose(context.state, context.actor, 'talk', 3, companion.id);
+  speak(context, companion, 'companion_on_trail', { name: context.actor.name }, 5);
+}
+
+function chat(context: InteractionContext): void {
+  const npc = context.target.agent;
+  if (!npc) return;
+  if (npc.kind === 'companion') return meetCompanion(context, npc);
+  const key = flagKey(context.charId, `chats_${npc.id}`);
+  const count = context.state.flags[key] ?? 0;
+  context.state.flags[key] = count + 1;
+  warm(npc, context.actor.id, 5);
+  npc.needs.social = clamp(npc.needs.social + 0.3, 0, 1);
+  pose(context.state, context.actor, 'talk', RULES.chatSeconds, npc.id);
+  pose(context.state, npc, 'talk', RULES.chatSeconds, context.actor.id);
+  speak(context, npc, `chat_${npc.id}_${(count % 2) + 1}`, { name: context.actor.name }, RULES.chatSeconds);
+  context.emit({ type: 'social', agentId: npc.id, value: npc.relationships[context.actor.id] });
+}
+
+/** Asks after the other lover. The answer is whatever this resident actually saw. */
+function ask(context: InteractionContext): void {
+  const npc = context.target.agent;
+  if (!npc) return;
+  if (npc.kind === 'companion') return meetCompanion(context, npc);
+  const partner = LOVERS[context.charId === 'yara' ? 'kaue' : 'yara'].name;
+  pose(context.state, context.actor, 'talk', 3, npc.id);
+  pose(context.state, npc, 'talk', 4.5, context.actor.id);
+  if (!npc.sighting) {
+    speak(context, npc, 'ask_not_seen', { partner }, 5);
+    return;
+  }
+  const ago = Math.max(1, Math.round(context.state.clock.hours - npc.sighting.hours));
+  const where = nearestLandmark(npc.sighting.x, npc.sighting.z).name;
+  const proseId = ago <= 2 ? 'ask_seen_recent' : 'ask_seen_earlier';
+  speak(context, npc, proseId, { partner, where, ago: String(ago) }, 6);
+  addJournal(context.state, 'rumor', proseId, { partner, where, ago: String(ago), teller: npc.name });
+}
+
+/** A gift. The first gift to each person in the other town raises communityTrust. */
+function give(context: InteractionContext): void {
+  const npc = context.target.agent;
+  const record = context.state.characters[context.charId];
+  const item = findItem(context.arg ?? record.inventory[0] ?? '');
+  if (!npc || !item || !record.inventory.includes(item.id)) return;
+  record.inventory.splice(record.inventory.indexOf(item.id), 1);
+  warm(npc, context.actor.id, item.gift);
+  if (item.food > 0) npc.needs.hunger = clamp(npc.needs.hunger + 0.5, 0, 1);
+  const acrossTheWater = npc.kind === 'resident' && npc.settlement !== homeOf(context);
+  if (acrossTheWater && once(context.state, flagKey(context.charId, `gift_${npc.id}`))) {
+    bumpStat(context.state, context.charId, 'communityTrust', 1);
+    context.emit({ type: 'stat', proseId: 'toast_trust_up' });
+  }
+  pose(context.state, context.actor, 'interact', 1.6, npc.id);
+  pose(context.state, npc, 'gesture', 3, context.actor.id);
+  speak(context, npc, item.food > 0 ? 'give_thanks_food' : 'give_thanks_gift', { name: context.actor.name, item: item.name }, 4.5);
+}
+
+/* ------------------------------- Signs ----------------------------- */
+
+function leaveClue(context: InteractionContext): void {
+  const meaning = (context.arg ?? LOVERS[context.charId].routeMeaning) as ClueMeaning;
+  const clue = placeClue(context.state, context.charId, context.target.id, meaning);
+  if (!clue) return;
+  pose(context.state, context.actor, 'interact', 1.4);
+  context.emit({ type: 'clue_placed', agentId: context.actor.id, targetId: context.target.id, proseId: 'toast_clue_left' });
+}
+
+/** Finding a sign logs it and opens its reading scene. The scene's choice does the scoring. */
+function readSign(context: InteractionContext): void {
+  const clue = unreadClueAt(context.state, context.charId, context.target.id);
+  if (!clue) return;
+  clue.discovered = true;
+  addJournal(context.state, 'sign', clueProseIdFor(clue.type, clue.meaning));
+  pose(context.state, context.actor, 'interact', 1.2);
+  context.emit({ type: 'scene', sceneId: clueSceneIdFor(clue.type, clue.meaning), targetId: context.target.id });
+}
+
+/* ---------------------------- Rest and food ------------------------ */
+
+function rest(context: InteractionContext): void {
+  context.state.flags[flagKey(context.charId, 'resting')] = 1;
+  context.state.clock.speed = CLOCK.restSpeed;
+  context.actor.body.x = context.target.standX;
+  context.actor.body.z = context.target.standZ;
+  context.actor.task = { ...idleTask(context.actor.body.x, context.actor.body.z), kind: 'rest', anim: 'sit', until: 1e12, targetId: context.target.id };
+  context.emit({ type: 'rest', proseId: 'toast_resting' });
+}
+
+function eat(context: InteractionContext): void {
+  const record = context.state.characters[context.charId];
+  const wanted = findItem(context.arg ?? '');
+  const item = wanted && wanted.food > 0 && record.inventory.includes(wanted.id) ? wanted : record.inventory.map(findItem).find((entry) => entry && entry.food > 0);
+  if (!item) {
+    context.emit({ type: 'toast', proseId: 'toast_nothing_to_eat' });
+    return;
+  }
+  record.inventory.splice(record.inventory.indexOf(item.id), 1);
+  bumpStat(context.state, context.charId, 'endurance', item.food);
+  pose(context.state, context.actor, 'eat', 2.4);
+  context.emit({ type: 'forage', proseId: 'toast_ate', vars: { item: item.name } });
+}
+
+/** Foraging in the other town's orchard without a friend there costs trust, once per town. */
+function forage(context: InteractionContext): void {
+  const { state, charId, target } = context;
+  const record = state.characters[charId];
+  const item = findItem(findObjectTag(target.id));
+  const readyKey = `forage_ready_${target.id}`;
+  if (!item) return;
+  if ((state.flags[readyKey] ?? 0) > state.clock.hours) return context.emit({ type: 'toast', proseId: 'toast_picked_clean' });
+  if (record.inventory.length >= RULES.inventoryMax) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
+  record.inventory.push(item.id);
+  state.flags[readyKey] = state.clock.hours + 3;
+  pose(state, context.actor, 'harvest', 1.8);
+  context.emit({ type: 'forage', proseId: 'toast_foraged', vars: { item: item.name } });
+  const town = townAt(target.x, target.z);
+  if (town && town !== homeOf(context) && !welcomeIn(context, town) && once(state, flagKey(charId, `trespass_${town}`))) {
+    bumpStat(state, charId, 'communityTrust', -1);
+    context.emit({ type: 'stat', proseId: 'toast_trespass' });
+  }
+}
+
+/** The layout's tag for an object: the item a plant yields, or the building a door belongs to. */
+function findObjectTag(objectId: string): string {
+  return findObject(objectId)?.tag ?? '';
+}
+
+/* ------------------------------ Moving ----------------------------- */
+
+function enter(context: InteractionContext): void {
+  const building = findBuilding(findObjectTag(context.target.id));
+  if (building) walkTo(context.actor, building.x, building.z, context.state.world.waterLevel);
+}
+
+/** Taking a port canoe as an outsider, with no friend at the port, costs trust once. */
+function board(context: InteractionContext): void {
+  const { state, actor, target } = context;
+  const canoe = state.canoes[target.id];
+  if (!canoe || canoe.riderId) return;
+  canoe.riderId = actor.id;
+  clearPath(actor);
+  actor.body.mode = 'canoe';
+  actor.body.canoeId = target.id;
+  actor.body.x = canoe.x;
+  actor.body.z = canoe.z;
+  actor.body.yaw = canoe.yaw;
+  actor.body.vx = 0;
+  actor.body.vz = 0;
+  context.emit({ type: 'canoe', proseId: 'toast_boarded' });
+  const fromPort = townAt(canoe.x, canoe.z) === 'igapo_acu';
+  if (fromPort && homeOf(context) !== 'igapo_acu' && !welcomeIn(context, 'igapo_acu') && once(state, flagKey(context.charId, 'took_canoe'))) {
+    bumpStat(state, context.charId, 'communityTrust', -1);
+    context.emit({ type: 'stat', proseId: 'toast_took_canoe' });
+  }
+}
+
+function land(context: InteractionContext): void {
+  const { state, actor } = context;
+  const shore = nearestPassable(actor.body.x, actor.body.z, state.world.waterLevel, 'foot', 7);
+  const tooDeep = shore ? state.world.waterLevel - standingHeight(shore.x, shore.z) > MOTOR.wadeDepth : true;
+  if (!shore || tooDeep) return context.emit({ type: 'toast', proseId: 'toast_no_shore' });
+  const canoeId = actor.body.canoeId;
+  if (canoeId && state.canoes[canoeId]) state.canoes[canoeId].riderId = null;
+  actor.body.mode = 'foot';
+  actor.body.canoeId = null;
+  actor.body.x = shore.x;
+  actor.body.z = shore.z;
+  actor.body.y = standingHeight(shore.x, shore.z);
+  actor.body.vx = 0;
+  actor.body.vz = 0;
+  context.emit({ type: 'canoe', proseId: 'toast_landed' });
+}
+
+/** The flood marker reports which crossings are still open. */
+function readFlood(context: InteractionContext): void {
+  const level = context.state.world.waterLevel;
+  const causeway = routeStatus('causeway', level, 'foot');
+  const proseId = !causeway.submerged ? 'flood_marks_dry' : causeway.open ? 'flood_marks_wading' : 'flood_marks_cut';
+  pose(context.state, context.actor, 'interact', 1.4);
+  addJournal(context.state, 'event', proseId);
+  context.emit({ type: 'toast', proseId });
+}
+
+/* ---------------------------- Registration ------------------------- */
+
+export function registerBuiltInInteractions(): void {
+  registerInteraction('greet', greet);
+  registerInteraction('chat', chat);
+  registerInteraction('ask', ask);
+  registerInteraction('give', give);
+  registerInteraction('leave_clue', leaveClue);
+  registerInteraction('read_sign', readSign);
+  registerInteraction('rest', rest);
+  registerInteraction('eat', eat);
+  registerInteraction('forage', forage);
+  registerInteraction('enter', enter);
+  registerInteraction('board', board);
+  registerInteraction('land', land);
+  registerInteraction('read_flood', readFlood);
+}

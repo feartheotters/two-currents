@@ -1,0 +1,522 @@
+/* ================================================================== */
+/*  Game loop and glue. Each frame: read input into one intent, send   */
+/*  it over the transport, step the world at a fixed rate, place the   */
+/*  camera, draw. World events come back over the same transport and   */
+/*  are turned into toasts, scenes and sounds here.                    */
+/* ================================================================== */
+
+import * as THREE from 'three';
+import { CLUE_MEANINGS } from '../data/clues';
+import { findItem } from '../data/items';
+import { nearestLandmark } from '../data/places';
+import { getProse } from '../data/prose';
+import { LOVERS } from '../data/residents';
+import { CLOCK } from '../data/rules';
+import { UI } from '../data/ui';
+import { affordancesFor, getAffordance, type Target } from '../sim/affordances';
+import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
+import { applyConfig, config, narrate } from '../sim/config';
+import '../sim/content';
+import { spawnNpc, teleport } from '../sim/debug';
+import { unlockScene } from '../sim/gallery';
+import { randomSeed } from '../sim/rng';
+import { browserStorage, loadGame, saveGame, LATEST_KEY } from '../sim/save';
+import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isChoiceBeat, skipScene, type SceneRunner } from '../sim/scenes';
+import { companionAgent, createInitialState, playerAgent, startGame } from '../sim/state';
+import { flagKey, partnerOf } from '../sim/stats';
+import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
+import { createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World } from '../sim/world';
+import type { CharId, GameState, Heat, LayerId, WorldEvent } from '../sim/types';
+import { createView, type View } from '../view/engine';
+import { SoundScape } from './audio';
+import { Cinema, MENU_SHOT_SECONDS, MENU_TOUR } from './cinema';
+import { Input } from './input';
+import { WorldOverlay } from './overlay';
+import { nearestFocus, pickAt } from './picking';
+import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type SceneView } from './store';
+
+const STEP = 1 / 60;
+const FAST_STEP = 1 / 30;
+const MAX_FRAME = 0.1;
+const AUTOSAVE_SECONDS = 25;
+const GHOST_CLICK_MS = 350;
+const HUD_ROUTES = ['causeway', 'ford', 'ridge', 'igapo_channel'];
+
+export interface Game {
+  world: World;
+  view: View;
+  input: Input;
+  fps: number;
+}
+
+let game: Game | null = null;
+let runner: SceneRunner | null = null;
+let beatClock = 0;
+let focus: Target | null = null;
+let menuShot = -1;
+const sceneQueue: Array<{ id: string; replay: boolean }> = [];
+const storage = browserStorage();
+const sound = new SoundScape();
+let cinema: Cinema | null = null;
+
+export function getGame(): Game | null {
+  return game;
+}
+
+function state(): GameState | null {
+  return game?.world.state ?? null;
+}
+
+/* ------------------------------ Words ------------------------------ */
+
+function storyVars(current: GameState): Record<string, string> {
+  if (!current.playerChar) return {};
+  return { name: LOVERS[current.playerChar].name, partner: LOVERS[partnerOf(current.playerChar)].name };
+}
+
+function tell(current: GameState, proseId: string, vars: Record<string, string> = {}): string {
+  return narrate(proseId, { ...storyVars(current), ...vars });
+}
+
+/* ------------------------------ Scenes ----------------------------- */
+
+function sceneView(current: GameState, active: SceneRunner): SceneView {
+  const proseId = active.current?.proseId ?? null;
+  return {
+    sceneId: active.sceneId,
+    title: active.title,
+    text: proseId ? tell(current, proseId) : '',
+    mood: (proseId ? getProse(config.content.variantOf(proseId))?.mood : undefined) ?? 'calm',
+    choices: availableChoices(active, current).map((choice) => ({ id: choice.id, label: tell(current, choice.labelId) })),
+    imageSlot: active.imageSlot,
+    step: active.step,
+  };
+}
+
+function finishScene(current: GameState, finished: SceneRunner): void {
+  if (!finished.replay) unlockScene(current, finished.sceneId);
+  runner = null;
+  cinema?.stop();
+  useUi.setState({ scene: null });
+  if (current.phase === 'ended' && current.ending?.id === finished.sceneId && !finished.replay) {
+    useUi.setState({ ending: { id: current.ending.id, title: finished.title, summary: tell(current, `${finished.sceneId}_summary`) } });
+  }
+  saveNow(false);
+  bumpRevision();
+}
+
+/** Shows the runner's current beat, or wraps the scene up. */
+function syncScene(): void {
+  const current = state();
+  if (!current || !runner) return;
+  if (runner.finished) return finishScene(current, runner);
+  if (runner.camera && runner.camera !== cinema?.current) cinema?.cut(runner.camera);
+  beatClock = 0;
+  useUi.setState({ scene: sceneView(current, runner) });
+}
+
+function startNextScene(): void {
+  const current = state();
+  const next = sceneQueue.shift();
+  if (!current || !next || !current.playerChar) return;
+  const definition = getScene(next.id);
+  if (!definition) return;
+  runner = beginScene(definition, current, current.playerChar, { replay: next.replay });
+  useUi.setState({ wheel: null, panel: null });
+  sound.cue('chime');
+  syncScene();
+}
+
+export function playScene(sceneId: string, options: { replay?: boolean } = {}): boolean {
+  if (!getScene(sceneId)) return false;
+  sceneQueue.push({ id: sceneId, replay: options.replay ?? false });
+  return true;
+}
+
+/* ------------------------------ Events ----------------------------- */
+
+const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', canoe: 'splash', swept: 'splash', forage: 'ui' };
+
+function handleEvents(events: WorldEvent[]): void {
+  const current = state();
+  if (!current) return;
+  for (const event of events) {
+    if ((event.type === 'scene' || event.type === 'ending') && event.sceneId) playScene(event.sceneId);
+    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, event.vars));
+    const cue = EVENT_CUES[event.type];
+    if (cue) sound.cue(cue);
+  }
+  if (events.length > 0) bumpRevision();
+}
+
+/** Makes `next` the live world. Events reach the UI over its transport, as a remote client's would. */
+function adoptWorld(next: GameState): void {
+  if (!game) return;
+  game.world.transport.close();
+  game.world = createWorld(next);
+  game.world.transport.onMessage((msg) => {
+    if (msg.kind === 'events') handleEvents(msg.events);
+  });
+  game.world.transport.send({ kind: 'hello', sessionId: next.meta.sessionId });
+  applyConfig(next.config);
+  runner = null;
+  sceneQueue.length = 0;
+  focus = null;
+  cinema?.stop();
+  menuShot = -1;
+  const player = playerAgent(next);
+  if (player) game.input.yaw = player.body.yaw;
+  useUi.setState({ phase: next.phase, playerChar: next.playerChar, heat: next.config.content.heat, scene: null, wheel: null, panel: null, focus: null, ending: null });
+  bumpRevision();
+}
+
+/* ------------------------------- Save ------------------------------ */
+
+function saveNow(announce: boolean): void {
+  const current = state();
+  if (!current || current.phase === 'menu') return;
+  const saved = saveGame(storage, current);
+  useUi.setState({ hasSave: saved || useUi.getState().hasSave });
+  if (announce && saved) pushToast(narrate('toast_saved'));
+}
+
+/* ------------------------------- Wheel ----------------------------- */
+
+function openWheel(target: Target): void {
+  const current = state();
+  const player = current ? playerAgent(current) : null;
+  if (!current || !player || runner) return;
+  const options = affordancesFor(current, player, target).map((entry) => ({ id: entry.id, label: entry.label, glyph: entry.glyph }));
+  if (options.length === 0) return;
+  sound.cue('ui');
+  useUi.setState({ wheel: { targetId: target.id, label: target.label, sublabel: target.sublabel, options, ask: null, openedAt: performance.now() }, panel: null });
+}
+
+function askChoices(current: GameState, affordanceId: string, kind: 'item' | 'meaning'): Array<{ id: string; label: string }> {
+  if (kind === 'meaning') return CLUE_MEANINGS.map((meaning) => ({ id: meaning.id, label: tell(current, meaning.leaveLabelId) }));
+  const pack = current.playerChar ? current.characters[current.playerChar].inventory : [];
+  const items = [...new Set(pack)].map(findItem).filter((item) => item !== undefined);
+  return items.filter((item) => affordanceId !== 'eat' || item.food > 0).map((item) => ({ id: item.id, label: item.name }));
+}
+
+/* ------------------------------ Actions ---------------------------- */
+
+export const actions = {
+  start(charId: CharId): void {
+    const current = state();
+    if (!current) return;
+    sound.start();
+    adoptWorld(startGame(current, charId, randomSeed()));
+    playScene(`opening_${charId}`);
+    window.setTimeout(() => pushToast(narrate('hint_move'), 9), 600);
+  },
+  continueGame(): void {
+    const loaded = loadGame(storage);
+    if (!loaded) return pushToast(narrate('toast_no_save'));
+    sound.start();
+    adoptWorld(loaded);
+    pushToast(narrate('toast_loaded'));
+  },
+  save(): void {
+    saveNow(true);
+  },
+  toMenu(): void {
+    const current = state();
+    if (!current) return;
+    saveNow(false);
+    const fresh = createInitialState(randomSeed());
+    fresh.config = structuredClone(current.config);
+    fresh.gallery = [...current.gallery];
+    adoptWorld(fresh);
+  },
+  keepWalking(): void {
+    useUi.setState({ ending: null });
+  },
+  setHeat(heat: Heat): void {
+    const current = state();
+    if (!current) return;
+    current.config.content.heat = heat;
+    applyConfig(current.config);
+    useUi.setState({ heat });
+    if (runner) useUi.setState({ scene: sceneView(current, runner) });
+    bumpRevision();
+  },
+  toggleMute(): void {
+    sound.start();
+    sound.setMuted(!sound.muted);
+    useUi.setState({ muted: sound.muted });
+  },
+  openPanel(panel: Panel): void {
+    sound.cue('ui');
+    useUi.setState((ui) => ({ panel: ui.panel === panel ? null : panel, wheel: null }));
+  },
+  closeWheel(): void {
+    useUi.setState({ wheel: null });
+  },
+  /** A tap on the wheel's backdrop. Ignores the click that trails the tap which opened it. */
+  dismissWheel(): void {
+    const wheel = useUi.getState().wheel;
+    if (wheel && performance.now() - wheel.openedAt > GHOST_CLICK_MS) useUi.setState({ wheel: null });
+  },
+  chooseWheel(affordanceId: string): void {
+    const current = state();
+    const wheel = useUi.getState().wheel;
+    const definition = getAffordance(affordanceId);
+    if (!current || !wheel || !definition || !game || performance.now() - wheel.openedAt < GHOST_CLICK_MS) return;
+    sound.cue('ui');
+    if (definition.ask) {
+      const title = definition.ask === 'meaning' ? UI.whatMeaning : UI.whichItem;
+      useUi.setState({ wheel: { ...wheel, ask: { affordanceId, title, choices: askChoices(current, affordanceId, definition.ask) } } });
+      return;
+    }
+    game.input.chooseAffordance(wheel.targetId, affordanceId);
+    useUi.setState({ wheel: null });
+  },
+  chooseAsk(choiceId: string): void {
+    const wheel = useUi.getState().wheel;
+    if (!wheel?.ask || !game) return;
+    sound.cue('ui');
+    game.input.chooseAffordance(wheel.targetId, wheel.ask.affordanceId, choiceId);
+    useUi.setState({ wheel: null });
+  },
+  /** The Act key or button: do the one obvious thing, or open the wheel. */
+  interact(): void {
+    const current = state();
+    const player = current ? playerAgent(current) : null;
+    if (!current || !player || !game || runner) return;
+    if (useUi.getState().wheel) return actions.closeWheel();
+    if (!focus) return;
+    const options = affordancesFor(current, player, focus);
+    if (options.length === 1 && !options[0].ask) game.input.chooseAffordance(focus.id, options[0].id);
+    else openWheel(focus);
+  },
+  jump(): void {
+    game?.input.pressJump();
+  },
+  toggleSprint(): void {
+    if (game) useUi.setState({ sprint: game.input.toggleSprint() });
+  },
+  advanceScene(): void {
+    const current = state();
+    if (!current || !runner || isChoiceBeat(runner)) return;
+    sound.cue('ui');
+    runner = advanceScene(runner, current);
+    syncScene();
+  },
+  skipScene(): void {
+    const current = state();
+    if (!current || !runner) return;
+    runner = skipScene(runner, current);
+    syncScene();
+  },
+  chooseScene(choiceId: string): void {
+    const current = state();
+    if (!current || !runner) return;
+    sound.cue('ui');
+    runner = chooseOption(runner, current, choiceId);
+    syncScene();
+  },
+  replayScene(sceneId: string): void {
+    playScene(sceneId, { replay: true });
+  },
+  wear(layer: LayerId, garmentId: string | null): void {
+    const current = state();
+    if (!current?.playerChar) return;
+    if (garmentId) setLayer(current, current.playerChar, layer, garmentId);
+    else clearLayer(current, current.playerChar, layer);
+    bumpRevision();
+  },
+  setUndressed(undressed: boolean): void {
+    const current = state();
+    if (!current?.playerChar) return;
+    setUndressed(current, current.playerChar, undressed);
+    bumpRevision();
+  },
+  devTeleport(place: string): void {
+    const current = state();
+    if (current?.playerChar) teleport(current, current.playerChar, place);
+  },
+  devSetHour(hours: number): void {
+    const current = state();
+    if (!current) return;
+    current.clock.hours = hours;
+    current.world.waterLevel = waterLevelAt(hours);
+  },
+  devSpawn(): void {
+    const current = state();
+    const player = current ? playerAgent(current) : null;
+    if (current && player) spawnNpc(current, { x: player.body.x + 1.5, z: player.body.z + 1.5, settlement: player.settlement });
+  },
+};
+
+/* ------------------------------- HUD ------------------------------- */
+
+function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
+  const player = playerAgent(current);
+  const companion = companionAgent(current);
+  if (!player || !current.playerChar || !companion) return null;
+  const record = current.characters[current.playerChar];
+  const level = current.world.waterLevel;
+  return {
+    day: dayNumber(current),
+    hour: hourOfDay(current),
+    waterLevel: level,
+    waterPeak: peakWaterLevel(),
+    endurance: record.stats.endurance,
+    resonance: current.world.trailResonance,
+    trust: current.world.communityTrust,
+    longing: record.personal.longing,
+    warmth: record.personal.warmth,
+    mode: player.body.mode,
+    resting: (current.flags[flagKey(current.playerChar, 'resting')] ?? 0) > 0,
+    place: nearestLandmark(player.body.x, player.body.z).name,
+    companionPlace: nearestLandmark(companion.body.x, companion.body.z).name,
+    routes: HUD_ROUTES.map((id) => {
+      const status = routeStatus(id, level, id === 'igapo_channel' ? 'canoe' : 'foot');
+      return { id, status: !status.open ? 'closed' : status.submerged && id !== 'igapo_channel' ? 'wading' : 'open' };
+    }),
+    fps: Math.round(live.fps),
+    drawCalls: live.view.renderer.info.render.calls,
+    people: live.view.characters.visibleCount,
+  };
+}
+
+function updateFocus(current: GameState, live: Game): void {
+  const player = playerAgent(current);
+  const busy = runner !== null || current.phase === 'menu' || !player;
+  const hovered = !busy && live.input.hover ? pickAt(current, player, live.view.rig.camera, live.input.hover.x, live.input.hover.y) : null;
+  focus = busy ? null : hovered ?? nearestFocus(current, player, live.input.yaw);
+  const previous = useUi.getState().focus;
+  if (!focus || !player) {
+    if (previous) useUi.setState({ focus: null });
+    return;
+  }
+  const action = affordancesFor(current, player, focus)[0]?.label ?? '';
+  if (previous?.id !== focus.id || previous.action !== action) useUi.setState({ focus: { id: focus.id, label: focus.label, sublabel: focus.sublabel, action } });
+}
+
+/* ------------------------------- Loop ------------------------------ */
+
+function stepSimulation(live: Game, frameDt: number, carry: { time: number }): void {
+  const cinematic = runner !== null;
+  if (live.world.state.clock.speed > 1 && !cinematic) {
+    const steps = Math.round((CLOCK.restSpeed * frameDt) / FAST_STEP);
+    for (let i = 0; i < steps && live.world.state.clock.speed > 1 && sceneQueue.length === 0; i += 1) stepWorld(live.world, FAST_STEP);
+    return;
+  }
+  carry.time += frameDt;
+  while (carry.time >= STEP) {
+    stepWorld(live.world, STEP, { cinematic });
+    carry.time -= STEP;
+  }
+}
+
+function placeCamera(live: Game, current: GameState, frameDt: number, seconds: number): void {
+  if (!cinema) return;
+  if (current.phase === 'menu') {
+    const shot = Math.floor(seconds / MENU_SHOT_SECONDS) % MENU_TOUR.length;
+    if (shot !== menuShot) {
+      cinema.cut(MENU_TOUR[shot], menuShot === -1);
+      menuShot = shot;
+    }
+    cinema.update(current, frameDt);
+    return;
+  }
+  if (runner) {
+    cinema.update(current, frameDt);
+    return;
+  }
+  const player = playerAgent(current);
+  if (!player) return;
+  const follow = new THREE.Vector3(player.body.x, player.body.y, player.body.z);
+  live.view.rig.update(frameDt, follow, live.input.yaw, live.input.pitch, live.input.distance, current.world.waterLevel);
+}
+
+function onKey(event: KeyboardEvent): void {
+  if (event.target instanceof HTMLInputElement) return;
+  sound.start();
+  const ui = useUi.getState();
+  if (runner && (event.code === 'Enter' || event.code === 'Space')) actions.advanceScene();
+  else if (event.code === 'Escape') useUi.setState(ui.wheel || ui.panel ? { wheel: null, panel: null } : { panel: ui.phase === 'menu' ? null : 'pause' });
+  else if (ui.phase === 'menu') return;
+  else if (event.code === 'KeyJ') actions.openPanel('journal');
+  else if (event.code === 'KeyI') actions.openPanel('pack');
+  else if (event.code === 'Backquote') actions.openPanel('dev');
+}
+
+export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
+  const view = await createView(canvas);
+  const input = new Input(canvas);
+  const live: Game = { world: createWorld(createInitialState(randomSeed())), view, input, fps: 60 };
+  game = live;
+  cinema = new Cinema(view.rig);
+  const overlay = new WorldOverlay();
+  adoptWorld(live.world.state);
+
+  input.onInteractKey = () => actions.interact();
+  input.onPick = (x, y) => {
+    sound.start();
+    const current = live.world.state;
+    const player = playerAgent(current);
+    if (!player || runner || current.phase === 'menu') return;
+    const target = pickAt(current, player, view.rig.camera, x, y);
+    if (target) openWheel(target);
+    else actions.closeWheel();
+  };
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('resize', () => view.resize());
+  window.addEventListener('pointerdown', (event) => useUi.setState({ touch: event.pointerType === 'touch' }), { passive: true });
+
+  const carry = { time: 0 };
+  const timers = { hud: 0, focus: 0, save: 0 };
+  let last = performance.now();
+  const frame = (now: number): void => {
+    const frameDt = Math.min(MAX_FRAME, (now - last) / 1000);
+    last = now;
+    live.fps += (1 / Math.max(frameDt, 1e-3) - live.fps) * 0.05;
+    const playing = live.world.state.phase !== 'menu';
+    input.enabled = playing && runner === null;
+    const intent = input.buildIntent(focus?.id ?? null, frameDt);
+    if (playing && !runner) submitIntent(live.world, intent);
+    stepSimulation(live, frameDt, carry);
+    if (!runner && sceneQueue.length > 0) startNextScene();
+    // A beat with nothing to read moves on by itself once the camera settles.
+    if (runner && !runner.current?.proseId && !isChoiceBeat(runner)) {
+      beatClock += frameDt;
+      if (beatClock >= (runner.camera?.duration ?? 1)) {
+        runner = advanceScene(runner, live.world.state);
+        syncScene();
+      }
+    }
+
+    const current = live.world.state;
+    placeCamera(live, current, frameDt, now / 1000);
+    view.render(current, frameDt, now / 1000);
+    const speaking = (focus?.agent?.speech?.until ?? 0) > current.clock.seconds;
+    const ui = useUi.getState();
+    const marker = focus && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null;
+    overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
+    sound.update(current, playerAgent(current), frameDt);
+
+    timers.hud += frameDt;
+    timers.focus += frameDt;
+    timers.save += frameDt;
+    if (timers.focus > 0.1) {
+      timers.focus = 0;
+      updateFocus(current, live);
+    }
+    if (timers.hud > 0.25) {
+      timers.hud = 0;
+      if (ui.phase !== current.phase) useUi.setState({ phase: current.phase });
+      useUi.setState({ hud: hudSnapshot(current, live) });
+    }
+    if (timers.save > AUTOSAVE_SECONDS && current.phase === 'playing' && !runner) {
+      timers.save = 0;
+      saveNow(false);
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  useUi.setState({ ready: true, hasSave: storage.getItem(LATEST_KEY) !== null });
+  return live;
+}

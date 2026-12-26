@@ -1,0 +1,220 @@
+/* ================================================================== */
+/*  Save, load and migrate. The whole game is one JSON object.         */
+/*  Loading always goes through migrateSave, then fills any missing    */
+/*  keys from a fresh state, so a stat added to the registry later     */
+/*  appears in old saves by itself. Saves are keyed by sessionId.      */
+/* ================================================================== */
+
+import { RULES } from '../data/rules';
+import { waterLevelAt } from './water';
+import { SAVE_VERSION, createInitialState, startGame, standingHeight } from './state';
+import { CHAR_IDS, type CharId, type Clue, type GameState } from './types';
+
+export const SAVE_PREFIX = 'two-currents-3d/save/';
+export const LATEST_KEY = 'two-currents-3d/latest';
+
+type Json = Record<string, unknown>;
+
+/* ------------------------------ Guards ----------------------------- */
+
+function isRecord(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isCharId(value: unknown): value is CharId {
+  return CHAR_IDS.some((id) => id === value);
+}
+
+function num(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function str(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+/* --------------------------- Version 1 shape ----------------------- */
+/*  v1 was flat, with no meta block and no session id:                 */
+/*                                                                     */
+/*  { version: 1, seed, rng, player, hours, resonance, trust, heat,    */
+/*    yara: { x, z, endurance, longing, warmth, items },               */
+/*    kaue: { x, z, endurance, longing, warmth, items },               */
+/*    clues: [{ anchor, author, type, meaning, at, found }] }          */
+
+function migrateV1Lover(state: GameState, charId: CharId, old: unknown): void {
+  if (!isRecord(old)) return;
+  const body = state.agents[charId].body;
+  body.x = num(old.x, body.x);
+  body.z = num(old.z, body.z);
+  body.y = standingHeight(body.x, body.z);
+  const record = state.characters[charId];
+  record.stats.endurance = num(old.endurance, record.stats.endurance);
+  record.personal.longing = num(old.longing, record.personal.longing);
+  record.personal.warmth = num(old.warmth, record.personal.warmth);
+  const items = Array.isArray(old.items) ? old.items.filter((item): item is string => typeof item === 'string') : [];
+  record.inventory = items.slice(0, RULES.inventoryMax);
+}
+
+function migrateV1Clues(old: unknown): Clue[] {
+  if (!Array.isArray(old)) return [];
+  const clues: Clue[] = [];
+  old.forEach((entry, index) => {
+    if (!isRecord(entry) || !isCharId(entry.author) || typeof entry.anchor !== 'string') return;
+    clues.push({
+      id: `clue_v1_${index}`,
+      anchorId: entry.anchor,
+      author: entry.author,
+      type: str(entry.type, 'buriti_knot') as Clue['type'],
+      meaning: str(entry.meaning, 'by_water') as Clue['meaning'],
+      placedAt: num(entry.at, 6),
+      discovered: entry.found === true,
+    });
+  });
+  return clues;
+}
+
+function v1ToV2(old: unknown): unknown {
+  if (!isRecord(old)) return null;
+  const seed = num(old.seed, 1);
+  const player: CharId = isCharId(old.player) ? old.player : 'yara';
+  const state = startGame(createInitialState(seed), player, seed);
+  state.meta.rngState = num(old.rng, seed);
+  state.config.content.heat = old.heat === 'warm' ? 'warm' : 'plain';
+  state.clock.hours = num(old.hours, state.clock.hours);
+  state.world.trailResonance = num(old.resonance, 0);
+  state.world.communityTrust = num(old.trust, 0);
+  state.world.waterLevel = waterLevelAt(state.clock.hours);
+  migrateV1Lover(state, 'yara', old.yara);
+  migrateV1Lover(state, 'kaue', old.kaue);
+  state.clues = migrateV1Clues(old.clues);
+  return state;
+}
+
+/* ----------------------------- Migration --------------------------- */
+
+/** One upgrade step per version. To add v3, add `2: v2ToV3` and bump SAVE_VERSION. */
+const MIGRATIONS: Record<number, (old: unknown) => unknown> = {
+  1: v1ToV2,
+};
+
+/** Keeps loaded values, and fills anything missing or mistyped from the defaults. */
+function fillDefaults(loaded: unknown, defaults: unknown): unknown {
+  if (isRecord(defaults)) {
+    if (!isRecord(loaded)) return structuredClone(defaults);
+    const merged: Json = { ...loaded };
+    for (const [key, value] of Object.entries(defaults)) merged[key] = fillDefaults(loaded[key], value);
+    return merged;
+  }
+  if (loaded === undefined) return defaults;
+  if (defaults === null) return loaded;
+  const sameKind = typeof loaded === typeof defaults && Array.isArray(loaded) === Array.isArray(defaults);
+  return sameKind ? loaded : defaults;
+}
+
+function hydrate(raw: unknown): GameState | null {
+  if (!isRecord(raw) || !isRecord(raw.meta)) return null;
+  const defaults = createInitialState(num(raw.meta.seed, 1));
+  const state = fillDefaults(raw, defaults) as GameState;
+  if (state.playerChar !== null && !isCharId(state.playerChar)) return null;
+  state.meta.version = SAVE_VERSION;
+  return state;
+}
+
+export function detectVersion(raw: unknown): number | null {
+  if (!isRecord(raw)) return null;
+  if (isRecord(raw.meta) && typeof raw.meta.version === 'number') return raw.meta.version;
+  return typeof raw.version === 'number' ? raw.version : null;
+}
+
+/** Upgrades a parsed save from `fromVersion` to the current shape. Null if it cannot be read. */
+export function migrateSave(old: unknown, fromVersion: number): GameState | null {
+  if (fromVersion > SAVE_VERSION) return null;
+  let current = old;
+  for (let version = fromVersion; version < SAVE_VERSION; version += 1) {
+    const step = MIGRATIONS[version];
+    if (!step) return null;
+    current = step(current);
+  }
+  return hydrate(current);
+}
+
+/* --------------------------- Serialisation ------------------------- */
+
+export function serialize(state: GameState): string {
+  return JSON.stringify(state);
+}
+
+export function deserialize(text: string): GameState | null {
+  try {
+    const raw: unknown = JSON.parse(text);
+    const version = detectVersion(raw);
+    return version === null ? null : migrateSave(raw, version);
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------ Storage ---------------------------- */
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export function memoryStorage(): StorageLike {
+  const entries = new Map<string, string>();
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  };
+}
+
+/** localStorage when the browser allows it, otherwise an in-memory stand-in. */
+export function browserStorage(): StorageLike {
+  try {
+    const storage = window.localStorage;
+    storage.setItem(`${SAVE_PREFIX}probe`, '1');
+    storage.removeItem(`${SAVE_PREFIX}probe`);
+    return storage;
+  } catch {
+    return memoryStorage();
+  }
+}
+
+export function saveKey(sessionId: string): string {
+  return `${SAVE_PREFIX}${sessionId}`;
+}
+
+/** Writes the save under its session id and marks that session as the latest. */
+export function saveGame(storage: StorageLike, state: GameState): boolean {
+  try {
+    storage.setItem(saveKey(state.meta.sessionId), serialize(state));
+    storage.setItem(LATEST_KEY, state.meta.sessionId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Loads a session's save, or the latest one when no id is given. */
+export function loadGame(storage: StorageLike, sessionId?: string): GameState | null {
+  try {
+    const id = sessionId ?? storage.getItem(LATEST_KEY);
+    const text = id ? storage.getItem(saveKey(id)) : null;
+    return text === null ? null : deserialize(text);
+  } catch {
+    return null;
+  }
+}
+
+export function clearSave(storage: StorageLike): void {
+  try {
+    const id = storage.getItem(LATEST_KEY);
+    if (id) storage.removeItem(saveKey(id));
+    storage.removeItem(LATEST_KEY);
+  } catch {
+    return;
+  }
+}

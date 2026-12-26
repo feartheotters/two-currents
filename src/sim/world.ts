@@ -1,0 +1,413 @@
+/* ================================================================== */
+/*  The world simulation. Host-authoritative in shape: one             */
+/*  stepWorld(dt) advances everything. Player control arrives only as  */
+/*  queued InputIntents over the transport; what happened leaves as a  */
+/*  list of WorldEvents over the same transport. There is no second    */
+/*  code path for local play.                                          */
+/* ================================================================== */
+
+import { ISLAND } from '../data/places';
+import { CLOCK, MOTOR, RULES } from '../data/rules';
+import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, type Target } from './affordances';
+import { updateCompanion } from './companion';
+import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller';
+import { dueEnding } from './endings';
+import { getLayout } from './layout';
+import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
+import { updateResident } from './npc';
+import { bumpStat, flagKey } from './stats';
+import { idleTask, playerAgent, standingHeight } from './state';
+import { surfaceHeight, groundHeight } from './terrain';
+import { LocalTransport, type Msg, type Transport } from './transport';
+import { waterLevelAt } from './water';
+import type { AgentState, AnimKey, CharId, GameState, InputIntent, JournalKind, MoveCommand, Task, WorldEvent } from './types';
+
+/* ------------------------------ World ------------------------------ */
+
+export interface World {
+  state: GameState;
+  transport: Transport;
+  env: MotorEnv;
+  /** Intents received and not yet applied, oldest first. */
+  inbox: InputIntent[];
+  /** The last intent applied. Held between ticks so movement continues. */
+  held: InputIntent;
+  /** Events raised during the current tick. */
+  events: WorldEvent[];
+  /** Tasks set aside while an NPC greets or waits for someone. Not saved. */
+  interrupted: Map<string, Task>;
+  /** Second wheel pick for each actor's pending affordance. */
+  pendingArgs: Map<string, string | null>;
+  /** Where each lover last stood on dry ground. */
+  dryGround: Map<string, { x: number; z: number }>;
+}
+
+export const IDLE_INTENT: InputIntent = { move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, jump: false, sprint: false, interact: false, focus: null, affordance: null };
+
+function createEnv(state: GameState): MotorEnv {
+  const colliders = getLayout().colliders;
+  return {
+    get waterLevel() {
+      return state.world.waterLevel;
+    },
+    ground: groundHeight,
+    surface: (x, z, bodyY) => surfaceHeight(x, z, bodyY, MOTOR.stepUp),
+    resolve: (x, z, radius) => colliders.resolve(x, z, radius),
+  };
+}
+
+/** Wraps a state in a runnable world and wires the transport. */
+export function createWorld(state: GameState, transport: Transport = new LocalTransport()): World {
+  const world: World = { state, transport, env: createEnv(state), inbox: [], held: IDLE_INTENT, events: [], interrupted: new Map(), pendingArgs: new Map(), dryGround: new Map() };
+  transport.onMessage((msg: Msg) => {
+    if (msg.kind === 'intent') world.inbox.push(msg.intent);
+  });
+  transport.send({ kind: 'hello', sessionId: state.meta.sessionId });
+  return world;
+}
+
+/** Queues one tick of player control. Local input and a future remote peer both call this. */
+export function submitIntent(world: World, intent: InputIntent, from = 'local'): void {
+  world.transport.send({ kind: 'intent', from, tick: world.state.meta.tick, intent });
+}
+
+/* ----------------------------- Helpers ----------------------------- */
+
+export function emit(world: World, event: WorldEvent): void {
+  world.events.push(event);
+}
+
+export function addJournal(state: GameState, kind: JournalKind, proseId: string, vars: Record<string, string> = {}): void {
+  state.journal.push({ id: state.meta.journalSeq, hours: state.clock.hours, kind, proseId, vars });
+  state.meta.journalSeq += 1;
+}
+
+export function say(world: World, agent: AgentState, proseId: string, vars: Record<string, string> = {}, seconds = 4.5): void {
+  agent.speech = { proseId, vars, until: world.state.clock.seconds + seconds };
+  emit(world, { type: 'speech', agentId: agent.id, proseId, vars });
+}
+
+export function hourOfDay(state: GameState): number {
+  return state.clock.hours % 24;
+}
+
+export function dayNumber(state: GameState): number {
+  return Math.floor(state.clock.hours / 24) + 1;
+}
+
+export function targetOf(world: World, id: string): Target | null {
+  return describeTarget(world.state, id, standingHeight);
+}
+
+/** Gives an agent a short held pose, such as harvesting or talking. */
+export function holdPose(world: World, agent: AgentState, anim: AnimKey, seconds: number): void {
+  agent.task = { ...idleTask(agent.body.x, agent.body.z), kind: 'wait', anim, until: world.state.clock.seconds + seconds };
+}
+
+/* ------------------------------ Clock ------------------------------ */
+
+function stepClock(world: World, dt: number): void {
+  const { state } = world;
+  const before = state.world.waterLevel;
+  state.clock.seconds += dt;
+  state.clock.hours += (dt * 24) / CLOCK.dayLengthSec;
+  state.world.waterLevel = waterLevelAt(state.clock.hours);
+  if (Math.floor(before * 2) !== Math.floor(state.world.waterLevel * 2)) emit(world, { type: 'flood', value: state.world.waterLevel });
+}
+
+/* -------------------------- Player control ------------------------- */
+
+function intentToCommand(intent: InputIntent): MoveCommand {
+  const sin = Math.sin(intent.look.yaw);
+  const cos = Math.cos(intent.look.yaw);
+  return {
+    dirX: sin * intent.move.y - cos * intent.move.x,
+    dirZ: cos * intent.move.y + sin * intent.move.x,
+    sprint: intent.sprint,
+    jump: intent.jump,
+    jumpHeld: intent.jump,
+    speed: MOTOR.runSpeed,
+  };
+}
+
+/** Starts the walk-to for an affordance. The act itself runs on arrival. */
+export function requestAffordance(world: World, actor: AgentState, targetId: string, affordanceId: string, arg: string | null = null): boolean {
+  const target = targetOf(world, targetId);
+  const affordance = getAffordance(affordanceId);
+  if (!target || !affordance || !actor.charId) return false;
+  if (!affordancesFor(world.state, actor, target).includes(affordance)) return false;
+  actor.pending = { affordanceId, targetId };
+  world.pendingArgs.set(actor.id, arg);
+  stopResting(world, actor);
+  if (distanceTo(actor, target.standX, target.standZ) > reachOf(affordance) && actor.body.mode !== 'canoe') {
+    const stand = target.agent ? approachPoint(actor, target) : { x: target.standX, z: target.standZ };
+    if (!walkTo(actor, stand.x, stand.z, world.state.world.waterLevel)) {
+      actor.pending = null;
+      emit(world, { type: 'toast', proseId: 'toast_no_way' });
+      return false;
+    }
+  }
+  if (target.agent && target.agent.kind !== 'player') askToWait(world, target.agent, actor);
+  return true;
+}
+
+function approachPoint(actor: AgentState, target: Target): { x: number; z: number } {
+  const dx = actor.body.x - target.x;
+  const dz = actor.body.z - target.z;
+  const gap = Math.hypot(dx, dz) || 1;
+  return { x: target.x + (dx / gap) * 1.25, z: target.z + (dz / gap) * 1.25 };
+}
+
+/** An NPC that is about to be spoken to stops and turns to face whoever is coming. */
+function askToWait(world: World, npc: AgentState, toward: AgentState): void {
+  if (npc.task.kind === 'sleep') return;
+  if (!world.interrupted.has(npc.id)) world.interrupted.set(npc.id, npc.task);
+  clearPath(npc);
+  npc.task = { kind: 'wait', until: world.state.clock.seconds + 14, anim: 'idle', targetId: toward.id, x: npc.body.x, z: npc.body.z, arrived: true };
+}
+
+function performPending(world: World, actor: AgentState): void {
+  const pending = actor.pending;
+  if (!pending || !actor.charId) return;
+  const target = targetOf(world, pending.targetId);
+  const affordance = getAffordance(pending.affordanceId);
+  if (!target || !affordance) {
+    actor.pending = null;
+    return;
+  }
+  const near = distanceTo(actor, target.agent ? target.x : target.standX, target.agent ? target.z : target.standZ) <= reachOf(affordance) + (target.agent ? 0.4 : 0);
+  if (!near) {
+    if (hasPath(actor)) return;
+    // The walk ended a little short (a wall, a deck edge). Close enough still counts; otherwise say so.
+    const reach = reachOf(affordance) + 1.6;
+    if (distanceTo(actor, target.x, target.z) > reach && distanceTo(actor, target.standX, target.standZ) > reach) {
+      actor.pending = null;
+      emit(world, { type: 'toast', proseId: 'toast_no_way' });
+      return;
+    }
+  }
+  actor.pending = null;
+  clearPath(actor);
+  if (!affordancesFor(world.state, actor, target).includes(affordance)) return;
+  actor.body.yaw = Math.atan2(target.x - actor.body.x, target.z - actor.body.z);
+  const handler = getInteraction(affordance.interaction);
+  handler?.({ state: world.state, actor, charId: actor.charId, target, arg: world.pendingArgs.get(actor.id) ?? null, emit: (event) => emit(world, event) });
+}
+
+export function stopResting(world: World, actor: AgentState): void {
+  if (!actor.charId) return;
+  const key = flagKey(actor.charId, 'resting');
+  if ((world.state.flags[key] ?? 0) === 0) return;
+  world.state.flags[key] = 0;
+  world.state.clock.speed = 1;
+  actor.task = idleTask(actor.body.x, actor.body.z);
+}
+
+function firstAffordance(world: World, actor: AgentState, targetId: string): string | null {
+  const target = targetOf(world, targetId);
+  return target ? affordancesFor(world.state, actor, target).find((entry) => !entry.ask)?.id ?? null : null;
+}
+
+/** Folds the queued intents into one: latest movement, any jump, the first act asked for. */
+function drainInbox(world: World): InputIntent {
+  if (world.inbox.length === 0) return world.held;
+  const latest = world.inbox[world.inbox.length - 1];
+  const acting = world.inbox.find((entry) => entry.affordance !== null || entry.interact);
+  const merged: InputIntent = { ...latest, jump: world.inbox.some((entry) => entry.jump), interact: acting?.interact ?? false, focus: acting?.focus ?? latest.focus, affordance: acting?.affordance ?? null };
+  world.inbox.length = 0;
+  world.held = { ...merged, interact: false, affordance: null };
+  return merged;
+}
+
+function playerCommand(world: World, player: AgentState, dt: number): MoveCommand {
+  const intent = drainInbox(world);
+  if (intent.affordance) {
+    const { targetId, affordanceId, arg } = intent.affordance;
+    requestAffordance(world, player, targetId, affordanceId, arg ?? null);
+  } else if (intent.interact && intent.focus) {
+    requestAffordance(world, player, intent.focus, firstAffordance(world, player, intent.focus) ?? '');
+  }
+  const steering = Math.hypot(intent.move.x, intent.move.y) > 0.15 || intent.jump;
+  if (steering) {
+    clearPath(player);
+    player.pending = null;
+    stopResting(world, player);
+    if (player.task.kind === 'wait') player.task = idleTask(player.body.x, player.body.z);
+    return intentToCommand(intent);
+  }
+  if (hasPath(player)) return steerAlongPath(player, MOTOR.runSpeed, dt);
+  return NO_MOVE;
+}
+
+/* ------------------------ Endurance and water ---------------------- */
+
+function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: number): void {
+  const charId = player.charId as CharId;
+  const record = world.state.characters[charId];
+  if (player.body.mode === 'swim') bumpStat(world.state, charId, 'endurance', -dt / RULES.swimEnduranceSec);
+  if (cmd.sprint && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5) bumpStat(world.state, charId, 'endurance', -dt / RULES.sprintEnduranceSec);
+  if ((world.state.flags[flagKey(charId, 'resting')] ?? 0) > 0) {
+    bumpStat(world.state, charId, 'endurance', (RULES.restEndurancePerHour * dt * 24) / CLOCK.dayLengthSec);
+  }
+  if (player.body.mode !== 'swim') {
+    if (player.body.grounded && world.state.world.waterLevel - player.body.y < 0.3) rememberDryGround(world, player);
+    return;
+  }
+  if (record.stats.endurance <= 0.05) sweepBack(world, player);
+}
+
+function rememberDryGround(world: World, agent: AgentState): void {
+  if (world.state.meta.tick % 30 === 0) world.dryGround.set(agent.id, { x: agent.body.x, z: agent.body.z });
+}
+
+/** Out of strength in deep water: the current carries the swimmer back to where they last stood dry. */
+function sweepBack(world: World, player: AgentState): void {
+  const spot = world.dryGround.get(player.id) ?? { x: player.body.x, z: player.body.z };
+  player.body.x = spot.x;
+  player.body.z = spot.z;
+  player.body.y = standingHeight(spot.x, spot.z);
+  player.body.vx = 0;
+  player.body.vz = 0;
+  player.body.mode = 'foot';
+  bumpStat(world.state, player.charId as CharId, 'endurance', 1.5);
+  emit(world, { type: 'swept', agentId: player.id, proseId: 'toast_swept_back' });
+}
+
+/* ----------------------------- Animation --------------------------- */
+
+function locomotionAnim(agent: AgentState): AnimKey | null {
+  const body = agent.body;
+  const speed = horizontalSpeed(body);
+  if (body.mode === 'canoe') return 'paddle';
+  if (body.mode === 'swim') return speed > 0.35 ? 'swim' : 'swimIdle';
+  if (!body.grounded && body.airTime > 0.1) return body.vy > 0.5 ? 'jump' : 'fall';
+  if (speed > 4.7) return 'sprint';
+  if (speed > 2.3) return 'run';
+  if (speed > 0.22) return 'walk';
+  return null;
+}
+
+function chooseAnim(world: World, agent: AgentState): AnimKey {
+  const moving = locomotionAnim(agent);
+  if (moving) return moving;
+  const holding = agent.task.arrived && (agent.task.until > world.state.clock.seconds || agent.task.kind === 'idle');
+  return holding ? agent.task.anim : 'idle';
+}
+
+/* ------------------------------ Agents ----------------------------- */
+
+function separate(agents: AgentState[]): void {
+  for (let i = 0; i < agents.length; i += 1) {
+    for (let j = i + 1; j < agents.length; j += 1) {
+      const a = agents[i].body;
+      const b = agents[j].body;
+      if (a.mode === 'canoe' || b.mode === 'canoe' || Math.abs(a.y - b.y) > 1.5) continue;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const gap = Math.hypot(dx, dz);
+      if (gap >= 0.62 || gap < 1e-4) continue;
+      const push = (0.62 - gap) / 2;
+      a.x -= (dx / gap) * push;
+      a.z -= (dz / gap) * push;
+      b.x += (dx / gap) * push;
+      b.z += (dz / gap) * push;
+    }
+  }
+}
+
+function syncCanoes(state: GameState): void {
+  for (const [id, canoe] of Object.entries(state.canoes)) {
+    const rider = canoe.riderId ? state.agents[canoe.riderId] : null;
+    if (rider && rider.body.canoeId === id) {
+      canoe.x = rider.body.x;
+      canoe.z = rider.body.z;
+      canoe.yaw = rider.body.yaw;
+    } else {
+      canoe.riderId = null;
+    }
+  }
+}
+
+function stepAgents(world: World, dt: number): void {
+  const { state } = world;
+  const player = playerAgent(state);
+  const agents = Object.values(state.agents);
+  for (const agent of agents) {
+    let cmd: MoveCommand;
+    if (agent === player) {
+      cmd = playerCommand(world, agent, dt);
+      stepEndurance(world, agent, cmd, dt);
+    } else if (agent.charId && state.phase !== 'menu') {
+      cmd = updateCompanion(world, agent, dt);
+    } else {
+      cmd = updateResident(world, agent, dt);
+    }
+    stepMotor(agent.body, cmd, world.env, dt);
+    if (agent.speech && agent.speech.until <= state.clock.seconds) agent.speech = null;
+  }
+  separate(agents);
+  if (player) performPending(world, player);
+  for (const agent of agents) agent.anim = chooseAnim(world, agent);
+  syncCanoes(state);
+}
+
+/* ----------------------------- Triggers ---------------------------- */
+
+function once(state: GameState, key: string): boolean {
+  if ((state.flags[key] ?? 0) > 0) return false;
+  state.flags[key] = 1;
+  return true;
+}
+
+/** Story moments set off by the world itself: the causeway drowning, first steps on the island. */
+function stepTriggers(world: World): void {
+  const { state } = world;
+  const player = playerAgent(state);
+  if (!player || !player.charId || state.phase !== 'playing') return;
+  if (state.world.waterLevel >= CAUSEWAY_TOP && once(state, 'world.causeway_drowned')) {
+    addJournal(state, 'event', 'causeway_drowns_1');
+    emit(world, { type: 'scene', sceneId: 'causeway_drowns' });
+  }
+  const ashore = player.body.mode === 'foot' && player.body.grounded && Math.hypot(player.body.x - ISLAND.x, player.body.z - ISLAND.z) < ISLAND.arriveRadius - 5;
+  if (ashore && once(state, flagKey(player.charId, 'reached_island'))) emit(world, { type: 'scene', sceneId: 'arrive_island' });
+}
+
+const CAUSEWAY_TOP = 0.95;
+
+/* ------------------------------- Step ------------------------------ */
+
+export interface StepOptions {
+  /** Scenes freeze the clock and the player, but the towns keep living. */
+  cinematic?: boolean;
+}
+
+/**
+ * Advances the whole world by `dt` seconds and returns what happened.
+ * This is the only function that changes simulation state over time.
+ */
+export function stepWorld(world: World, dt: number, options: StepOptions = {}): WorldEvent[] {
+  const { state } = world;
+  world.events = [];
+  state.meta.tick += 1;
+  if (options.cinematic) {
+    world.inbox.length = 0;
+    world.held = IDLE_INTENT;
+    state.clock.seconds += dt;
+  } else if (state.phase !== 'menu') {
+    stepClock(world, dt);
+  } else {
+    state.clock.seconds += dt;
+  }
+  stepAgents(world, dt);
+  if (!options.cinematic) stepTriggers(world);
+  const ending = options.cinematic ? null : dueEnding(state);
+  if (ending) {
+    state.ending = ending;
+    state.phase = 'ended';
+    state.clock.speed = 1;
+    for (const charId of ['yara', 'kaue'] as const) state.flags[flagKey(charId, 'coda_tender')] = ending.coda === 'tender' ? 1 : 0;
+    emit(world, { type: 'ending', sceneId: ending.id });
+  }
+  if (world.events.length > 0) world.transport.send({ kind: 'events', tick: state.meta.tick, events: world.events });
+  return world.events;
+}

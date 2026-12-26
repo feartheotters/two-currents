@@ -1,0 +1,21 @@
+/* ================================================================== */
+/*  Registers the game's content with the engine's registries:         */
+/*  affordances from the data table, the built-in interactions, and    */
+/*  every scene file. Import this once before running a world.         */
+/* ================================================================== */
+
+import { AFFORDANCE_TABLE } from '../data/affordances';
+import '../data/scenes';
+import { registerAffordance } from './affordances';
+import { registerBuiltInInteractions } from './interactions';
+
+let registered = false;
+
+export function registerContent(): void {
+  if (registered) return;
+  registered = true;
+  AFFORDANCE_TABLE.forEach(registerAffordance);
+  registerBuiltInInteractions();
+}
+
+registerContent();

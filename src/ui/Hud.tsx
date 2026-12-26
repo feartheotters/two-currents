@@ -1,0 +1,82 @@
+/* Heads-up display: clock, water, stats, toasts and the touch buttons. */
+
+import { actions } from '../app/game';
+import { useUi } from '../app/store';
+import { RULES } from '../data/rules';
+import { UI } from '../data/ui';
+import { CHIP, ROUND } from './styles';
+
+function clockText(hour: number): string {
+  const whole = Math.floor(hour);
+  return `${String(whole).padStart(2, '0')}:${String(Math.floor((hour - whole) * 60)).padStart(2, '0')}`;
+}
+
+function Meter({ value, max, tone }: { value: number; max: number; tone: string }) {
+  return (
+    <span className="inline-block h-1.5 w-16 overflow-hidden rounded-full bg-earth-line/60 align-middle">
+      <span className={`block h-full ${tone}`} style={{ width: `${Math.max(0, Math.min(1, value / max)) * 100}%` }} />
+    </span>
+  );
+}
+
+const ROUTE_TONE = { open: 'text-jade', wading: 'text-terracotta-light', closed: 'text-parchment-dark/50 line-through' } as const;
+
+export function Hud() {
+  const hud = useUi((ui) => ui.hud);
+  const focus = useUi((ui) => ui.focus);
+  const toasts = useUi((ui) => ui.toasts);
+  const touch = useUi((ui) => ui.touch);
+  const sprint = useUi((ui) => ui.sprint);
+  const wheel = useUi((ui) => ui.wheel);
+  const covered = useUi((ui) => ui.ending !== null || ui.panel !== null);
+  if (!hud) return null;
+  return (
+    <>
+      <div className="absolute left-2 top-2 flex max-w-[70vw] flex-col items-start gap-1.5">
+        <div className={CHIP}>
+          <span className="font-semibold">{UI.day} {hud.day}</span> · {clockText(hud.hour)}
+          <span className="ml-2 text-river-light">≈</span> <Meter value={hud.waterLevel} max={hud.waterPeak} tone="bg-river-light" />
+        </div>
+        <div className={CHIP}>
+          <span title="Trail resonance">◆ {hud.resonance}/{RULES.resonanceGoal}</span>
+          <span className="ml-2" title="Community trust">♥ {hud.trust}</span>
+          <span className="ml-2" title="Endurance">⚡ <Meter value={hud.endurance} max={10} tone={hud.endurance < 3 ? 'bg-terracotta-light' : 'bg-jade'} /></span>
+        </div>
+        <div className={`${CHIP} hidden sm:block`}>
+          {hud.routes.map((route) => (
+            <span key={route.id} className={`mr-2 ${ROUTE_TONE[route.status]}`}>{UI.routeNames[route.id]}</span>
+          ))}
+        </div>
+        <div className="px-1 font-ui text-[11px] text-parchment/80 drop-shadow">{hud.place}{hud.mode !== 'foot' ? ` · ${hud.mode}` : ''}</div>
+      </div>
+
+      <div className="absolute right-2 top-2 flex gap-1.5">
+        <button aria-label={UI.journal} onClick={() => actions.openPanel('journal')} className={`${ROUND} h-10 w-10 text-base`}>✎</button>
+        <button aria-label={UI.pack} onClick={() => actions.openPanel('pack')} className={`${ROUND} h-10 w-10 text-base`}>◉</button>
+        <button aria-label={UI.menu} onClick={() => actions.openPanel('pause')} className={`${ROUND} h-10 w-10 text-base`}>☰</button>
+      </div>
+
+      <div className="absolute left-1/2 top-14 flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col items-center gap-1.5" aria-live="polite">
+        {toasts.map((toast) => (
+          <div key={toast.id} className="rounded-xl border border-earth-line/70 bg-earth/85 px-3 py-1.5 text-center font-display text-sm text-parchment shadow-lg backdrop-blur-sm">{toast.text}</div>
+        ))}
+      </div>
+
+      {focus && !wheel && !touch && !covered && (
+        <div className="absolute bottom-6 left-1/2 -translate-x-1/2">
+          <div className={CHIP}><kbd className="mr-1 rounded border border-earth-line px-1 font-semibold">E</kbd>{focus.action} · {focus.label}</div>
+        </div>
+      )}
+
+      {touch && !covered && (
+        <div className="absolute bottom-5 right-3 flex flex-col items-end gap-3">
+          <button aria-label={UI.run} onClick={() => actions.toggleSprint()} className={`${ROUND} h-12 w-12 text-xs ${sprint ? 'border-jade text-jade' : ''}`}>{UI.run}</button>
+          <div className="flex items-end gap-3">
+            <button aria-label={UI.act} disabled={!focus} onClick={() => actions.interact()} className={`${ROUND} h-16 min-w-16 px-3 text-xs font-semibold ${focus ? 'border-terracotta-light bg-terracotta/80' : 'opacity-40'}`}>{focus ? focus.action : UI.act}</button>
+            <button aria-label={UI.jump} onClick={() => actions.jump()} className={`${ROUND} h-16 w-16 text-xs`}>{UI.jump}</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,103 @@
+/* ================================================================== */
+/*  The 3D view. Owns the renderer, scene and camera, builds the       */
+/*  world's meshes from the sim's layout, and draws the sim's state    */
+/*  each frame. It never changes simulation state.                     */
+/* ================================================================== */
+
+import * as THREE from 'three';
+import type { GameState } from '../sim/types';
+import { loadAssets, type Assets } from './assets';
+import { CameraRig } from './cameraRig';
+import { initCharacterFactory } from './character';
+import { CharacterLayer } from './characters';
+import { createSky, type Sky } from './sky';
+import { createTerrain } from './terrainMesh';
+import { createWater, type Water } from './waterMesh';
+import { createSettlements, type Settlements } from './buildings';
+import { createFlora, type Flora } from './flora';
+import { createFauna, type Fauna } from './fauna';
+
+export interface Quality {
+  pixelRatio: number;
+  shadowSize: number;
+  anisotropy: number;
+}
+
+export function pickQuality(): Quality {
+  const coarse = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 700;
+  return coarse ? { pixelRatio: Math.min(window.devicePixelRatio, 1.5), shadowSize: 1024, anisotropy: 2 } : { pixelRatio: Math.min(window.devicePixelRatio, 2), shadowSize: 2048, anisotropy: 8 };
+}
+
+export interface View {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  rig: CameraRig;
+  sky: Sky;
+  water: Water;
+  characters: CharacterLayer;
+  settlements: Settlements;
+  flora: Flora;
+  fauna: Fauna;
+  assets: Assets;
+  /** Draws one frame of the given state. The caller has already placed the camera. */
+  render(state: GameState, dt: number, time: number): void;
+  resize(): void;
+}
+
+function createRenderer(canvas: HTMLCanvasElement, quality: Quality): THREE.WebGLRenderer {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(quality.pixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.92;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  return renderer;
+}
+
+export async function createView(canvas: HTMLCanvasElement): Promise<View> {
+  const quality = pickQuality();
+  const renderer = createRenderer(canvas, quality);
+  const assets = await loadAssets(Math.min(quality.anisotropy, renderer.capabilities.getMaxAnisotropy()));
+  initCharacterFactory(assets);
+
+  const scene = new THREE.Scene();
+  const rig = new CameraRig(window.innerWidth / window.innerHeight);
+  const sky = createSky(scene, quality.shadowSize);
+  const water = createWater();
+  scene.add(createTerrain(assets), water.mesh);
+  const settlements = createSettlements(scene, assets);
+  const flora = createFlora(scene, assets);
+  const fauna = createFauna(scene);
+  const characters = new CharacterLayer(scene);
+
+  const view: View = {
+    renderer,
+    scene,
+    rig,
+    sky,
+    water,
+    characters,
+    settlements,
+    flora,
+    fauna,
+    assets,
+    render(state, dt, time) {
+      const hour = state.clock.hours % 24;
+      sky.update(hour, rig.focus);
+      water.update(state.world.waterLevel, time, sky.sunDir, sky.sunColor, sky.skyColor);
+      settlements.update(state, rig.camera, sky.daylight, time);
+      flora.update(state.world.waterLevel);
+      fauna.update(state, time, dt, hour);
+      characters.update(state, rig.camera, dt);
+      renderer.render(scene, rig.camera);
+    },
+    resize() {
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      rig.resize(window.innerWidth / window.innerHeight);
+    },
+  };
+  view.resize();
+  return view;
+}

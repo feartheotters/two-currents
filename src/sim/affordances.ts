@@ -1,0 +1,140 @@
+/* ================================================================== */
+/*  Affordances: what can be done to a target. Which affordances a     */
+/*  target offers is data (data/affordances.ts): object types plus a   */
+/*  small rule vocabulary. What an affordance does is an interaction   */
+/*  handler, registered by id.                                         */
+/* ================================================================== */
+
+import { RULES } from '../data/rules';
+import { canPlaceClue, unreadClueAt } from './clues';
+import { findObject } from './layout';
+import { canFloat } from './water';
+import type { AgentState, CharId, GameState, ObjectType, WorldEvent } from './types';
+
+/* ------------------------------ Targets ---------------------------- */
+
+export interface Target {
+  id: string;
+  type: ObjectType;
+  label: string;
+  sublabel: string;
+  x: number;
+  y: number;
+  z: number;
+  standX: number;
+  standZ: number;
+  agent: AgentState | null;
+}
+
+/** Looks up anything targetable: a resident, the companion, or a world object. */
+export function describeTarget(state: GameState, id: string, heightAt: (x: number, z: number) => number): Target | null {
+  const agent = state.agents[id];
+  if (agent) {
+    return { id, type: 'npc', label: agent.name, sublabel: agent.role, x: agent.body.x, y: agent.body.y + 1.5, z: agent.body.z, standX: agent.body.x, standZ: agent.body.z, agent };
+  }
+  const object = findObject(id);
+  if (!object) return null;
+  const canoe = state.canoes[id];
+  const x = canoe ? canoe.x : object.x;
+  const z = canoe ? canoe.z : object.z;
+  const baseY = canoe ? Math.max(state.world.waterLevel, heightAt(x, z)) : heightAt(x, z);
+  return { id, type: object.type, label: object.label, sublabel: '', x, y: baseY + object.lift, z, standX: canoe ? x : object.standX, standZ: canoe ? z : object.standZ, agent: null };
+}
+
+/* ----------------------------- Rule data --------------------------- */
+
+/** Conditions an affordance can ask for. Every field present must hold. */
+export interface AffordanceRule {
+  /** The actor carries at least one item. */
+  anyItem?: boolean;
+  /** 'free': the actor has no sign here yet. 'unread': the partner's unread sign is here. */
+  clue?: 'free' | 'unread';
+  /** Whether the actor is in a canoe. */
+  aboard?: boolean;
+  /** The canoe has enough water under it. */
+  afloat?: boolean;
+  /** Target NPC's feeling toward the actor is at least this. */
+  relationshipMin?: number;
+  /** Actor's endurance is below its maximum. */
+  tired?: boolean;
+}
+
+export interface AffordanceDef {
+  id: string;
+  label: string;
+  /** One or two characters drawn on the wheel. */
+  glyph: string;
+  targets: ObjectType[];
+  rule?: AffordanceRule;
+  /** Id of the interaction handler to run on arrival. */
+  interaction: string;
+  /** Asks the wheel for a second pick: 'item' lists the pack, 'meaning' lists sign meanings. */
+  ask?: 'item' | 'meaning';
+  /** How close the actor must stand. Defaults to the global interact range. */
+  range?: number;
+}
+
+/* ----------------------------- Registries -------------------------- */
+
+const AFFORDANCES = new Map<string, AffordanceDef>();
+
+export function registerAffordance(definition: AffordanceDef): void {
+  AFFORDANCES.set(definition.id, definition);
+}
+
+export function getAffordance(id: string): AffordanceDef | undefined {
+  return AFFORDANCES.get(id);
+}
+
+export function listAffordances(): AffordanceDef[] {
+  return [...AFFORDANCES.values()];
+}
+
+export interface InteractionContext {
+  state: GameState;
+  actor: AgentState;
+  /** The lover doing it. Interactions are only run for the two lovers. */
+  charId: CharId;
+  target: Target;
+  /** The second pick from the wheel, if the affordance asked for one. */
+  arg: string | null;
+  emit(event: WorldEvent): void;
+}
+
+export type InteractionHandler = (context: InteractionContext) => void;
+
+const INTERACTIONS = new Map<string, InteractionHandler>();
+
+export function registerInteraction(id: string, handler: InteractionHandler): void {
+  INTERACTIONS.set(id, handler);
+}
+
+export function getInteraction(id: string): InteractionHandler | undefined {
+  return INTERACTIONS.get(id);
+}
+
+/* ---------------------------- Availability ------------------------- */
+
+function rulePasses(state: GameState, actor: AgentState, charId: CharId, target: Target, rule?: AffordanceRule): boolean {
+  if (!rule) return true;
+  const record = state.characters[charId];
+  if (rule.anyItem && record.inventory.length === 0) return false;
+  if (rule.clue === 'free' && !canPlaceClue(state, charId, target.id)) return false;
+  if (rule.clue === 'unread' && !unreadClueAt(state, charId, target.id)) return false;
+  if (rule.aboard !== undefined && (actor.body.canoeId === target.id) !== rule.aboard) return false;
+  if (rule.afloat && !canFloat(target.x, target.z, state.world.waterLevel)) return false;
+  if (rule.relationshipMin !== undefined && (target.agent?.relationships[actor.id] ?? 0) < rule.relationshipMin) return false;
+  if (rule.tired && record.stats.endurance >= 10) return false;
+  return true;
+}
+
+/** The affordances valid right now for one actor on one target, in registration order. */
+export function affordancesFor(state: GameState, actor: AgentState, target: Target): AffordanceDef[] {
+  const charId = actor.charId;
+  if (!charId) return [];
+  return listAffordances().filter((entry) => entry.targets.includes(target.type) && rulePasses(state, actor, charId, target, entry.rule));
+}
+
+export function reachOf(affordance: AffordanceDef): number {
+  return affordance.range ?? RULES.interactRange;
+}

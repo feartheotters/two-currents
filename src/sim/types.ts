@@ -1,0 +1,257 @@
+/* ================================================================== */
+/*  Shared types for the simulation. No logic lives here.              */
+/* ================================================================== */
+
+/* ---------------------------- Identifiers -------------------------- */
+
+export type CharId = 'yara' | 'kaue';
+export type Variant = 'masc' | 'fem';
+export type LayerId = 'head' | 'torso' | 'legs' | 'feet' | 'adornment';
+export type Heat = 'plain' | 'warm';
+export type Phase = 'menu' | 'playing' | 'ended';
+export type MoveMode = 'foot' | 'swim' | 'canoe';
+export type Settlement = 'ita_mirim' | 'igapo_acu';
+export type EndingId = 'ending_a' | 'ending_b' | 'ending_c';
+export type Coda = 'tender' | 'aching';
+export type ClueType = 'buriti_knot' | 'painted_potsherd' | 'bark_spiral';
+export type ClueMeaning = 'by_water' | 'by_ridge' | 'wait_samauma';
+export type ActNumber = 0 | 1 | 2 | 3;
+export type JournalKind = 'note' | 'sign' | 'rumor' | 'event';
+
+export const CHAR_IDS: readonly CharId[] = ['yara', 'kaue'];
+export const LAYER_IDS: readonly LayerId[] = ['head', 'torso', 'legs', 'feet', 'adornment'];
+
+/** Animation states. The view maps each one to a clip and crossfades between them. */
+export type AnimKey =
+  | 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'fall' | 'swim' | 'swimIdle'
+  | 'sit' | 'sitTalk' | 'talk' | 'gesture' | 'interact' | 'pickup' | 'work' | 'harvest'
+  | 'foldArms' | 'carry' | 'eat' | 'paddle';
+
+/* ------------------------------ Bodies ----------------------------- */
+
+export interface Body {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  /** Facing. The forward vector is (sin yaw, cos yaw). */
+  yaw: number;
+  grounded: boolean;
+  mode: MoveMode;
+  /** Seconds since the body last stood on something. */
+  airTime: number;
+  /** Seconds left in which a jump press still counts. */
+  jumpBuffer: number;
+  canoeId: string | null;
+}
+
+/** What a body is asked to do this tick. The motor turns it into movement. */
+export interface MoveCommand {
+  /** World-space direction, length 0..1. */
+  dirX: number;
+  dirZ: number;
+  sprint: boolean;
+  jump: boolean;
+  jumpHeld: boolean;
+  /** Top ground speed for this body at full stick. */
+  speed: number;
+}
+
+/* ----------------------------- Appearance -------------------------- */
+
+export type LayerState = Record<LayerId, string | null>;
+
+export interface AppearanceRecord {
+  layers: LayerState;
+  /** When true, torso, legs and feet garments are not shown. The layers keep their pieces. */
+  undressed: boolean;
+  skin: string;
+  hair: string;
+  hairStyle: 'short' | 'bun' | 'long' | 'cropped';
+  scale: number;
+}
+
+/* ------------------------------ Agents ----------------------------- */
+
+export interface Needs {
+  rest: number;
+  hunger: number;
+  social: number;
+}
+
+export interface Task {
+  kind: 'idle' | 'wander' | 'goto' | 'work' | 'rest' | 'eat' | 'chat' | 'greet' | 'sleep' | 'travel' | 'wait';
+  /** Sim seconds at which the task ends by itself. */
+  until: number;
+  /** Animation to hold once the agent has arrived. */
+  anim: AnimKey;
+  targetId: string | null;
+  /** Where the task happens. The agent walks there first. */
+  x: number;
+  z: number;
+  arrived: boolean;
+}
+
+export interface Speech {
+  proseId: string;
+  vars: Record<string, string>;
+  until: number;
+}
+
+export interface PendingAct {
+  affordanceId: string;
+  targetId: string;
+}
+
+export interface AgentState {
+  id: string;
+  kind: 'player' | 'companion' | 'resident';
+  charId: CharId | null;
+  name: string;
+  variant: Variant;
+  settlement: Settlement;
+  role: string;
+  /** Object id of the home building's rest spot. */
+  homeId: string;
+  /** Object id of the daytime work spot. */
+  workId: string;
+  body: Body;
+  anim: AnimKey;
+  appearance: AppearanceRecord;
+  needs: Needs;
+  /** Feeling toward other agents by id, -100..100. */
+  relationships: Record<string, number>;
+  task: Task;
+  /** Flat list of waypoints: x0, z0, x1, z1, ... */
+  path: number[];
+  pathIndex: number;
+  /** An affordance to perform once the walk-to finishes. */
+  pending: PendingAct | null;
+  speech: Speech | null;
+  greetReadyAt: number;
+  stuckFor: number;
+  /** Last place and time this agent noticed the companion, for rumours. */
+  sighting: { hours: number; x: number; z: number } | null;
+}
+
+/* ------------------------------ World ------------------------------ */
+
+export interface Clue {
+  id: string;
+  anchorId: string;
+  author: CharId;
+  type: ClueType;
+  meaning: ClueMeaning;
+  /** Clock hours when it was placed. */
+  placedAt: number;
+  discovered: boolean;
+}
+
+export interface JournalEntry {
+  id: number;
+  hours: number;
+  kind: JournalKind;
+  proseId: string;
+  vars: Record<string, string>;
+}
+
+export interface CharacterRecord {
+  stats: { endurance: number; [key: string]: number };
+  personal: { longing: number; warmth: number; [key: string]: number };
+  inventory: string[];
+}
+
+export interface EndingResolution {
+  id: EndingId;
+  converged: boolean;
+  coda: Coda;
+}
+
+export interface GameMeta {
+  version: 2;
+  seed: number;
+  rngState: number;
+  /** Identifies this playthrough. Saves are keyed by it; co-op will share it. */
+  sessionId: string;
+  tick: number;
+  journalSeq: number;
+  spawnSeq: number;
+}
+
+export interface GameState {
+  meta: GameMeta;
+  config: { content: { heat: Heat } };
+  phase: Phase;
+  playerChar: CharId | null;
+  clock: {
+    /** Hours since midnight of day 1. */
+    hours: number;
+    /** Sim seconds elapsed. */
+    seconds: number;
+    /** Time multiplier: 1 normally, higher while resting. */
+    speed: number;
+  };
+  world: { trailResonance: number; communityTrust: number; waterLevel: number; [key: string]: number };
+  characters: Record<CharId, CharacterRecord>;
+  agents: Record<string, AgentState>;
+  clues: Clue[];
+  canoes: Record<string, { x: number; z: number; yaw: number; riderId: string | null }>;
+  journal: JournalEntry[];
+  gallery: string[];
+  flags: Record<string, number>;
+  ending: EndingResolution | null;
+}
+
+/* ------------------------- Intents and events ---------------------- */
+
+/** One tick of player control. Local input and (later) a remote peer both produce this. */
+export interface InputIntent {
+  /** x: strafe right, y: forward. Length 0..1. */
+  move: { x: number; y: number };
+  /** Camera yaw and pitch the movement is relative to. */
+  look: { yaw: number; pitch: number };
+  jump: boolean;
+  sprint: boolean;
+  /** Pressed "interact" this tick: act on the focused target with its first affordance. */
+  interact: boolean;
+  /** Id of the target under the reticle, if any. */
+  focus: string | null;
+  /** A specific affordance picked from the wheel. */
+  affordance: { targetId: string; affordanceId: string; arg?: string } | null;
+}
+
+export interface WorldEvent {
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest';
+  agentId?: string;
+  targetId?: string;
+  proseId?: string;
+  sceneId?: string;
+  vars?: Record<string, string>;
+  value?: number;
+}
+
+/* --------------------------- World objects ------------------------- */
+
+export type ObjectType =
+  | 'npc' | 'post' | 'doorframe' | 'hearth' | 'hammock' | 'canoe' | 'clue'
+  | 'acai' | 'cacao' | 'peach_palm' | 'manioc' | 'workspot' | 'flood_marker';
+
+/** Something in the world that can be targeted. NPCs become targets through their agent. */
+export interface WorldObject {
+  id: string;
+  type: ObjectType;
+  x: number;
+  z: number;
+  /** Height of the interaction point above the ground. */
+  lift: number;
+  yaw: number;
+  /** Where to stand to use it. */
+  standX: number;
+  standZ: number;
+  label: string;
+  settlement: Settlement | null;
+  /** Free-form data for the object type: building id, work role, item given. */
+  tag: string;
+}

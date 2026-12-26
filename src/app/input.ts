@@ -1,0 +1,198 @@
+/* ================================================================== */
+/*  Input. Keyboard, mouse and touch are gathered here and turned      */
+/*  into one InputIntent per frame. Nothing else reads raw input: the  */
+/*  controller only ever sees intents, so a remote intent can stand    */
+/*  in for a local one.                                                */
+/* ================================================================== */
+
+import { CAMERA } from '../data/rules';
+import type { InputIntent } from '../sim/types';
+
+const STICK_RADIUS = 56;
+const TAP_SLOP = 9;
+const TAP_MS = 380;
+
+interface Pointer {
+  id: number;
+  role: 'stick' | 'look';
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastY: number;
+  startedAt: number;
+  travelled: number;
+}
+
+export interface StickView {
+  active: boolean;
+  originX: number;
+  originY: number;
+  x: number;
+  y: number;
+}
+
+export class Input {
+  yaw = 0;
+  pitch: number = CAMERA.pitch;
+  distance: number = CAMERA.distance;
+  /** Last pointer position over the canvas, for hover picking. Null on touch. */
+  hover: { x: number; y: number } | null = null;
+  readonly stick: StickView = { active: false, originX: 0, originY: 0, x: 0, y: 0 };
+  /** Called for a click or tap that was not a drag. */
+  onPick: (x: number, y: number) => void = () => undefined;
+  /** Called when the interact key is pressed. */
+  onInteractKey: () => void = () => undefined;
+  enabled = true;
+
+  private readonly keys = new Set<string>();
+  private readonly pointers = new Map<number, Pointer>();
+  private jumpQueued = false;
+  private jumpHoldUntil = 0;
+  private sprintLatch = false;
+  private pendingAffordance: InputIntent['affordance'] = null;
+  private pendingInteract = false;
+
+  constructor(private readonly element: HTMLElement) {
+    element.addEventListener('pointerdown', this.onDown);
+    element.addEventListener('pointermove', this.onMove);
+    element.addEventListener('pointerup', this.onUp);
+    element.addEventListener('pointercancel', this.onUp);
+    element.addEventListener('pointerleave', () => (this.hover = null));
+    element.addEventListener('wheel', this.onWheel, { passive: true });
+    element.addEventListener('contextmenu', (event) => event.preventDefault());
+    // Stops the browser sending a mouse click after each tap; that click would land on whatever the tap just opened.
+    for (const type of ['touchstart', 'touchend'] as const) element.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', (event) => this.keys.delete(event.code));
+    window.addEventListener('blur', () => this.keys.clear());
+  }
+
+  /* ---------------------------- Pointers --------------------------- */
+
+  private onDown = (event: PointerEvent): void => {
+    const touch = event.pointerType === 'touch';
+    const stickFree = ![...this.pointers.values()].some((pointer) => pointer.role === 'stick');
+    const role: Pointer['role'] = touch && stickFree && event.clientX < window.innerWidth * 0.45 && event.clientY > window.innerHeight * 0.35 ? 'stick' : 'look';
+    this.pointers.set(event.pointerId, { id: event.pointerId, role, startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY, startedAt: event.timeStamp, travelled: 0 });
+    this.element.setPointerCapture(event.pointerId);
+    if (role === 'stick') Object.assign(this.stick, { active: true, originX: event.clientX, originY: event.clientY, x: 0, y: 0 });
+  };
+
+  private onMove = (event: PointerEvent): void => {
+    if (event.pointerType !== 'touch') this.hover = { x: event.clientX, y: event.clientY };
+    const pointer = this.pointers.get(event.pointerId);
+    if (!pointer) return;
+    const dx = event.clientX - pointer.lastX;
+    const dy = event.clientY - pointer.lastY;
+    pointer.lastX = event.clientX;
+    pointer.lastY = event.clientY;
+    pointer.travelled += Math.abs(dx) + Math.abs(dy);
+    if (pointer.role === 'stick') {
+      const sx = (event.clientX - pointer.startX) / STICK_RADIUS;
+      const sy = (event.clientY - pointer.startY) / STICK_RADIUS;
+      const length = Math.max(1, Math.hypot(sx, sy));
+      this.stick.x = sx / length;
+      this.stick.y = sy / length;
+      return;
+    }
+    if (pointer.travelled < TAP_SLOP || !this.enabled) return;
+    const sensitivity = event.pointerType === 'touch' ? CAMERA.touchSensitivity : CAMERA.mouseSensitivity;
+    this.yaw -= dx * sensitivity;
+    this.pitch = Math.min(CAMERA.maxPitch, Math.max(CAMERA.minPitch, this.pitch + dy * sensitivity));
+  };
+
+  private onUp = (event: PointerEvent): void => {
+    const pointer = this.pointers.get(event.pointerId);
+    this.pointers.delete(event.pointerId);
+    if (!pointer) return;
+    if (pointer.role === 'stick') {
+      Object.assign(this.stick, { active: false, x: 0, y: 0 });
+      return;
+    }
+    // Event times, not handler times: a slow frame must not turn a tap into a hold.
+    const tapped = pointer.travelled < TAP_SLOP && event.timeStamp - pointer.startedAt < TAP_MS;
+    if (tapped && event.type === 'pointerup') this.onPick(event.clientX, event.clientY);
+  };
+
+  private onWheel = (event: WheelEvent): void => {
+    this.zoom(event.deltaY * 0.004);
+  };
+
+  zoom(delta: number): void {
+    this.distance = Math.min(CAMERA.maxDistance, Math.max(CAMERA.minDistance, this.distance * (1 + delta)));
+  }
+
+  /* ---------------------------- Keyboard --------------------------- */
+
+  private onKeyDown = (event: KeyboardEvent): void => {
+    const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement;
+    if (typing) return;
+    this.keys.add(event.code);
+    if (event.code === 'Space') {
+      this.jumpQueued = true;
+      event.preventDefault();
+    }
+    if (event.code === 'KeyE' && !event.repeat) this.onInteractKey();
+  };
+
+  private axis(negative: string[], positive: string[]): number {
+    const has = (codes: string[]) => codes.some((code) => this.keys.has(code));
+    return (has(positive) ? 1 : 0) - (has(negative) ? 1 : 0);
+  }
+
+  /* --------------------------- UI buttons -------------------------- */
+
+  /** A tap on the jump button counts as a short hold, so the jump reaches full height. */
+  pressJump(): void {
+    this.jumpQueued = true;
+    this.jumpHoldUntil = performance.now() + 260;
+  }
+
+  toggleSprint(): boolean {
+    this.sprintLatch = !this.sprintLatch;
+    return this.sprintLatch;
+  }
+
+  /** Queues an affordance picked on the wheel. */
+  chooseAffordance(targetId: string, affordanceId: string, arg?: string): void {
+    this.pendingAffordance = { targetId, affordanceId, arg };
+  }
+
+  /** Queues "do the obvious thing" on the focused target. */
+  pressInteract(): void {
+    this.pendingInteract = true;
+  }
+
+  /* ----------------------------- Intent ---------------------------- */
+
+  /** The intent for this frame. One-shot presses are consumed. */
+  buildIntent(focusId: string | null, dt: number): InputIntent {
+    const turn = this.axis(['ArrowLeft', 'KeyQ'], ['ArrowRight']);
+    if (this.enabled) this.yaw -= turn * 2.2 * dt;
+    let x = this.axis(['KeyA'], ['KeyD']);
+    let y = this.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']);
+    if (x === 0 && y === 0 && this.stick.active) {
+      x = this.stick.x;
+      y = -this.stick.y;
+    }
+    const length = Math.hypot(x, y);
+    if (length > 1) {
+      x /= length;
+      y /= length;
+    }
+    const held = this.keys.has('Space') || performance.now() < this.jumpHoldUntil;
+    const intent: InputIntent = {
+      move: this.enabled ? { x, y } : { x: 0, y: 0 },
+      look: { yaw: this.yaw, pitch: this.pitch },
+      jump: this.enabled && (this.jumpQueued || held),
+      sprint: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.sprintLatch,
+      interact: this.pendingInteract,
+      focus: focusId,
+      affordance: this.pendingAffordance,
+    };
+    this.jumpQueued = false;
+    this.pendingInteract = false;
+    this.pendingAffordance = null;
+    return intent;
+  }
+}

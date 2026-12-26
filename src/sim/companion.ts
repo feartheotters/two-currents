@@ -1,0 +1,190 @@
+/* ================================================================== */
+/*  The companion: the lover the player did not choose. Simulated by   */
+/*  the same motor, nav and tasks as everyone else. It travels to the  */
+/*  island by its own road, leaves signs on the way, finds the         */
+/*  player's signs, camps at night, and waits at the samaúma.          */
+/* ================================================================== */
+
+import { ROUTES } from '../data/places';
+import { LOVERS } from '../data/residents';
+import { MOTOR } from '../data/rules';
+import { canPlaceClue, discoverCluesNear, isAnchor, placeClue } from './clues';
+import { NO_MOVE, horizontalSpeed } from './controller';
+import { findObject, getLayout } from './layout';
+import { clearPath, distanceTo, followPoints, hasPath, steerAlongPath, walkTo } from './mover';
+import { nearestPassable } from './nav';
+import { chance, draw } from './rng';
+import { flagKey } from './stats';
+import { idleTask, standingHeight } from './state';
+import { addJournal, emit, hourOfDay, type World } from './world';
+import type { AgentState, CharId, ClueMeaning, GameState, MoveCommand } from './types';
+
+/** One stop on the companion's road. */
+export type Leg =
+  | { kind: 'visit'; objectId: string }
+  | { kind: 'paddle'; canoeId: string; routeId: string };
+
+const TRAVEL_SPEED = 2.4;
+const DEPART_HOUR: Record<CharId, number> = { kaue: 6.4, yara: 8.5 };
+const CAMP_FROM = 19.5;
+const CAMP_UNTIL = 5.5;
+const CLUE_CHANCE = 0.65;
+const NOTICE_RADIUS = 8;
+
+/* ------------------------------- Plan ------------------------------ */
+
+function postsOf(routeId: string): Leg[] {
+  return getLayout()
+    .objects.filter((object) => object.id.startsWith(`${routeId}_post_`))
+    .map((object): Leg => ({ kind: 'visit', objectId: object.id }));
+}
+
+/** The road each lover takes when simulated. */
+export function companionPlan(charId: CharId): Leg[] {
+  if (charId === 'kaue') {
+    return [{ kind: 'visit', objectId: 'east_gate_post' }, ...postsOf('ridge'), ...postsOf('ford'), { kind: 'visit', objectId: 'island_post' }, { kind: 'visit', objectId: 'island_fire' }];
+  }
+  return [
+    { kind: 'visit', objectId: 'landing_post' },
+    { kind: 'visit', objectId: 'pier_post' },
+    { kind: 'paddle', canoeId: 'canoe_port_b', routeId: 'river_run' },
+    { kind: 'visit', objectId: 'island_root' },
+    { kind: 'visit', objectId: 'island_fire' },
+  ];
+}
+
+function legIndex(state: GameState, charId: CharId): number {
+  return state.flags[flagKey(charId, 'leg')] ?? 0;
+}
+
+/** How far along its road the companion is, 0..1. */
+export function companionProgress(state: GameState, charId: CharId): number {
+  return Math.min(1, legIndex(state, charId) / companionPlan(charId).length);
+}
+
+/* ------------------------------ Signs ------------------------------ */
+
+function meaningFor(world: World, charId: CharId): ClueMeaning {
+  return chance(world.state.meta, 0.2) ? 'wait_samauma' : LOVERS[charId].routeMeaning;
+}
+
+function leaveSign(world: World, agent: AgentState, charId: CharId, anchorId: string, always: boolean): void {
+  if (!isAnchor(anchorId) || !canPlaceClue(world.state, charId, anchorId)) return;
+  if (!always && !chance(world.state.meta, CLUE_CHANCE)) return;
+  const clue = placeClue(world.state, charId, anchorId, meaningFor(world, charId));
+  if (clue) emit(world, { type: 'clue_placed', agentId: agent.id, targetId: anchorId });
+}
+
+function noticeSigns(world: World, agent: AgentState, charId: CharId): void {
+  const found = discoverCluesNear(world.state, charId, agent.body.x, agent.body.z, NOTICE_RADIUS);
+  for (const clue of found) {
+    if (clue.meaning === 'wait_samauma') world.state.flags[flagKey(charId, 'hurry')] = 1;
+    addJournal(world.state, 'sign', 'journal_sign_answered', { partner: agent.name });
+    emit(world, { type: 'clue_found', agentId: agent.id, targetId: clue.anchorId, proseId: 'toast_sign_answered', vars: { partner: agent.name } });
+  }
+}
+
+/* ------------------------------ Canoe ------------------------------ */
+
+function board(world: World, agent: AgentState, canoeId: string, routeId: string): void {
+  const canoe = world.state.canoes[canoeId];
+  if (!canoe) return;
+  canoe.riderId = agent.id;
+  agent.body.mode = 'canoe';
+  agent.body.canoeId = canoeId;
+  agent.body.x = canoe.x;
+  agent.body.z = canoe.z;
+  agent.body.vx = 0;
+  agent.body.vz = 0;
+  followPoints(agent, ROUTES[routeId]);
+}
+
+/** Steps out of a canoe onto the nearest ground that can be stood on. */
+export function disembark(world: World, agent: AgentState): boolean {
+  const shore = nearestPassable(agent.body.x, agent.body.z, world.state.world.waterLevel, 'foot', 14);
+  if (!shore) return false;
+  const canoeId = agent.body.canoeId;
+  if (canoeId && world.state.canoes[canoeId]) world.state.canoes[canoeId].riderId = null;
+  agent.body.mode = 'foot';
+  agent.body.canoeId = null;
+  agent.body.x = shore.x;
+  agent.body.z = shore.z;
+  agent.body.y = standingHeight(shore.x, shore.z);
+  agent.body.vx = 0;
+  agent.body.vz = 0;
+  clearPath(agent);
+  return true;
+}
+
+/* ------------------------------ Travel ----------------------------- */
+
+function isNight(state: GameState): boolean {
+  const hour = hourOfDay(state);
+  return hour >= CAMP_FROM || hour < CAMP_UNTIL;
+}
+
+function advance(world: World, charId: CharId): void {
+  world.state.flags[flagKey(charId, 'leg')] = legIndex(world.state, charId) + 1;
+}
+
+function wait(world: World, agent: AgentState, seconds: number, anim: AgentState['task']['anim'] = 'idle'): void {
+  agent.task = { ...idleTask(agent.body.x, agent.body.z), kind: 'wait', anim, until: world.state.clock.seconds + seconds };
+}
+
+function arriveAt(world: World, agent: AgentState, charId: CharId, objectId: string, first: boolean): void {
+  leaveSign(world, agent, charId, objectId, first);
+  const hurry = (world.state.flags[flagKey(charId, 'hurry')] ?? 0) > 0;
+  wait(world, agent, hurry ? 2 : 7 + draw(world.state.meta) * 6, isAnchor(objectId) ? 'interact' : 'idle');
+  advance(world, charId);
+}
+
+function stepVisit(world: World, agent: AgentState, charId: CharId, objectId: string, index: number): void {
+  const object = findObject(objectId);
+  if (!object) return advance(world, charId);
+  if (distanceTo(agent, object.standX, object.standZ) < 1.2) return arriveAt(world, agent, charId, objectId, index === 0);
+  if (hasPath(agent)) return;
+  if (!walkTo(agent, object.standX, object.standZ, world.state.world.waterLevel)) wait(world, agent, 6, 'foldArms');
+}
+
+function stepPaddle(world: World, agent: AgentState, charId: CharId, leg: Extract<Leg, { kind: 'paddle' }>): void {
+  const canoe = world.state.canoes[leg.canoeId];
+  if (!canoe) return advance(world, charId);
+  if (agent.body.mode !== 'canoe') {
+    if (Math.hypot(canoe.x - agent.body.x, canoe.z - agent.body.z) < 4.5) return board(world, agent, leg.canoeId, leg.routeId);
+    if (!hasPath(agent) && !walkTo(agent, canoe.x, canoe.z, world.state.world.waterLevel)) wait(world, agent, 6, 'foldArms');
+    return;
+  }
+  const stalled = horizontalSpeed(agent.body) < 0.2;
+  agent.stuckFor = stalled ? agent.stuckFor + 1 / 60 : 0;
+  if ((!hasPath(agent) || agent.stuckFor > 1.5) && disembark(world, agent)) advance(world, charId);
+}
+
+/* ------------------------------ Entry ------------------------------ */
+
+/** One tick of the companion's journey. Returns how it wants to move. */
+export function updateCompanion(world: World, agent: AgentState, dt: number): MoveCommand {
+  const { state } = world;
+  const charId = agent.charId as CharId;
+  const plan = companionPlan(charId);
+  const index = legIndex(state, charId);
+  if (state.meta.tick % 30 === 0) noticeSigns(world, agent, charId);
+
+  const waiting = agent.task.kind === 'wait' && state.clock.seconds < agent.task.until;
+  const done = index >= plan.length;
+  if (done) {
+    if (!waiting) agent.task = { ...idleTask(agent.body.x, agent.body.z), kind: 'rest', anim: 'sit', until: 1e12 };
+    return NO_MOVE;
+  }
+  if (waiting) return NO_MOVE;
+  const notYet = state.clock.hours < DEPART_HOUR[charId] && index === 0;
+  const camping = isNight(state) && agent.body.mode === 'foot';
+  if (notYet || camping) {
+    clearPath(agent);
+    wait(world, agent, 4, camping ? 'sit' : 'idle');
+    return NO_MOVE;
+  }
+  const leg = plan[index];
+  if (leg.kind === 'visit') stepVisit(world, agent, charId, leg.objectId, index);
+  else stepPaddle(world, agent, charId, leg);
+  return hasPath(agent) ? steerAlongPath(agent, agent.body.mode === 'canoe' ? MOTOR.canoeSpeed : TRAVEL_SPEED, dt) : NO_MOVE;
+}

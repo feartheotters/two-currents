@@ -1,0 +1,36 @@
+/* Short messages from the world: toasts, the flood marker, journal lines. */
+
+import type { ProseEntry } from './types';
+
+function note(id: string, mood: ProseEntry['mood'], text: string): ProseEntry {
+  return { id, act: 0, beat: 'world', mood, text };
+}
+
+const entries: ProseEntry[] = [
+  note('toast_no_way', 'tense', 'No way there on foot right now.'),
+  note('toast_clue_left', 'hopeful', 'You leave a sign for {partner}.'),
+  note('toast_sign_answered', 'tender', 'Somewhere on the trail, {partner} has found one of your signs.'),
+  note('journal_sign_answered', 'tender', '{partner} found a sign you left. The trail between you feels shorter.'),
+  note('toast_resting', 'calm', 'You rest. Time runs on. Move to get up.'),
+  note('toast_nothing_to_eat', 'calm', 'Nothing in your pack to eat.'),
+  note('toast_ate', 'calm', 'You eat the {item}. Strength comes back.'),
+  note('toast_picked_clean', 'calm', 'Picked clean. Give it a few hours.'),
+  note('toast_pack_full', 'calm', 'Your pack is full.'),
+  note('toast_foraged', 'calm', 'Gathered: {item}.'),
+  note('toast_trespass', 'tense', 'This is the other town\'s orchard, and no one here vouches for you. They will count it against you.'),
+  note('toast_took_canoe', 'tense', 'You take a port canoe with no friend\'s word. The port will count it against you.'),
+  note('toast_trust_up', 'hopeful', 'A gift across the quarrel. Word of it will travel.'),
+  note('toast_boarded', 'calm', 'You push off.'),
+  note('toast_landed', 'calm', 'You step ashore.'),
+  note('toast_no_shore', 'tense', 'No shore within reach here.'),
+  note('toast_swept_back', 'ominous', 'Out of strength, the current carries you back to where you last stood dry.'),
+  note('toast_saved', 'calm', 'Game saved.'),
+  note('toast_loaded', 'calm', 'Game loaded.'),
+  note('toast_no_save', 'calm', 'No saved game found.'),
+  note('flood_marks_dry', 'calm', 'The water is below the first red band. The causeway is dry.'),
+  note('flood_marks_wading', 'tense', 'The water is past the causeway stones. It can still be waded, slowly.'),
+  note('flood_marks_cut', 'ominous', 'The water is over the third band. The causeway is cut. Canoe or ridge now.'),
+  note('hint_move', 'calm', 'Move with WASD or the left stick. Drag to look. Tap or click a person or object to act.'),
+];
+
+export default entries;
