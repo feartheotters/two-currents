@@ -308,14 +308,14 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 - Shipped build: 5.97 MB single file (limit 10 MB). The realism spike is not in it.
 - Draw calls: 25 to 149 in the views tested (limit 400). PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate was only measured in software WebGL (no GPU in the build machine), so it is not a real-hardware figure.
+- Frame rate: 59.4 fps over the 60-second capture on an iPhone, with the current mannequins. Not measured on a desktop graphics card. See PERF.md.
 
 ## What was checked, and how
 
 - 75 unit tests pass. They cover body metrics, garment fit, the draw-call budget, the capture route, the generated body files, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
-- Not checked: frame rate on real graphics hardware, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
+- Not checked: frame rate on a desktop graphics card, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
 
 ## Known gaps
 

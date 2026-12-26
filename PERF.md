@@ -1,10 +1,30 @@
 # Performance
 
-## Real hardware: UNMEASURED
+## Real hardware
 
-No machine used for this build has a graphics card. These rows stay empty until someone runs the capture on a real device.
+### Phone: measured 26 December 2026
 
-### Phone
+- Device: iPhone. The browser reports only "Apple GPU" and 4 cores, so the exact model is not known.
+- Browser: the Claude app's built-in viewer (WebKit)
+- Screen: 440 x 806 at 3x. The game draws at 1.5x on phones, by design.
+- Bodies: the current mannequins, not the realism spike
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | 17 | 18 | 4 / 5 | 67 (90) | 528k (612k) | 17 (3) |
+| Sprint the same loop | 17 | 17 | 4 / 5 | 43 (110) | 459k (758k) | 17 (3) |
+| Enter a longhouse and look around | 17 | 17 | 4 / 5 | 61 (99) | 538k (732k) | 17 (6) |
+| Whole capture | 17 | 18 | 4 / 5 | 53 (110) | 503k (758k) | 17 (6) |
+
+3,565 frames in 60 seconds, which is 59.4 fps. The walk segment ran at 58.7, the other two at 59.8.
+
+What this does not show
+
+- The screen caps the game at 60 fps, so these times cannot say how much graphics power is left over.
+- At most 6 people were in view, all of them mannequins.
+- The route is the plaza. The middle of the pier is heavier: up to 149 draw calls and 911k triangles. It has not been measured on a phone.
+
+### Desktop: UNMEASURED
 
 Device and browser: UNMEASURED
 
@@ -15,18 +35,7 @@ Device and browser: UNMEASURED
 | Enter a longhouse and look around | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
 | Whole capture | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
 
-### Desktop
-
-Device and browser: UNMEASURED
-
-| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
-|---|---|---|---|---|---|---|
-| Walk the plaza of Itá-Mirim | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Sprint the same loop | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Enter a longhouse and look around | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Whole capture | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-
-### How to fill them in
+### How to run the capture
 
 1. Open the game and start a journey.
 2. Menu, then Dev, then the Performance tab.
@@ -70,7 +79,8 @@ These frame times say nothing about a real phone or PC. They are here to compare
 
 ## What the numbers say
 
-- Our own code takes about 5 ms a frame on a slow 2-core machine. The rest is drawing. So if a real device struggles, look at the drawing first.
+- The current game holds 60 fps on the phone tested, on the plaza route.
+- Our own code takes about 4 ms of the 16.7 ms a frame allows on that phone, and about 5 ms on the 2-core test machine. If a device struggles, look at the drawing first.
 - The heaviest views found are from the middle of the pier: up to 149 draw calls looking one way, and 911k triangles looking another. That came from a sweep of ten places in six directions.
 - The scripted capture uses the plaza of Itá-Mirim. The brief asked for the densest "downtown" view and a building to enter. The plaza is the closest match with both.
 
