@@ -204,10 +204,17 @@ function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], 
   const length = (garment.fitProfile.scales.height ?? 0) * metrics.height;
   const halfX = (metrics.hipWidth * (garment.fitProfile.scales.hipWidth ?? 1)) / 2;
   // Depth is not one of the metrics, so it is read off the body, with the same ease as the width.
-  const hips = sliceAt(template.geometry, joints[thighL].position.y, (x) => Math.abs(x) < metrics.hipWidth * 0.55) ?? { minX: 0, maxX: 0, minZ: -metrics.hipWidth / 3, maxZ: metrics.hipWidth / 3 };
-  const centreZ = (hips.minZ + hips.maxZ) / 2;
-  const halfZ = ((hips.maxZ - hips.minZ) / 2) * (garment.fitProfile.scales.hipWidth ?? 1) + metrics.height * 0.006;
-  const blend = metrics.hipWidth * 0.5;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (let i = 0; i <= 6; i += 1) {
+    const slice = sliceAt(template.geometry, THREE.MathUtils.lerp(joints[thighL].position.y, top, i / 6), (x) => Math.abs(x) < metrics.hipWidth * 0.55);
+    if (!slice) continue;
+    minZ = Math.min(minZ, slice.minZ);
+    maxZ = Math.max(maxZ, slice.maxZ);
+  }
+  const centreZ = (minZ + maxZ) / 2;
+  const halfZ = ((maxZ - minZ) / 2) * (garment.fitProfile.scales.hipWidth ?? 1) + metrics.height * 0.008;
+  const blend = metrics.hipWidth * 0.36;
   const radial = 18;
   const rings = 5;
   const positions: number[] = [];
@@ -221,7 +228,7 @@ function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], 
       const angle = (s / radial) * Math.PI * 2;
       const x = Math.cos(angle) * halfX * grow;
       positions.push(x, top - length * t, centreZ + Math.sin(angle) * halfZ * grow);
-      const swing = t * 0.8;
+      const swing = Math.min(0.96, t * 1.9);
       const left = THREE.MathUtils.clamp(0.5 + x / blend, 0, 1);
       skin.push(pelvis, thighL, thighR, 0);
       weights.push(1 - swing, swing * left, swing * (1 - left), 0);
@@ -287,7 +294,16 @@ function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { k
     const next = NEXT_JOINT[name.slice(0, -2)];
     const axis = next ? jointNamed(joints, next + name.slice(-2)).position.clone().sub(start) : new THREE.Vector3(0, headHeight(metrics), 0);
     const ring = new THREE.Mesh(geometry, TRIM_MATERIAL);
-    attachToBone(bone, ring, start.clone().addScaledVector(axis, shape.lift), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize()));
+    const at = start.clone().addScaledVector(axis, shape.lift);
+    // Heads are longer than they are wide, so a headband takes the outline of the head at its height.
+    const outline = next ? null : sliceAt(template.geometry, at.y);
+    if (outline) {
+      const wide = outline.maxX - outline.minX;
+      const deep = outline.maxZ - outline.minZ;
+      ring.scale.set((2 * wide) / (wide + deep), 1, (2 * deep) / (wide + deep));
+      at.z = (outline.minZ + outline.maxZ) / 2;
+    }
+    attachToBone(bone, ring, at, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize()));
     made.push(ring);
   }
   return made;

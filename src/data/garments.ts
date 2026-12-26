@@ -70,13 +70,13 @@ const CLOTH: Partial<BodyMetrics> = { height: 0.0066 };
 const PAINT: Partial<BodyMetrics> = { height: 0.0016 };
 
 export const GARMENTS: readonly GarmentDef[] = [
-  { id: 'palm_fibre_band', layer: 'head', label: 'Palm-fibre headband', color: '#c9a660', roughness: 0.9, shape: { kind: 'rings', tube: 0.122, lift: 0.404 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.377 } } },
-  { id: 'feather_circlet', layer: 'head', label: 'Macaw-feather circlet', color: '#b3261e', roughness: 0.8, shape: { kind: 'rings', tube: 0.11, lift: 0.423, feathers: 9 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.385 } } },
+  { id: 'palm_fibre_band', layer: 'head', label: 'Palm-fibre headband', color: '#c9a660', roughness: 0.9, shape: { kind: 'rings', tube: 0.11, lift: 0.78 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.4 } } },
+  { id: 'feather_circlet', layer: 'head', label: 'Macaw-feather circlet', color: '#b3261e', roughness: 0.8, shape: { kind: 'rings', tube: 0.1, lift: 0.79, feathers: 9 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.4 } } },
   { id: 'cotton_wrap', layer: 'torso', label: 'Woven cotton wrap', color: '#d9cba6', roughness: 0.95, shape: { kind: 'shell', bands: [{ from: -0.063, to: 0.0684, ...TORSO }] }, fitProfile: { anchors: ['spine_03'], scales: CLOTH } },
   { id: 'bark_cloth_sash', layer: 'torso', label: 'Bark-cloth sash', color: '#8a5b3c', roughness: 0.95, shape: { kind: 'shell', bands: [{ from: -0.0514, to: 0.0689, ...TORSO }] }, fitProfile: { anchors: ['spine_02'], scales: CLOTH } },
   { id: 'fibre_cape', layer: 'torso', label: 'Buriti-fibre cape', color: '#b79c63', roughness: 1, shape: { kind: 'shell', bands: [{ from: -0.0082, to: 0.1176, outer: 0.8 }] }, fitProfile: { anchors: ['spine_03'], scales: { height: 0.0087 } } },
-  { id: 'fibre_skirt', layer: 'legs', label: 'Buriti-fibre skirt', color: '#b99c5f', roughness: 1, shape: { kind: 'skirt', rise: 0.0727, flare: 1.5 }, fitProfile: { anchors: ['pelvis', 'thigh_l', 'thigh_r'], scales: { hipWidth: 1.02, height: 0.2734 } } },
-  { id: 'cotton_kilt', layer: 'legs', label: 'Woven cotton kilt', color: '#cfbe97', roughness: 0.95, shape: { kind: 'skirt', rise: 0.0727, flare: 1.28 }, fitProfile: { anchors: ['pelvis', 'thigh_l', 'thigh_r'], scales: { hipWidth: 1.02, height: 0.1968 } } },
+  { id: 'fibre_skirt', layer: 'legs', label: 'Buriti-fibre skirt', color: '#b99c5f', roughness: 1, shape: { kind: 'skirt', rise: 0.0727, flare: 1.5 }, fitProfile: { anchors: ['pelvis', 'thigh_l', 'thigh_r'], scales: { hipWidth: 1.06, height: 0.2734 } } },
+  { id: 'cotton_kilt', layer: 'legs', label: 'Woven cotton kilt', color: '#cfbe97', roughness: 0.95, shape: { kind: 'skirt', rise: 0.0727, flare: 1.28 }, fitProfile: { anchors: ['pelvis', 'thigh_l', 'thigh_r'], scales: { hipWidth: 1.06, height: 0.1968 } } },
   { id: 'tanga', layer: 'legs', label: 'Painted tanga', color: '#a4522a', roughness: 0.85, shape: { kind: 'shell', bands: [{ from: -0.0312, to: 0.0727, ...TORSO }] }, fitProfile: { anchors: ['pelvis'], scales: { height: 0.006 } } },
   { id: 'fibre_sandals', layer: 'feet', label: 'Plaited fibre sandals', color: '#9c7d48', roughness: 1, shape: { kind: 'soles' }, fitProfile: { anchors: ['foot_l', 'foot_r'], scales: { height: 0.1476 } } },
   { id: 'muiraquita_half', layer: 'adornment', label: 'Greenstone frog half', color: '#3a2a1c', roughness: 0.9, shape: { kind: 'pendant', stone: '#10B981' }, fitProfile: { anchors: ['neck_01', 'spine_03'], scales: { height: 0.0448 } } },
