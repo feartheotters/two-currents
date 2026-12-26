@@ -1,7 +1,7 @@
 /* Side panels: journal, pack and attire, pause, and the dev panel. */
 
 import { useState, type ReactNode } from 'react';
-import { actions, getGame } from '../app/game';
+import { actions, getGame, spikeActions } from '../app/game';
 import { useUi } from '../app/store';
 import { BODIES, METRIC_KEYS, type BodyMetrics } from '../data/bodies';
 import { findGarment, garmentsFor } from '../data/garments';
@@ -15,6 +15,7 @@ import { listScenes } from '../sim/scenes';
 import { playerAgent } from '../sim/state';
 import { readStat } from '../sim/stats';
 import { LAYER_IDS, type GameState, type Variant } from '../sim/types';
+import { spikeAvailable } from '../view/spike';
 import { CoopStub, Settings } from './Menu';
 import { BUTTON, GHOST, HEADING, LABEL, PANEL } from './styles';
 
@@ -148,6 +149,7 @@ function WorldTab({ state }: { state: GameState }) {
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
         <button onClick={() => actions.devSpawn()} className={GHOST}>{UI.spawn}</button>
+        {spikeAvailable() && <button onClick={() => void spikeActions.open()} className={GHOST}>{UI.spike.open}</button>}
         <button onClick={() => actions.setUndressed(!player.appearance.undressed)} aria-pressed={player.appearance.undressed} className={GHOST}>{UI.undressed}: {player.appearance.undressed ? UI.on : UI.off}</button>
       </div>
       <p className={`${LABEL} mt-3`}>{UI.playScene}</p>

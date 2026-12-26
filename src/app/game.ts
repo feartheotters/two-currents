@@ -29,6 +29,7 @@ import { createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World 
 import type { BodyMetrics } from '../data/bodies';
 import type { CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
 import { createView, type View } from '../view/engine';
+import { createSpikeStage, type SpikeStage } from '../view/spike';
 import { SoundScape } from './audio';
 import { Capture, CAPTURE_HOUR, CAPTURE_SEED, CAPTURE_START, type CaptureResult } from './capture';
 import { Cinema, MENU_SHOT_SECONDS, MENU_TOUR } from './cinema';
@@ -36,7 +37,7 @@ import { Input } from './input';
 import { WorldOverlay } from './overlay';
 import { describeDevice, heapMb, PerfHud, PerfWindow, type PerfSnapshot } from './perf';
 import { nearestFocus, pickAt } from './picking';
-import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type SceneView } from './store';
+import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type SceneView, type SpikeUi } from './store';
 
 const STEP = 1 / 60;
 const FAST_STEP = 1 / 30;
@@ -65,6 +66,7 @@ const perf = new PerfWindow();
 let perfHud: PerfHud | null = null;
 let capture: { run: Capture; before: GameState; resolve: (result: CaptureResult) => void } | null = null;
 let lastCapture: CaptureResult | null = null;
+let spike: SpikeStage | null = null;
 
 export function getGame(): Game | null {
   return game;
@@ -239,6 +241,63 @@ function finishCapture(live: Game): void {
   useUi.setState({ captureText: JSON.stringify(lastCapture, null, 1), panel: 'dev' });
   console.info(`[perf capture] ${JSON.stringify(lastCapture)}`);
   resolve(lastCapture);
+}
+
+/* --------------------------- Realism spike ------------------------- */
+
+const SPIKE_START: SpikeUi = { status: 'loading', view: 'front', detail: 'full', walking: true, facts: null };
+
+function patchSpike(patch: Partial<SpikeUi>): void {
+  useUi.setState((ui) => ({ spike: ui.spike && { ...ui.spike, ...patch } }));
+}
+
+export const spikeActions = {
+  async open(): Promise<void> {
+    if (!game || useUi.getState().spike) return;
+    useUi.setState({ spike: SPIKE_START, panel: null, wheel: null });
+    try {
+      const stage = await createSpikeStage(game.view.renderer);
+      stage.resize(window.innerWidth / window.innerHeight);
+      // Closed again while it was loading.
+      if (!useUi.getState().spike) return stage.dispose();
+      spike = stage;
+      perf.reset();
+      patchSpike({ status: 'ready', facts: stage.facts });
+    } catch (error) {
+      console.info(`[spike] ${error instanceof Error ? error.message : String(error)}`);
+      patchSpike({ status: 'failed' });
+    }
+  },
+  close(): void {
+    spike?.dispose();
+    spike = null;
+    perf.reset();
+    useUi.setState({ spike: null });
+  },
+  set(patch: Partial<Pick<SpikeUi, 'view' | 'detail' | 'walking'>>): void {
+    if (patch.view) spike?.setView(patch.view);
+    if (patch.detail) spike?.setDetail(patch.detail);
+    if (patch.walking !== undefined) spike?.setWalking(patch.walking);
+    patchSpike(patch);
+  },
+  turn(radians: number): void {
+    spike?.turn(radians);
+  },
+  /** Draws one fresh frame and hands it over as a PNG. */
+  picture(): string | null {
+    if (!game || !spike) return null;
+    game.view.renderer.render(spike.scene, spike.camera);
+    return game.view.renderer.domElement.toDataURL('image/png');
+  },
+};
+
+/** Draws the test stage in place of the world. The simulation waits. */
+function drawSpike(live: Game, stage: SpikeStage, now: number, frameMs: number, workStart: number): void {
+  stage.update(Math.min(MAX_FRAME, frameMs / 1000));
+  live.view.renderer.render(stage.scene, stage.camera);
+  const { calls, triangles } = live.view.renderer.info.render;
+  perf.record({ at: now, frameMs, cpuMs: performance.now() - workStart, calls, tris: triangles, actors: 2, drawn: 2 });
+  perfHud?.update(perf, now, 'realism spike');
 }
 
 /* ------------------------------- Wheel ----------------------------- */
@@ -508,6 +567,10 @@ function onKey(event: KeyboardEvent): void {
   if (event.target instanceof HTMLInputElement) return;
   sound.start();
   const ui = useUi.getState();
+  if (ui.spike) {
+    if (event.code === 'Escape') spikeActions.close();
+    return;
+  }
   if (runner && (event.code === 'Enter' || event.code === 'Space')) actions.advanceScene();
   else if (event.code === 'Escape') useUi.setState(ui.wheel || ui.panel ? { wheel: null, panel: null } : { panel: ui.phase === 'menu' ? null : 'pause' });
   else if (ui.phase === 'menu') return;
@@ -536,7 +599,10 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     else actions.closeWheel();
   };
   window.addEventListener('keydown', onKey);
-  window.addEventListener('resize', () => view.resize());
+  window.addEventListener('resize', () => {
+    view.resize();
+    spike?.resize(window.innerWidth / window.innerHeight);
+  });
   window.addEventListener('pointerdown', (event) => useUi.setState({ touch: event.pointerType === 'touch' }), { passive: true });
 
   const carry = { time: 0 };
@@ -547,6 +613,11 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const frameMs = now - last;
     const frameDt = Math.min(MAX_FRAME, frameMs / 1000);
     last = now;
+    if (spike) {
+      drawSpike(live, spike, now, frameMs, workStart);
+      requestAnimationFrame(frame);
+      return;
+    }
     if (capture && !capture.run.segmentAt(now)) finishCapture(live);
     // From the real gap between frames. frameDt is clamped, so it would hide anything slower than 10 fps.
     live.fps += (1000 / Math.max(frameMs, 1) - live.fps) * 0.05;
@@ -605,6 +676,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
   };
   requestAnimationFrame(frame);
   if (new URLSearchParams(window.location.search).get('perf') === '1') setPerfHud(true);
+  if (window.__SPIKE_ASSETS__) void spikeActions.open();
   useUi.setState({ ready: true, hasSave: storage.getItem(LATEST_KEY) !== null });
   return live;
 }

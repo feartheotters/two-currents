@@ -13,7 +13,7 @@ export interface BodyMetrics {
   height: number;
   /** Between the two shoulder joints. */
   shoulderWidth: number;
-  /** Front to back at the chest, at the height of the spine_03 joint. */
+  /** Front to back at the chest, three quarters of the way from hip joint to shoulder joint. */
   chestDepth: number;
   /** The narrowest width between hips and chest. */
   waistWidth: number;
@@ -21,17 +21,17 @@ export interface BodyMetrics {
   hipWidth: number;
   /** Round the middle of one thigh. Arms and calves thicken with it. */
   limbGirth: number;
-  /** Head size against the body. 1 puts the crown HEAD_FRACTION of the height above the head joint. */
+  /** Head size against the body. 1 means the head's mean diameter is HEAD_FRACTION of the height. */
   headScale: number;
 }
 
 export const METRIC_KEYS = ['height', 'shoulderWidth', 'chestDepth', 'waistWidth', 'hipWidth', 'limbGirth', 'headScale'] as const satisfies ReadonlyArray<keyof BodyMetrics>;
 
-/** Share of the body's height between the head joint and the crown when headScale is 1. */
-export const HEAD_FRACTION = 0.14;
+/** The head's mean diameter (halfway between its width and its depth) as a share of height, at headScale 1. */
+export const HEAD_FRACTION = 0.11;
 
-/** Head joint to crown, in metres. */
-export function headHeight(metrics: BodyMetrics): number {
+/** The head's mean diameter in metres. */
+export function headDiameter(metrics: BodyMetrics): number {
   return metrics.height * HEAD_FRACTION * metrics.headScale;
 }
 
@@ -49,6 +49,6 @@ export interface BodyDef {
 }
 
 export const BODIES: Record<Variant, BodyDef> = {
-  masc: { metrics: { height: 1.8292, shoulderWidth: 0.3838, chestDepth: 0.2648, waistWidth: 0.2348, hipWidth: 0.3274, limbGirth: 0.4898, headScale: 1.0172 }, eyeLine: 0.664 },
-  fem: { metrics: { height: 1.8082, shoulderWidth: 0.303, chestDepth: 0.2337, waistWidth: 0.1973, hipWidth: 0.3659, limbGirth: 0.5078, headScale: 0.9461 }, eyeLine: 0.7 },
+  masc: { metrics: { height: 1.8292, shoulderWidth: 0.3838, chestDepth: 0.2646, waistWidth: 0.2356, hipWidth: 0.3274, limbGirth: 0.4898, headScale: 0.9872 }, eyeLine: 0.664 },
+  fem: { metrics: { height: 1.8082, shoulderWidth: 0.303, chestDepth: 0.2337, waistWidth: 0.1971, hipWidth: 0.3659, limbGirth: 0.5078, headScale: 0.9516 }, eyeLine: 0.7 },
 };

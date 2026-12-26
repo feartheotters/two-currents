@@ -7,6 +7,7 @@ export default defineConfig({
   base: './',
   plugins: [react(), viteSingleFile()],
   assetsInclude: ['**/*.glb'],
-  build: { target: 'es2020', outDir: 'dist', assetsInlineLimit: () => true, chunkSizeWarningLimit: 20000 },
+  // public/ holds the spike's test bodies. They stay out of the shipped file.
+  build: { copyPublicDir: false, target: 'es2020', outDir: 'dist', assetsInlineLimit: () => true, chunkSizeWarningLimit: 20000 },
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 });

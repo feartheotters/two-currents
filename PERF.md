@@ -1,0 +1,92 @@
+# Performance
+
+## Real hardware: UNMEASURED
+
+No machine used for this build has a graphics card. These rows stay empty until someone runs the capture on a real device.
+
+### Phone
+
+Device and browser: UNMEASURED
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Sprint the same loop | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Enter a longhouse and look around | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Whole capture | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+
+### Desktop
+
+Device and browser: UNMEASURED
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Sprint the same loop | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Enter a longhouse and look around | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Whole capture | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+
+### How to fill them in
+
+1. Open the game and start a journey.
+2. Menu, then Dev, then the Performance tab.
+3. Press "Run 60-second capture". It plays by itself for one minute, then puts you back. Your save is not touched.
+4. Press Copy. The text has every number above, plus the browser and graphics chip.
+
+On a computer: `npm run perf` opens the dev server with the overlay on. The console has `await window.__PERF__.capture()`.
+
+## Software rendering (no graphics card)
+
+These frame times say nothing about a real phone or PC. They are here to compare one build with the next on the same machine. Draw calls, triangles and "our code" times do carry over.
+
+- Machine: cloud Linux, 2 CPU cores, no GPU
+- Browser: headless Chrome 159
+- Renderer: ANGLE on llvmpipe (Mesa software Vulkan)
+
+### 1280 x 720
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | 1950 | 2267 | 5.4 / 82.9 | 108 (108) | 719k (719k) | 17 (4) |
+| Sprint the same loop | 1933 | 2617 | 4.9 / 5.8 | 107 (108) | 719k (719k) | 17 (4) |
+| Enter a longhouse and look around | 2050 | 2366 | 6.4 / 14.4 | 107 (135) | 689k (740k) | 17 (4) |
+| Whole capture | 2016 | 2366 | 5.4 / 14.4 | 107 (135) | 719k (740k) | 17 (4) |
+
+### 390 x 844, phone layout
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | 383 | 417 | 4 / 17.4 | 66 (80) | 532k (558k) | 17 (3) |
+| Sprint the same loop | 267 | 383 | 3.6 / 7.8 | 49 (67) | 495k (542k) | 17 (3) |
+| Enter a longhouse and look around | 350 | 467 | 3.8 / 5.6 | 39 (86) | 436k (595k) | 17 (1) |
+| Whole capture | 367 | 467 | 3.8 / 6.9 | 54 (86) | 496k (595k) | 17 (3) |
+
+### Realism spike stage, 1280 x 720
+
+| Scene | Frame p50 ms | Frame p95 ms | Draw calls with shadows | Triangles with shadows |
+|---|---|---|---|---|
+| Mannequin beside the full-detail body | 167 | 183 | 16 | 46k |
+| Mannequin beside the crowd version | 133 | 133 | 15 | 25k |
+
+## What the numbers say
+
+- Our own code takes about 5 ms a frame on a slow 2-core machine. The rest is drawing. Any frame-rate problem on a real device will be the graphics chip, not the simulation.
+- The heaviest view found is the middle of the pier: 149 draw calls and 911k triangles. Most of those triangles are trees. A sweep of ten places and six directions found nothing heavier.
+- The scripted capture uses the plaza of Itá-Mirim. The brief asked for the densest "downtown" view and a building to enter. The plaza is the closest match with both.
+
+## Correction
+
+The old fps figure could never read below 10, because it was worked out from a clamped time step. Earlier notes that quoted 10 to 65 fps in software rendering were wrong. The counter now uses the real gap between frames.
+
+## Draw-call budget
+
+`tests/perf.test.ts` builds 400 dressed people from the real models and counts calls, with every one in view and casting a shadow. The limit is 4,000.
+
+| Build | Main | Shadow | Total | Result |
+|---|---|---|---|---|
+| Before this phase | 4,711 | 3,882 | 8,593 | over |
+| Now | 2,166 | 1,107 | 3,273 | passes |
+
+The saving came from merging hair, eyes, brows, feathers and pendants into single meshes, and from not drawing shadows for cloth that lies flat on the skin. In the game, the same plaza view went from 166 calls to 134.
+
+The game itself keeps its older and stricter limit of 400 calls for the real world of 17 people.

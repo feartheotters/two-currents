@@ -7,9 +7,11 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 ```
 npm install
 npm run dev          # dev server
-npm test             # 53 unit tests (Vitest, headless, no browser needed)
+npm run perf         # dev server with the performance overlay on
+npm test             # 75 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + single-file build at dist/index.html
+npm run build:spike  # the same page with the test bodies embedded, at dist-spike/index.html
 ```
 
 - `dist/index.html` is one file. Models, textures, CSS and JS are inlined. It runs from `file://` with no network.
@@ -33,6 +35,8 @@ src/ui/       React overlay. Reads the zustand store. Never runs per frame.
 src/data/     Content: places, rules, residents, garments, affordances, stats, prose, scenes, images.
 tests/        Vitest suites.
 scripts/      Asset pipeline and placeholder generator.
+tools/        Blender scripts that generate, retarget and simplify realistic bodies. See tools/README.md.
+public/models/bodies/  Output of those scripts. Not in the shipped build.
 ```
 
 Rule of thumb: content goes in `src/data`, behaviour in `src/sim`, pixels in `src/view`.
@@ -159,16 +163,107 @@ Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'`. `c
 
 ## Appearance contract
 
-- `createCharacter(variant, opts)` (`src/view/character.ts`) builds any character. `variant` is `'masc' | 'fem'`. `opts` is `{ id, appearance }`.
-- Two rigged CC0 bases share one skeleton and one animation set. Variation is skin tone, hair, scale and garments.
-- Garments are separate meshes in five slots: `head`, `torso`, `legs`, `feet`, `adornment`. Each slot clears on its own. Definitions are data in `src/data/garments.ts`.
+- `createCharacter(variant, opts)` (`src/view/character.ts`) builds any character. `variant` is `'masc' | 'fem'`. `opts` is `{ id, appearance, metrics? }`.
+- Two rigged CC0 bases share one skeleton and one animation set. Variation is proportions, skin tone, hair, scale and garments.
+- Garments are separate meshes in six slots: `head`, `face`, `torso`, `legs`, `feet`, `adornment`. Each slot clears on its own. Definitions are data in `src/data/garments.ts`.
 - The character record carries `appearance.layers` and `appearance.undressed`.
 - `resolveAppearance(charId, { layers, undressed })` (`src/sim/appearance.ts`) returns `{ variant, skin, hair, hairStyle, scale, undressed, pieces, hidden }`.
   - `pieces` are the garments to show, in layer order.
-  - `undressed` hides `torso`, `legs`, `feet`. `head` and `adornment` stay. Layer ids are kept, so dressing again restores them.
+  - `undressed` hides `torso`, `legs`, `feet`. `head`, `face` and `adornment` stay. Layer ids are kept, so dressing again restores them.
 - `character.applyAppearance(record)` rebuilds only the garment meshes.
-- To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`). No code changes.
+- To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`) and a `fitProfile`. No code changes.
 - The base bodies are featureless mannequins. There are no sculpted faces; eyes and brows are simple meshes on the head bone.
+
+## Body metrics contract
+
+`src/data/bodies.ts`
+
+```ts
+interface BodyMetrics { height; shoulderWidth; chestDepth; waistWidth; hipWidth; limbGirth; headScale }
+```
+
+- All in metres except `headScale`. At 1, the head's mean diameter is 11% of the height.
+- How each one is measured is written beside it in the file. Heights are found from the hip joints, shoulder joints and head, never from the spine joints. Rigs disagree on where spine joints go.
+- `BODIES[variant].metrics` is the default set. The shipped values are the base meshes' own measurements, so by default a body is not reshaped at all.
+- `createCharacter(variant, { metrics })` overrides it for one person. A person's `appearance.scale` still multiplies the result.
+- `reshapeBody` (`src/view/bodyShape.ts`) stretches the mesh and moves the joints together, then measures and corrects until it matches. Tests hold it to 2%.
+- Joint rotations never change, so every clip still plays. Only the hips' travel is scaled.
+- Metrics are not in the save. The save format is still v2.
+
+To dial in proportions: Dev panel, Body tab, move the sliders, press Log JSON, paste it over a `metrics` block in `bodies.ts`.
+
+Garment fit
+
+```ts
+fitProfile: { anchors: BoneName[], scales: Partial<BodyMetrics> }
+```
+
+- `anchors`: the bones a garment hangs from. The first is its origin.
+- `scales`: the garment's own dimensions as multiples of the wearer's metrics. Each `shape` says which it reads.
+- Shape fields are ratios too. No garment states a size. A test doubles the body and checks that every garment doubles.
+- Hang upper-body pieces from `upperarm_l` (shoulder height), not from a spine bone. That is what lets them land correctly on another rig.
+
+## Face slot and `anchor_face`
+
+- `setLayer(state, id, 'face', garmentId)` and `clearLayer(state, id, 'face')` work like any other layer. No face pieces exist yet, so the Attire panel hides the row.
+- Saves made before this layer existed load with it empty.
+- `anchor_face` is a bone the factory adds under `Head`. It carries no skin weights and nothing hangs from it. Reach it as `character.faceAnchor`.
+- In the bind pose it is square to the world: +Z out of the face, +Y up, +X to the character's left. It sits on the front of the face at eye height.
+- Local transform under `Head`, at default metrics:
+
+| Body | Position (m) | Rotation (quaternion x, y, z, w) |
+|---|---|---|
+| masc | 0, 0.1764, 0.1019 | -0.0163, 0, 0, 0.9999 |
+| fem | 0, 0.1714, 0.1125 | -0.0163, 0, 0, 0.9999 |
+
+- It is worked out from the mesh, so it moves with `metrics`. `eyeLine` in `bodies.ts` sets its height for each base mesh.
+
+## Bone names
+
+Stable names, the same on the mannequins and on generated bodies:
+
+`root, pelvis, spine_01, spine_02, spine_03, neck_01, Head`, then with `_l` and `_r`: `clavicle, upperarm, lowerarm, hand, thigh, calf, foot, ball`, and `thumb, index, middle, ring, pinky` each with `_01` to `_03`.
+
+- MPFB's `game_engine` rig already uses these, apart from `Root` and `head`. `tools/gen_bodies.py` renames those two.
+- The mannequins also have 12 end bones (`*_leaf`) that generated bodies lack. Nothing uses them.
+
+Mixamo to ours. The full table, with fingers, is `tools/bone_map.json`. Prefixes such as `mixamorig:` are stripped first.
+
+| Mixamo | Ours | Mixamo | Ours |
+|---|---|---|---|
+| Hips | pelvis | LeftUpLeg / RightUpLeg | thigh_l / thigh_r |
+| Spine | spine_01 | LeftLeg / RightLeg | calf_l / calf_r |
+| Spine1 | spine_02 | LeftFoot / RightFoot | foot_l / foot_r |
+| Spine2 | spine_03 | LeftToeBase / RightToeBase | ball_l / ball_r |
+| Neck | neck_01 | LeftShoulder / RightShoulder | clavicle_l / clavicle_r |
+| Head | Head | LeftArm / RightArm | upperarm_l / upperarm_r |
+| | | LeftForeArm / RightForeArm | lowerarm_l / lowerarm_r |
+| | | LeftHand / RightHand | hand_l / hand_r |
+
+## Realism spike
+
+One generated body beside the current mannequin. A test stage, not part of the game. Nothing in the world uses it.
+
+- Open it: Dev panel, World tab, "Realism spike". The button shows only when the body files are available: under `npm run dev`, or in the page from `npm run build:spike`.
+- Code: `src/view/spike.ts` (stage and materials), `src/ui/SpikePanel.tsx` (buttons).
+- The body wears three pieces of the existing wardrobe, placed by the same `dressIn` the game uses.
+- Generated bodies have a cotton underlayer built into the mesh. There is no unclothed version, and the `undressed` flag cannot remove it.
+
+| | Mannequin | Test body | Crowd version |
+|---|---|---|---|
+| Triangles, body and hair | 14k | 30,832 | 9,246 |
+| Bones | 65 | 53 | 53 |
+| Materials | 2 | 6 | 5 |
+| GLB | 0.34 MB | 2.78 MB | 0.45 MB |
+
+The walk clip is 0.07 MB.
+
+Rig mismatches, and what they mean
+
+- Existing clips do not play on this rig. Bone names match but resting angles do not: about 90 degrees at the collarbones, 45 to 90 in the arms, 30 to 40 at the hips. All 22 clips would need `tools/retarget.py`.
+- MPFB fits the skeleton to each body, so a second body will rest at slightly different angles. Expect one clip set per body.
+- Spine joints sit lower and the head joint sits higher than on the mannequins. The retargeter and the garments both allow for this now.
+- Six materials means six draw calls a body. At 400 people that is about 6,400 calls with shadows, over the 4,000 limit. Skin, eyes, brows, lashes and hair would have to share one texture before a crowd could use it.
 
 ## Image manifest
 
@@ -186,9 +281,10 @@ Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'`. `c
 - `teleport(to, agentId?)` — `to` is a landmark id, object id, agent id or `{ x, z }`.
 - `spawnNpc({ x, z, name, variant, settlement, role })`.
 - `resolveAppearance(charId, { layers, undressed })`.
+- `window.__PERF__` (with `?perf=1`, or once the overlay is on): `snapshot()`, `reset()`, `capture()`, `lastCapture`.
 - Extras: `setHour(hours)`, `screenOf(targetId)`, `pickAt(x, y)`, `stats()`.
 
-Dev panel (backquote key, or Menu then Dev): stats, teleports, clock jumps, spawn, scene list, undressed flag.
+Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock jumps, spawn, scene list, undressed flag. Body tab: live proportions. Performance tab: overlay and capture.
 
 ## Co-op seam (phase one)
 
@@ -209,14 +305,14 @@ Dev panel (backquote key, or Menu then Dev): stats, teleports, clock jumps, spaw
 
 ## Budgets, as measured
 
-- Shipped build: 5.9 MB single file (limit 10 MB).
-- Draw calls: 26 to 170 in the views tested (limit 400).
+- Shipped build: 5.97 MB single file (limit 10 MB). The realism spike is not in it.
+- Draw calls: 25 to 149 in the views tested (limit 400). PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
 - Frame rate was only measured in software WebGL (no GPU in the build machine), so it is not a real-hardware figure.
 
 ## What was checked, and how
 
-- 53 unit tests pass. They cover flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 75 unit tests pass. They cover body metrics, garment fit, the draw-call budget, the capture route, the generated body files, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
 - Not checked: frame rate on real graphics hardware, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.

@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
+    "build:spike": "npm run build && node scripts/buildSpike.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

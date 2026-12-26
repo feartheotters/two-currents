@@ -76,23 +76,38 @@ function ellipsePerimeter(a: number, b: number): number {
   return Math.PI * (a + b) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h)));
 }
 
-/** Takes the seven measurements from a mesh and its joints. */
+/** Mean diameter of the head at its widest. */
+function headSize(geometry: THREE.BufferGeometry, headJointY: number, height: number): number {
+  let widest = 0;
+  for (let i = 1; i <= 12; i += 1) {
+    const slice = sliceAt(geometry, THREE.MathUtils.lerp(headJointY, height, i / 13), (x) => Math.abs(x) < height * 0.11);
+    if (slice) widest = Math.max(widest, (slice.maxX - slice.minX + slice.maxZ - slice.minZ) / 2);
+  }
+  return widest;
+}
+
+/**
+ * Takes the seven measurements from a mesh and its joints. Heights are found from the hip and
+ * shoulder joints and the head, never from the spine joints: rigs disagree on where those go.
+ */
 export function measureBody(geometry: THREE.BufferGeometry, joints: readonly Joint[]): BodyMetrics {
   const at = (name: string) => jointNamed(joints, name).position;
   const position = geometry.attributes.position as THREE.BufferAttribute;
   let height = 0;
   for (let i = 0; i < position.count; i += 1) height = Math.max(height, position.getY(i));
   const shoulderWidth = at('upperarm_l').distanceTo(at('upperarm_r'));
+  const hipY = at('thigh_l').y;
+  const trunk = (share: number) => THREE.MathUtils.lerp(hipY, at('upperarm_l').y, share);
   // Arms may hang beside the torso in the bind pose, so outlines are only read near the centre line.
   const torso = (x: number) => Math.abs(x) < height * 0.17;
-  const chest = sliceAt(geometry, at('spine_03').y, (x) => Math.abs(x) < shoulderWidth * 0.3);
-  const hips = sliceAt(geometry, at('thigh_l').y, torso);
+  const chest = sliceAt(geometry, trunk(0.752), (x) => Math.abs(x) < shoulderWidth * 0.3);
+  const hips = sliceAt(geometry, hipY, torso);
   let waistWidth = Infinity;
   for (let i = 0; i <= 16; i += 1) {
-    const slice = sliceAt(geometry, THREE.MathUtils.lerp(at('spine_01').y, at('spine_03').y, i / 16), torso);
+    const slice = sliceAt(geometry, trunk(0.234 + (0.518 * i) / 16), torso);
     if (slice) waistWidth = Math.min(waistWidth, slice.maxX - slice.minX);
   }
-  const thigh = sliceAt(geometry, (at('thigh_l').y + at('calf_l').y) / 2, (x) => x > 0);
+  const thigh = sliceAt(geometry, (hipY + at('calf_l').y) / 2, (x) => x > 0);
   if (!chest || !hips || !thigh) throw new Error('The body mesh could not be measured');
   return {
     height,
@@ -101,7 +116,7 @@ export function measureBody(geometry: THREE.BufferGeometry, joints: readonly Joi
     waistWidth,
     hipWidth: hips.maxX - hips.minX,
     limbGirth: ellipsePerimeter((thigh.maxX - thigh.minX) / 2, (thigh.maxZ - thigh.minZ) / 2),
-    headScale: (height - at('Head').y) / height / HEAD_FRACTION,
+    headScale: headSize(geometry, at('Head').y, height) / height / HEAD_FRACTION,
   };
 }
 
@@ -199,16 +214,18 @@ function applyStretch(source: THREE.BufferGeometry, joints: readonly Joint[], st
 export function reshapeBody(source: THREE.BufferGeometry, joints: readonly Joint[], target: BodyMetrics): { geometry: THREE.BufferGeometry; joints: Joint[]; heightRatio: number } {
   const own = measureBody(source, joints);
   if (sameMetrics(own, target)) return { geometry: source, joints: [...joints], heightRatio: 1 };
-  const crown = headShare(own);
-  const wantedCrown = headShare(target);
+  // The head grows as one piece, so what it adds above the head joint is taken off the rest.
+  const crown = own.height - jointNamed(joints, 'Head').position.y;
+  const longFor = (head: number): number => (target.height - crown * head) / (own.height - crown);
+  const head = (target.headScale * target.height) / (own.headScale * own.height);
   const stretch: Stretch = {
-    long: (target.height * (1 - wantedCrown)) / (own.height * (1 - crown)),
+    long: longFor(head),
     shoulder: target.shoulderWidth / own.shoulderWidth,
     chest: target.chestDepth / own.chestDepth,
     waist: target.waistWidth / own.waistWidth,
     hip: target.hipWidth / own.hipWidth,
     limb: target.limbGirth / own.limbGirth,
-    head: (target.height * wantedCrown) / (own.height * crown),
+    head,
   };
   let result = applyStretch(source, joints, stretch);
   // Blended skin weights soften each stretch a little, so measure and correct a few times.
@@ -219,15 +236,11 @@ export function reshapeBody(source: THREE.BufferGeometry, joints: readonly Joint
     stretch.waist *= target.waistWidth / got.waistWidth;
     stretch.hip *= target.hipWidth / got.hipWidth;
     stretch.limb *= target.limbGirth / got.limbGirth;
-    stretch.head *= (target.height * wantedCrown) / (got.height * headShare(got));
+    stretch.head *= (target.headScale * target.height) / (got.headScale * got.height);
+    stretch.long = longFor(stretch.head) * (target.height / got.height);
     result.geometry.dispose();
     result = applyStretch(source, joints, stretch);
   }
   result.geometry.computeVertexNormals();
   return { ...result, heightRatio: stretch.long };
-}
-
-/** Share of the height that lies above the head joint. */
-function headShare(metrics: BodyMetrics): number {
-  return HEAD_FRACTION * metrics.headScale;
 }

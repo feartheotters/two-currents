@@ -35,10 +35,14 @@ export interface Assets {
  * The bytes behind an asset URL. In the shipped build every asset is a data: URL, and it is
  * decoded here rather than fetched: sandboxed previews block fetch(), even for data: URLs.
  */
-async function assetBytes(url: string): Promise<ArrayBuffer> {
+export async function bytesOf(url: string): Promise<ArrayBuffer> {
   const marker = ';base64,';
   const at = url.indexOf(marker);
-  if (!url.startsWith('data:') || at < 0) return (await fetch(url)).arrayBuffer();
+  if (!url.startsWith('data:') || at < 0) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Could not load ${url} (${response.status})`);
+    return response.arrayBuffer();
+  }
   const text = atob(url.slice(at + marker.length));
   const bytes = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
@@ -46,7 +50,7 @@ async function assetBytes(url: string): Promise<ArrayBuffer> {
 }
 
 async function loadGlb(loader: GLTFLoader, url: string): Promise<GLTF> {
-  return loader.parseAsync(await assetBytes(url), '');
+  return loader.parseAsync(await bytesOf(url), '');
 }
 
 /* ----------------------------- Textures ---------------------------- */

@@ -17,6 +17,13 @@ Textures (1024 px, albedo, normal, AO/roughness/metalness), from Poly Haven. CC0
 - `bark_brown_02` — posts, frames, the Great Samaúma
 - `dark_planks` — decks, piers, canoes
 
+Realism spike only (not in the shipped game)
+
+- Body mesh, body shapes, skin photograph, eyes, brows, lashes and hair: MakeHuman base mesh and system assets, through MPFB 2.0.18. CC0.
+  - Source: extensions.blender.org (MPFB) and files.makehumancommunity.org (assets). Versions and checksums are in tools/README.md.
+- Walk clip: Universal Animation Library, by Quaternius, retargeted. CC0.
+- MPFB and Blender are GPL programs. They are used as tools; none of their code is in the game.
+
 Made for this project
 
 - Terrain, water, buildings, plants, animals, garments and hair are generated in code.

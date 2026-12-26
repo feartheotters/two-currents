@@ -31,7 +31,10 @@ export interface LimbBand {
 export type BodyBand = TrunkBand | LimbBand;
 
 export interface FitProfile {
-  /** Bones the garment is placed from. The first is the origin; rings use one ring per bone. */
+  /**
+   * Bones the garment is placed from. The first is the origin; rings use one ring per bone.
+   * Upper-body pieces hang from the shoulder joint, not the spine: rigs place spine joints differently.
+   */
   anchors: BoneName[];
   /** The garment's own dimensions, as multiples of the wearer's metrics. Each shape says which it reads. */
   scales: Partial<BodyMetrics>;
@@ -42,7 +45,10 @@ export type GarmentShape =
   | { kind: 'shell'; bands: BodyBand[] }
   /** A flared tube from the waist, skinned to the pelvis and thighs. scales.hipWidth = waistband width, scales.height = length. */
   | { kind: 'skirt'; rise: number; flare: number }
-  /** Rigid rings round bones. scales.headScale (of head height) or scales.limbGirth = radius. `lift` is 0-1 along the bone, `tube` a share of the radius. */
+  /**
+   * Rigid rings round bones. scales.headScale (of the head's diameter) or scales.limbGirth = radius.
+   * `lift` is 0-1 along a limb bone, or from eye line to crown on the head. `tube` is a share of the radius.
+   */
   | { kind: 'rings'; tube: number; lift: number; feathers?: number }
   /** A cord round the neck with a carved stone. scales.height = cord radius. */
   | { kind: 'pendant'; stone: string }
@@ -70,16 +76,16 @@ const CLOTH: Partial<BodyMetrics> = { height: 0.0066 };
 const PAINT: Partial<BodyMetrics> = { height: 0.0016 };
 
 export const GARMENTS: readonly GarmentDef[] = [
-  { id: 'palm_fibre_band', layer: 'head', label: 'Palm-fibre headband', color: '#c9a660', roughness: 0.9, shape: { kind: 'rings', tube: 0.11, lift: 0.78 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.4 } } },
-  { id: 'feather_circlet', layer: 'head', label: 'Macaw-feather circlet', color: '#b3261e', roughness: 0.8, shape: { kind: 'rings', tube: 0.1, lift: 0.79, feathers: 9 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.4 } } },
-  { id: 'cotton_wrap', layer: 'torso', label: 'Woven cotton wrap', color: '#d9cba6', roughness: 0.95, shape: { kind: 'shell', bands: [{ from: -0.063, to: 0.0684, ...TORSO }] }, fitProfile: { anchors: ['spine_03'], scales: CLOTH } },
-  { id: 'bark_cloth_sash', layer: 'torso', label: 'Bark-cloth sash', color: '#8a5b3c', roughness: 0.95, shape: { kind: 'shell', bands: [{ from: -0.0514, to: 0.0689, ...TORSO }] }, fitProfile: { anchors: ['spine_02'], scales: CLOTH } },
-  { id: 'fibre_cape', layer: 'torso', label: 'Buriti-fibre cape', color: '#b79c63', roughness: 1, shape: { kind: 'shell', bands: [{ from: -0.0082, to: 0.1176, outer: 0.8 }] }, fitProfile: { anchors: ['spine_03'], scales: { height: 0.0087 } } },
+  { id: 'palm_fibre_band', layer: 'head', label: 'Palm-fibre headband', color: '#c9a660', roughness: 0.9, shape: { kind: 'rings', tube: 0.11, lift: 0.36 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.52 } } },
+  { id: 'feather_circlet', layer: 'head', label: 'Macaw-feather circlet', color: '#b3261e', roughness: 0.8, shape: { kind: 'rings', tube: 0.1, lift: 0.38, feathers: 9 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.52 } } },
+  { id: 'cotton_wrap', layer: 'torso', label: 'Woven cotton wrap', color: '#d9cba6', roughness: 0.95, shape: { kind: 'shell', bands: [{ from: -0.1318, to: -0.0005, ...TORSO }] }, fitProfile: { anchors: ['upperarm_l'], scales: CLOTH } },
+  { id: 'bark_cloth_sash', layer: 'torso', label: 'Bark-cloth sash', color: '#8a5b3c', roughness: 0.95, shape: { kind: 'shell', bands: [{ from: -0.197, to: -0.077, ...TORSO }] }, fitProfile: { anchors: ['upperarm_l'], scales: CLOTH } },
+  { id: 'fibre_cape', layer: 'torso', label: 'Buriti-fibre cape', color: '#b79c63', roughness: 1, shape: { kind: 'shell', bands: [{ from: -0.077, to: 0.0487, outer: 0.8 }] }, fitProfile: { anchors: ['upperarm_l'], scales: { height: 0.0087 } } },
   { id: 'fibre_skirt', layer: 'legs', label: 'Buriti-fibre skirt', color: '#b99c5f', roughness: 1, shape: { kind: 'skirt', rise: 0.0727, flare: 1.5 }, fitProfile: { anchors: ['pelvis', 'thigh_l', 'thigh_r'], scales: { hipWidth: 1.06, height: 0.2734 } } },
   { id: 'cotton_kilt', layer: 'legs', label: 'Woven cotton kilt', color: '#cfbe97', roughness: 0.95, shape: { kind: 'skirt', rise: 0.0727, flare: 1.28 }, fitProfile: { anchors: ['pelvis', 'thigh_l', 'thigh_r'], scales: { hipWidth: 1.06, height: 0.1968 } } },
   { id: 'tanga', layer: 'legs', label: 'Painted tanga', color: '#a4522a', roughness: 0.85, shape: { kind: 'shell', bands: [{ from: -0.0312, to: 0.0727, ...TORSO }] }, fitProfile: { anchors: ['pelvis'], scales: { height: 0.006 } } },
   { id: 'fibre_sandals', layer: 'feet', label: 'Plaited fibre sandals', color: '#9c7d48', roughness: 1, shape: { kind: 'soles' }, fitProfile: { anchors: ['foot_l', 'foot_r'], scales: { height: 0.1476 } } },
-  { id: 'muiraquita_half', layer: 'adornment', label: 'Greenstone frog half', color: '#3a2a1c', roughness: 0.9, shape: { kind: 'pendant', stone: '#10B981' }, fitProfile: { anchors: ['neck_01', 'spine_03'], scales: { height: 0.0448 } } },
+  { id: 'muiraquita_half', layer: 'adornment', label: 'Greenstone frog half', color: '#3a2a1c', roughness: 0.9, shape: { kind: 'pendant', stone: '#10B981' }, fitProfile: { anchors: ['upperarm_l', 'spine_03'], scales: { height: 0.0448 } } },
   { id: 'seed_armbands', layer: 'adornment', label: 'Seed armbands', color: '#6b2f1d', roughness: 0.7, shape: { kind: 'rings', tube: 0.21, lift: 0.51 }, fitProfile: { anchors: ['upperarm_l', 'upperarm_r'], scales: { limbGirth: 0.106 } } },
   { id: 'urucum_paint', layer: 'adornment', label: 'Urucum body paint', color: '#b23a1f', roughness: 0.8, shape: { kind: 'shell', bands: [...bothSides('lowerarm', 0.12, 0.93), ...bothSides('calf', 0.31, 0.73)] }, fitProfile: { anchors: ['lowerarm_l', 'lowerarm_r', 'calf_l', 'calf_r'], scales: PAINT } },
   { id: 'genipap_paint', layer: 'adornment', label: 'Genipap line paint', color: '#1e2530', roughness: 0.8, shape: { kind: 'shell', bands: [...bothSides('upperarm', 0.39, 0.9), ...bothSides('thigh', 0.58, 0.955)] }, fitProfile: { anchors: ['upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r'], scales: PAINT } },

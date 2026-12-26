@@ -9,12 +9,12 @@ import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ANIMATIONS, DEFAULT_FADE } from '../data/animations';
-import { BODIES, headHeight, METRIC_KEYS, type BodyMetrics } from '../data/bodies';
+import { BODIES, headDiameter, METRIC_KEYS, type BodyMetrics } from '../data/bodies';
 import type { BodyBand, GarmentDef } from '../data/garments';
 import { resolveAppearance } from '../sim/appearance';
 import type { AnimKey, AppearanceRecord, LayerId, Variant } from '../sim/types';
 import type { Assets } from './assets';
-import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint } from './bodyShape';
+import { jointNamed, measureBody, readJoints, reshapeBody, sliceAt, type Joint } from './bodyShape';
 import { merge, tint } from './geo';
 
 /* ----------------------------- Templates --------------------------- */
@@ -46,7 +46,7 @@ export function initCharacterFactory(loaded: Assets): void {
   templates.clear();
 }
 
-function skinnedMeshes(root: THREE.Object3D): THREE.SkinnedMesh[] {
+export function skinnedMeshes(root: THREE.Object3D): THREE.SkinnedMesh[] {
   const found: THREE.SkinnedMesh[] = [];
   root.traverse((node) => {
     if ((node as THREE.SkinnedMesh).isSkinnedMesh) found.push(node as THREE.SkinnedMesh);
@@ -55,9 +55,9 @@ function skinnedMeshes(root: THREE.Object3D): THREE.SkinnedMesh[] {
 }
 
 /** Bounds of everything above the jaw. */
-function headBounds(geometry: THREE.BufferGeometry, metrics: BodyMetrics, joints: readonly Joint[]): THREE.Box3 {
+function headBounds(geometry: THREE.BufferGeometry, metrics: BodyMetrics, eyeY: number): THREE.Box3 {
   const position = geometry.attributes.position as THREE.BufferAttribute;
-  const from = jointNamed(joints, 'Head').position.y + headHeight(metrics) * 0.235;
+  const from = eyeY - headDiameter(metrics) * 0.55;
   const box = new THREE.Box3();
   const point = new THREE.Vector3();
   for (let i = 0; i < position.count; i += 1) {
@@ -67,18 +67,23 @@ function headBounds(geometry: THREE.BufferGeometry, metrics: BodyMetrics, joints
   return box;
 }
 
-/** Turns a rigged base mesh into a body template with the given proportions. */
-export function buildTemplate(root: THREE.Object3D, metrics: BodyMetrics, eyeLine: number): BodyTemplate {
+/**
+ * Turns a rigged base mesh into a body template with the given proportions, or its own if `asked` is null.
+ * `isBody` leaves out meshes that are not part of the body's surface, such as hair.
+ */
+export function buildTemplate(root: THREE.Object3D, asked: BodyMetrics | null, eyeLine: number, isBody: (mesh: THREE.SkinnedMesh) => boolean = () => true): BodyTemplate {
   root.updateMatrixWorld(true);
-  const meshes = skinnedMeshes(root);
+  const meshes = skinnedMeshes(root).filter(isBody);
   const base = BufferGeometryUtils.mergeVertices(BufferGeometryUtils.mergeGeometries(meshes.map((mesh) => mesh.geometry)), 1e-4);
   base.computeVertexNormals();
-  const { geometry, joints, heightRatio } = reshapeBody(base, readJoints(meshes[0].skeleton.bones), metrics);
+  const bind = readJoints(meshes[0].skeleton.bones);
+  const metrics = asked ?? measureBody(base, bind);
+  const { geometry, joints, heightRatio } = reshapeBody(base, bind, metrics);
   geometry.boundingSphere = bodySphere(metrics);
   const headJoint = jointNamed(joints, 'Head').position;
-  const eyeY = headJoint.y + headHeight(metrics) * eyeLine;
+  const eyeY = THREE.MathUtils.lerp(headJoint.y, metrics.height, eyeLine);
   const face = new THREE.Vector3(0, eyeY, sliceAt(geometry, eyeY)?.maxZ ?? headJoint.z);
-  return { geometry, metrics, joints, heightRatio, head: headBounds(geometry, metrics, joints), face, shared: new Map() };
+  return { geometry, metrics, joints, heightRatio, head: headBounds(geometry, metrics, eyeY), face, shared: new Map() };
 }
 
 function bodySphere(metrics: BodyMetrics): THREE.Sphere {
@@ -284,15 +289,15 @@ function ringGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], {
 function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'rings' }>, template: BodyTemplate, find: BoneLookup): THREE.Object3D[] {
   const { scales, anchors } = garment.fitProfile;
   const { metrics, joints } = template;
-  const radius = (scales.headScale ?? 0) * headHeight(metrics) + (scales.limbGirth ?? 0) * metrics.limbGirth;
+  const radius = (scales.headScale ?? 0) * headDiameter(metrics) + (scales.limbGirth ?? 0) * metrics.limbGirth;
   const geometry = sharedGeometry(template, garment.id, () => ringGeometry(garment, shape, radius));
   const made: THREE.Object3D[] = [];
   for (const name of anchors) {
     const bone = find(name);
     if (!bone) continue;
-    const start = jointNamed(joints, name).position;
     const next = NEXT_JOINT[name.slice(0, -2)];
-    const axis = next ? jointNamed(joints, next + name.slice(-2)).position.clone().sub(start) : new THREE.Vector3(0, headHeight(metrics), 0);
+    const start = next ? jointNamed(joints, name).position : new THREE.Vector3(0, template.face.y, 0);
+    const axis = next ? jointNamed(joints, next + name.slice(-2)).position.clone().sub(start) : new THREE.Vector3(0, metrics.height - template.face.y, 0);
     const ring = new THREE.Mesh(geometry, TRIM_MATERIAL);
     const at = start.clone().addScaledVector(axis, shape.lift);
     // Heads are longer than they are wide, so a headband takes the outline of the head at its height.
@@ -310,17 +315,17 @@ function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { k
 }
 
 function buildPendant(garment: GarmentDef, stone: string, template: BodyTemplate, find: BoneLookup): THREE.Object3D[] {
-  const [neck, chestName] = garment.fitProfile.anchors;
+  const [shoulder, chestName] = garment.fitProfile.anchors;
   const chest = find(chestName);
   if (!chest) return [];
   const { metrics, joints } = template;
   const radius = (garment.fitProfile.scales.height ?? 0) * metrics.height;
-  const throat = new THREE.Vector3(0, jointNamed(joints, neck).position.y + radius * 0.7, radius * 0.37);
-  const front = sliceAt(template.geometry, throat.y - radius * 1.77, (x) => Math.abs(x) < radius)?.maxZ ?? radius;
+  const throat = new THREE.Vector3(0, jointNamed(joints, shoulder).position.y + radius * 1.27, radius * 0.37);
+  const front = sliceAt(template.geometry, throat.y - radius * 0.7, (x) => Math.abs(x) < radius * 0.5)?.maxZ ?? radius;
   const geometry = sharedGeometry(template, garment.id, () =>
     merge([
       tint(new THREE.TorusGeometry(radius, radius * 0.055, 5, 22).rotateX(Math.PI / 2 - 0.55).translate(0, radius * 0.24, radius * -0.43), garment.color),
-      tint(new THREE.DodecahedronGeometry(radius * 0.256, 0).scale(1, 1.25, 0.6).translate(0, radius * -0.55, front - throat.z + radius * 0.2), stone),
+      tint(new THREE.DodecahedronGeometry(radius * 0.256, 0).scale(1, 1.25, 0.6).translate(0, radius * -0.55, front - throat.z + radius * 0.1), stone),
     ]),
   );
   const pendant = new THREE.Mesh(geometry, TRIM_MATERIAL);
@@ -341,6 +346,27 @@ function buildSoles(garment: GarmentDef, template: BodyTemplate, find: BoneLooku
     made.push(sole);
   }
   return made;
+}
+
+/* ------------------------------ Dressing --------------------------- */
+
+/** Anything with a body template and the shared bone names can wear the wardrobe. */
+export interface Wearer {
+  template: BodyTemplate;
+  find: BoneLookup;
+  /** Skins a bind-pose geometry to the wearer's skeleton. */
+  addSkinned(geometry: THREE.BufferGeometry, material: THREE.Material, castShadow: boolean): THREE.SkinnedMesh;
+}
+
+/** Builds one garment on a wearer standing in the bind pose at the origin. */
+export function dressIn(garment: GarmentDef, { template, find, addSkinned }: Wearer): THREE.Object3D[] {
+  const shape = garment.shape;
+  if (shape.kind === 'rings') return buildRings(garment, shape, template, find);
+  if (shape.kind === 'pendant') return buildPendant(garment, shape.stone, template, find);
+  if (shape.kind === 'soles') return buildSoles(garment, template, find);
+  const geometry = sharedGeometry(template, garment.id, () => (shape.kind === 'shell' ? shellGeometry(garment, shape.bands, template) : skirtGeometry(garment, shape, template)));
+  // A shell lies on the skin, so the body's own shadow already covers it. A skirt stands away from it.
+  return [addSkinned(geometry, garmentMaterial(garment), shape.kind === 'skirt')];
 }
 
 /* -------------------------------- Hair ----------------------------- */
@@ -521,22 +547,12 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
   const garments = new Map<LayerId, THREE.Object3D[]>();
   let hair: THREE.Object3D | null = null;
 
-  const buildGarment = (garment: GarmentDef): THREE.Object3D[] => {
-    const shape = garment.shape;
-    if (shape.kind === 'rings') return buildRings(garment, shape, template, find);
-    if (shape.kind === 'pendant') return buildPendant(garment, shape.stone, template, find);
-    if (shape.kind === 'soles') return buildSoles(garment, template, find);
-    const geometry = sharedGeometry(template, garment.id, () => (shape.kind === 'shell' ? shellGeometry(garment, shape.bands, template) : skirtGeometry(garment, shape, template)));
-    // A shell lies on the skin, so the body's own shadow already covers it. A skirt stands away from it.
-    return [addSkinned(geometry, garmentMaterial(garment), shape.kind === 'skirt')];
-  };
-
   const dress = (appearance: AppearanceRecord): void => {
     garments.forEach((meshes) => meshes.forEach((mesh) => mesh.removeFromParent()));
     garments.clear();
     hair?.removeFromParent();
     const resolved = resolveAppearance(opts.id, { layers: appearance.layers, undressed: appearance.undressed });
-    for (const garment of resolved.pieces) garments.set(garment.layer, buildGarment(garment));
+    for (const garment of resolved.pieces) garments.set(garment.layer, dressIn(garment, { template, find, addSkinned }));
     hair = buildHair(appearance.hairStyle, appearance.hair, template, head);
     skinMaterial.color.set(appearance.skin);
   };
