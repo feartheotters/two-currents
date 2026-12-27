@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 140 unit tests (Vitest, headless, no browser needed)
+npm test             # 148 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -71,7 +71,7 @@ One plain JSON object, `GameState` (`src/sim/types.ts`). It is the whole save.
   clock: { hours, seconds, speed },          // hours since midnight of day 1
   world: { trailResonance, communityTrust, waterLevel },
   characters: {                               // per lover
-    yara: { stats: { endurance }, personal: { longing, warmth }, inventory: string[] },
+    yara: { stats: { endurance }, personal: { longing, warmth, arousal, intimacy, exposure }, inventory: string[] },
     kaue: { ... }
   },
   agents: { [id]: AgentState },               // both lovers and every resident
@@ -89,6 +89,8 @@ One plain JSON object, `GameState` (`src/sim/types.ts`). It is the whole save.
 Stats
 
 - Stat keys are a registry in `src/data/stats.ts`. Scopes: `world`, `character`, `personal`.
+- `arousal`, `intimacy` and `exposure` are in the registry and the dev panel only. Nothing raises, lowers or reads them yet, and the main HUD does not show them. Their names are fixed.
+- `MOMENTARY` in the same file lists stats that describe this moment, not the story so far. Today that is `personal.exposure`. A save leaves them out, and loading sets them to their starting value. They do not decay by themselves yet.
 - To add a stat, add one row. It is seeded into new games, filled into old saves on load, and listed in the dev panel. No logic changes.
 - Read and write with `readStat` / `bumpStat` / `setStat` (`src/sim/stats.ts`). Paths: `trailResonance`, `endurance`, `personal.longing`, `flag.<name>`, and read-only `pair.<name>` (both lovers summed).
 
@@ -447,7 +449,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 140 unit tests pass. They cover loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 148 unit tests pass. They cover loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.

@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import { RULES } from '../data/rules';
+import { MOMENTARY, statKey, STATS, type StatDefinition } from '../data/stats';
 import { waterLevelAt } from './water';
 import { SAVE_VERSION, createInitialState, startGame, standingHeight } from './state';
 import { CHAR_IDS, type CharId, type Clue, type GameState } from './types';
@@ -111,11 +112,21 @@ function fillDefaults(loaded: unknown, defaults: unknown): unknown {
   return sameKind ? loaded : defaults;
 }
 
+/** Everywhere a stat is kept: once for the world, or once for each lover. */
+function bagsOf(state: GameState, { scope }: StatDefinition): Array<Record<string, number>> {
+  if (scope === 'world') return [state.world];
+  return CHAR_IDS.map((id) => (scope === 'personal' ? state.characters[id].personal : state.characters[id].stats));
+}
+
+const momentary = (): StatDefinition[] => STATS.filter((stat) => MOMENTARY.includes(stat.path));
+
 function hydrate(raw: unknown): GameState | null {
   if (!isRecord(raw) || !isRecord(raw.meta)) return null;
   const defaults = createInitialState(num(raw.meta.seed, 1));
   const state = fillDefaults(raw, defaults) as GameState;
   if (state.playerChar !== null && !isCharId(state.playerChar)) return null;
+  // Whatever the file says, a "right now" stat does not outlive the moment.
+  for (const stat of momentary()) for (const bag of bagsOf(state, stat)) bag[statKey(stat.path)] = stat.initial;
   state.meta.version = SAVE_VERSION;
   return state;
 }
@@ -140,8 +151,12 @@ export function migrateSave(old: unknown, fromVersion: number): GameState | null
 
 /* --------------------------- Serialisation ------------------------- */
 
+/** The save as text. The live state is not touched. */
 export function serialize(state: GameState): string {
-  return JSON.stringify(state);
+  const lover = (id: CharId) => ({ ...state.characters[id], stats: { ...state.characters[id].stats }, personal: { ...state.characters[id].personal } });
+  const kept: GameState = { ...state, world: { ...state.world }, characters: { yara: lover('yara'), kaue: lover('kaue') } };
+  for (const stat of momentary()) for (const bag of bagsOf(kept, stat)) delete bag[statKey(stat.path)];
+  return JSON.stringify(kept);
 }
 
 export function deserialize(text: string): GameState | null {

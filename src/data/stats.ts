@@ -22,7 +22,13 @@ export const STATS: readonly StatDefinition[] = [
   { path: 'endurance', scope: 'character', label: 'Endurance', hint: 'Spent swimming and sprinting. Rest or eat to restore.', min: 0, max: 10, initial: 8 },
   { path: 'personal.longing', scope: 'personal', label: 'Longing', hint: 'The ache of distance.', min: 0, max: 10, initial: 4 },
   { path: 'personal.warmth', scope: 'personal', label: 'Warmth', hint: 'The certainty of being loved.', min: 0, max: 10, initial: 3 },
+  { path: 'personal.arousal', scope: 'personal', label: 'Arousal', hint: 'Rises with closeness and time apart.', min: 0, max: 10, initial: 1 },
+  { path: 'personal.intimacy', scope: 'personal', label: 'Intimacy', hint: 'What has been shared and not taken back.', min: 0, max: 10, initial: 0 },
+  { path: 'personal.exposure', scope: 'personal', label: 'Exposure', hint: 'How much of you the world can see.', min: 0, max: 10, initial: 0 },
 ];
+
+/** Stats that describe this moment, not the story so far. A save leaves them out, and loading starts them afresh. */
+export const MOMENTARY: readonly string[] = ['personal.exposure'];
 
 export const OPEN_RANGE = { min: 0, max: 10 } as const;
 export const FLAG_RANGE = { min: 0, max: 999 } as const;
