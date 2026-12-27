@@ -87,7 +87,12 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
   });
   const finds = createFinds(scene, settlements.materials);
   const wonders = createWonders(scene);
-  const characters = new CharacterLayer(scene);
+  /** The water and the time as this frame draws them, for the rings a swimmer leaves. */
+  let [level, now] = [0, 0];
+  const characters = new CharacterLayer(scene, (moment, x, z) => {
+    fauna.ripples.add(x, z, now, moment === 'surface' ? 0.8 : 1.3, 2.2);
+    if (moment === 'kick' && fauna.calls.length < 32) fauna.calls.push({ voice: 'paddle', x, y: level, z });
+  });
 
   let jump = false;
   let fire: { spot: THREE.Vector3; power: number } | null = null;
@@ -117,6 +122,7 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
       flora.update(rig.camera, rig.focus, state.world.waterLevel, time);
       fish.update(state, time, dt, rig.camera.position);
       fauna.update(state, time, hour, rig.camera.position);
+      [level, now] = [state.world.waterLevel, time];
       characters.update(state, rig.camera, dt);
       renderer.render(scene, rig.camera);
     },
