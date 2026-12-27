@@ -143,6 +143,37 @@ describe('animals', () => {
   });
 });
 
+describe('calls', () => {
+  it('sounds each animal when it is seen to do the thing', async () => {
+    const assets = { ...blankSurfaces(), animals: { models: await loadAnimals(), map: new THREE.Texture(), data: new THREE.Texture() } } as unknown as Assets;
+    const state = startGame(createInitialState(1300), 'yara', 1300);
+    const fauna = createFauna(new THREE.Scene(), assets, createFlora(new THREE.Scene(), assets, null).forest);
+    const listen = (hour: number, seconds: number, eye: THREE.Vector3) => {
+      const heard = new Map<string, number>();
+      state.world.waterLevel = waterLevelAt(hour);
+      for (let t = 0; t < seconds; t += 0.1) {
+        fauna.update(state, 500 + t, hour, eye);
+        for (const { voice } of fauna.calls.splice(0)) heard.set(voice, (heard.get(voice) ?? 0) + 1);
+      }
+      return heard;
+    };
+    const pier = new THREE.Vector3(-165, 6, 226);
+    const dawn = listen(6, 60, pier);
+    // Five howlers call every 13 seconds, once each time, though they are far out of sight from here.
+    expect((dawn.get('howl_deep') ?? 0) + (dawn.get('howl_high') ?? 0)).toBeGreaterThanOrEqual(20);
+    expect((dawn.get('howl_deep') ?? 0) + (dawn.get('howl_high') ?? 0)).toBeLessThanOrEqual(26);
+    // Two botos by the port, a breath about every ten seconds.
+    expect(dawn.get('boto_blow')).toBeGreaterThanOrEqual(8);
+    expect(Math.abs((dawn.get('boto_blow') ?? 0) - (dawn.get('boto_dive') ?? 0))).toBeLessThanOrEqual(2);
+    expect(dawn.get('otter_call')).toBeGreaterThanOrEqual(2);
+    const noon = listen(12, 60, pier);
+    expect(noon.has('howl_deep')).toBe(false);
+    expect(noon.has('jaguar_saw')).toBe(false);
+    expect(listen(21, 130, pier).get('jaguar_saw')).toBeGreaterThanOrEqual(2);
+    expect(listen(21, 60, pier).has('macaw_1')).toBe(false);
+  });
+});
+
 describe('reach', () => {
   it('puts the end of a limb on the goal, bending the way it does at rest', () => {
     const [top, middle, end] = [{ y: 0.55, z: 0.27 }, { y: 0.36, z: 0.175 }, { y: 0.105, z: 0.245 }];

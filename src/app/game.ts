@@ -12,6 +12,7 @@ import { nearestLandmark } from '../data/places';
 import { getProse } from '../data/prose';
 import { LOVERS } from '../data/residents';
 import { CLOCK } from '../data/rules';
+import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
 import { affordancesFor, getAffordance, type Target } from '../sim/affordances';
 import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
@@ -412,6 +413,9 @@ export const actions = {
     useUi.setState({ panel: null, captureText: null });
     void startCapture();
   },
+  devPlaySound(id: VoiceId): void {
+    sound.sample(id);
+  },
   devTeleport(place: string): void {
     const current = state();
     if (current?.playerChar) teleport(current, current.playerChar, place);
@@ -593,7 +597,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const ui = useUi.getState();
     const marker = focus && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null;
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
-    sound.update(current, playerAgent(current), frameDt);
+    sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls });
 
     const sample = { at: now, frameMs, cpuMs: performance.now() - workStart, calls: view.renderer.info.render.calls, tris: view.renderer.info.render.triangles, actors: Object.keys(current.agents).length, drawn: view.characters.visibleCount };
     perf.record(sample);

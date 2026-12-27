@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { ANIMALS, BASKING, ROOF_MACAWS, type AnimalDef } from '../data/species';
 import { CLOCK } from '../data/rules';
+import type { Call, VoiceId } from '../data/sounds';
 import { findBuilding } from '../sim/layout';
 import { playerAgent } from '../sim/state';
 import { groundHeight } from '../sim/terrain';
@@ -24,6 +25,8 @@ import { airRoute, landRoute, waterRoute, type Route } from './routes';
 
 export interface Fauna {
   rigs: ReadonlyArray<{ model: AnimalModel; rig: Rig }>;
+  /** Sounds made since they were last taken. The sound engine empties this every frame. */
+  calls: Call[];
   update(state: GameState, time: number, hour: number, eye: THREE.Vector3): void;
 }
 
@@ -35,6 +38,8 @@ interface Moment {
   /** Where the player's head is, if there is a player. */
   person: THREE.Vector3 | null;
   ripples: Ripples;
+  /** Makes a sound where the animal is. */
+  call(voice: VoiceId, at: THREE.Vector3): void;
 }
 
 interface Animal {
@@ -42,6 +47,8 @@ interface Animal {
   rig: Rig;
   /** Poses the animal. Returns false when it is out of sight for its own reasons. */
   live(now: Moment): boolean;
+  /** Its voice carries further than it can be seen, so it lives on out of sight. */
+  carries: boolean;
 }
 
 /** Beyond this the haze hides them, so they are neither moved nor drawn. */
@@ -62,6 +69,18 @@ const now_and_then = (t: number, every: number, length: number): number => {
   return at < length ? smooth(0, length * 0.2, at) * smooth(length, length * 0.8, at) : 0;
 };
 
+/** Tells you the moment something begins, once each time. */
+const onset = (): ((on: boolean) => boolean) => {
+  let was = false;
+  return (on) => {
+    const began = on && !was;
+    was = on;
+    return began;
+  };
+};
+/** Seconds into a cycle that repeats `every` seconds. */
+const into = (t: number, every: number): number => THREE.MathUtils.euclideanModulo(t, every);
+
 /** How far to turn the head, left and up, to look at someone. Fades out past `range`. */
 function glance(root: THREE.Object3D, head: number, person: THREE.Vector3 | null, range: number): { yaw: number; pitch: number; keen: number } {
   if (!person) return { yaw: 0, pitch: 0, keen: 0 };
@@ -77,7 +96,7 @@ function glance(root: THREE.Object3D, head: number, person: THREE.Vector3 | null
 function boto(rig: Rig, route: Route, seed: number): Animal['live'] {
   const every = 8.5 + chance(seed) * 4;
   let above = false;
-  return ({ time, level, ripples }) => {
+  return ({ time, level, ripples, call }) => {
     const at = route.at(time * 1.25 + seed * 31);
     // Up for a breath: snout, melon and back in one slow roll.
     const u = THREE.MathUtils.euclideanModulo(time + seed * 5.3, every) / 3.4;
@@ -95,7 +114,10 @@ function boto(rig: Rig, route: Route, seed: number): Animal['live'] {
     rig.turn('fluke', sin(time * 5.2 + seed - 2.2) * 0.3);
     rig.turnPair('fin', 0.15 * beat, -0.2, -0.25 - 0.1 * sin(time * 0.8));
     const out = roll > 0.72;
-    if (out !== above) ripples.add(at.x + sin(at.heading) * (out ? 0.7 : -0.6), at.z + cos(at.heading) * (out ? 0.7 : -0.6), time, 2.4, 3.4);
+    if (out !== above) {
+      call(out ? 'boto_blow' : 'boto_dive', rig.root.position);
+      ripples.add(at.x + sin(at.heading) * (out ? 0.7 : -0.6), at.z + cos(at.heading) * (out ? 0.7 : -0.6), time, 2.4, 3.4);
+    }
     above = out;
     return true;
   };
@@ -105,12 +127,15 @@ function boto(rig: Rig, route: Route, seed: number): Animal['live'] {
 
 function otter(rig: Rig, route: Route, place: number): Animal['live'] {
   let last = 0;
-  return ({ time, level, ripples }) => {
+  const [snorts, cries] = [onset(), onset()];
+  return ({ time, level, ripples, call }) => {
     // One family, nose to tail. A dive passes down the line.
     const at = route.at(time * 0.95 - place * 1.75);
     const t = time - place * 1.6;
     const dive = now_and_then(t, 15, 3.6);
     const peer = now_and_then(t + 7, 21, 3.2) * (1 - dive);
+    if (snorts(place === 1 && peer > 0.3)) call('otter_snort', rig.root.position);
+    if (cries(place === 0 && dive < 0.1 && into(time, 26) < 1)) call('otter_call', rig.root.position);
     const wave = (lag: number) => sin(time * 4.4 - lag - place);
     rig.root.position.set(at.x, level - 0.035 - dive * 0.75 + wave(0) * 0.014, at.z);
     rig.root.rotation.set(0.5 * now_and_then(t, 15, 1.7) - 0.35 * now_and_then(t - 2.2, 15, 1.4) - 0.04 - peer * 0.3, at.heading + 0.05 * sin(time * 2.2 - place), -at.turn * 0.8);
@@ -195,12 +220,16 @@ function basker(rig: Rig, spot: { x: number; z: number }, seed: number, dawn: nu
   const middle = ground(0, 0);
   const pitch = -Math.atan2(ground(0.9, 0) - ground(-0.9, 0), 1.8);
   const roll = Math.atan2(ground(0, 0.35) - ground(0, -0.35), 0.7);
-  return ({ time, level, person }) => {
+  const [hisses, rumbles] = [onset(), onset()];
+  return ({ time, hour, level, person, call }) => {
+    // They rumble to each other in the dark before dawn, and at dusk.
+    if (rumbles((hour > 4 && hour < 5.6 || hour > 18.3 && hour < 19.5) && into(time + seed * 13, 37) < 1)) call('caiman_bellow', rig.root.position);
     if (level - middle > 0.32) {
       floating(rig, bank.x + drift(time * 0.05, seed) * 1.5, bank.z + drift(time * 0.04, seed + 9) * 1.5, bank.heading + drift(time * 0.03, seed) * 0.6, time, level, seed, 0.2);
       return true;
     }
     const wary = glance(rig.root, 0.1, person, 11).keen;
+    if (hisses(wary > 0.75)) call('caiman_hiss', rig.root.position);
     rig.root.position.set(bank.x, middle + 0.205, bank.z);
     rig.root.rotation.set(pitch, bank.heading, roll);
     // Mouth open to cool down. It shuts when somebody comes close.
@@ -224,13 +253,15 @@ function basker(rig: Rig, spot: { x: number; z: number }, seed: number, dawn: nu
 /* ------------------------------ Howlers ---------------------------- */
 
 function howler(rig: Rig, seat: { at: THREE.Vector3; along: number }, seed: number): Animal['live'] {
+  const [roars, deep] = [onset(), chance(seed + 4) > 0.45];
   const facing = seat.along + (chance(seed) > 0.5 ? PI / 2 : -PI / 2) + (chance(seed + 1) - 0.5) * 0.5;
   rig.root.position.copy(seat.at);
   rig.root.rotation.set(0.04, facing, 0);
-  return ({ time, hour, person }) => {
+  return ({ time, hour, person, call }) => {
     // The whole troop calls together at first light and again before dusk.
     const chorus = (hour > 5.3 && hour < 7.4) || (hour > 16.6 && hour < 17.8);
     const howl = chorus ? now_and_then(time + seed * 0.35, 13, 7.5) : 0;
+    if (roars(chorus && into(time + seed * 0.35, 13) < 0.5)) call(deep ? 'howl_deep' : 'howl_high', rig.root.position);
     const look = glance(rig.root, 0.45, person, 22);
     const scratch = now_and_then(time + seed * 17, 41, 3.4) * (1 - howl);
     const breath = sin(time * (1.3 + howl * 2.2) + seed);
@@ -259,7 +290,8 @@ function flyingMacaw(rig: Rig, def: AnimalDef, index: number): Animal['live'] {
   const route = airRoute(def.x, def.z, def.range * (0.62 + 0.2 * (pair % 3)), seed);
   const height = groundHeight(def.x, def.z) + 11 + pair * 4.2;
   const beside = index % 2 ? 0.95 : 0;
-  return ({ time, hour }) => {
+  const squawks = onset();
+  return ({ time, hour, call }) => {
     if (hour < 5.7 || hour > 18.4) return false; // asleep, high in a crown
     const at = route.at(time * 7.4 + pair * 47 - beside * 1.1);
     const effort = 0.35 + 0.65 * smooth(-0.35, 0.15, sin(time * 0.62 + index * 1.7));
@@ -268,6 +300,9 @@ function flyingMacaw(rig: Rig, def: AnimalDef, index: number): Animal['live'] {
     const bank = THREE.MathUtils.clamp(-at.turn * 5, -0.55, 0.55);
     rig.root.position.set(at.x + cos(at.heading) * beside, height + drift(time * 0.35, seed) * 2.6 + beside * 0.4 - flap * 0.035 * effort, at.z - sin(at.heading) * beside);
     rig.root.rotation.set(-0.05, at.heading, bank);
+    // One calls and its mate answers. Some rounds they pass in silence.
+    const round = Math.floor((time + seed * 5) / 12);
+    if (squawks(chance(round + seed) > 0.42 && into(time + seed * 5 - (index % 2) * 1.5, 12) < 0.4)) call(index % 2 ? 'macaw_2' : 'macaw_1', rig.root.position);
     // Down with the whole wing open, up with it half folded.
     const lift = 0.16 * (1 - effort) + effort * (0.10 + 0.72 * flap);
     const fold = effort * max(0, cos(beat)) * 0.5;
@@ -286,7 +321,9 @@ const FEET = { y: -0.09, z: 0.004 };
 function roofMacaw(rig: Rig, at: THREE.Vector3, heading: number, seed: number): Animal['live'] {
   const upright = -0.82;
   const feet = tip(FEET, upright);
-  return ({ time, person }) => {
+  const mutters = onset();
+  return ({ time, hour, person, call }) => {
+    if (mutters(hour > 5.6 && hour < 18.6 && into(time + seed * 9, 23) < 0.4)) call('macaw_chat', rig.root.position);
     const bob = now_and_then(time + seed * 9, 23, 2.6) * sin(time * 7) * 0.1;
     const look = glance(rig.root, 0.15, person, 14);
     rig.root.position.set(at.x - sin(heading) * feet.z, at.y - feet.y, at.z - cos(heading) * feet.z);
@@ -321,7 +358,8 @@ function jaguar(rig: Rig, route: Route): Animal['live'] {
   let walked = 0;
   let last = 0;
   let up = -1;
-  return ({ time, hour, person }) => {
+  const [calls, warns] = [onset(), onset()];
+  return ({ time, hour, person, call }) => {
     const active = hour > CLOCK.sunset - 1.2 || hour < CLOCK.sunrise + 0.4;
     const step = min(0.1, max(0, time - last));
     last = time;
@@ -364,6 +402,11 @@ function jaguar(rig: Rig, route: Route): Animal['live'] {
     const breath = sin(time * 1.5) * 0.012;
     rig.turn('spine', breath, -sway * 0.05 + at.turn * 0.4);
     rig.turn('chest', -breath, sway * 0.07 + at.turn * 0.4, sway * 0.02);
+    // It calls across the forest as it walks. Come too close and it warns you.
+    const sawing = up >= 1 && seen.keen < 0.1 ? now_and_then(time, 52, 4.3) : 0;
+    if (calls(sawing > 0 && into(time, 52) < 0.5)) call('jaguar_saw', rig.root.position);
+    if (warns(seen.keen > 0.7)) call('jaguar_growl', rig.root.position);
+    rig.turn('jaw', 0.16 * sawing * (0.6 + 0.4 * sin(time * 12)) + 0.10 * smooth(0.6, 1, seen.keen));
     const doze = (1 - stand) * (1 - seen.keen);
     rig.turn('neck', 0.10 * gait + doze * (0.12 + 0.05 * drift(time * 0.2, 1)) + seen.pitch * 0.4, seen.yaw * 0.45 - sway * 0.03 + drift(time * 0.4, 3) * 0.25 * (1 - seen.keen));
     rig.turn('head', -0.06 * gait + 0.02 * sin(stridePhase * 4 * PI) * gait + seen.pitch * 0.5, seen.yaw * 0.5 + drift(time * 0.55, 6) * 0.3 * (1 - seen.keen));
@@ -442,7 +485,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
     const live = bring(rig);
     if (!live) return;
     scene.add(rig.root);
-    animals.push({ model, rig, live });
+    animals.push({ model, rig, live, carries: model === 'howler' || model === 'jaguar' });
   };
   const dawn = waterLevelAt(CLOCK.sunrise);
 
@@ -471,18 +514,24 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
   });
   const morphos = createMorphos(scene, assets);
   const person = new THREE.Vector3();
+  const calls: Call[] = [];
+  const call = (voice: VoiceId, { x, y, z }: THREE.Vector3): void => {
+    if (calls.length < 32) calls.push({ voice, x, y, z });
+  };
 
   return {
     rigs: animals,
+    calls,
     update(state, time, hour, eye) {
       const player = playerAgent(state);
       if (player) person.set(player.body.x, player.body.y + 1.5, player.body.z);
-      const now: Moment = { time, hour, level: state.world.waterLevel, person: player ? person : null, ripples };
-      for (const { rig, live } of animals) {
+      const now: Moment = { time, hour, level: state.world.waterLevel, person: player ? person : null, ripples, call };
+      for (const { rig, live, carries } of animals) {
         const { root } = rig;
         // Judged by where it was last frame. An animal does not cross the haze in one.
         const away = root.position.distanceTo(eye);
-        root.visible = (away < SEEN || root.position.lengthSq() === 0) && live(now);
+        const near = away < SEEN || root.position.lengthSq() === 0;
+        root.visible = (near || carries) && live(now) && near;
         rig.shadow = root.visible && away < SHADED;
       }
       morphos(time, hour, eye);

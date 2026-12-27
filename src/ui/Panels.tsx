@@ -7,6 +7,7 @@ import { BODIES, METRIC_KEYS, type BodyMetrics } from '../data/bodies';
 import { findGarment, garmentsFor } from '../data/garments';
 import { findItem } from '../data/items';
 import { LANDMARKS } from '../data/places';
+import { SOUNDS, type VoiceId } from '../data/sounds';
 import { STATS } from '../data/stats';
 import { UI } from '../data/ui';
 import { narrate } from '../sim/config';
@@ -245,6 +246,20 @@ function PerfTab() {
   );
 }
 
+/** Every sound by name, so one that is wrong can be pointed at. */
+function SoundTab() {
+  return (
+    <div>
+      <p className="mb-3 font-ui text-xs text-parchment-dark/80">{UI.soundHelp}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {(Object.keys(SOUNDS) as VoiceId[]).map((id) => (
+          <button key={id} onClick={() => actions.devPlaySound(id)} className={GHOST}>{SOUNDS[id].label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 type DevTab = keyof typeof UI.devTabs;
 
 function Dev({ state }: { state: GameState }) {
@@ -260,6 +275,7 @@ function Dev({ state }: { state: GameState }) {
       {tab === 'world' && <WorldTab state={state} />}
       {tab === 'body' && <BodyTab initial={playerAgent(state)?.variant ?? 'masc'} />}
       {tab === 'perf' && <PerfTab />}
+      {tab === 'sound' && <SoundTab />}
     </Sheet>
   );
 }

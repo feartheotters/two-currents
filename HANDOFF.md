@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 123 unit tests (Vitest, headless, no browser needed)
+npm test             # 135 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -47,6 +47,7 @@ Controls
 src/sim/      Pure simulation. No three.js, no DOM. Everything here runs in tests.
 src/view/     three.js. Builds meshes from the sim layout and draws the sim state. Never changes state.
 src/app/      Glue: game loop, input to intents, picking, scene camera, audio, UI store, debug handle.
+src/audio/    Makes every sound from numbers, and works out how each is heard. No browser needed, except studio.ts.
 src/ui/       React overlay. Reads the zustand store. Never runs per frame.
 src/data/     Content: places, rules, residents, garments, affordances, stats, prose, scenes, images.
 tests/        Vitest suites.
@@ -309,11 +310,28 @@ What they do
 - Botos: surface to breathe every 9 to 12 seconds, beak first.
 - Giant otters: a family of three swims in line by the pier.
 - Caimans: float, or lie on the bank until the flood lifts them. The three in the flooded forest appear once there is water there.
-- Howlers: sit on real boughs along the ridge trail. They call at first light and before dusk (movement only, no sound yet).
+- Howlers: sit on real boughs along the ridge trail. They call at first light and before dusk, and carry as far as the towns.
 - Macaws: fly in pairs by day round the Great Samaúma and over the causeway. Five tame ones sit on roofs in the towns.
 - Morphos: on the ridge and east of the bluff, by day.
 
 Tests in `tests/fauna.test.ts` hold these: every bone the code names exists, nothing swims aground, the jaguar's paws do not slide or sink and it never walks through a tree.
+
+## Sound
+
+There are no sound files. 34 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
+
+- `src/data/sounds.ts`: every sound's name, loudness and how far it carries. Also the birds, frogs and insects you hear but never see (`UNSEEN`): their hours, how often, how far off.
+- `src/audio/synth.ts`: the kit. `throat` is a voice box, `whistle` a pure note, `band` a hollow space it rings in, `bubble` and `knock` what they say.
+- `src/audio/voices.ts`: how each sound is made.
+- `src/audio/ear.ts`: distance, side, dullness, echo, the steady sounds of a place by hour, and which footstep fits the ground.
+- `src/app/audio.ts`: plays them. Walls and roofs muffle what is outside.
+- `src/view/fauna.ts`: an animal calls `call('name', place)` at the moment it does the thing. A dolphin's breath plays when its beak is up, and a howler's roar when its mouth opens.
+
+To hear one by itself: Menu, Dev, Sounds. To change how loud one is, change `level` in `sounds.ts`. To add one: add its name to `VoiceId` and `SOUNDS`, and a maker to `MAKERS` in `voices.ts`.
+
+Phone speakers play almost nothing below 200 Hz, so big animals are built to be heard above that. An iPhone on silent plays no web sound.
+
+Tests in `tests/sound.test.ts` hold these: no sound clips or clicks, loops join cleanly, birds are at the right pitch, near is louder than far, and left is left.
 
 ## Body metrics contract
 
@@ -420,20 +438,21 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## Budgets, as measured
 
-- Web build: 11.10 MB in 71 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). `scripts/checkSize.mjs` fails the check over either.
-- Single file: 11.08 MB. That is over its 10 MB limit, so it is no longer shipped. It still builds and only warns. The web build is the game.
+- Web build: 11.14 MB in 72 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). `scripts/checkSize.mjs` fails the check over either.
+- Single file: 14.45 MB. That is over its 10 MB limit, so it is no longer shipped. It still builds and only warns. The web build is the game.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings and the new forest, river and sky. The new animals have not been measured on a phone yet. No desktop graphics card has been measured. See PERF.md.
+- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings the new forest, river and sky, and the new animals. The new sounds came after that. No desktop graphics card has been measured. See PERF.md.
 
 ## What was checked, and how
 
-- 123 unit tests pass. They cover loading and retries, buildings and objects, the forest, the animals, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 135 unit tests pass. They cover loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
 - Before the detailed buildings, the single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
+- The sound was recorded from the running game in 13 places and times of day, and measured: loudness, balance, left and right, and which calls came when.
 - Not checked: frame rate on a desktop graphics card, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
 
 ## Known gaps
@@ -443,11 +462,10 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 - Men share one build and women share another. They differ in face, hair, skin and height only.
 - Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
 - Animals are scenery. They look at the player and the caiman shuts its mouth, but nothing in the story knows they are there.
-- Animals make no sound of their own yet, not even the howlers' dawn chorus.
 - Up close, fur is painted on. It has no loose hairs at the outline.
 - Trees change to a lighter version, then to a picture, as you walk away. The change can be seen if you look for it.
 - The river mirrors the banks, trees, houses and sky, but not people, animals, canoes or fires.
 - Hammock cords can cross the view for a moment indoors.
 - Thatch, pots and tools follow the general forms of Amazonian building and craft. The pottery patterns are invented for the game, not copied from a people or a museum piece.
 - Residents do not use canoes.
-- Audio is synthesised; there is no music.
+- Every sound is made from numbers, not recorded. They were checked by measuring and by looking at pictures of them. Nobody who worked on them could listen. There is no music.

@@ -1,72 +1,160 @@
 /* ================================================================== */
-/*  Sound, synthesised in the browser. No audio files: river and       */
-/*  forest are filtered noise, birds and insects are short tones,      */
-/*  footsteps are noise bursts. Starts on the first tap or key.        */
+/*  Sound. Nothing here is a recording: src/audio makes every sound    */
+/*  from numbers, once, after the first tap or key. This file plays    */
+/*  them: steady sounds for the place, calls from animals where they   */
+/*  stand, birds nobody sees, footsteps, and the menu's small tones.   */
 /* ================================================================== */
 
-import { depthAt } from '../sim/water';
+import type { Camera } from 'three';
+import { SOUNDS, UNSEEN, type Call, type VoiceId } from '../data/sounds';
+import { beds, gustAt, hear, stepSound, survey, type Ear, type Heard, type Place } from '../audio/ear';
+import { makeAllVoices } from '../audio/studio';
+import type { Voice } from '../audio/voices';
 import type { AgentState, GameState } from '../sim/types';
 
 export type Cue = 'ui' | 'sign' | 'chime' | 'splash' | 'gift';
 
+/** What the sound engine needs to know each frame, besides the world. */
+export interface Listening {
+  camera: Camera;
+  indoors: boolean;
+  /** Seconds, the same clock the wind in the leaves runs on. */
+  time: number;
+  dt: number;
+  /** Sounds the animals made. Emptied here. */
+  calls: Call[];
+}
+
+const VOLUME = 1.05;
+const MOST_AT_ONCE = 18;
+const FAINTEST = 0.003;
+const SURVEY_SECONDS = 0.6;
+const BEDS = ['leaves', 'river', 'cicadas', 'crickets', 'frogs'] as const;
+
 export class SoundScape {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
-  private river: GainNode | null = null;
-  private forest: GainNode | null = null;
-  private insects: GainNode | null = null;
-  private noise: AudioBuffer | null = null;
+  /** Everything out in the open. Walls take the edge off it. */
+  private outside: BiquadFilterNode | null = null;
+  private outsideGain: GainNode | null = null;
+  private echo: ConvolverNode | null = null;
+  private readonly tapes = new Map<VoiceId, AudioBuffer>();
+  private readonly steady = new Map<VoiceId, GainNode>();
+  private readonly nextUnseen = UNSEEN.map((one) => one.gap * Math.random() * 0.6);
+  private playing = 0;
   private stride = 0;
-  private nextBird = 3;
+  private foot = 1;
+  private place: Place | null = null;
+  private surveyed = Infinity;
   muted = false;
 
   /** Call from a user gesture. Safe to call more than once. */
   start(): void {
     if (this.context) {
-      void this.context.resume();
+      if (this.context.state !== 'running') void this.context.resume();
       return;
     }
     const Ctor = window.AudioContext;
     if (!Ctor) return;
     const context = new Ctor();
     this.context = context;
+    // Keeps a dawn chorus from overloading a small speaker.
+    const limit = context.createDynamicsCompressor();
+    limit.threshold.value = -9;
+    limit.knee.value = 6;
+    limit.ratio.value = 12;
+    limit.attack.value = 0.004;
+    limit.release.value = 0.22;
+    limit.connect(context.destination);
     this.master = context.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.55;
-    this.master.connect(context.destination);
-
-    const length = context.sampleRate * 2;
-    this.noise = context.createBuffer(1, length, context.sampleRate);
-    const data = this.noise.getChannelData(0);
-    let brown = 0;
-    for (let i = 0; i < length; i += 1) {
-      brown = (brown + (Math.random() * 2 - 1) * 0.06) / 1.02;
-      data[i] = brown * 3.2;
-    }
-    this.river = this.bed(520, 0.7);
-    this.forest = this.bed(1900, 0.4);
-    this.insects = this.bed(5200, 6);
+    this.master.gain.value = this.muted ? 0 : VOLUME;
+    this.master.connect(limit);
+    this.outsideGain = context.createGain();
+    this.outsideGain.connect(this.master);
+    this.outside = context.createBiquadFilter();
+    this.outside.type = 'lowpass';
+    this.outside.frequency.value = 18000;
+    this.outside.connect(this.outsideGain);
+    this.echo = context.createConvolver();
+    this.echo.buffer = this.forestEcho(context);
+    this.echo.connect(this.outside);
+    makeAllVoices((id, voice) => this.keep(id, voice));
+    document.addEventListener('visibilitychange', () => void (document.hidden ? context.suspend() : context.resume()));
   }
 
-  /** A looping band of noise with its own volume. */
-  private bed(frequency: number, q: number): GainNode | null {
-    if (!this.context || !this.master || !this.noise) return null;
-    const source = this.context.createBufferSource();
-    source.buffer = this.noise;
+  /** Sound coming back off thousands of trunks: soon, soft and dull, never a clear repeat. */
+  private forestEcho(context: AudioContext): AudioBuffer {
+    const length = Math.round(context.sampleRate * 1.7);
+    const buffer = context.createBuffer(2, length, context.sampleRate);
+    for (let channel = 0; channel < 2; channel += 1) {
+      const data = buffer.getChannelData(channel);
+      let last = 0;
+      for (let i = 0; i < length; i += 1) {
+        const t = i / length;
+        const dull = 0.42 - 0.34 * t;
+        last += dull * ((Math.random() * 2 - 1) * Math.min(1, i / 700) * Math.exp(-5.2 * t) - last);
+        data[i] = last;
+      }
+    }
+    return buffer;
+  }
+
+  private keep(id: VoiceId, voice: Voice): void {
+    const { context, outside, master } = this;
+    if (!context || !outside || !master) return;
+    const buffer = context.createBuffer(1, voice.data.length, voice.rate);
+    buffer.getChannelData(0).set(voice.data);
+    this.tapes.set(id, buffer);
+    if (!voice.loop) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
     source.loop = true;
-    const filter = this.context.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = frequency;
-    filter.Q.value = q;
-    const gain = this.context.createGain();
+    const gain = context.createGain();
     gain.gain.value = 0;
-    source.connect(filter).connect(gain).connect(this.master);
-    source.start();
-    return gain;
+    source.connect(gain).connect(id === 'fire' ? master : outside);
+    source.start(0, Math.random() * buffer.duration);
+    this.steady.set(id, gain);
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.master && this.context) this.master.gain.setTargetAtTime(muted ? 0 : 0.55, this.context.currentTime, 0.05);
+    if (this.master && this.context) this.master.gain.setTargetAtTime(muted ? 0 : VOLUME, this.context.currentTime, 0.05);
+  }
+
+  /** Plays a sound once, as heard. */
+  private play(id: VoiceId, heard: Heard, pitch = 1, near = false): void {
+    const { context, outside, master, echo } = this;
+    const buffer = this.tapes.get(id);
+    if (!context || !outside || !master || !echo || !buffer || heard.gain < FAINTEST || this.playing >= MOST_AT_ONCE || context.state !== 'running') return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = pitch;
+    const air = context.createBiquadFilter();
+    air.type = 'lowpass';
+    air.frequency.value = Math.min(heard.cut, context.sampleRate * 0.45);
+    const gain = context.createGain();
+    gain.gain.value = heard.gain;
+    const side = context.createStereoPanner();
+    side.pan.value = heard.pan;
+    source.connect(air).connect(gain).connect(side).connect(near ? master : outside);
+    if (heard.echo > 0.01) {
+      const send = context.createGain();
+      send.gain.value = heard.echo;
+      gain.connect(send).connect(echo);
+    }
+    this.playing += 1;
+    source.onended = () => {
+      this.playing -= 1;
+      side.disconnect();
+      gain.disconnect();
+    };
+    source.start();
+  }
+
+  /** Plays a sound by itself, close by. For the Dev panel. */
+  sample(id: VoiceId): void {
+    this.start();
+    this.play(id, { gain: Math.max(0.35, SOUNDS[id].level), pan: 0, cut: 16000, echo: 0.08 }, 1, true);
   }
 
   private tone(frequency: number, to: number, seconds: number, volume: number, delay = 0, type: OscillatorType = 'sine'): void {
@@ -85,64 +173,73 @@ export class SoundScape {
     oscillator.stop(at + seconds + 0.05);
   }
 
-  private burst(frequency: number, seconds: number, volume: number): void {
-    if (!this.context || !this.master || !this.noise) return;
-    const source = this.context.createBufferSource();
-    source.buffer = this.noise;
-    const filter = this.context.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = frequency;
-    const gain = this.context.createGain();
-    const at = this.context.currentTime;
-    gain.gain.setValueAtTime(volume, at);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
-    source.connect(filter).connect(gain).connect(this.master);
-    source.start(at, Math.random() * 1.5, seconds + 0.05);
-  }
-
   cue(kind: Cue): void {
-    if (kind === 'ui') this.tone(520, 660, 0.08, 0.05);
-    if (kind === 'sign') [392, 494, 587].forEach((note, index) => this.tone(note, note, 0.5, 0.07, index * 0.11, 'triangle'));
-    if (kind === 'chime') [294, 440].forEach((note, index) => this.tone(note, note, 1.4, 0.06, index * 0.25, 'triangle'));
-    if (kind === 'gift') [523, 659].forEach((note, index) => this.tone(note, note, 0.35, 0.06, index * 0.1));
-    if (kind === 'splash') this.burst(1400, 0.45, 0.5);
+    if (kind === 'ui') this.tone(520, 660, 0.08, 0.04);
+    if (kind === 'sign') [392, 494, 587].forEach((note, index) => this.tone(note, note, 0.5, 0.055, index * 0.11, 'triangle'));
+    if (kind === 'chime') [294, 440].forEach((note, index) => this.tone(note, note, 1.4, 0.045, index * 0.25, 'triangle'));
+    if (kind === 'gift') [523, 659].forEach((note, index) => this.tone(note, note, 0.35, 0.045, index * 0.1));
+    if (kind === 'splash') this.play('boto_dive', { gain: 0.5, pan: 0, cut: 14000, echo: 0.1 }, 0.9);
   }
 
-  /** Follows the player: water gets louder near water, insects at night, steps underfoot. */
-  update(state: GameState, player: AgentState | null, dt: number): void {
-    if (!this.context || !player) return;
-    const now = this.context.currentTime;
+  update(state: GameState, player: AgentState | null, now: Listening): void {
+    const calls = now.calls.splice(0);
+    const { context, outside, outsideGain } = this;
+    if (!context || !outside || !outsideGain || !player) return;
     const { body } = player;
+    const at = context.currentTime;
     const hour = state.clock.hours % 24;
-    const night = hour < 5.5 || hour > 18.5;
-    let wet = 0;
-    for (const [dx, dz] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) wet = Math.max(wet, depthAt(body.x + dx, body.z + dz, state.world.waterLevel) > 0.1 ? (dx === 0 && dz === 0 ? 1 : 0.55) : 0);
-    this.river?.gain.setTargetAtTime(0.1 + wet * 0.5, now, 0.6);
-    this.forest?.gain.setTargetAtTime(night ? 0.05 : 0.11, now, 1);
-    this.insects?.gain.setTargetAtTime(night ? 0.035 * (0.6 + 0.4 * Math.sin(now * 9)) : 0.004, now, 0.08);
-
-    this.nextBird -= dt;
-    if (this.nextBird <= 0 && !night) {
-      const base = 1500 + Math.random() * 1800;
-      const notes = 1 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < notes; i += 1) this.tone(base, base * (0.75 + Math.random() * 0.6), 0.12, 0.025, i * 0.16);
-      this.nextBird = 2 + Math.random() * 6;
+    const level = state.world.waterLevel;
+    this.surveyed += now.dt;
+    if (!this.place || this.surveyed > SURVEY_SECONDS) {
+      this.surveyed = 0;
+      this.place = survey(body.x, body.z, level);
     }
+    const { place } = this;
 
+    // The ear is where the person stands and faces the way the camera looks.
+    const e = now.camera.matrixWorld.elements;
+    const flat = Math.hypot(e[8], e[10]) || 1;
+    const ear: Ear = { x: body.x, y: body.y + 1.6, z: body.z, fx: -e[8] / flat, fz: -e[10] / flat };
+
+    outside.frequency.setTargetAtTime(now.indoors ? 1100 : 18000, at, 0.25);
+    outsideGain.gain.setTargetAtTime(now.indoors ? 0.62 : 1, at, 0.25);
+    const shares = beds(place, hour, gustAt(now.time, body.x, body.z));
+    for (const id of BEDS) this.steady.get(id)?.gain.setTargetAtTime(shares[id] * SOUNDS[id].level, at, 0.5);
+    this.steady.get('fire')?.gain.setTargetAtTime(place.fire ? hear('fire', place.fire, ear, 0).gain : 0, at, 0.2);
+
+    for (const call of calls) this.play(call.voice, hear(call.voice, call, ear, place.woods), 0.94 + Math.random() * 0.12);
+    this.unseen(place, ear, hour, now.dt);
+    this.steps(body, level, now.dt);
+  }
+
+  /** Birds, frogs and insects that call from somewhere out there. */
+  private unseen(place: Place, ear: Ear, hour: number, dt: number): void {
+    const dawn = hour > 5.2 && hour < 7.8 ? 2 : 1;
+    UNSEEN.forEach((one, i) => {
+      if (hour < one.hours[0] || hour > one.hours[1]) return;
+      this.nextUnseen[i] -= dt * dawn;
+      if (this.nextUnseen[i] > 0) return;
+      this.nextUnseen[i] = one.gap * (0.45 + Math.random() * 1.1);
+      const turn = Math.random() * Math.PI * 2;
+      // From a clearing, the woods are further off.
+      const reach = one.home === 'water' ? 6 + Math.random() * 14 : (one.away[0] + Math.random() * (one.away[1] - one.away[0])) * (1.7 - 0.7 * place.woods);
+      if (one.home === 'water' && place.water > 40) return;
+      const from = one.home === 'water' ? place.shore : ear;
+      const spot = { x: from.x + Math.cos(turn) * reach, y: ear.y + (one.home === 'water' ? -1 : 4 + Math.random() * 10), z: from.z + Math.sin(turn) * reach };
+      this.play(one.voice, hear(one.voice, spot, ear, place.woods), 0.93 + Math.random() * 0.14);
+    });
+  }
+
+  private steps(body: AgentState['body'], waterLevel: number, dt: number): void {
     const speed = Math.hypot(body.vx, body.vz);
-    if (body.mode === 'foot' && body.grounded && speed > 0.6) {
-      this.stride += speed * dt;
-      if (this.stride > 1.45) {
-        this.stride = 0;
-        const wading = depthAt(body.x, body.z, state.world.waterLevel) > 0.12;
-        this.burst(wading ? 1200 : 420, wading ? 0.2 : 0.09, wading ? 0.3 : 0.22);
-      }
-    } else if (body.mode !== 'foot' && speed > 0.8) {
-      this.stride += speed * dt;
-      if (this.stride > 3.2) {
-        this.stride = 0;
-        this.burst(900, 0.3, 0.2);
-      }
-    }
+    const walking = body.mode === 'foot';
+    if (speed < 0.6 || (walking && !body.grounded)) return;
+    this.stride += speed * dt;
+    if (this.stride < (walking ? 0.62 + speed * 0.13 : 3.2)) return;
+    this.stride = 0;
+    this.foot = -this.foot;
+    const id = walking ? stepSound(body.x, body.y, body.z, waterLevel) : 'paddle';
+    const push = walking ? 0.55 + Math.min(1, speed / 6) * 0.5 : 1;
+    this.play(id, { gain: SOUNDS[id].level * push * (0.8 + Math.random() * 0.3), pan: this.foot * 0.09, cut: 12000, echo: 0.03 }, 0.9 + Math.random() * 0.2, true);
   }
 }
