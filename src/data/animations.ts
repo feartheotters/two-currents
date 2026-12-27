@@ -24,8 +24,8 @@ export const ANIMATIONS: Record<AnimKey, AnimDef> = {
   land: { clip: 'Jump_Land', once: true, fade: 0.06 },
   /* Arms and legs are put on the bark by src/view/climbPose.ts. */
   climb: { clip: 'Idle_Loop', fade: 0.2 },
-  swim: { clip: 'Swim_Fwd_Loop', fade: 0.3 },
-  swimIdle: { clip: 'Swim_Idle_Loop', fade: 0.3 },
+  swim: { clip: 'Swim_Breaststroke', pace: 1.7, fade: 0.55 },
+  swimIdle: { clip: 'Swim_Idle_Loop', fade: 0.6 },
   sit: { clip: 'Sitting_Idle_Loop', fade: 0.35 },
   sitTalk: { clip: 'Sitting_Talking_Loop', fade: 0.3 },
   talk: { clip: 'Idle_Talking_Loop', fade: 0.3 },

@@ -254,6 +254,8 @@ export class SoundScape {
     }
     const speed = Math.hypot(body.vx, body.vz);
     const walking = body.mode === 'foot';
+    // A swimmer's strokes are heard as the legs kick: see src/view/characters.ts.
+    if (body.mode === 'swim') return;
     if (speed < 0.6 || (walking && !body.grounded)) return;
     this.stride += speed * dt;
     if (this.stride < (walking ? 0.62 + speed * 0.13 : 3.2)) return;

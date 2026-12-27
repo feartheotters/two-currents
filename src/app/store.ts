@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import type { ProseMood } from '../data/prose';
 import { DEFAULT_HEAT } from '../sim/config';
 import type { MoveMode, CharId, EndingId, Heat, Phase } from '../sim/types';
+import type { GraphicsChoice, QualityLevel } from '../view/quality';
 
 export interface HudSnapshot {
   day: number;
@@ -79,6 +80,8 @@ export interface UiState {
   playerChar: CharId | null;
   hasSave: boolean;
   heat: Heat;
+  /** The graphics setting picked, and the level it comes to on this device. */
+  graphics: { choice: GraphicsChoice; level: QualityLevel };
   muted: boolean;
   touch: boolean;
   sprint: boolean;
@@ -108,6 +111,7 @@ export const useUi = create<UiState>(() => ({
   playerChar: null,
   hasSave: false,
   heat: DEFAULT_HEAT,
+  graphics: { choice: 'auto', level: 'low' },
   muted: false,
   touch: false,
   sprint: false,

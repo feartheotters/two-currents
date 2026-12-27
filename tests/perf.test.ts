@@ -100,7 +100,7 @@ describe('perf window', () => {
     expect(CAPTURE_SECONDS).toBe(100);
     const capture = new Capture();
     for (let t = 0; t < 100000; t += 20) capture.record(sample(t, 20));
-    const result = capture.result({ browser: 'test', gpu: 'none', screen: '1x1', cores: 1 }, null, true);
+    const result = capture.result({ browser: 'test', gpu: 'none', screen: '1x1', cores: 1 }, null, 'low', true);
     expect(result.segments.map((segment) => segment.frames)).toEqual([1000, 1000, 1000, 1000, 1000]);
     expect(result.total.p95).toBe(20);
     expect(capture.segmentAt(100001)).toBeNull();

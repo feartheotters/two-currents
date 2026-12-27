@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { CLOCK } from '../data/rules';
+import { QUALITY, type Quality } from './quality';
 
 interface SkyKey {
   hour: number;
@@ -34,7 +35,6 @@ const KEYS: SkyKey[] = [
   { hour: 24, zenith: '#070d1f', horizon: '#141f36', sun: '#7f97d6', sunPower: 1.15, fill: 1.3, cloudLit: '#28344f', cloudShade: '#0d1424' },
 ];
 
-const SHADOW_RANGE = 46;
 /** Share of a full turn the clouds drift in an hour. */
 const DRIFT = 0.011;
 
@@ -72,6 +72,7 @@ export interface Sky {
   /** Everything SKY_GLSL reads. Shared, not copied, so the water always mirrors the sky overhead. */
   uniforms: Record<'clouds' | 'zenith' | 'horizon' | 'cloudLit' | 'cloudShade' | 'sunDir' | 'sunColor' | 'night' | 'cloudTurn', THREE.IUniform>;
   update(hours: number, focus: THREE.Vector3, exposure: number): void;
+  setQuality(quality: Quality): void;
 }
 
 /**
@@ -88,7 +89,7 @@ function asOnFilm(color: THREE.Color, exposure: number): THREE.Color {
   return color.setRGB(clamp(1.60475 * x - 0.53108 * y - 0.07367 * z), clamp(-0.10208 * x + 1.10813 * y - 0.00605 * z), clamp(-0.00327 * x - 0.07276 * y + 1.07602 * z));
 }
 
-export function createSky(scene: THREE.Scene, shadowSize: number, clouds: THREE.Texture): Sky {
+export function createSky(scene: THREE.Scene, clouds: THREE.Texture): Sky {
   const fog = new THREE.FogExp2('#c6dae2', 0.0056);
   scene.fog = fog;
   scene.background = new THREE.Color('#c6dae2');
@@ -98,11 +99,6 @@ export function createSky(scene: THREE.Scene, shadowSize: number, clouds: THREE.
 
   const sun = new THREE.DirectionalLight('#fffaf0', 3);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(shadowSize, shadowSize);
-  sun.shadow.camera.left = -SHADOW_RANGE;
-  sun.shadow.camera.right = SHADOW_RANGE;
-  sun.shadow.camera.top = SHADOW_RANGE;
-  sun.shadow.camera.bottom = -SHADOW_RANGE;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 260;
   sun.shadow.bias = -0.0006;
@@ -197,6 +193,17 @@ export function createSky(scene: THREE.Scene, shadowSize: number, clouds: THREE.
       sun.target.position.copy(focus);
       sun.position.copy(focus).addScaledVector(sunDir, 120);
     },
+    setQuality({ shadow: { size, range } }) {
+      const { camera, mapSize } = sun.shadow;
+      mapSize.set(size, size);
+      camera.left = camera.bottom = -range;
+      camera.right = camera.top = range;
+      camera.updateProjectionMatrix();
+      // The next frame makes a new one of the right size.
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    },
   };
+  sky.setQuality(QUALITY.low);
   return sky;
 }

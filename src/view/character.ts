@@ -15,6 +15,7 @@ import { resolveAppearance } from '../sim/appearance';
 import type { AnimKey, AppearanceRecord, LayerId, Variant } from '../sim/types';
 import type { Assets, BodyAsset } from './assets';
 import { createBodyLook } from './bodyLook';
+import { FLOAT_LINE } from './breaststroke';
 import type { Expression } from './faceMotion';
 import { Holder } from './hold';
 import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint, type Slice } from './bodyShape';
@@ -539,6 +540,12 @@ class Animator {
   update(dt: number): void {
     this.mixer.update(dt);
   }
+
+  /** How far through its stroke a swimmer is, 0 to 1, or null when they are not swimming. */
+  get stroke(): number | null {
+    const action = this.current === 'swim' ? this.actions.get('swim') : undefined;
+    return action ? action.time / action.getClip().duration : null;
+  }
 }
 
 /* -------------------------------- Body ----------------------------- */
@@ -626,6 +633,10 @@ export interface Character {
   /** Where the face is in the world right now, at eye height. */
   readonly face: THREE.Vector3;
   metrics: BodyMetrics;
+  /** How far up this body the water comes when it swims, in metres above its own feet at scale 1. */
+  floatLine: number;
+  /** How far through a swimming stroke they are, 0 to 1, or null when they are not swimming. */
+  readonly stroke: number | null;
   /** Garment meshes currently shown, by layer. */
   garments: Map<LayerId, THREE.Object3D[]>;
   setAnim(key: AnimKey, speed?: number): void;
@@ -714,6 +725,10 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
       return faceAnchor.getWorldPosition(new THREE.Vector3());
     },
     metrics,
+    floatLine: jointNamed(template.joints, 'pelvis').position.y * FLOAT_LINE,
+    get stroke() {
+      return animator.stroke;
+    },
     garments,
     setAnim: (key, speed) => animator.set(key, speed),
     update: (dt) => {

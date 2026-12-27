@@ -14,6 +14,7 @@ import { createBody } from './controller';
 import { findObject, getLayout } from './layout';
 import { deckAt, groundHeight } from './terrain';
 import { waterLevelAt } from './water';
+import { temperamentOf } from './temperament';
 import type { AgentState, CharId, CharacterRecord, CombatRecord, GameState, Task } from './types';
 
 export const SAVE_VERSION = 2;
@@ -74,6 +75,10 @@ function seedRelationships(agents: Record<string, AgentState>): void {
       if (a === b) continue;
       const sameTown = a.settlement === b.settlement;
       a.relationships[b.id] = sameTown ? 35 : -5;
+      if (a.charId) continue;
+      const { regard, close } = temperamentOf(a.id);
+      if (b.charId) a.relationships[b.id] += regard[sameTown ? 0 : 1];
+      else if (close?.includes(b.id)) a.relationships[b.id] += 25;
     }
   }
   agents.yara.relationships.kaue = 95;

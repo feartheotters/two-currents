@@ -8,10 +8,20 @@ import * as THREE from 'three';
 import type { Assets } from './assets';
 
 /** Shared by every leaf material, so the whole forest moves together. */
-export const wind = { value: 0 };
+const wind = { value: 0 };
 
 /** What the camera is looking at. Leaves between the two dissolve, so a bush never hides Yara. */
-export const watched = { value: new THREE.Vector3() };
+const watched = { value: new THREE.Vector3() };
+
+/** Where the camera is. The shadow pass has a camera of its own, and leaves shrink by distance from this one. */
+const eye = { value: new THREE.Vector3() };
+
+/** Once a frame, before anything is drawn. */
+export function updateLeaves(time: number, camera: THREE.Vector3, focus: THREE.Vector3): void {
+  wind.value = time;
+  eye.value.copy(camera);
+  watched.value.copy(focus);
+}
 
 /** The photographs were lit softly. This brings leaves up to how they look in open sun. */
 export const LEAF_LIGHT = new THREE.Color(1.95, 1.8, 1.75);
@@ -24,30 +34,46 @@ export interface LeafOptions {
   tall: number;
   /** Multiplies the leaves' own colour. */
   light?: THREE.Color;
-  /** Shrinks to nothing between these distances from the camera, so plants do not pop in. */
-  fade?: readonly [number, number];
+  /** Shrinks to nothing between these distances from the camera, so plants do not pop in. Can be changed at any time. */
+  fade?: { value: THREE.Vector2 };
+}
+
+/** Moves a leaf in the wind and shrinks far plants. The leaves and their shadows share it, or the two would part. */
+function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, tall, fade }: LeafOptions): void {
+  shader.uniforms.windTime = wind;
+  shader.uniforms.eye = eye;
+  if (fade) shader.uniforms.fade = fade;
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float windTime; uniform vec3 eye; uniform vec2 fade;').replace(
+    '#include <begin_vertex>',
+    /* glsl */ `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec3 root = instanceMatrix[3].xyz;
+      #else
+        vec3 root = modelMatrix[3].xyz;
+      #endif
+      float high = clamp(position.y / ${tall.toFixed(1)}, 0.0, 1.0);
+      float gust = 0.6 + 0.4 * sin(windTime * 0.31 + root.x * 0.013 + root.z * 0.017);
+      transformed.x += (sin(windTime * 0.9 + root.x * 0.21 + root.z * 0.13) + 0.35 * sin(windTime * 2.9 + position.z * 1.9 + root.z)) * high * gust * ${sway.toFixed(3)};
+      transformed.z += (cos(windTime * 0.7 + root.z * 0.19) + 0.35 * cos(windTime * 2.5 + position.x * 2.1 + root.x)) * high * gust * ${sway.toFixed(3)};
+      ${fade ? 'float away = distance(root, eye); transformed *= (1.0 - smoothstep(fade.x, fade.y, away)) * smoothstep(0.7, 1.9, away);' : ''}`,
+  );
+}
+
+const programKey = (kind: string, { sway, tall, fade }: LeafOptions): string => `${kind}:${sway}:${tall}:${fade !== undefined}`;
+
+/** Draws leaves into the shadow picture where the wind has them. Without it a shadow stays still, at full size. */
+export function leafShadowMaterial(assets: Assets, options: LeafOptions): THREE.MeshDepthMaterial {
+  const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaMap: assets.foliage.data, alphaTest: 0.42, side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => moveLeaves(shader, options);
+  material.customProgramCacheKey = () => programKey('leaf-shadow', options);
+  return material;
 }
 
 export function leafMaterial(assets: Assets, options: LeafOptions): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ map: assets.foliage.map, alphaMap: assets.foliage.data, alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, color: options.light ?? LEAF_LIGHT, side: THREE.DoubleSide });
-  const { sway, tall, fade } = options;
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.windTime = wind;
+    moveLeaves(shader, options);
     shader.uniforms.watched = watched;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float windTime;').replace(
-      '#include <begin_vertex>',
-      /* glsl */ `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          vec3 root = instanceMatrix[3].xyz;
-        #else
-          vec3 root = modelMatrix[3].xyz;
-        #endif
-        float high = clamp(position.y / ${tall.toFixed(1)}, 0.0, 1.0);
-        float gust = 0.6 + 0.4 * sin(windTime * 0.31 + root.x * 0.013 + root.z * 0.017);
-        transformed.x += (sin(windTime * 0.9 + root.x * 0.21 + root.z * 0.13) + 0.35 * sin(windTime * 2.9 + position.z * 1.9 + root.z)) * high * gust * ${sway.toFixed(3)};
-        transformed.z += (cos(windTime * 0.7 + root.z * 0.19) + 0.35 * cos(windTime * 2.5 + position.x * 2.1 + root.x)) * high * gust * ${sway.toFixed(3)};
-        ${fade ? `float away = distance(root, cameraPosition); transformed *= (1.0 - smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, away)) * smoothstep(0.7, 1.9, away);` : ''}`,
-    );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 watched;')
       .replace(
@@ -86,6 +112,6 @@ export function leafMaterial(assets: Assets, options: LeafOptions): THREE.MeshLa
         #endif`,
       );
   };
-  material.customProgramCacheKey = () => `leaf:${sway}:${tall}:${fade?.join('-') ?? ''}`;
+  material.customProgramCacheKey = () => programKey('leaf', options);
   return material;
 }
