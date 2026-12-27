@@ -9,6 +9,7 @@
 import { BLUFF, ISLAND, PORT, ROUTES } from '../data/places';
 import { WORLD_SEED } from '../data/rules';
 import { ColliderField } from './colliders';
+import { addDecorColliders, buildDecor, type DecorDef } from './decor';
 import { distance, pointAlong, polylineDistance, polylineLength, type Vec2 } from './math';
 import { createRng } from './rng';
 import { groundHeight, registerDeck, riverMask, type Deck } from './terrain';
@@ -59,6 +60,8 @@ export interface Layout {
   doors: Array<{ ax: number; az: number; bx: number; bz: number }>;
   canoes: CanoeDef[];
   objects: WorldObject[];
+  /** Pots, baskets, firewood, looms. Scenery with colliders, not targets. */
+  decor: DecorDef[];
   colliders: ColliderField;
 }
 
@@ -417,7 +420,7 @@ function addForage(layout: Layout): void {
 
 function buildLayout(): Layout {
   const random = createRng(WORLD_SEED);
-  const layout: Layout = { buildings: [], decks: [], trees: [], lilies: [], palisade: [], racks: [], doors: [], canoes: [], objects: [], colliders: new ColliderField() };
+  const layout: Layout = { buildings: [], decks: [], trees: [], lilies: [], palisade: [], racks: [], doors: [], canoes: [], objects: [], decor: [], colliders: new ColliderField() };
   addBluffTown(layout);
   addPort(layout);
   addIsland(layout);
@@ -433,6 +436,9 @@ function buildLayout(): Layout {
   addForest(layout, random);
   addLilies(layout, random);
   addForage(layout);
+  // Last, so that a new pot by a door cannot change where the forest grows.
+  layout.decor = buildDecor(layout.buildings);
+  addDecorColliders(layout.decor, layout.colliders);
   for (const canoe of layout.canoes) {
     layout.objects.push(makeObject({ id: canoe.id, type: 'canoe', label: 'Dugout canoe', at: { x: canoe.x, z: canoe.z }, stand: { x: canoe.x, z: canoe.z }, lift: 0.5, yaw: canoe.yaw }));
   }

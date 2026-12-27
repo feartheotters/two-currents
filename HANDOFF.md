@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 102 unit tests (Vitest, headless, no browser needed)
+npm test             # 109 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -20,7 +20,7 @@ npm run size         # checks both against the size limits
 - Both come from the same source. Only `vite.config.ts` knows the difference.
 - A failed download is tried twice more before the game gives up.
 - If the world cannot start (for example, the viewer has no WebGL), the page says so and shows the reason.
-- `npm run assets -- /path/to/raw` rebuilds the ground, thatch, bark and plank textures from the raw CC0 downloads (see CREDITS.md). You only need this to change those.
+- `npm run assets -- /path/to/raw` rebuilds the textures of the ground, buildings and objects from the raw CC0 downloads (see CREDITS.md). Add names to rebuild only those. `python3 tools/draw_textures.py /path/to/raw/drawn` redraws the two that are drawn rather than photographed: the thatch fringe and the pottery paint.
 - `npm run bodies` packs both bodies from `build/bodies/` into the game. See tools/README.md.
 - `npm run placeholders` rewrites the placeholder image for every slot in the image manifest.
 
@@ -255,6 +255,24 @@ To add another body
 2. Add its measurements to `BODIES`. The tests print the measured values if they are wrong.
 3. Load it in `loadAssets`.
 
+## Buildings and objects
+
+Everything here is built in code at start-up and skinned with photographed or drawn textures. There are no building or object model files.
+
+- `src/view/geo.ts`: the parts kit. `log` and `tube` make round wood and rope, `lashing` ties a joint, `turned` spins a pot, `Batch` gathers parts and makes one mesh per material.
+- `src/view/materials.ts`: every material, by name (`thatch`, `fringe`, `cane`, `mat`, `timber`, `pottery` and so on). Give a new thing one of these and it costs no extra draw call inside its batch.
+- `src/view/roofShape.ts`: roof shapes as plain maths. The house builder and the camera both read it.
+- `src/view/houses.ts`: malocas and stilt houses in three levels of detail. Full frame up to 24 m, leaves and walls to 95 m, then a plain shape. Each kind of house is built once and shared.
+- `src/view/decks.ts`: piers, board by board. One plain slab per deck throws the shadow.
+- `src/view/props.ts`: household things. `src/view/canoe.ts`: canoes. `src/view/fires.ts`: hearths, flames and smoke.
+- `src/sim/decor.ts`: what stands where. It is in the sim because the bigger things have colliders. `src/view/furnish.ts` draws it.
+
+To add a thing: add its name to `DecorKind`, a builder to `BUILD` in `props.ts`, a collider to `SOLID` if people should not walk through it, and a place for it in `decor.ts`. Decor has its own random stream and is placed last, so it never moves a tree.
+
+The camera indoors (`src/view/cameraRig.ts`) stays below the roof and the beams, and may look in or out only through the door. If it cannot, the roof turns see-through, as before. The picture brightens under a roof, the way eyes adjust (`EXPOSURE` in `engine.ts`).
+
+Tests in `tests/settlement.test.ts` hold these: no shape is inside out, every hearth and hammock can be reached, the camera stays indoors, and the settlements leave room in the draw-call limit.
+
 ## Body metrics contract
 
 `src/data/bodies.ts`
@@ -360,19 +378,20 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## Budgets, as measured
 
-- Web build: 7.40 MB in 38 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). `scripts/checkSize.mjs` fails the check over either.
-- Single file: 9.53 MB. Its limit is 10 MB. Over that it only warns: new art should not be held back for it.
+- Web build: 8.59 MB in 62 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). `scripts/checkSize.mjs` fails the check over either.
+- Single file: 11.08 MB. That is over its 10 MB limit, so it is no longer shipped. It still builds and only warns. The web build is the game.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
-- Draw calls: 25 to 149 in the views tested (limit 400). PERF.md has the detail.
+- Draw calls: 29 to 239 in 60 views, 76 in the middle one (limit 400). PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate: 59.9 fps over the 80-second capture on an iPhone, pier included, with everyone realistic. Not yet measured with moving faces, or on a desktop graphics card. See PERF.md.
+- Frame rate: 59.6 fps over the 80-second capture on an iPhone, with everyone realistic and faces moving. Not yet measured with the detailed buildings, or on a desktop graphics card. See PERF.md.
 
 ## What was checked, and how
 
-- 102 unit tests pass. They cover loading and retries, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 109 unit tests pass. They cover loading and retries, buildings and objects, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
-- The single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
+- The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places.
+- Before the detailed buildings, the single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
 - Not checked: frame rate on a desktop graphics card, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
 
 ## Known gaps
@@ -381,6 +400,8 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 - The player's own lips stay shut in a conversation: they have no lines.
 - Men share one build and women share another. They differ in face, hair, skin and height only.
 - Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
-- Flora and buildings are procedural low-poly, not scanned assets. Only ground, thatch, bark and planks use PBR scans.
+- Trees, plants and animals are still simple shapes in flat colours. They now look plainer than the people and houses beside them.
+- Hammock cords can cross the view for a moment indoors.
+- Thatch, pots and tools follow the general forms of Amazonian building and craft. The pottery patterns are invented for the game, not copied from a people or a museum piece.
 - Residents do not use canoes.
 - Audio is synthesised; there is no music.

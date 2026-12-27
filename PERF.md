@@ -59,17 +59,25 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 
 4,796 frames in 80 seconds, which is 59.9 fps. In that build the face shapes were empty by mistake (see HANDOFF.md, "Faces"), so it did not yet pay for them.
 
-### Phone, with moving faces: UNMEASURED
+### Phone, with moving faces: measured 26 December 2026
 
-Waiting for a capture on the same phone. The route has no conversations, so the conversation close-up is not part of it.
+- Same phone, now in Safari at the web address
+- Bodies: everyone realistic, faces blinking and moving, full detail on
+- Capture version 4: 80 seconds, pier included. The route has no conversations, so the conversation close-up is not part of it.
 
 | Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
 |---|---|---|---|---|---|---|
-| Walk the plaza of Itá-Mirim | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Sprint the same loop | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Enter a longhouse and look around | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Turn on the spot in the middle of the pier | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Whole capture | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Walk the plaza of Itá-Mirim | 17 | 17 | 4 / 5 | 68 (92) | 548k (629k) | 17 (3) |
+| Sprint the same loop | 17 | 17 | 4 / 5 | 43 (110) | 479k (781k) | 17 (3) |
+| Enter a longhouse and look around | 17 | 17 | 4 / 5 | 61 (99) | 554k (751k) | 17 (6) |
+| Turn on the spot in the middle of the pier | 17 | 17 | 4 / 6 | 53 (114) | 414k (909k) | 17 (8) |
+| Whole capture | 17 | 17 | 4 / 5 | 53 (114) | 525k (909k) | 17 (8) |
+
+4,766 frames in 80 seconds, which is 59.6 fps. The plaza walk and the longhouse ran at 59.3, the other two at 59.9. That is about 14 frames missed in each of those two legs. The build before missed 4 in the whole run. Typical and slow frames are unchanged, so these are a few single hitches, not a slower game.
+
+### Phone, with detailed buildings and objects: UNMEASURED
+
+Waiting for a capture on the same phone. Counts from the same route in the test browser, before the last round of trimming: 112 draw calls in the middle and 151 at most, 681k triangles in the middle and 817k at most.
 
 ### Desktop: UNMEASURED
 
@@ -169,9 +177,9 @@ He costs about 17k triangles more and the same number of draw calls. The frame t
 
 ## What the numbers say
 
-- With everyone realistic, the game holds 60 fps on the phone tested, pier included. With moving faces it is not measured there yet.
+- With everyone realistic and faces moving, the game holds 60 fps on the phone tested, pier included. With detailed buildings it is not measured there yet.
 - Our own code takes about 4 ms of the 16.7 ms a frame allows on that phone, and about 5 ms on the 2-core test machine. If a device struggles, look at the drawing first.
-- The heaviest views found are from the middle of the pier: up to 149 draw calls looking one way, and 911k triangles looking another. That came from a sweep of ten places in six directions.
+- The heaviest view found is from the end of the pier, looking back along it: 239 draw calls and 951k triangles. That came from a sweep of ten places in six directions with the detailed buildings. Half of those views cost 76 calls or fewer. Before the detailed buildings, the heaviest were 149 calls and 911k triangles.
 - The scripted capture uses the plaza of Itá-Mirim. The brief asked for the densest "downtown" view and a building to enter. The plaza is the closest match with both. A fourth leg turns on the spot in the middle of the pier, the heaviest place found.
 
 ## Correction

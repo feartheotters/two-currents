@@ -5,7 +5,7 @@
 /*  player's signs, camps at night, and waits at the samaúma.          */
 /* ================================================================== */
 
-import { ROUTES } from '../data/places';
+import { ISLAND, ROUTES } from '../data/places';
 import { LOVERS } from '../data/residents';
 import { MOTOR } from '../data/rules';
 import { canPlaceClue, discoverCluesNear, isAnchor, placeClue } from './clues';
@@ -177,7 +177,9 @@ export function updateCompanion(world: World, agent: AgentState, dt: number): Mo
   }
   if (waiting) return NO_MOVE;
   const notYet = state.clock.hours < DEPART_HOUR[charId] && index === 0;
-  const camping = isNight(state) && agent.body.mode === 'foot';
+  // Nobody makes camp within sight of the fire they set out for.
+  const almostThere = distanceTo(agent, ISLAND.x, ISLAND.z) < ISLAND.arriveRadius;
+  const camping = isNight(state) && agent.body.mode === 'foot' && !almostThere;
   if (notYet || camping) {
     clearPath(agent);
     wait(world, agent, 4, camping ? 'sit' : 'idle');

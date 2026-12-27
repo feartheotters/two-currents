@@ -13,7 +13,7 @@ import { fitClips, type ClipFit } from './sharedClips';
 
 const TEXTURE_FILES = import.meta.glob<string>(['../assets/tex/*.webp', '../assets/bodies/*.webp'], { eager: true, import: 'default' });
 
-export type SurfaceName = 'earth' | 'forest' | 'mud' | 'thatch' | 'bark' | 'planks';
+export type SurfaceName = 'earth' | 'forest' | 'mud' | 'thatch' | 'bark' | 'cane' | 'mat' | 'timber';
 
 /** One PBR texture set: colour, normal, and a packed AO / roughness / metalness map. */
 export interface Surface {
@@ -21,6 +21,14 @@ export interface Surface {
   normalMap: THREE.Texture;
   /** R = ambient occlusion, G = roughness, B = metalness. */
   arm: THREE.Texture;
+}
+
+/** Smaller things: colour and normal only. `fringe` also has a cut-out, as the net does. */
+export type PlainName = 'weave' | 'cloth' | 'clay' | 'floor' | 'ash' | 'rock' | 'rope' | 'fringe';
+
+export interface PlainSurface {
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
 }
 
 /** One skin for a body. */
@@ -45,6 +53,12 @@ export interface Assets {
   /** Every hairstyle, brow and lash, for both bodies. Grey, so a person's colour can tint it. */
   hair: THREE.Texture;
   surfaces: Record<SurfaceName, Surface>;
+  plain: Record<PlainName, PlainSurface>;
+  /** Cut-outs: white is solid. */
+  fringeAlpha: THREE.Texture;
+  netAlpha: THREE.Texture;
+  /** Painted skins for pots, one per row, rim at the top. */
+  pottery: THREE.Texture;
 }
 
 /* ------------------------------ Models ----------------------------- */
@@ -209,7 +223,9 @@ export async function loadAssets(anisotropy: number, onProgress: (share: number)
   };
   const gltf = new GLTFLoader();
   const textures = new THREE.TextureLoader();
-  const names: SurfaceName[] = ['earth', 'forest', 'mud', 'thatch', 'bark', 'planks'];
+  const names: SurfaceName[] = ['earth', 'forest', 'mud', 'thatch', 'bark', 'cane', 'mat', 'timber'];
+  const plainNames: PlainName[] = ['weave', 'cloth', 'clay', 'floor', 'ash', 'rock', 'rope', 'fringe'];
+  const picture = (name: string, colour: boolean) => counted(loadTexture(textures, name, colour, anisotropy));
   const flat = async (name: string, colour: boolean): Promise<THREE.Texture> => {
     const texture = await counted(loadTexture(textures, name, colour, anisotropy));
     texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
@@ -220,6 +236,17 @@ export async function loadAssets(anisotropy: number, onProgress: (share: number)
     const [map, normalMap, arm, oldMap, oldNormal] = await Promise.all([flat(`${variant}_albedo`, true), flat(`${variant}_normal`, false), flat(`${variant}_arm`, false), flat(`${variant}_old_albedo`, true), flat(`${variant}_old_normal`, false)]);
     return { young: { map, normalMap, arm }, old: { map: oldMap, normalMap: oldNormal, arm } };
   };
+  const small = Promise.all([
+    Promise.all(
+      plainNames.map(async (name) => {
+        const [map, normalMap] = await Promise.all([picture(`${name}_albedo`, true), picture(`${name}_normal`, false)]);
+        return [name, { map, normalMap }] as const;
+      }),
+    ),
+    picture('fringe_alpha', false),
+    picture('net_alpha', false),
+    picture('pottery_albedo', true),
+  ]);
   const [masc, fem, mascSkins, femSkins, hair, ...surfaces] = await Promise.all([
     counted(loadGlb(gltf, mascUrl)).then(unpackBody),
     counted(loadGlb(gltf, femUrl)).then(unpackBody),
@@ -235,5 +262,14 @@ export async function loadAssets(anisotropy: number, onProgress: (share: number)
     old: { ...old, tone: body.oldTone },
   });
   const bySurface = Object.fromEntries(names.map((name, index) => [name, surfaces[index]])) as Record<SurfaceName, Surface>;
-  return { bodies: { masc: asset(masc, mascSkins), fem: asset(fem, femSkins) }, hair, surfaces: bySurface };
+  const [plain, fringeAlpha, netAlpha, pottery] = await small;
+  return {
+    bodies: { masc: asset(masc, mascSkins), fem: asset(fem, femSkins) },
+    hair,
+    surfaces: bySurface,
+    plain: Object.fromEntries(plain) as Record<PlainName, PlainSurface>,
+    fringeAlpha,
+    netAlpha,
+    pottery,
+  };
 }

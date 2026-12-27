@@ -1,0 +1,56 @@
+/* ================================================================== */
+/*  Puts the household things in the world. Everything of one site is  */
+/*  merged by material and dropped as one when it is far away.         */
+/* ================================================================== */
+
+import * as THREE from 'three';
+import type { DecorDef } from '../sim/decor';
+import { findBuilding, getLayout } from '../sim/layout';
+import { standingHeight } from '../sim/state';
+import { Batch, placement } from './geo';
+import type { Materials, Stuff } from './materials';
+import { fishRack, propKit } from './props';
+
+/** Beyond this, things in the open are too small to miss. Indoors, walls hide them sooner. */
+const SEEN = { open: 48, indoors: 20 } as const;
+/** Only things with some bulk throw a shadow worth drawing. */
+const BULKY: readonly Stuff[] = ['timber', 'pottery', 'weave', 'bark', 'clay'];
+
+function floorOf(item: DecorDef): number {
+  return findBuilding(item.site)?.floorY ?? standingHeight(item.x, item.z);
+}
+
+export function buildDecor(scene: THREE.Scene, materials: Materials): void {
+  const layout = getLayout();
+  const sites = new Map<string, DecorDef[]>();
+  for (const item of layout.decor) {
+    const key = `${item.site}:${item.indoors ? 'in' : 'out'}`;
+    sites.set(key, [...(sites.get(key) ?? []), item]);
+  }
+  const drop = (batch: Batch<Stuff>, x: number, y: number, z: number, indoors: boolean) => {
+    const lod = new THREE.LOD();
+    // No sun reaches indoors, so nothing in there needs a shadow.
+    lod.addLevel(batch.build(materials, (stuff) => !indoors && BULKY.includes(stuff)), 0);
+    lod.addLevel(new THREE.Object3D(), indoors ? SEEN.indoors : SEEN.open);
+    lod.position.set(x, y, z);
+    scene.add(lod);
+  };
+  sites.forEach((items) => {
+    const middle = items.reduce((sum, item) => ({ x: sum.x + item.x / items.length, z: sum.z + item.z / items.length }), { x: 0, z: 0 });
+    const y0 = floorOf(items[0]);
+    const batch = new Batch<Stuff>();
+    for (const item of items) {
+      const kit = propKit(item.kind, item.seed);
+      // Hung things hang from the frame, which is level. The rest stand on the ground, which is not.
+      const y = item.lift > 0 ? floorOf(item) : standingHeight(item.x, item.z);
+      if (kit) batch.place(kit, placement(item.x - middle.x, y + item.lift - y0, item.z - middle.z, item.yaw));
+    }
+    drop(batch, middle.x, y0, middle.z, items[0].indoors);
+  });
+  layout.racks.forEach((rack, index) => {
+    const kit = new Batch<Stuff>();
+    fishRack(kit, index * 23 + 1);
+    const turned = new Batch<Stuff>().place(kit, placement(0, 0, 0, rack.yaw));
+    drop(turned, rack.x, rack.y, rack.z, false);
+  });
+}

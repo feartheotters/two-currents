@@ -1,402 +1,286 @@
 /* ================================================================== */
-/*  Settlement meshes, built from the sim's layout: malocas, stilt     */
-/*  houses, decks, palisade, posts, hearths, hammocks, racks, canoes   */
-/*  and the clue objects left on posts and doorframes.                 */
-/*  Buildings use THREE.LOD; repeated props are instanced.             */
+/*  Settlements: puts the houses, decks, palisade, carved posts,       */
+/*  seats, hammocks, fires and canoes in the world from the sim's      */
+/*  layout, and draws the clue objects left on posts and doorframes.   */
+/*  Shapes come from houses.ts, decks.ts, props.ts, fires.ts and       */
+/*  canoe.ts. Houses use THREE.LOD; repeated things are instanced.     */
 /* ================================================================== */
 
 import * as THREE from 'three';
 import { CLUE_TYPES } from '../data/clues';
 import { BLUFF, PORT } from '../data/places';
-import { buildingAt, findBuilding, findObject, getLayout, type BuildingDef } from '../sim/layout';
+import { buildingAt, findBuilding, findObject, getLayout, toWorld, type BuildingDef } from '../sim/layout';
 import { standingHeight } from '../sim/state';
 import { groundHeight } from '../sim/terrain';
 import type { Clue, GameState } from '../sim/types';
-import { surfaceMaterial, type Assets } from './assets';
-import { Surface3, instanced, merge, placement, pole, tint, v3 } from './geo';
+import type { Assets } from './assets';
+import { buildCanoes } from './canoe';
+import { buildDecks } from './decks';
+import { buildFires, patch } from './fires';
+import { buildDecor } from './furnish';
+import { Batch, Surface3, chance, instanced, lashing, log, mergeIndexed, placement, rgb, tint, tube, turned, v3, type Rgb } from './geo';
+import { HOUSE_BEAMS, MALOCA_BEAMS, kitFor } from './houses';
+import { createMaterials, type Materials, type Stuff } from './materials';
+import { underRoof } from './roofShape';
 
+/** Full detail up to here, then leaves and walls only, then a plain shape. */
+const LOD_MIDDLE = 24;
 const LOD_FAR = 95;
 
 export interface Settlements {
+  /** True while the camera is under a roof. */
+  readonly indoors: boolean;
   update(state: GameState, camera: THREE.Camera, daylight: number, time: number): void;
 }
 
-interface Materials {
-  thatch: THREE.MeshStandardMaterial;
-  thatchGhost: THREE.MeshStandardMaterial;
-  wall: THREE.MeshStandardMaterial;
-  bark: THREE.MeshStandardMaterial;
-  planks: THREE.MeshStandardMaterial;
-  earth: THREE.MeshStandardMaterial;
-  plain: THREE.MeshStandardMaterial;
-}
-
-function createMaterials(assets: Assets): Materials {
-  const thatch = surfaceMaterial(assets.surfaces.thatch, { vertexColors: true, side: THREE.DoubleSide });
-  const thatchGhost = surfaceMaterial(assets.surfaces.thatch, { vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.22, depthWrite: false });
-  const wall = surfaceMaterial(assets.surfaces.thatch, { vertexColors: true, side: THREE.DoubleSide, color: '#c8b48a' });
-  return {
-    thatch,
-    thatchGhost,
-    wall,
-    // The bark scan is very dark; lift it so posts and frames read in shade.
-    bark: surfaceMaterial(assets.surfaces.bark, { vertexColors: true, color: new THREE.Color(1.9, 1.8, 1.7) }),
-    planks: surfaceMaterial(assets.surfaces.planks, { vertexColors: true }),
-    earth: surfaceMaterial(assets.surfaces.earth, { vertexColors: true }),
-    plain: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }),
-  };
-}
-
-/* ------------------------------ Maloca ----------------------------- */
-
-const MALOCA_RIDGE = 6.4;
-const EAVE = 1.3;
-const DOOR_HEIGHT = 2.1;
-
-/** Eave height round the oval: low thatch everywhere, lifted over the two doors. */
-function eaveHeight(angle: number, halfLength: number): number {
-  const along = Math.abs(Math.cos(angle)) * halfLength;
-  const lift = 1 - THREE.MathUtils.smoothstep(along, 1.2, 2.6);
-  return EAVE + (DOOR_HEIGHT - EAVE + 0.15) * lift;
-}
-
-/** Thatched roof: a skin lofted from the oval eave, through a bulged middle ring, to the ridge. */
-function malocaRoof(b: BuildingDef, segments: number): THREE.BufferGeometry {
-  const surface = new Surface3();
-  const rings = 4;
-  for (let s = 0; s <= segments; s += 1) {
-    const angle = (s / segments) * Math.PI * 2;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const eaveY = eaveHeight(angle, b.halfLength);
-    for (let r = 0; r <= rings; r += 1) {
-      const t = r / rings;
-      const bulge = Math.sin(t * Math.PI) * 0.55;
-      const radiusX = THREE.MathUtils.lerp(b.halfLength + 0.7, b.halfLength * 0.5, t) + bulge;
-      const radiusZ = THREE.MathUtils.lerp(b.halfWidth + 0.7, 0.04, t) + bulge;
-      const y = THREE.MathUtils.lerp(eaveY, MALOCA_RIDGE, Math.pow(t, 0.8));
-      surface.vertex(cos * radiusX, y, sin * radiusZ, (s / segments) * 14, t * 3.2, 0.62 + 0.38 * t);
-    }
-  }
-  for (let s = 0; s < segments; s += 1) {
-    for (let r = 0; r < rings; r += 1) {
-      const a = s * (rings + 1) + r;
-      const b2 = (s + 1) * (rings + 1) + r;
-      surface.quad(a, b2, b2 + 1, a + 1);
-    }
-  }
-  return surface.build();
-}
-
-/** Low woven wall under the eave, open at the plaza door and the back door. */
-function malocaWall(b: BuildingDef): THREE.BufferGeometry {
-  const surface = new Surface3();
-  const segments = 40;
-  for (let s = 0; s < segments; s += 1) {
-    const a0 = (s / segments) * Math.PI * 2;
-    const a1 = ((s + 1) / segments) * Math.PI * 2;
-    const mid = Math.cos((a0 + a1) / 2) * b.halfLength;
-    if (Math.abs(mid) < 1.25) continue;
-    const top0 = eaveHeight(a0, b.halfLength) + 0.1;
-    const top1 = eaveHeight(a1, b.halfLength) + 0.1;
-    const p0 = [Math.cos(a0) * b.halfLength, Math.sin(a0) * b.halfWidth];
-    const p1 = [Math.cos(a1) * b.halfLength, Math.sin(a1) * b.halfWidth];
-    const i0 = surface.vertex(p0[0], 0, p0[1], s * 0.6, 0, 0.55);
-    const i1 = surface.vertex(p1[0], 0, p1[1], (s + 1) * 0.6, 0, 0.55);
-    const i2 = surface.vertex(p1[0], top1, p1[1], (s + 1) * 0.6, 0.8, 0.9);
-    const i3 = surface.vertex(p0[0], top0, p0[1], s * 0.6, 0.8, 0.9);
-    surface.quad(i0, i1, i2, i3);
-  }
-  return surface.build();
-}
-
-function malocaFrame(b: BuildingDef): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  for (const side of [-1, 1]) {
-    const z = side * b.halfWidth;
-    parts.push(pole(v3(-1.2, 0, z), v3(-1.2, DOOR_HEIGHT + 0.2, z), 0.11), pole(v3(1.2, 0, z), v3(1.2, DOOR_HEIGHT + 0.2, z), 0.11), pole(v3(-1.45, DOOR_HEIGHT + 0.1, z), v3(1.45, DOOR_HEIGHT + 0.1, z), 0.09));
-  }
-  for (const x of [-b.halfLength * 0.45, 0, b.halfLength * 0.45]) parts.push(pole(v3(x, 0, 0.6), v3(x, MALOCA_RIDGE - 0.15, 0), 0.17, 7, 0.8));
-  parts.push(pole(v3(-b.halfLength * 0.5, MALOCA_RIDGE - 0.25, 0), v3(b.halfLength * 0.5, MALOCA_RIDGE - 0.25, 0), 0.1));
-  return tint(merge(parts), '#ffffff', 0.7);
-}
-
-/* ---------------------------- Stilt house -------------------------- */
-
-const HOUSE_WALL = 2.05;
-const HOUSE_RIDGE = 3.7;
-
-function houseRoof(b: BuildingDef): THREE.BufferGeometry {
-  const surface = new Surface3();
-  const l = b.halfLength + 0.6;
-  const w = b.halfWidth + 0.7;
-  for (const side of [-1, 1]) {
-    const a = surface.vertex(-l, HOUSE_WALL - 0.25, side * w, 0, 0, 0.62);
-    const b2 = surface.vertex(l, HOUSE_WALL - 0.25, side * w, 5, 0, 0.62);
-    const c = surface.vertex(l, HOUSE_RIDGE, 0, 5, 2, 1);
-    const d = surface.vertex(-l, HOUSE_RIDGE, 0, 0, 2, 1);
-    surface.quad(a, b2, c, d);
-  }
-  for (const end of [-1, 1]) {
-    const a = surface.vertex(end * b.halfLength, HOUSE_WALL, -b.halfWidth, 0, 0, 0.7);
-    const b2 = surface.vertex(end * b.halfLength, HOUSE_WALL, b.halfWidth, 2, 0, 0.7);
-    const c = surface.vertex(end * b.halfLength, HOUSE_RIDGE - 0.1, 0, 1, 1.2, 0.95);
-    surface.indices.push(a, b2, c);
-  }
-  return surface.build();
-}
-
-/** Four woven walls, with a doorway cut in the wall that faces the pier. */
-function houseWalls(b: BuildingDef, doorSide: number): THREE.BufferGeometry {
-  const surface = new Surface3();
-  const panel = (x0: number, z0: number, x1: number, z1: number) => {
-    const length = Math.hypot(x1 - x0, z1 - z0);
-    const i0 = surface.vertex(x0, 0, z0, 0, 0, 0.6);
-    const i1 = surface.vertex(x1, 0, z1, length * 0.5, 0, 0.6);
-    const i2 = surface.vertex(x1, HOUSE_WALL, z1, length * 0.5, 0.9, 0.95);
-    const i3 = surface.vertex(x0, HOUSE_WALL, z0, 0, 0.9, 0.95);
-    surface.quad(i0, i1, i2, i3);
-  };
-  const l = b.halfLength;
-  const w = b.halfWidth;
-  panel(-l, -doorSide * w, l, -doorSide * w);
-  panel(-l, -w, -l, w);
-  panel(l, -w, l, w);
-  panel(-l, doorSide * w, -0.85, doorSide * w);
-  panel(0.85, doorSide * w, l, doorSide * w);
-  return surface.build();
-}
-
-/* ----------------------------- Buildings --------------------------- */
+/* ------------------------------ Houses ----------------------------- */
 
 interface BuiltHouse {
   def: BuildingDef;
-  roof: THREE.Mesh;
-}
-
-function placeBuilding(object: THREE.Object3D, b: BuildingDef): void {
-  object.position.set(b.x, b.floorY, b.z);
-  object.rotation.y = -b.theta;
-}
-
-function shadowed<T extends THREE.Mesh>(mesh: T): T {
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  skins: THREE.Mesh[];
+  leaves: THREE.Object3D[];
 }
 
 function buildHouse(scene: THREE.Scene, b: BuildingDef, m: Materials): BuiltHouse {
-  const isMaloca = b.kind === 'maloca';
-  const roof = shadowed(new THREE.Mesh(isMaloca ? malocaRoof(b, 36) : houseRoof(b), m.thatch));
-  const walls = shadowed(new THREE.Mesh(isMaloca ? malocaWall(b) : houseWalls(b, b.x > PORT.pierX ? 1 : -1), m.wall));
-  const near = new THREE.Group().add(roof, walls);
-  if (isMaloca) near.add(shadowed(new THREE.Mesh(malocaFrame(b), m.bark)));
-  const far = new THREE.Group().add(new THREE.Mesh(isMaloca ? malocaRoof(b, 12) : houseRoof(b), m.thatch));
+  const kit = kitFor(b, b.x > PORT.pierX ? 1 : -1);
+  const built: BuiltHouse = { def: b, skins: [], leaves: [] };
   const lod = new THREE.LOD();
-  lod.addLevel(near, 0);
-  lod.addLevel(far, LOD_FAR);
-  placeBuilding(lod, b);
-  scene.add(lod);
-  return { def: b, roof };
-}
-
-/* ------------------------------- Decks ----------------------------- */
-
-function buildDecks(scene: THREE.Scene, m: Materials): void {
-  const slabs: THREE.BufferGeometry[] = [];
-  const stilts: THREE.BufferGeometry[] = [];
-  for (const deck of getLayout().decks) {
-    const width = deck.x1 - deck.x0;
-    const depth = deck.z1 - deck.z0;
-    const slab = new THREE.BoxGeometry(width, 0.16, depth, 1, 1, 1);
-    const uv = slab.attributes.uv as THREE.BufferAttribute;
-    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * (width / 2.2), uv.getY(i) * (depth / 2.2));
-    const rise = deck.y1 - deck.y0;
-    slab.rotateX(-Math.atan2(rise, depth));
-    slab.translate((deck.x0 + deck.x1) / 2, (deck.y0 + deck.y1) / 2 - 0.08, (deck.z0 + deck.z1) / 2);
-    slabs.push(tint(slab, '#ffffff'));
-    for (let x = deck.x0 + 0.25; x <= deck.x1 - 0.2; x += Math.max(2.4, (width - 0.5) / Math.max(1, Math.round(width / 4)))) {
-      for (let z = deck.z0 + 0.25; z <= deck.z1 - 0.2; z += Math.max(2.4, (depth - 0.5) / Math.max(1, Math.round(depth / 4)))) {
-        const top = deck.y0 + (rise * (z - deck.z0)) / depth - 0.1;
-        const ground = groundHeight(x, z) - 0.5;
-        if (top - ground > 0.4) stilts.push(pole(v3(x, ground, z), v3(x, top, z), 0.13, 6, 0.85));
-      }
+  for (const [batch, distance, solid] of [[kit.near, 0, true], [kit.middle, LOD_MIDDLE, true], [kit.far, LOD_FAR, false]] as const) {
+    // The solid roof and the walls throw the shadow, so the leaves and the frame under them need not.
+    const group = batch.build(m, (stuff) => solid && (stuff === 'cane' || stuff === 'mat'));
+    for (const child of group.children) if ((child as THREE.Mesh).material === m.fringe) built.leaves.push(child);
+    if (solid) {
+      const skin = new THREE.Mesh(kit.skin, m.thatch);
+      skin.castShadow = true;
+      skin.receiveShadow = true;
+      group.add(skin);
+      built.skins.push(skin);
     }
+    lod.addLevel(group, distance);
   }
-  scene.add(shadowed(new THREE.Mesh(merge(slabs), m.planks)), shadowed(new THREE.Mesh(tint(merge(stilts), '#ffffff', 0.45), m.bark)));
+  lod.position.set(b.x, b.floorY, b.z);
+  lod.rotation.y = -b.theta;
+  scene.add(lod);
+  return built;
 }
 
-/* ------------------------------- Props ----------------------------- */
+/** Swept earth inside each maloca, spilling out through its doors, and a dark line where walls meet ground. */
+function buildFloors(scene: THREE.Scene, m: Materials): void {
+  const kit = new Batch<Stuff>();
+  for (const b of getLayout().buildings) {
+    if (b.kind !== 'maloca') continue;
+    // The ground is not quite level, so each patch is laid over it like cloth.
+    const lay = (rx: number, rz: number, fade: number, strength: number, z: number, lift: number) => {
+      const over = (x: number, dz: number) => {
+        const at = toWorld(b, x, z + dz);
+        return groundHeight(at.x, at.z) - b.floorY + lift;
+      };
+      kit.add('floor', patch(rx, rz, 1.5, fade, [0.72, 0.5, 0.38], strength, over).translate(0, 0, z).rotateY(-b.theta).translate(b.x, b.floorY, b.z));
+    };
+    lay(b.halfLength + 0.5, b.halfWidth + 0.5, 0.9, 1, 0, 0.02);
+    for (const side of [-1, 1]) lay(1.7, 1.9, 0.35, 0.85, side * (b.halfWidth + 0.6), 0.022);
+  }
+  scene.add(kit.build(m, () => false));
+}
 
+/* ------------------------------- Posts ----------------------------- */
+
+/** Sharpened stakes set close together, tied to two rails. In tiles, so the far side of the ring can be skipped. */
 function buildPalisade(scene: THREE.Scene, m: Materials): void {
-  const post = merge([new THREE.CylinderGeometry(0.15, 0.19, 3.1, 6).translate(0, 1.55, 0), new THREE.ConeGeometry(0.15, 0.45, 6).translate(0, 3.3, 0)]);
-  tint(post, '#ffffff', 0.55);
-  const matrices = getLayout().palisade.map((p, i) => placement(p.x, groundHeight(p.x, p.z) - 0.2, p.z, i * 1.7, 0.9 + ((i * 37) % 10) * 0.022, Math.sin(i * 2.1) * 0.03, Math.cos(i * 1.3) * 0.03));
-  scene.add(instanced(post, m.bark, matrices));
+  const posts = getLayout().palisade;
+  const stake = (seed: number) => mergeIndexed([log(v3(0, -0.4, 0), v3(0, 2.95, 0), 0.125, { sides: 6, taper: 0.88, seed, color: '#c4b6a2', foot: 0.45 }), tint(new THREE.ConeGeometry(0.115, 0.42, 6).translate(0, 3.15, 0), '#d9b98c', 0.75)]);
+  const shapes = [stake(1), stake(9)];
+  const tiles = new Map<string, THREE.Matrix4[]>();
+  const rails = new Map<number, Batch<Stuff>>();
+  const sector = (x: number, z: number) => Math.floor(((Math.atan2(z - BLUFF.z, x - BLUFF.x) + Math.PI) / (Math.PI * 2)) * 7.999);
+  posts.forEach((p, i) => {
+    const next = posts[i + 1];
+    const joined = next !== undefined && Math.hypot(next.x - p.x, next.z - p.z) < 1.6;
+    const between = joined ? 4 : 1;
+    for (let k = 0; k < between; k += 1) {
+      const t = k / between;
+      const x = p.x + (joined ? (next.x - p.x) * t : 0);
+      const z = p.z + (joined ? (next.z - p.z) * t : 0);
+      const n = i * 4 + k;
+      const key = `${sector(x, z)}:${n % 2}`;
+      const list = tiles.get(key) ?? [];
+      list.push(placement(x + (chance(n) - 0.5) * 0.05, groundHeight(x, z) - 0.15, z + (chance(n + 0.5) - 0.5) * 0.05, n * 1.7, 0.86 + chance(n * 1.3) * 0.2, (chance(n * 2) - 0.5) * 0.05, (chance(n * 3) - 0.5) * 0.05));
+      tiles.set(key, list);
+    }
+    if (!joined) return;
+    const kit = rails.get(sector(p.x, p.z)) ?? new Batch<Stuff>();
+    rails.set(sector(p.x, p.z), kit);
+    // Rails run along the inner face.
+    const inward = (q: { x: number; z: number }, height: number) => {
+      const d = Math.hypot(q.x - BLUFF.x, q.z - BLUFF.z);
+      return v3(BLUFF.x + (q.x - BLUFF.x) * (1 - 0.16 / d), groundHeight(q.x, q.z) + height, BLUFF.z + (q.z - BLUFF.z) * (1 - 0.16 / d));
+    };
+    for (const height of [0.85, 2.05]) {
+      kit.add('bark', log(inward(p, height), inward(next, height), 0.055, { sides: 5, seed: i, color: '#a08f7c' }));
+      if (i % 3 === 0) kit.add('bark', tint(lashing(inward(p, height), v3(next.x - p.x, 0, next.z - p.z), 0.066, 0.12), '#8f7a56'));
+    }
+  });
+  tiles.forEach((matrices, key) => scene.add(instanced(shapes[Number(key.split(':')[1])], m.bark, matrices)));
+  rails.forEach((kit) => scene.add(kit.build(m, () => false)));
 }
 
+/** Trail and town posts: a carved head, cut rings, and bands of red and black. */
 function buildPosts(scene: THREE.Scene, m: Materials): void {
-  const post = merge([new THREE.CylinderGeometry(0.11, 0.14, 2.0, 7).translate(0, 1.0, 0), new THREE.SphereGeometry(0.16, 7, 5).translate(0, 2.05, 0)]);
-  tint(post, '#ffffff', 0.6);
+  const outline: ReadonlyArray<readonly [number, number]> = [[0.13, -0.3], [0.135, 0.0], [0.122, 0.5], [0.118, 0.94], [0.095, 0.97], [0.095, 1.02], [0.12, 1.05], [0.118, 1.72], [0.092, 1.75], [0.092, 1.8], [0.125, 1.84], [0.15, 1.93], [0.15, 2.03], [0.115, 2.13], [0.05, 2.19], [0.0001, 2.2]];
+  const post = turned(outline, 10);
+  const uv = post.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * 0.8, uv.getY(i) * 1.7);
+  tint(post, '#a98a66', 0.5);
+  const position = post.attributes.position as THREE.BufferAttribute;
+  const color = post.attributes.color as THREE.BufferAttribute;
+  const [red, black]: [Rgb, Rgb] = [rgb('#9c3320'), rgb('#2a201a')];
+  for (let i = 0; i < position.count; i += 1) {
+    const y = position.getY(i);
+    if (y > 0.95 && y < 1.04) color.setXYZ(i, ...black);
+    else if (y > 1.74 && y < 1.82) color.setXYZ(i, ...red);
+    else if (y > 1.9 && y < 2.06) color.setXYZ(i, ...red);
+  }
   const anchors = getLayout().objects.filter((object) => object.type === 'post' || object.type === 'flood_marker');
-  scene.add(instanced(post, m.bark, anchors.map((object) => placement(object.x, standingHeight(object.x, object.z) - 0.1, object.z, object.x))));
+  scene.add(instanced(post, m.timber, anchors.map((object) => placement(object.x, standingHeight(object.x, object.z) - 0.05, object.z, object.x))));
   const marker = findObject('flood_marker');
   if (!marker) return;
-  const bands: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 6; i += 1) bands.push(tint(new THREE.TorusGeometry(0.14, 0.018, 4, 10).rotateX(Math.PI / 2).translate(0, 0.3 + i * 0.3, 0), i % 2 ? '#e8dcc0' : '#b23a1f'));
-  const rings = new THREE.Mesh(merge(bands), m.plain);
-  rings.position.set(marker.x, groundHeight(marker.x, marker.z), marker.z);
+  const kit = new Batch<Stuff>();
+  for (let i = 0; i < 6; i += 1) kit.add('leaf', tint(new THREE.CylinderGeometry(0.133, 0.135, 0.075, 12, 1, true).translate(0, 0.25 + i * 0.12, 0), i % 2 ? '#e8dcc0' : '#a8301a'));
+  const rings = kit.build(m);
+  rings.position.set(marker.x, standingHeight(marker.x, marker.z), marker.z);
   scene.add(rings);
 }
 
-interface Fires {
-  flames: THREE.InstancedMesh;
-  light: THREE.PointLight;
-  spots: THREE.Vector3[];
-}
+/* ------------------------------ Seats ------------------------------ */
 
-function buildHearths(scene: THREE.Scene, m: Materials): Fires {
-  const hearths = getLayout().objects.filter((object) => object.type === 'hearth');
-  const stone = tint(new THREE.DodecahedronGeometry(0.17, 0), '#8a8178', 0.7);
-  const stones: THREE.Matrix4[] = [];
-  const seats: THREE.Matrix4[] = [];
-  const spots: THREE.Vector3[] = [];
-  for (const hearth of hearths) {
-    const y = standingHeight(hearth.x, hearth.z);
-    spots.push(new THREE.Vector3(hearth.x, y + 0.25, hearth.z));
-    for (let i = 0; i < 8; i += 1) stones.push(placement(hearth.x + Math.cos(i * 0.785) * 0.5, y + 0.05, hearth.z + Math.sin(i * 0.785) * 0.5, i, 0.8 + (i % 3) * 0.2));
-    const seatYaw = Math.atan2(hearth.standX - hearth.x, hearth.standZ - hearth.z);
-    seats.push(placement(hearth.standX, standingHeight(hearth.standX, hearth.standZ) + 0.2, hearth.standZ, seatYaw, 1));
-  }
-  for (const spot of getLayout().objects.filter((object) => object.type === 'workspot' && object.tag === 'sit')) {
-    seats.push(placement(spot.standX, standingHeight(spot.standX, spot.standZ) + 0.2, spot.standZ, spot.x, 1));
-  }
-  const log = tint(new THREE.CylinderGeometry(0.22, 0.24, 1.3, 8).rotateZ(Math.PI / 2), '#ffffff', 0.7);
-  scene.add(instanced(stone, m.plain, stones), instanced(log, m.bark, seats));
-  const flame = new THREE.ConeGeometry(0.2, 0.55, 5).translate(0, 0.28, 0);
-  const flames = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial({ color: '#ff9a3c', transparent: true, opacity: 0.85 }), spots.length);
-  flames.frustumCulled = false;
-  const light = new THREE.PointLight('#ff9a4a', 0, 16, 1.6);
-  scene.add(flames, light);
-  return { flames, light, spots };
-}
-
-function updateFires(fires: Fires, camera: THREE.Camera, daylight: number, time: number): void {
-  const matrix = new THREE.Matrix4();
-  let nearest = fires.spots[0];
-  fires.spots.forEach((spot, index) => {
-    const flicker = 0.75 + 0.3 * Math.sin(time * 9 + index * 2.3) + 0.12 * Math.sin(time * 23 + index);
-    matrix.compose(spot, new THREE.Quaternion(), new THREE.Vector3(0.9, flicker, 0.9));
-    fires.flames.setMatrixAt(index, matrix);
-    if (spot.distanceToSquared(camera.position) < nearest.distanceToSquared(camera.position)) nearest = spot;
-  });
-  fires.flames.instanceMatrix.needsUpdate = true;
-  fires.light.position.copy(nearest).setY(nearest.y + 0.6);
-  fires.light.intensity = (1 - daylight) * 26 * (0.9 + 0.1 * Math.sin(time * 11));
-}
-
-function buildHammocks(scene: THREE.Scene): void {
-  const surface = new Surface3();
-  const spans = 10;
-  for (let i = 0; i <= spans; i += 1) {
-    const t = i / spans;
-    const x = (t - 0.5) * 2.3;
-    const sag = 0.82 - Math.sin(t * Math.PI) * 0.34;
-    const half = 0.12 + Math.sin(t * Math.PI) * 0.34;
-    surface.vertex(x, sag + 0.1, -half, t * 2, 0, 0.8);
-    surface.vertex(x, sag, 0, t * 2, 0.5, 0.65);
-    surface.vertex(x, sag + 0.1, half, t * 2, 1, 0.8);
-  }
-  for (let i = 0; i < spans; i += 1) {
-    const a = i * 3;
-    surface.quad(a, a + 3, a + 4, a + 1);
-    surface.quad(a + 1, a + 4, a + 5, a + 2);
-  }
-  const cloth = tint(surface.build(), '#c9b78f');
-  const matrices = getLayout()
-    .objects.filter((object) => object.type === 'hammock')
-    .map((object) => placement(object.x, standingHeight(object.x, object.z), object.z, -(findBuilding(object.tag)?.theta ?? 0)));
-  scene.add(instanced(cloth, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), matrices));
-}
-
-function buildRacksAndProps(scene: THREE.Scene, m: Materials): void {
-  const wood: THREE.BufferGeometry[] = [];
-  const fish: THREE.BufferGeometry[] = [];
-  for (const rack of getLayout().racks) {
-    const at = (dx: number, dy: number, dz: number) => v3(rack.x + dx, rack.y + dy, rack.z + dz);
-    for (const end of [-1.6, 1.6]) wood.push(pole(at(end, 0, -0.5), at(end, 2.1, 0), 0.05), pole(at(end, 0, 0.5), at(end, 2.1, 0), 0.05));
-    for (const height of [2.05, 1.5]) wood.push(pole(at(-1.7, height, 0), at(1.7, height, 0), 0.04));
-    for (let i = 0; i < 7; i += 1) {
-      const body = new THREE.SphereGeometry(0.16, 7, 5).scale(0.35, 1.5, 1).translate(rack.x - 1.3 + i * 0.43, rack.y + 1.72 - (i % 2) * 0.5, rack.z);
-      fish.push(tint(body, i % 3 ? '#c9a48f' : '#b8826c', 0.8));
+/** A split log, flat side up, worn smooth. */
+export function seatGeometry(): THREE.BufferGeometry {
+  const half = new Surface3();
+  const [bark, top] = [rgb('#8d7c69'), rgb('#c09a6e')];
+  const sides = 8;
+  const ends = [-0.65, 0.65];
+  ends.forEach((x) => {
+    for (let j = 0; j <= sides; j += 1) {
+      const a = Math.PI + (j / sides) * Math.PI;
+      const k = 0.6 + 0.4 * (1 + Math.sin(a));
+      half.vertex(x, 0.17 + Math.sin(a) * 0.21, Math.cos(a) * 0.23, j / sides, x * 0.8, [bark[0] * k, bark[1] * k, bark[2] * k]);
     }
+  });
+  for (let j = 0; j < sides; j += 1) half.quad(j, sides + 1 + j, sides + 2 + j, j + 1);
+  const lid = [[-0.65, -0.23], [-0.65, 0.23], [0.65, 0.23], [0.65, -0.23]].map(([x, z]) => half.vertex(x, 0.172 + (Math.abs(x) - 0.65) * 0.02, z, 0.3 + z * 0.8, x * 0.7, top));
+  half.quad(lid[0], lid[1], lid[2], lid[3]);
+  for (const x of ends) {
+    const centre = half.vertex(x, 0.12, 0, 0.5, 0.5, rgb('#c8a67c'));
+    const rim = Array.from({ length: sides + 1 }, (_, j) => {
+      const a = Math.PI + (j / sides) * Math.PI;
+      return half.vertex(x, 0.17 + Math.sin(a) * 0.21, Math.cos(a) * 0.23, 0.5 + Math.cos(a) * 0.1, 0.5 + Math.sin(a) * 0.1, rgb('#b08c62'));
+    });
+    for (let j = 0; j < sides; j += 1) half.indices.push(centre, x < 0 ? rim[j] : rim[j + 1], x < 0 ? rim[j + 1] : rim[j]);
+    half.indices.push(centre, x < 0 ? rim[sides] : rim[0], x < 0 ? rim[0] : rim[sides]);
   }
-  const kiln = findObject('work_kiln');
-  if (kiln) {
-    const dome = new THREE.SphereGeometry(1.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(kiln.x, groundHeight(kiln.x, kiln.z), kiln.z);
-    scene.add(shadowed(new THREE.Mesh(tint(dome, '#d9b08f', 0.7), m.earth)));
+  return half.build();
+}
+
+/** Where people sit by fires, at work and in council. */
+function buildSeats(scene: THREE.Scene, m: Materials): void {
+  const seats: THREE.Matrix4[] = [];
+  const place = (x: number, z: number, yaw: number, scale = 1) => seats.push(placement(x, standingHeight(x, z) + 0.03, z, yaw, scale));
+  for (const object of getLayout().objects) {
+    if (object.type === 'hearth') place(object.standX, object.standZ, Math.atan2(object.standX - object.x, object.standZ - object.z));
+    else if (object.type === 'workspot' && object.tag === 'sit') place(object.standX, object.standZ, object.x);
   }
-  for (const spot of getLayout().objects.filter((object) => object.type === 'workspot' && object.tag === 'work' && object.id !== 'work_kiln' && !object.id.startsWith('work_racks'))) {
-    const y = standingHeight(spot.x, spot.z);
-    wood.push(pole(v3(spot.x - 0.7, y, spot.z), v3(spot.x - 0.7, y + 1.5, spot.z), 0.05), pole(v3(spot.x + 0.7, y, spot.z), v3(spot.x + 0.7, y + 1.5, spot.z), 0.05), pole(v3(spot.x - 0.8, y + 1.4, spot.z), v3(spot.x + 0.8, y + 1.4, spot.z), 0.04), pole(v3(spot.x - 0.8, y + 0.7, spot.z), v3(spot.x + 0.8, y + 0.7, spot.z), 0.04));
-  }
-  // Council logs round the plaza fire.
+  // Council seats round the plaza fire.
   for (let i = 0; i < 6; i += 1) {
     const angle = (i / 6) * Math.PI * 2 + 0.4;
-    const x = BLUFF.x + Math.cos(angle) * 5.2;
-    const z = BLUFF.z + Math.sin(angle) * 5.2;
-    wood.push(new THREE.CylinderGeometry(0.2, 0.22, 2.2, 7).rotateZ(Math.PI / 2).rotateY(-angle + Math.PI / 2).translate(x, groundHeight(x, z) + 0.2, z));
+    place(BLUFF.x + Math.cos(angle) * 5.2, BLUFF.z + Math.sin(angle) * 5.2, -angle + Math.PI / 2, 1.35);
   }
-  scene.add(shadowed(new THREE.Mesh(tint(merge(wood), '#ffffff', 0.7), m.bark)), shadowed(new THREE.Mesh(merge(fish), m.plain)));
+  scene.add(instanced(seatGeometry(), m.timber, seats));
 }
 
-/* ------------------------------ Canoes ----------------------------- */
+/* ----------------------------- Hammocks ---------------------------- */
 
-function canoeGeometry(): THREE.BufferGeometry {
+const STRIPES = ['#e4d6b4', '#e4d6b4', '#93331f', '#e4d6b4', '#c9a25e', '#e4d6b4', '#3d2c22', '#e4d6b4', '#e4d6b4', '#93331f', '#e4d6b4', '#e4d6b4'] as const;
+const DYED = ['#ffffff', '#f3cfa6', '#e8b49a', '#d9d6c0'] as const;
+
+/** Woven cotton that sags between two rings, with a fringe down each side and cords up to the beams. */
+function hammock(kit: Batch<Stuff>, seed: number, left: THREE.Vector3, right: THREE.Vector3): void {
   const surface = new Surface3();
-  const stations = 14;
-  const ribs = 8;
-  for (let i = 0; i <= stations; i += 1) {
-    const u = (i / stations) * 2 - 1;
-    const beam = 0.4 * Math.pow(1 - Math.pow(Math.abs(u), 2.6), 0.6) + 0.02;
-    const sheer = 0.34 + Math.pow(Math.abs(u), 3) * 0.22;
-    for (let j = 0; j <= ribs; j += 1) {
-      const a = (j / ribs) * Math.PI;
-      surface.vertex(-Math.cos(a) * beam, sheer - Math.sin(a) * (sheer - 0.02) * (0.75 + 0.25 * (1 - Math.abs(u))), u * 2.7, i * 0.5, j / ribs, 0.55 + 0.45 * Math.abs(Math.cos(a)));
+  const along = 20;
+  const across = 12;
+  const half = 1.15;
+  const dye = rgb(DYED[seed % DYED.length]);
+  const cloth = (i: number, j: number): THREE.Vector3 => {
+    const t = i / along;
+    const w = (j / across) * 2 - 1;
+    const open = Math.pow(Math.sin(t * Math.PI), 0.7);
+    const sag = 1.16 - 0.66 * Math.pow(Math.sin(t * Math.PI), 0.85);
+    const chord = 0.03 + 0.3 * open;
+    const side = w * chord * (1 - 0.1 * w * w);
+    const lift = Math.pow(Math.abs(w), 1.8) * 0.36 * open;
+    const wave = Math.sin(t * 17 + w * 4 + seed) * 0.012 * open + Math.sin(w * 13 + seed) * 0.012 * (1.1 - open);
+    return v3((t - 0.5) * half * 2, sag + lift + wave, side + wave);
+  };
+  for (let i = 0; i <= along; i += 1) {
+    for (let j = 0; j <= across; j += 1) {
+      const p = cloth(i, j);
+      const stripe = rgb(STRIPES[j % STRIPES.length]);
+      const shade = 0.72 + 0.28 * Math.abs((j / across) * 2 - 1);
+      surface.vertex(p.x, p.y, p.z, (i / along) * 3.2, (j / across) * 1.4, [stripe[0] * dye[0] * shade, stripe[1] * dye[1] * shade, stripe[2] * dye[2] * shade]);
     }
   }
-  for (let i = 0; i < stations; i += 1) {
-    for (let j = 0; j < ribs; j += 1) {
-      const a = i * (ribs + 1) + j;
-      surface.quad(a, a + ribs + 1, a + ribs + 2, a + 1);
+  for (let i = 0; i < along; i += 1) for (let j = 0; j < across; j += 1) surface.quad(i * (across + 1) + j, i * (across + 1) + j + 1, (i + 1) * (across + 1) + j + 1, (i + 1) * (across + 1) + j);
+  const pale = rgb('#d9c8a2');
+  for (const j of [0, across]) {
+    for (let k = 0; k < 54; k += 1) {
+      const p = cloth(1.4 + (k / 53) * (along - 2.8), j);
+      const out = j === 0 ? -1 : 1;
+      const drop = 0.13 + chance(seed + k + j) * 0.05;
+      const a = surface.vertex(p.x - 0.008, p.y, p.z, 0, 0, pale);
+      const b = surface.vertex(p.x + 0.008, p.y, p.z, 0.05, 0, pale);
+      const c = surface.vertex(p.x + (chance(k + seed) - 0.5) * 0.03, p.y - drop, p.z + out * 0.03, 0.02, 0.4, pale);
+      surface.indices.push(a, b, c);
     }
   }
-  return surface.build();
+  kit.add('cloth', surface.build());
+  for (const [end, anchor] of [[0, left], [along, right]] as const) {
+    const ring = v3((end === 0 ? -1 : 1) * (half + 0.36), 1.42, 0);
+    for (let j = 0; j <= across; j += 2) kit.add('rope', tube([cloth(end, j), ring], 0.005, { sides: 3, tile: 0.2, color: '#e0d0aa' }));
+    kit.add('rope', tube([ring, anchor], 0.01, { sides: 5, tile: 0.25 }), lashing(anchor, v3(0, 0, 1), 0.085, 0.09));
+  }
 }
 
-function buildCanoes(scene: THREE.Scene, m: Materials): Map<string, THREE.Mesh> {
-  const geometry = canoeGeometry();
-  const material = m.planks.clone();
-  material.side = THREE.DoubleSide;
-  material.color.set('#8a6a4a');
-  const canoes = new Map<string, THREE.Mesh>();
-  for (const def of getLayout().canoes) {
-    const mesh = shadowed(new THREE.Mesh(geometry, material));
-    scene.add(mesh);
-    canoes.set(def.id, mesh);
-  }
-  return canoes;
-}
-
-function updateCanoes(canoes: Map<string, THREE.Mesh>, state: GameState, time: number): void {
-  for (const [id, mesh] of canoes) {
-    const canoe = state.canoes[id];
-    if (!canoe) continue;
-    const ground = groundHeight(canoe.x, canoe.z);
-    const afloat = state.world.waterLevel - ground > 0.3;
-    mesh.position.set(canoe.x, afloat ? state.world.waterLevel - 0.14 + Math.sin(time * 1.3 + canoe.x) * 0.025 : ground - 0.02, canoe.z);
-    mesh.rotation.set(0, canoe.yaw, afloat ? Math.sin(time * 0.9 + canoe.z) * 0.03 : 0.22);
-  }
+function buildHammocks(scene: THREE.Scene, m: Materials): void {
+  const sites = new Map<string, Batch<Stuff>>();
+  getLayout()
+    .objects.filter((object) => object.type === 'hammock')
+    .forEach((object, index) => {
+      const b = findBuilding(object.tag);
+      if (!b) return;
+      // Along the house, from the hammock's middle to the nearest beam on each side.
+      const c = Math.cos(b.theta);
+      const s = Math.sin(b.theta);
+      const lx = (object.x - b.x) * c + (object.z - b.z) * s;
+      const lz = -(object.x - b.x) * s + (object.z - b.z) * c;
+      const { xs, y } = b.kind === 'maloca' ? MALOCA_BEAMS : HOUSE_BEAMS;
+      const before = [...xs].reverse().find((x) => x < lx - 1.2) ?? lx - 1.7;
+      const after = xs.find((x) => x > lx + 1.2);
+      // Past the last beam the cord goes to a rafter instead, which is lower.
+      const far = after === undefined ? v3(1.72, b.kind === 'maloca' ? 2.25 : 1.9, 0) : v3(after - lx, y - 0.02, 0);
+      const kit = new Batch<Stuff>();
+      hammock(kit, index, v3(before - lx, y - 0.02, 0), far);
+      const site = sites.get(b.id) ?? new Batch<Stuff>();
+      sites.set(b.id, site.place(kit, placement(lx, 0, lz)));
+    });
+  sites.forEach((kit, id) => {
+    const b = findBuilding(id);
+    if (!b) return;
+    const lod = new THREE.LOD();
+    lod.addLevel(kit.build(m, () => false), 0);
+    lod.addLevel(new THREE.Object3D(), 34);
+    lod.position.set(b.x, b.floorY, b.z);
+    lod.rotation.y = -b.theta;
+    scene.add(lod);
+  });
 }
 
 /* ------------------------------- Clues ----------------------------- */
@@ -449,21 +333,36 @@ class ClueLayer {
 export function createSettlements(scene: THREE.Scene, assets: Assets): Settlements {
   const m = createMaterials(assets);
   const houses = getLayout().buildings.map((b) => buildHouse(scene, b, m));
+  buildFloors(scene, m);
   buildDecks(scene, m);
   buildPalisade(scene, m);
   buildPosts(scene, m);
-  buildHammocks(scene);
-  buildRacksAndProps(scene, m);
-  const fires = buildHearths(scene, m);
+  buildSeats(scene, m);
+  buildHammocks(scene, m);
+  buildDecor(scene, m);
+  const fires = buildFires(scene, m);
   const canoes = buildCanoes(scene, m);
   const clues = new ClueLayer(scene);
+  let indoors = false;
   return {
+    get indoors() {
+      return indoors;
+    },
     update(state, camera, daylight, time) {
       const player = state.playerChar ? state.agents[state.playerChar] : null;
       const inside = player ? buildingAt(player.body.x, player.body.z) : null;
-      for (const house of houses) house.roof.material = house.def === inside ? m.thatchGhost : m.thatch;
-      updateFires(fires, camera, daylight, time);
-      updateCanoes(canoes, state, time);
+      // The camera normally stays under the roof with the player. If it cannot, the roof turns see-through.
+      const eye = camera.position;
+      const over = buildingAt(eye.x, eye.z);
+      indoors = over !== null && underRoof(over, eye.x, eye.y, eye.z);
+      const open = inside !== null && !(indoors && over === inside) && eye.y > inside.floorY + 2;
+      for (const house of houses) {
+        const ghost = open && house.def === inside;
+        for (const skin of house.skins) skin.material = ghost ? m.thatchGhost : m.thatch;
+        for (const leaves of house.leaves) leaves.visible = !ghost;
+      }
+      fires.update(camera, daylight, time, inside !== null);
+      canoes.update(state, time);
       clues.update(state, time);
     },
   };

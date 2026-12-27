@@ -1,13 +1,14 @@
 /* ================================================================== */
 /*  Third-person follow rig. The camera orbits a point above the       */
 /*  followed body at a boom distance, eases after it, and shortens     */
-/*  the boom rather than clip through ground, walls or water.          */
+/*  the boom rather than clip through ground, walls, roofs or water.   */
 /* ================================================================== */
 
 import * as THREE from 'three';
 import { CAMERA } from '../data/rules';
-import { getLayout } from '../sim/layout';
+import { buildingAt, getLayout } from '../sim/layout';
 import { standingHeight } from '../sim/state';
+import { headroom, inDoorway, underRoof } from './roofShape';
 
 const SAMPLES = 12;
 
@@ -16,6 +17,8 @@ export class CameraRig {
   /** Smoothed point the camera looks at. */
   readonly focus = new THREE.Vector3();
   private boom: number = CAMERA.distance;
+  /** How far the camera is stooping to stay under the beams of a house, in metres. */
+  private stoop = 0;
   private started = false;
 
   constructor(aspect: number) {
@@ -25,13 +28,21 @@ export class CameraRig {
   /** Longest clear boom toward the wanted camera position. */
   private clearBoom(target: THREE.Vector3, direction: THREE.Vector3, wanted: number, waterLevel: number): number {
     const colliders = getLayout().colliders;
+    const room = buildingAt(target.x, target.z);
+    const ceiling = room ? headroom(room) : Infinity;
+    let outside = room === null;
     for (let i = 1; i <= SAMPLES; i += 1) {
       const d = (wanted * i) / SAMPLES;
       const x = target.x + direction.x * d;
-      const y = target.y + direction.y * d;
+      const y = Math.min(target.y + direction.y * d, ceiling);
       const z = target.z + direction.z * d;
       const floor = Math.max(standingHeight(x, z), waterLevel) + 0.3;
       const nearWall = y - floor < 2.1 && colliders.clearance(x, z) < 0.22;
+      // Indoors, stay below the thatch. The view may leave only by the open door.
+      if (room && !outside && !underRoof(room, x, y, z, 0.35)) {
+        if (inDoorway(room, x, y, z)) outside = true;
+        else return Math.max(CAMERA.minDistance * 0.6, d - wanted / SAMPLES);
+      }
       if (y < floor || nearWall) return Math.max(CAMERA.minDistance * 0.6, d - wanted / SAMPLES);
     }
     return wanted;
@@ -54,6 +65,11 @@ export class CameraRig {
     const rate = clear < this.boom ? 26 : 5;
     this.boom += (clear - this.boom) * (1 - Math.exp(-rate * dt));
     this.camera.position.copy(this.focus).addScaledVector(direction, this.boom);
+    const room = buildingAt(this.focus.x, this.focus.z);
+    const stoop = room ? Math.max(0, this.camera.position.y - headroom(room)) : 0;
+    // Stoop at once on the way in, and straighten up slowly on the way out.
+    this.stoop = stoop > this.stoop ? stoop : this.stoop + (stoop - this.stoop) * (1 - Math.exp(-4 * dt));
+    this.camera.position.y -= this.stoop;
     this.camera.lookAt(this.focus.x, this.focus.y + 0.15, this.focus.z);
   }
 

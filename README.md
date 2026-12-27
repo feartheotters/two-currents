@@ -4,6 +4,8 @@ A 3D life sim set in the Amazon around 1300. Walk the basin as Yara or Kauê, an
 
 ![Two conversations on a phone screen](screenshots/talking.jpg)
 
+![Houses and objects, before and after they were rebuilt](screenshots/buildings.jpg)
+
 ## Run it
 
 Needs Node 22 or newer.

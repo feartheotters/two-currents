@@ -13,11 +13,24 @@ async function readBody(name: string): Promise<UnpackedBody> {
   return unpackBody(await new GLTFLoader().parseAsync(bytes, ''));
 }
 
-/** The bodies and clips. Surfaces are left out: they need an image decoder. */
+/** Every building and object material, with no picture on it. */
+export function blankSurfaces(): Omit<Assets, 'bodies' | 'hair'> {
+  const blank = new THREE.Texture();
+  const set = { map: blank, normalMap: blank, arm: blank };
+  return {
+    surfaces: { earth: set, forest: set, mud: set, thatch: set, bark: set, cane: set, mat: set, timber: set },
+    plain: { weave: set, cloth: set, clay: set, floor: set, ash: set, rock: set, rope: set, fringe: set },
+    fringeAlpha: blank,
+    netAlpha: blank,
+    pottery: blank,
+  };
+}
+
+/** The bodies and clips. Pictures are blank: real ones need an image decoder. */
 export async function loadCharacterAssets(): Promise<Assets> {
   const [masc, fem] = await Promise.all(['masc', 'fem'].map(readBody));
   const blank = new THREE.Texture();
   const maps = { map: blank, normalMap: blank, arm: blank };
   const asset = (body: UnpackedBody): BodyAsset => ({ scene: body.scene, clips: clipsFor(body, masc), young: { ...maps, tone: body.tone }, old: { ...maps, tone: body.oldTone } });
-  return { bodies: { masc: asset(masc), fem: asset(fem) }, hair: blank, surfaces: {} as Assets['surfaces'] };
+  return { bodies: { masc: asset(masc), fem: asset(fem) }, hair: blank, ...blankSurfaces() };
 }

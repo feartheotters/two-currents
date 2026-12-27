@@ -1,9 +1,12 @@
 /* ================================================================== */
-/*  Small geometry helpers for the procedural props and plants.        */
+/*  Small geometry helpers for the procedural buildings, props and     */
+/*  plants, and Batch, which gathers parts into one mesh per material. */
 /* ================================================================== */
 
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+export type Rgb = readonly [number, number, number];
 
 /** Accumulates a custom surface: positions, UVs, vertex colours and triangles. */
 export class Surface3 {
@@ -11,11 +14,15 @@ export class Surface3 {
   readonly uvs: number[] = [];
   readonly colors: number[] = [];
   readonly indices: number[] = [];
+  private readonly normals: number[] = [];
 
-  vertex(x: number, y: number, z: number, u: number, v: number, shade = 1): number {
+  /** `normal` is optional. Give it for every vertex or for none; without it the normals come from the triangles. */
+  vertex(x: number, y: number, z: number, u: number, v: number, shade: number | Rgb = 1, normal?: THREE.Vector3): number {
     this.positions.push(x, y, z);
     this.uvs.push(u, v);
-    this.colors.push(shade, shade, shade);
+    if (typeof shade === 'number') this.colors.push(shade, shade, shade);
+    else this.colors.push(...shade);
+    if (normal) this.normals.push(normal.x, normal.y, normal.z);
     return this.positions.length / 3 - 1;
   }
 
@@ -29,7 +36,8 @@ export class Surface3 {
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
     geometry.setIndex(this.indices);
-    geometry.computeVertexNormals();
+    if (this.normals.length === this.positions.length) geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
+    else geometry.computeVertexNormals();
     return geometry;
   }
 }
@@ -79,6 +87,196 @@ export function pole(from: THREE.Vector3, to: THREE.Vector3, radius: number, sid
 
 export function v3(x: number, y: number, z: number): THREE.Vector3 {
   return new THREE.Vector3(x, y, z);
+}
+
+/** The same number every time for the same input, 0 to 1. For variety that must not change between runs. */
+export function chance(seed: number): number {
+  const wave = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return wave - Math.floor(wave);
+}
+
+export function rgb(color: THREE.ColorRepresentation, shade = 1): Rgb {
+  const c = new THREE.Color(color);
+  return [c.r * shade, c.g * shade, c.b * shade];
+}
+
+/* ------------------------------ Round wood ------------------------- */
+
+export interface LogShape {
+  sides?: number;
+  /** Radius at the far end, as a share of `radius`. */
+  taper?: number;
+  /** How far the middle wanders off the straight line, in metres. */
+  bend?: number;
+  seed?: number;
+  color?: THREE.ColorRepresentation;
+  /** Brightness at the near end, for a foot that stands in shade or damp. */
+  foot?: number;
+  /** Colour of the cut ends. Leave out for ends nobody sees. */
+  ends?: THREE.ColorRepresentation;
+  /** Metres of wood one texture tile covers. */
+  tile?: number;
+}
+
+/** A tube through points: rope, rails, rafters and anything bent. */
+export function tube(points: THREE.Vector3[], radius: number, shape: LogShape = {}): THREE.BufferGeometry {
+  const { sides = 6, taper = 1, seed = 0, color = '#ffffff', foot = 1, ends, tile = 1.2 } = shape;
+  const surface = new Surface3();
+  const [r, g, b] = rgb(color);
+  const last = points.length - 1;
+  const around = Math.max(0.5, Math.round(((Math.PI * 2 * radius) / tile) * 2) / 2);
+  const u0 = chance(seed + 0.5);
+  let along = chance(seed + 1.5);
+  const tangent = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  // One fixed reference keeps the tube from twisting between points.
+  tangent.copy(points[last]).sub(points[0]).normalize();
+  const reference = Math.abs(tangent.y) > 0.8 ? v3(1, 0, 0) : v3(0, 1, 0);
+  const rims: number[][] = [];
+  for (let i = 0; i <= last; i += 1) {
+    tangent.copy(points[Math.min(last, i + 1)]).sub(points[Math.max(0, i - 1)]).normalize();
+    side.crossVectors(reference, tangent).normalize();
+    up.crossVectors(tangent, side);
+    if (i > 0) along += points[i].distanceTo(points[i - 1]) / tile;
+    const t = i / last;
+    const swell = 1 + 0.07 * Math.sin(seed * 5.1 + i * 2.3);
+    const shade = foot + (1 - foot) * Math.min(1, t * 2.2);
+    const rim: number[] = [];
+    for (let j = 0; j <= sides; j += 1) {
+      const angle = (j / sides) * Math.PI * 2;
+      const lump = 1 + 0.06 * Math.sin((j % sides) * 2.4 + seed * 3.3);
+      normal.copy(side).multiplyScalar(Math.cos(angle)).addScaledVector(up, Math.sin(angle));
+      const reach = radius * (1 + (taper - 1) * t) * swell * lump;
+      rim.push(surface.vertex(points[i].x + normal.x * reach, points[i].y + normal.y * reach, points[i].z + normal.z * reach, u0 + (j / sides) * around, along, [r * shade, g * shade, b * shade], normal));
+    }
+    rims.push(rim);
+  }
+  for (let i = 0; i < last; i += 1) for (let j = 0; j < sides; j += 1) surface.quad(rims[i][j], rims[i][j + 1], rims[i + 1][j + 1], rims[i + 1][j]);
+  if (ends) {
+    const cut = rgb(ends);
+    for (const end of [0, last]) {
+      normal.copy(points[end]).sub(points[end === 0 ? 1 : last - 1]).normalize();
+      const centre = surface.vertex(points[end].x, points[end].y, points[end].z, u0, 0.5, cut, normal);
+      const at = rims[end].map((index, j) => surface.vertex(surface.positions[index * 3], surface.positions[index * 3 + 1], surface.positions[index * 3 + 2], u0 + Math.cos((j / sides) * 6.28) * 0.06, 0.5 + Math.sin((j / sides) * 6.28) * 0.06, cut, normal));
+      for (let j = 0; j < sides; j += 1) {
+        if (end === 0) surface.indices.push(centre, at[j + 1], at[j]);
+        else surface.indices.push(centre, at[j], at[j + 1]);
+      }
+    }
+  }
+  return surface.build();
+}
+
+/** A length of round wood between two points, a little crooked if asked. */
+export function log(from: THREE.Vector3, to: THREE.Vector3, radius: number, shape: LogShape = {}): THREE.BufferGeometry {
+  const { bend = 0, seed = 0 } = shape;
+  if (bend === 0) return tube([from, to], radius, shape);
+  const turn = seed * 2.4;
+  const steps = 4;
+  const points = Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    const off = Math.sin(t * Math.PI) * bend + Math.sin(t * Math.PI * 2 + seed) * bend * 0.35 * Math.sin(t * Math.PI);
+    const point = from.clone().lerp(to, t);
+    const across = Math.abs(to.y - from.y) > Math.hypot(to.x - from.x, to.z - from.z) ? v3(Math.cos(turn), 0, Math.sin(turn)) : v3(0, Math.cos(turn), 0);
+    return point.addScaledVector(across, off);
+  });
+  return tube(points, radius, shape);
+}
+
+/** A few turns of cord round a pole at a joint. `axis` is the way the pole runs. */
+export function lashing(at: THREE.Vector3, axis: THREE.Vector3, radius: number, length = 0.12): THREE.BufferGeometry {
+  const turns = Math.min(6, Math.max(2, Math.round(length / 0.03)));
+  const sides = 7;
+  const surface = new Surface3();
+  const run = axis.clone().normalize();
+  const side = new THREE.Vector3().crossVectors(Math.abs(run.y) > 0.8 ? v3(1, 0, 0) : v3(0, 1, 0), run).normalize();
+  const up = new THREE.Vector3().crossVectors(run, side);
+  const normal = new THREE.Vector3();
+  // Each turn is a low ridge with a dark groove beside it.
+  for (let i = 0; i <= turns * 2; i += 1) {
+    const crest = i % 2 === 1;
+    const along = (i / (turns * 2) - 0.5) * length;
+    const reach = radius * 1.08 + (crest ? 0.012 : 0);
+    for (let j = 0; j <= sides; j += 1) {
+      const angle = (j / sides) * Math.PI * 2;
+      normal.copy(side).multiplyScalar(Math.cos(angle)).addScaledVector(up, Math.sin(angle));
+      const slant = (j / sides - 0.5) * 0.008;
+      surface.vertex(at.x + run.x * (along + slant) + normal.x * reach, at.y + run.y * (along + slant) + normal.y * reach, at.z + run.z * (along + slant) + normal.z * reach, (j / sides) * Math.max(1, Math.round(radius * 40)), i * 0.25, crest ? 1 : 0.35, normal);
+    }
+  }
+  for (let i = 0; i < turns * 2; i += 1) for (let j = 0; j < sides; j += 1) surface.quad(i * (sides + 1) + j, i * (sides + 1) + j + 1, (i + 1) * (sides + 1) + j + 1, (i + 1) * (sides + 1) + j);
+  return surface.build();
+}
+
+/* ------------------------------ Turned shapes ---------------------- */
+
+/** Spins a profile of [radius, height] pairs. `v` runs 0 to 1 along the profile by length. */
+export function turned(profile: ReadonlyArray<readonly [number, number]>, sides: number): THREE.BufferGeometry {
+  const geometry = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(Math.max(0.0001, r), y)), sides);
+  const lengths = [0];
+  for (let i = 1; i < profile.length; i += 1) lengths.push(lengths[i - 1] + Math.hypot(profile[i][0] - profile[i - 1][0], profile[i][1] - profile[i - 1][1]));
+  const uv = geometry.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i += 1) uv.setY(i, lengths[i % profile.length] / lengths[profile.length - 1]);
+  return geometry;
+}
+
+/* -------------------------------- Batch ---------------------------- */
+
+/** Merges parts and keeps them indexed, so shared corners are stored once. */
+export function mergeIndexed(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const prepared = parts.map((part) => {
+    if (!part.attributes.color) tint(part, '#ffffff');
+    if (!part.attributes.uv) part.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(part.attributes.position.count * 2), 2));
+    if (!part.index) part.setIndex(Array.from({ length: part.attributes.position.count }, (_, i) => i));
+    return part;
+  });
+  return BufferGeometryUtils.mergeGeometries(prepared, false);
+}
+
+/** Collects parts by material, then turns them into one mesh each. Fewer meshes means fewer draw calls. */
+export class Batch<K extends string> {
+  private readonly parts = new Map<K, THREE.BufferGeometry[]>();
+  private readonly whole = new Map<K, THREE.BufferGeometry>();
+
+  add(material: K, ...geometry: THREE.BufferGeometry[]): this {
+    const list = this.parts.get(material);
+    if (list) list.push(...geometry);
+    else this.parts.set(material, geometry);
+    return this;
+  }
+
+  /** Copies everything from another batch, moved by `matrix`. */
+  place(other: Batch<K>, matrix: THREE.Matrix4): this {
+    other.parts.forEach((list, material) => this.add(material, ...list.map((geometry) => geometry.clone().applyMatrix4(matrix))));
+    return this;
+  }
+
+  /** The materials used so far. */
+  stuff(): K[] {
+    return [...this.parts.keys()];
+  }
+
+  /** One material's parts as a single geometry. Built once, so copies of a house share it. */
+  merged(material: K): THREE.BufferGeometry {
+    const known = this.whole.get(material);
+    if (known) return known;
+    const geometry = mergeIndexed(this.parts.get(material) ?? []);
+    this.whole.set(material, geometry);
+    return geometry;
+  }
+
+  build(materials: Record<K, THREE.Material>, casts: (material: K) => boolean = () => true): THREE.Group {
+    const group = new THREE.Group();
+    this.parts.forEach((_, material) => {
+      const mesh = new THREE.Mesh(this.merged(material), materials[material]);
+      mesh.castShadow = casts(material);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    });
+    return group;
+  }
 }
 
 /** Instance matrix from position, yaw and scale. */

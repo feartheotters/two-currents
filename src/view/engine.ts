@@ -17,6 +17,9 @@ import { createSettlements, type Settlements } from './buildings';
 import { createFlora, type Flora } from './flora';
 import { createFauna, type Fauna } from './fauna';
 
+/** How much light the camera lets in. Eyes adjust when you step under a roof. */
+const EXPOSURE = { outdoors: 0.92, indoors: 1.45, rate: 2.2 };
+
 export interface Quality {
   pixelRatio: number;
   shadowSize: number;
@@ -49,7 +52,7 @@ function createRenderer(canvas: HTMLCanvasElement, quality: Quality): THREE.WebG
   renderer.setPixelRatio(quality.pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  renderer.toneMappingExposure = EXPOSURE.outdoors;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -88,6 +91,8 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
       sky.update(hour, rig.focus);
       water.update(state.world.waterLevel, time, sky.sunDir, sky.sunColor, sky.skyColor);
       settlements.update(state, rig.camera, sky.daylight, time);
+      const exposure = settlements.indoors ? EXPOSURE.indoors : EXPOSURE.outdoors;
+      renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (1 - Math.exp(-EXPOSURE.rate * dt));
       flora.update(state.world.waterLevel);
       fauna.update(state, time, dt, hour);
       characters.update(state, rig.camera, dt);
