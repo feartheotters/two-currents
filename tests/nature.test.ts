@@ -7,6 +7,7 @@ import { deckAt, groundHeight } from '../src/sim/terrain';
 import type { Assets } from '../src/view/assets';
 import { createFlora, type Flora } from '../src/view/flora';
 import { createSky } from '../src/view/sky';
+import { groundMaterial } from '../src/view/terrainMesh';
 import { TREES, type TreeKind } from '../src/view/trees';
 import { createLandMap } from '../src/view/waterMesh';
 import { blankSurfaces } from './viewHelpers';
@@ -128,6 +129,21 @@ describe('river', () => {
     const house = getLayout().buildings[0];
     expect(read(house.x, house.z, 1)).toBeGreaterThan(groundHeight(house.x, house.z) + 2);
     expect(read(house.x, house.z, 2)).toBe(1);
+  });
+});
+
+describe('the ground', () => {
+  it('gives each kind of ground its own colour, bumps, roughness and shade', () => {
+    const kind = () => ({ map: new THREE.Texture(), normalMap: new THREE.Texture(), arm: new THREE.Texture() });
+    const [forest, earth, mud] = [kind(), kind(), kind()];
+    const material = groundMaterial({ surfaces: { ...blankSurfaces().surfaces, forest, earth, mud } });
+    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+    const bound = new Set(Object.values(shader.uniforms).map((uniform) => uniform.value));
+    for (const texture of [earth.map, earth.normalMap, earth.arm, mud.map, mud.normalMap, mud.arm]) expect(bound.has(texture)).toBe(true);
+    // Every map that is sent is also read.
+    for (const name of Object.keys(shader.uniforms)) expect(shader.fragmentShader, name).toContain(`texture2D(${name}, `);
+    expect([material.map, material.normalMap, material.roughnessMap, material.aoMap]).toEqual([forest.map, forest.normalMap, forest.arm, forest.arm]);
   });
 });
 

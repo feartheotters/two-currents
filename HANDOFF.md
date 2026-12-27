@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 224 unit tests (Vitest, headless, no browser needed)
+npm test             # 228 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -61,6 +61,7 @@ Cloudflare runs every check before it publishes. Its build command was changed f
 - Deploy command stays `npx wrangler deploy`.
 - The output directory has no box there. It comes from `wrangler.jsonc` and stays `./dist`.
 - A change to these settings counts from the next push.
+- A pull request gets a preview address of its own, posted on it by Cloudflare. That needs the `previews` block in `wrangler.jsonc`. The preview runs only `npm run build`; GitHub's check runs the tests.
 
 ## Layout
 
@@ -431,9 +432,9 @@ Each of the three endings leads on. The ending card's first button is "Go on wit
 | `weir` The Shared Weir | all | wait for the river to fall, gather, build the weir at the ford in three stages, empty it, give a fish to Tainá and Yacy |
 | `joining` The Joining | all | bring a grilled fish, steamed mussels and something from the gardens; lay the feast. Closing card. |
 
-- Data: `src/data/chapters.ts`. A chapter is a run of steps. A step is done when all its `Goal`s hold (`carry`, `flag`, `fed`, `stamp`, `anyFlag`, `dawn`, `resting`, `waterBelow`, `gave`, `at`). Text is by convention: `chapter_<id>_title`, `chapter_<id>`, `chapter_<id>_done`, `step_<id>` in `src/data/prose/chapters.prose.ts`. Scenes: `src/data/scenes/chapters.scene.ts`.
+- Data: `src/data/chapters.ts`. A chapter is a run of steps. A step is done when all its `Goal`s hold (`carry`, `flag`, `fed`, `stamp`, `dawn`, `resting`, `waterBelow`, `gave`, `at`). Text is by convention: `chapter_<id>_title`, `chapter_<id>`, `chapter_<id>_done`, `step_<id>` in `src/data/prose/chapters.prose.ts`. Scenes: `src/data/scenes/chapters.scene.ts`.
 - Rules: `src/sim/story.ts`. `stepStory` runs twice a second. `state.story` (`StoryRecord`: path, chapter, step, since, began) is null until an ending has been gone on from; old saves load with null. Save format is still v2.
-- `stamp(state, name)` marks a deed for a `stamp` goal (drum, cook, weir_catch). `noteGift` records `gave.<item>.<resident>` and `gave.fish.<resident>`.
+- `stamp(state, name)` marks a deed for a `stamp` goal (drum, cook, weir_catch). `noteGift` records the hour of each gift in `gave.<item>.<resident>` and `gave.fish.<resident>`. A `gave` goal with `fresh` counts only gifts made since its step began, so an old gift cannot finish `share_catch`.
 - Affordance rules added: `story`, `notStory` (the step the story is waiting on), `flagMin`, `flagMax`.
 - The other lover: once `state.story` is set, `followPartner` replaces `updateCompanion`. On foot they keep a few steps behind; in a canoe they sit behind the paddler; left 44 m behind they catch up. On the C path `story.apart` keeps them away until the reunion.
 - The river: `waterLevelAt` now stands 12 hours at the crest, then falls 0.04 m an hour to 1.2 m (`WATER` in `src/data/rules.ts`). Riderless canoes follow the water down (`floatCanoes`).
@@ -573,7 +574,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 224 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 228 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
