@@ -32,6 +32,11 @@ export const MAP_MARKS: readonly MapMark[] = [
   { type: 'canoe', glyph: '⛵', label: 'Canoe', color: '#2c4c57' },
   { type: 'flood_marker', glyph: '≈', label: 'Flood marker', color: '#2c4c57' },
   { type: 'post', glyph: '·', label: 'Post for signs', color: '#4a3423' },
+  { type: 'fishing_spot', glyph: '∝', label: 'Fishing stake', color: '#1f4a5a' },
+  { type: 'shell_bed', glyph: '◗', label: 'Mussel bed', color: '#1f4a5a' },
+  { type: 'shell_pen', glyph: '⊚', label: 'Mussel pen', color: '#1f4a5a' },
+  { type: 'clay_bank', glyph: '▱', label: 'Clay bank', color: '#7a4a2a' },
+  { type: 'copaiba', glyph: '◊', label: 'Copaíba tree, for oil', color: '#3f5a26' },
 ];
 
 export const MAP_LEGEND: ReadonlyArray<{ glyph: string; label: string }> = [

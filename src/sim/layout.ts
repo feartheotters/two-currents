@@ -12,6 +12,7 @@ import { ColliderField } from './colliders';
 import { addDecorColliders, buildDecor, type DecorDef } from './decor';
 import { distance, pointAlong, polylineDistance, polylineLength, type Vec2 } from './math';
 import { createRng } from './rng';
+import { addUseObjects } from './useObjects';
 import { deckAt, groundHeight, registerDeck, riverMask, type Deck } from './terrain';
 import type { ObjectType, Settlement, WorldObject } from './types';
 
@@ -452,6 +453,7 @@ function buildLayout(): Layout {
   addFinds(layout);
   layout.decor = buildDecor(layout.buildings);
   addDecorColliders(layout.decor, layout.colliders);
+  addUseObjects(layout);
   for (const canoe of layout.canoes) {
     layout.objects.push(makeObject({ id: canoe.id, type: 'canoe', label: 'Dugout canoe', at: { x: canoe.x, z: canoe.z }, stand: { x: canoe.x, z: canoe.z }, lift: 0.5, yaw: canoe.yaw }));
   }
@@ -466,8 +468,11 @@ export function getLayout(): Layout {
   return cached;
 }
 
+let byId: Map<string, WorldObject> | null = null;
+
 export function findObject(id: string): WorldObject | undefined {
-  return getLayout().objects.find((object) => object.id === id);
+  byId ??= new Map(getLayout().objects.map((object) => [object.id, object]));
+  return byId.get(id);
 }
 
 export function findBuilding(id: string): BuildingDef | undefined {

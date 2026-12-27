@@ -55,6 +55,8 @@ export interface MoveCommand {
   sprint: boolean;
   jump: boolean;
   jumpHeld: boolean;
+  /** Multiplies a canoe's top speed. A good paddle is worth a quarter. */
+  boost?: number;
   /** Top ground speed for this body at full stick. */
   speed: number;
 }
@@ -179,6 +181,20 @@ export interface MapRecord {
   rumour: { x: number; z: number; hours: number } | null;
 }
 
+export interface Fishing {
+  charId: CharId;
+  spotId: string;
+  /** The tool in use. */
+  method: string;
+  /** Clock seconds when the fish takes, and when it is gone again. */
+  biteAt: number;
+  goneAt: number;
+  species: string;
+  count: number;
+  /** The player has been told of the bite. */
+  told: boolean;
+}
+
 export interface EndingResolution {
   id: EndingId;
   converged: boolean;
@@ -219,6 +235,8 @@ export interface GameState {
   flags: Record<string, number>;
   ending: EndingResolution | null;
   map: MapRecord;
+  /** A line in the water right now, if there is one. */
+  fishing: Fishing | null;
 }
 
 /* ------------------------- Intents and events ---------------------- */
@@ -240,7 +258,7 @@ export interface InputIntent {
 }
 
 export interface WorldEvent {
-  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest' | 'tool';
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum';
   agentId?: string;
   targetId?: string;
   proseId?: string;
@@ -254,7 +272,12 @@ export interface WorldEvent {
 export type ObjectType =
   | 'npc' | 'post' | 'doorframe' | 'hearth' | 'hammock' | 'canoe' | 'clue'
   | 'acai' | 'cacao' | 'peach_palm' | 'manioc' | 'workspot' | 'flood_marker'
-  | 'map_roll';
+  | 'map_roll' | 'self'
+  /* Household things, from data/uses.ts. */
+  | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'drying' | 'mats' | 'paddles'
+  | 'bow_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'
+  /* Things of the river and the forest. */
+  | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root';
 
 /** Something in the world that can be targeted. NPCs become targets through their agent. */
 export interface WorldObject {

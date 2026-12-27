@@ -14,7 +14,8 @@ import { LOVERS } from '../data/residents';
 import { CLOCK } from '../data/rules';
 import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
-import { affordancesFor, getAffordance, type Target } from '../sim/affordances';
+import { ASK_FILTER } from '../data/uses';
+import { affordancesFor, getAffordance, SELF, type Target } from '../sim/affordances';
 import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
 import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
@@ -176,7 +177,7 @@ export function playScene(sceneId: string, options: { replay?: boolean } = {}): 
 
 /* ------------------------------ Events ----------------------------- */
 
-const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', tool: 'gift', canoe: 'splash', swept: 'splash', forage: 'ui' };
+const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui' | 'drum'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', tool: 'gift', bite: 'splash', catch: 'gift', drum: 'drum', canoe: 'splash', swept: 'splash', forage: 'ui' };
 
 function handleEvents(events: WorldEvent[]): void {
   const current = state();
@@ -298,7 +299,7 @@ function askChoices(current: GameState, affordanceId: string, kind: 'item' | 'me
   if (kind === 'meaning') return CLUE_MEANINGS.map((meaning) => ({ id: meaning.id, label: tell(current, meaning.leaveLabelId) }));
   const pack = current.playerChar ? current.characters[current.playerChar].inventory : [];
   const items = [...new Set(pack)].map(findItem).filter((item) => item !== undefined);
-  return items.filter((item) => affordanceId !== 'eat' || item.food > 0).map((item) => ({ id: item.id, label: item.name }));
+  return items.filter(ASK_FILTER[affordanceId] ?? (() => true)).map((item) => ({ id: item.id, label: item.name }));
 }
 
 /* ------------------------------ Actions ---------------------------- */
@@ -420,6 +421,12 @@ export const actions = {
   },
   replayScene(sceneId: string): void {
     playScene(sceneId, { replay: true });
+  },
+  /** Something done from the pack to yourself: eat, drink from the gourd, unroll the mat. */
+  useOnSelf(affordanceId: string, arg?: string): void {
+    if (!game || runner) return;
+    game.input.chooseAffordance(SELF, affordanceId, arg);
+    useUi.setState({ panel: null });
   },
   /** Puts the player's mark on the map, or lifts it with null. */
   setPin(at: { x: number; z: number } | null): void {

@@ -118,6 +118,7 @@ export function createInitialState(seed: number): GameState {
     flags: {},
     ending: null,
     map: emptyMap(),
+    fishing: null,
   };
 }
 

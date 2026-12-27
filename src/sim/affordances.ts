@@ -60,6 +60,13 @@ export interface AffordanceRule {
   /** The actor has, or does not yet have, this tool. */
   hasTool?: string;
   lacksTool?: string;
+  /** The actor carries this item. */
+  hasItem?: string;
+  /** A flag named `<this>_<target id>` is set, or is not. For things that are part-way through something. */
+  targetFlag?: string;
+  noTargetFlag?: string;
+  /** Whether the actor has a line in the water at this target. */
+  fishingHere?: boolean;
 }
 
 export interface AffordanceDef {
@@ -130,6 +137,10 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.tired && record.stats.endurance >= 10) return false;
   if (rule.hasTool && !record.tools.includes(rule.hasTool)) return false;
   if (rule.lacksTool && record.tools.includes(rule.lacksTool)) return false;
+  if (rule.hasItem && !record.inventory.includes(rule.hasItem)) return false;
+  if (rule.targetFlag && (state.flags[`${rule.targetFlag}_${target.id}`] ?? 0) <= 0) return false;
+  if (rule.noTargetFlag && (state.flags[`${rule.noTargetFlag}_${target.id}`] ?? 0) > 0) return false;
+  if (rule.fishingHere !== undefined && (state.fishing?.charId === charId && state.fishing.spotId === target.id) !== rule.fishingHere) return false;
   return true;
 }
 
@@ -138,6 +149,14 @@ export function affordancesFor(state: GameState, actor: AgentState, target: Targ
   const charId = actor.charId;
   if (!charId) return [];
   return listAffordances().filter((entry) => entry.targets.includes(target.type) && rulePasses(state, actor, charId, target, entry.rule));
+}
+
+/** The actor as a target, for things done from the pack: eating, drinking, making camp. */
+export const SELF = 'self';
+
+export function selfTarget(actor: AgentState): Target {
+  const { x, y, z } = actor.body;
+  return { id: SELF, type: 'self', label: actor.name, sublabel: '', x, y, z, standX: x, standZ: z, agent: null };
 }
 
 export function reachOf(affordance: AffordanceDef): number {

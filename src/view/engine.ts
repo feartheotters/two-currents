@@ -101,7 +101,7 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
       water.update(state.world.waterLevel, time);
       water.mirrorFire(fire?.spot ?? null, (fire?.power ?? 0) * (1 - sky.daylight));
       settlements.update(state, rig.camera, sky.daylight, time);
-      finds.update(state);
+      finds.update(state, time);
       const exposure = settlements.indoors ? EXPOSURE.indoors : THREE.MathUtils.lerp(EXPOSURE.night, EXPOSURE.outdoors, sky.daylight);
       renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (jump ? 1 : 1 - Math.exp(-EXPOSURE.rate * dt));
       jump = false;

@@ -1,0 +1,141 @@
+/* ================================================================== */
+/*  Turns the world's props into things that can be used, and adds     */
+/*  the things of the river and forest: fishing stakes, mussel beds    */
+/*  and pens, clay banks, copaíba trees to tap, and the drumming root. */
+/*  Pure data, worked out from the terrain, the same in every game.    */
+/* ================================================================== */
+
+import { BLUFF, ISLAND, PORT, ROUTES } from '../data/places';
+import { WATER } from '../data/rules';
+import { PROP_USES } from '../data/uses';
+import type { Layout } from './layout';
+import { polylineDistance } from './math';
+import { deckAt, groundHeight } from './terrain';
+import { peakWaterLevel } from './water';
+import type { ObjectType, Settlement, WorldObject } from './types';
+
+const PEAK = peakWaterLevel();
+/** Ground this low is under water by the first evening. */
+const FLOOD_POOL = WATER.startLevel + 0.6;
+/** Ground this low is under water from the first morning. */
+const ALWAYS_WET = WATER.startLevel - 0.3;
+const level = (x: number, z: number): number => deckAt(x, z) ?? groundHeight(x, z);
+
+export function settlementAt(x: number, z: number): Settlement | null {
+  if (Math.hypot(x - BLUFF.x, z - BLUFF.z) < BLUFF.flatRadius + 12) return 'ita_mirim';
+  if (Math.hypot(x - PORT.x, z - PORT.z) < 75 || Math.hypot(x - PORT.bayX, z - PORT.bayZ) < 55) return 'igapo_acu';
+  return null;
+}
+
+function object(id: string, type: ObjectType, label: string, at: { x: number; z: number }, stand: { x: number; z: number }, lift: number, tag = ''): WorldObject {
+  return { id, type, x: at.x, z: at.z, lift, yaw: 0, standX: stand.x, standZ: stand.z, label, settlement: settlementAt(at.x, at.z), tag };
+}
+
+/** Somewhere to stand beside a thing: on the same footing, clear of walls, as close as that allows. */
+function standBeside(layout: Layout, x: number, z: number, toward: { x: number; z: number } | null): { x: number; z: number } {
+  const base = level(x, z);
+  const first = toward ? Math.atan2(toward.x - x, toward.z - z) : 0;
+  let best = { x, z };
+  let bestScore = -Infinity;
+  for (const reach of [0.85, 1.15, 1.5]) {
+    for (let turn = 0; turn < 8; turn += 1) {
+      const angle = first + (turn % 2 ? -1 : 1) * Math.ceil(turn / 2) * (Math.PI / 4);
+      const spot = { x: x + Math.sin(angle) * reach, z: z + Math.cos(angle) * reach };
+      if (Math.abs(level(spot.x, spot.z) - base) > 0.45) continue;
+      const score = Math.min(0.5, layout.colliders.clearance(spot.x, spot.z)) - reach * 0.15 - turn * 0.02;
+      if (score > bestScore) [best, bestScore] = [spot, score];
+    }
+  }
+  return best;
+}
+
+/** The nearest bare ground of a given height to a point, searching outward in rings. */
+function shoreNear(layout: Layout, x: number, z: number, height: number, taken: ReadonlyArray<{ x: number; z: number }>, fits: (spot: { x: number; z: number }) => boolean = () => true, reach = 70): { x: number; z: number } | null {
+  for (let r = 2; r <= reach; r += 1.5) {
+    const steps = Math.max(12, Math.round(r * 2));
+    for (let i = 0; i < steps; i += 1) {
+      const angle = (i / steps) * Math.PI * 2 + r * 0.37;
+      const spot = { x: x + Math.cos(angle) * r, z: z + Math.sin(angle) * r };
+      if (Math.abs(spot.x) > 285 || Math.abs(spot.z) > 285 || deckAt(spot.x, spot.z) !== null) continue;
+      if (Math.abs(groundHeight(spot.x, spot.z) - height) > 0.12 || layout.colliders.clearance(spot.x, spot.z) < 0.9) continue;
+      if (taken.some((other) => Math.hypot(other.x - spot.x, other.z - spot.z) < 7)) continue;
+      if (Object.values(ROUTES).some((points) => polylineDistance(spot.x, spot.z, points) < 2.5)) continue;
+      if (fits(spot)) return spot;
+    }
+  }
+  return null;
+}
+
+/** From a place on the bank, the nearest ground lower than `bed`: by default, water that never dries. */
+function waterBelow(x: number, z: number, reach: number, bed = ALWAYS_WET): { x: number; z: number } | null {
+  for (let r = 2; r <= reach; r += 0.75) {
+    const steps = Math.max(16, Math.round(r * 3));
+    for (let i = 0; i < steps; i += 1) {
+      const angle = (i / steps) * Math.PI * 2;
+      const spot = { x: x + Math.cos(angle) * r, z: z + Math.sin(angle) * r };
+      if (deckAt(spot.x, spot.z) === null && groundHeight(spot.x, spot.z) < bed) return spot;
+    }
+  }
+  return null;
+}
+
+/** Where the line goes in: the water a fishing stake looks out on. */
+export function waterOf(stake: Pick<WorldObject, 'x' | 'z' | 'tag'>): { x: number; z: number } {
+  const [x, z] = stake.tag.split(',').map(Number);
+  return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : { x: stake.x, z: stake.z };
+}
+
+export function addUseObjects(layout: Layout): void {
+  const add = (entry: WorldObject): void => void layout.objects.push(entry);
+
+  // Every prop in and around the houses.
+  layout.decor.forEach((prop, index) => {
+    const use = PROP_USES[prop.kind];
+    const home = layout.buildings.find((b) => b.id === prop.site) ?? null;
+    add({ ...object(`${use.type}_${index}`, use.type, use.label, prop, standBeside(layout, prop.x, prop.z, home), prop.lift + use.lift, use.tag ?? ''), settlement: home?.settlement ?? settlementAt(prop.x, prop.z) });
+  });
+  layout.racks.forEach((rack, index) => add(object(`drying_rack_${index}`, 'drying', 'Fish-drying rack', rack, standBeside(layout, rack.x, rack.z - 1.2, null), 1.3)));
+
+  // Fishing stakes: one off the end of the pier, the rest on banks that stay dry all through the flood.
+  const stakes: Array<{ x: number; z: number }> = [];
+  // Off the west corner of the drying deck, clear of the racks.
+  const pierEnd = { x: PORT.pierX - 11.6, z: PORT.pierEndZ + 5 };
+  const stake = (at: { x: number; z: number }, water: { x: number; z: number }): void => {
+    // You stand a step back from the stake, on the landward side.
+    const far = Math.hypot(water.x - at.x, water.z - at.z) || 1;
+    const stand = { x: at.x - ((water.x - at.x) / far) * 0.8, z: at.z - ((water.z - at.z) / far) * 0.8 };
+    add(object(`fishing_spot_${stakes.length}`, 'fishing_spot', 'Fishing stake', at, stand, 1.0, `${water.x.toFixed(1)},${water.z.toFixed(1)}`));
+    stakes.push(at);
+  };
+  stake(pierEnd, { x: pierEnd.x - 4, z: pierEnd.z });
+  const banks = [{ x: PORT.x - 14, z: PORT.z - 14 }, { x: -156, z: 40 }, { x: 140, z: 126 }, { x: 0, z: 150 }, { x: ISLAND.x - 6, z: ISLAND.z + 8 }, { x: ISLAND.x + 8, z: ISLAND.z - 6 }, { x: -134, z: -30 }, { x: 60, z: 196 }];
+  for (const bank of banks) {
+    // The stake stands where the flood, at its height, comes to the knee. On the bluff side the hollows only fill with the flood.
+    const bed = bank.x < -100 && bank.z < 100 ? FLOOD_POOL : ALWAYS_WET;
+    const stand = shoreNear(layout, bank.x, bank.z, PEAK - 0.45, stakes, (spot) => waterBelow(spot.x, spot.z, 14, bed) !== null);
+    const water = stand && waterBelow(stand.x, stand.z, 14, bed);
+    if (!stand || !water) continue;
+    stake(stand, water);
+  }
+
+  // Mussel beds at three heights, so that some can be reached at every stage of the flood. Pens high on the bank, and clay above it.
+  const beds: Array<{ x: number; z: number }> = [];
+  const place = (type: ObjectType, label: string, near: { x: number; z: number }, height: number, lift: number): void => {
+    const spot = shoreNear(layout, near.x, near.z, height, [...beds, ...stakes]);
+    if (!spot) return;
+    add(object(`${type}_${beds.length}`, type, label, spot, spot, lift));
+    beds.push(spot);
+  };
+  const waters = [{ x: PORT.bayX + 30, z: PORT.bayZ - 34 }, { x: ISLAND.x, z: ISLAND.z }, { x: 20, z: 150 }, { x: -150, z: 20 }];
+  for (const water of waters) for (const height of [0.35, 1.25, 2.15]) place('shell_bed', 'Mussel bed', water, height, 0.25);
+  for (const water of waters.slice(0, 2)) place('shell_pen', 'Mussel pen', water, PEAK - 0.5, 0.5);
+  for (const bank of [{ x: -150, z: -20 }, { x: 40, z: 150 }]) place('clay_bank', 'Clay bank', bank, PEAK + 0.6, 0.3);
+
+  // The copaíbas closest to a trail, for their oil.
+  const byTrail = (tree: { x: number; z: number }) => Math.min(...Object.values(ROUTES).map((points) => polylineDistance(tree.x, tree.z, points)));
+  layout.trees.filter((tree) => tree.species === 'copaiba').sort((a, b) => byTrail(a) - byTrail(b)).slice(0, 6).forEach((tree, index) => {
+    const reach = 0.45 * tree.scale + 0.75;
+    add(object(`copaiba_${index}`, 'copaiba', 'Copaíba tree', tree, { x: tree.x + Math.sin(tree.yaw) * reach, z: tree.z + Math.cos(tree.yaw) * reach }, 1.2));
+  });
+  add(object('drum_root', 'drum_root', 'Drumming root', { x: ISLAND.x + 3.4, z: ISLAND.z + 2.6 }, { x: ISLAND.x + 4.6, z: ISLAND.z + 3.5 }, 1.2));
+}

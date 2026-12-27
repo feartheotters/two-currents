@@ -12,7 +12,7 @@ import { makeAllVoices } from '../audio/studio';
 import type { Voice } from '../audio/voices';
 import type { AgentState, GameState } from '../sim/types';
 
-export type Cue = 'ui' | 'sign' | 'chime' | 'splash' | 'gift';
+export type Cue = 'ui' | 'sign' | 'chime' | 'splash' | 'gift' | 'drum';
 
 /** What the sound engine needs to know each frame, besides the world. */
 export interface Listening {
@@ -180,6 +180,8 @@ export class SoundScape {
     if (kind === 'sign') [392, 494, 587].forEach((note, index) => this.tone(note, note, 0.5, 0.055, index * 0.11, 'triangle'));
     if (kind === 'chime') [294, 440].forEach((note, index) => this.tone(note, note, 1.4, 0.045, index * 0.25, 'triangle'));
     if (kind === 'gift') [523, 659].forEach((note, index) => this.tone(note, note, 0.35, 0.045, index * 0.1));
+    // A hollow root struck three times: low, and long in dying.
+    if (kind === 'drum') [0, 0.42, 0.84].forEach((delay) => this.tone(92, 58, 0.5, 0.16, delay));
     if (kind === 'splash') this.play('boto_dive', { gain: 0.5, pan: 0, cut: 14000, echo: 0.1 }, 0.9);
   }
 

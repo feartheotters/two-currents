@@ -16,6 +16,7 @@ import { clamp } from './math';
 import { MAP_TOOL } from './mapping';
 import { clearPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
+import { packRoom } from './pack';
 import { bumpStat, flagKey, markTaken } from './stats';
 import { idleTask, standingHeight } from './state';
 import { routeStatus } from './water';
@@ -23,12 +24,12 @@ import type { AgentState, AnimKey, ClueMeaning, GameState, Settlement } from './
 
 /* ----------------------------- Helpers ----------------------------- */
 
-function addJournal(state: GameState, kind: 'note' | 'sign' | 'rumor' | 'event', proseId: string, vars: Record<string, string> = {}): void {
+export function addJournal(state: GameState, kind: 'note' | 'sign' | 'rumor' | 'event', proseId: string, vars: Record<string, string> = {}): void {
   state.journal.push({ id: state.meta.journalSeq, hours: state.clock.hours, kind, proseId, vars });
   state.meta.journalSeq += 1;
 }
 
-function pose(state: GameState, agent: AgentState, anim: AnimKey, seconds: number, targetId: string | null = null): void {
+export function pose(state: GameState, agent: AgentState, anim: AnimKey, seconds: number, targetId: string | null = null): void {
   agent.task = { ...idleTask(agent.body.x, agent.body.z), kind: 'wait', anim, until: state.clock.seconds + seconds, targetId };
 }
 
@@ -41,13 +42,13 @@ function warm(npc: AgentState, towardId: string, amount: number): void {
   npc.relationships[towardId] = clamp((npc.relationships[towardId] ?? 0) + amount, -100, 100);
 }
 
-function once(state: GameState, key: string): boolean {
+export function once(state: GameState, key: string): boolean {
   if ((state.flags[key] ?? 0) > 0) return false;
   state.flags[key] = 1;
   return true;
 }
 
-function homeOf(context: InteractionContext): Settlement {
+export function homeOf(context: InteractionContext): Settlement {
   return LOVERS[context.charId].settlement;
 }
 
@@ -59,7 +60,7 @@ function townAt(x: number, z: number): Settlement | null {
 }
 
 /** True when someone in that town thinks well enough of the actor to vouch for them. */
-function welcomeIn(context: InteractionContext, town: Settlement): boolean {
+export function welcomeIn(context: InteractionContext, town: Settlement): boolean {
   return Object.values(context.state.agents).some((agent) => agent.kind === 'resident' && agent.settlement === town && (agent.relationships[context.actor.id] ?? 0) >= 45);
 }
 
@@ -189,7 +190,7 @@ function forage(context: InteractionContext): void {
   const readyKey = `forage_ready_${target.id}`;
   if (!item) return;
   if ((state.flags[readyKey] ?? 0) > state.clock.hours) return context.emit({ type: 'toast', proseId: 'toast_picked_clean' });
-  if (record.inventory.length >= RULES.inventoryMax) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
+  if (packRoom(state, charId) <= 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
   record.inventory.push(item.id);
   state.flags[readyKey] = state.clock.hours + 3;
   pose(state, context.actor, 'harvest', 1.8);

@@ -75,7 +75,7 @@ function slide(body: Body, env: MotorEnv, dx: number, dz: number): { x: number; 
 /* ------------------------------ Modes ------------------------------ */
 
 function stepCanoe(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void {
-  steer(body, cmd, MOTOR.canoeSpeed, MOTOR.canoeAccel, MOTOR.canoeAccel * 0.6, dt);
+  steer(body, cmd, MOTOR.canoeSpeed * (cmd.boost ?? 1), MOTOR.canoeAccel, MOTOR.canoeAccel * 0.6, dt);
   face(body, cmd, MOTOR.canoeTurnRate, dt);
   const nx = clamp(body.x + body.vx * dt, -WORLD_HALF + 3, WORLD_HALF - 3);
   const nz = clamp(body.z + body.vz * dt, -WORLD_HALF + 3, WORLD_HALF - 3);

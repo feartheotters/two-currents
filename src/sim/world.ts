@@ -8,11 +8,13 @@
 
 import { ISLAND } from '../data/places';
 import { CLOCK, MOTOR, RULES } from '../data/rules';
-import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, type Target } from './affordances';
+import { USES } from '../data/uses';
+import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, SELF, selfTarget, type Target } from './affordances';
 import { updateCompanion } from './companion';
 import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller';
 import { dueEnding } from './endings';
 import { getLayout } from './layout';
+import { stepFishing } from './fishing';
 import { reveal, sightFrom } from './mapping';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { updateResident } from './npc';
@@ -96,8 +98,8 @@ export function dayNumber(state: GameState): number {
   return Math.floor(state.clock.hours / 24) + 1;
 }
 
-export function targetOf(world: World, id: string): Target | null {
-  return describeTarget(world.state, id, standingHeight);
+export function targetOf(world: World, id: string, actor?: AgentState): Target | null {
+  return id === SELF && actor ? selfTarget(actor) : describeTarget(world.state, id, standingHeight);
 }
 
 /** Gives an agent a short held pose, such as harvesting or talking. */
@@ -133,7 +135,7 @@ function intentToCommand(intent: InputIntent): MoveCommand {
 
 /** Starts the walk-to for an affordance. The act itself runs on arrival. */
 export function requestAffordance(world: World, actor: AgentState, targetId: string, affordanceId: string, arg: string | null = null): boolean {
-  const target = targetOf(world, targetId);
+  const target = targetOf(world, targetId, actor);
   const affordance = getAffordance(affordanceId);
   if (!target || !affordance || !actor.charId) return false;
   if (!affordancesFor(world.state, actor, target).includes(affordance)) return false;
@@ -170,7 +172,7 @@ function askToWait(world: World, npc: AgentState, toward: AgentState): void {
 function performPending(world: World, actor: AgentState): void {
   const pending = actor.pending;
   if (!pending || !actor.charId) return;
-  const target = targetOf(world, pending.targetId);
+  const target = targetOf(world, pending.targetId, actor);
   const affordance = getAffordance(pending.affordanceId);
   if (!target || !affordance) {
     actor.pending = null;
@@ -190,7 +192,7 @@ function performPending(world: World, actor: AgentState): void {
   actor.pending = null;
   clearPath(actor);
   if (!affordancesFor(world.state, actor, target).includes(affordance)) return;
-  actor.body.yaw = Math.atan2(target.x - actor.body.x, target.z - actor.body.z);
+  if (target.type !== 'self') actor.body.yaw = Math.atan2(target.x - actor.body.x, target.z - actor.body.z);
   const handler = getInteraction(affordance.interaction);
   handler?.({ state: world.state, actor, charId: actor.charId, target, arg: world.pendingArgs.get(actor.id) ?? null, emit: (event) => emit(world, event) });
 }
@@ -234,7 +236,8 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
     player.pending = null;
     stopResting(world, player);
     if (player.task.kind === 'wait') player.task = idleTask(player.body.x, player.body.z);
-    return intentToCommand(intent);
+    const command = intentToCommand(intent);
+    return world.state.characters[player.charId as CharId].tools.includes('paddle') ? { ...command, boost: USES.paddleBoost } : command;
   }
   if (hasPath(player)) return steerAlongPath(player, MOTOR.runSpeed, dt);
   return NO_MOVE;
@@ -248,7 +251,9 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
   if (player.body.mode === 'swim') bumpStat(world.state, charId, 'endurance', -dt / RULES.swimEnduranceSec);
   if (cmd.sprint && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5) bumpStat(world.state, charId, 'endurance', -dt / RULES.sprintEnduranceSec);
   if ((world.state.flags[flagKey(charId, 'resting')] ?? 0) > 0) {
-    bumpStat(world.state, charId, 'endurance', (RULES.restEndurancePerHour * dt * 24) / CLOCK.dayLengthSec);
+    // A fire someone has fed gives better rest.
+    const fed = (world.state.flags[`fed_${player.task.targetId ?? ''}`] ?? 0) > world.state.clock.hours ? USES.fedFireRest : 1;
+    bumpStat(world.state, charId, 'endurance', (fed * RULES.restEndurancePerHour * dt * 24) / CLOCK.dayLengthSec);
   }
   if (player.body.mode !== 'swim') {
     if (player.body.grounded && world.state.world.waterLevel - player.body.y < 0.3) rememberDryGround(world, player);
@@ -412,6 +417,7 @@ export function stepWorld(world: World, dt: number, options: StepOptions = {}): 
   stepAgents(world, dt, options.staged);
   if (!options.cinematic) stepTriggers(world);
   if (state.meta.tick % 20 === 0) stepMap(world);
+  if (state.fishing && !options.cinematic) stepFishing(state, (event) => emit(world, event));
   const ending = options.cinematic ? null : dueEnding(state);
   if (ending) {
     state.ending = ending;

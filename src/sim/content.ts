@@ -8,6 +8,7 @@ import { AFFORDANCE_TABLE } from '../data/affordances';
 import '../data/scenes';
 import { registerAffordance } from './affordances';
 import { registerBuiltInInteractions } from './interactions';
+import { registerUses } from './uses';
 
 let registered = false;
 
@@ -16,6 +17,7 @@ export function registerContent(): void {
   registered = true;
   AFFORDANCE_TABLE.forEach(registerAffordance);
   registerBuiltInInteractions();
+  registerUses();
 }
 
 registerContent();

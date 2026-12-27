@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 175 unit tests (Vitest, headless, no browser needed)
+npm test             # 192 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -224,6 +224,23 @@ Staged scenes
 - To draw another kind of object on the map, add a row to `MAP_MARKS` in `src/data/mapMarks.ts`.
 - Older saves get a blank map and no tools. Saves stay at version 2.
 - A quick tap where the touch stick lives now picks what is there. Before, things on the lower left of a phone could not be tapped.
+
+## Using things
+
+Every prop in the world can be used. `tests/uses.test.ts` checks that no object is without something to do.
+
+- `src/data/uses.ts` says what each kind of prop is (`PROP_USES`), and holds the numbers (`USES`), what baskets and trading mats give, and the fishing rules (`FISHING`).
+- `src/sim/useObjects.ts` turns every prop from `sim/decor.ts` into a target, and adds fishing stakes, mussel beds and pens, clay banks, copaíba trees and the drumming root. All of it is worked out from the terrain.
+- `src/data/affordances.ts` says what can be done with each type. `src/sim/uses.ts` has one small handler for each action.
+- To give a new prop a use: a row in `PROP_USES`, a row in the affordance table, and a handler if it does something new.
+- Tools (`TOOLS` in `src/data/items.ts`): map, carrying basket (pack of 12 instead of 8), fishing bow, cast net, hand line, paddle, water gourd, sleeping mat. Bows, nets, paddles, gourds and mats hang in the houses. The line is woven at the loom from two palm fibres.
+- Items change into others: `cooksTo` (hearth or cooking pots, one firewood), `driesTo` (drying rack or mat, four hours), `poundsTo` (mortar).
+- From the pack: eat, drink from the gourd, unroll the mat and rest. These go through the same affordance system, with the target `self`.
+- Taking from the other town's houses without a friend there costs community trust, once for each town.
+- Fishing (`src/sim/fishing.ts`): tap a fishing stake, wait for the float to go under, then Act to strike. Too soon or too late and it is gone. Bow by day, net any time, baited line for the big fish and the night fish. `state.fishing` holds the line.
+- Mussel beds lie at three heights. The flood puts the low ones out of reach. A pen seeded with two mussels gives five, ten hours later.
+- The drumming root on the island: if the other lover is within 330 m, trail resonance goes up, twice a day at most.
+- Feeding a fire with firewood doubles the rest it gives for six hours.
 
 ## Appearance contract
 
@@ -499,7 +516,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 175 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 192 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.

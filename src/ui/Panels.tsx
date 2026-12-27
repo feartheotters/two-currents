@@ -5,7 +5,7 @@ import { actions, getGame } from '../app/game';
 import { useUi } from '../app/store';
 import { BODIES, METRIC_KEYS, type BodyMetrics } from '../data/bodies';
 import { findGarment, garmentsFor } from '../data/garments';
-import { findItem } from '../data/items';
+import { findItem, findTool } from '../data/items';
 import { LANDMARKS } from '../data/places';
 import { SOUNDS, type VoiceId } from '../data/sounds';
 import { STATS } from '../data/stats';
@@ -15,7 +15,8 @@ import { narrate } from '../sim/config';
 import { listGallery } from '../sim/gallery';
 import { listScenes } from '../sim/scenes';
 import { playerAgent } from '../sim/state';
-import { readStat } from '../sim/stats';
+import { flagKey, readStat } from '../sim/stats';
+import { packLimit } from '../sim/pack';
 import { LAYER_IDS, type GameState, Variant } from '../sim/types';
 import { MapPanel } from './MapView';
 import { CoopStub, Settings } from './Menu';
@@ -70,17 +71,42 @@ function Journal({ state }: { state: GameState }) {
 function Pack({ state }: { state: GameState }) {
   const player = playerAgent(state);
   if (!player || !state.playerChar) return null;
-  const pack = state.characters[state.playerChar].inventory;
+  const { inventory: pack, tools } = state.characters[state.playerChar];
+  const gourd = state.flags[flagKey(state.playerChar, 'gourd')] ?? 0;
+  /** What can be done with a tool from here, if anything. */
+  const toolUse: Record<string, { label: string; run: () => void } | undefined> = {
+    bark_map: { label: UI.openIt, run: () => actions.openPanel('map') },
+    gourd: gourd > 0 ? { label: `${UI.drink} (${gourd})`, run: () => actions.useOnSelf('drink_gourd') } : undefined,
+    sleeping_mat: { label: UI.restHere, run: () => actions.useOnSelf('make_camp') },
+  };
   return (
-    <Sheet title={UI.pack}>
+    <Sheet title={`${UI.pack} · ${pack.length}/${packLimit(state, state.playerChar)}`}>
       {pack.length === 0 && <p className="font-ui text-sm text-parchment-dark">{UI.emptyPack}</p>}
       <ul className="grid grid-cols-2 gap-1.5">
         {pack.map((itemId, index) => {
           const item = findItem(itemId);
+          const uses = [item?.cooksTo && UI.cooks, item?.driesTo && UI.dries, item?.poundsTo && UI.pounds].filter(Boolean).join(' · ');
           return (
-            <li key={`${itemId}_${index}`} className="rounded-lg bg-earth-soft/70 p-2">
+            <li key={`${itemId}_${index}`} className="flex flex-col rounded-lg bg-earth-soft/70 p-2">
               <div className="font-display text-sm">{item?.name ?? itemId}</div>
-              <div className="font-ui text-[11px] leading-snug text-parchment-dark/80">{item && item.food > 0 ? `${UI.food} +${item.food}` : UI.gift}</div>
+              <div className="font-ui text-[11px] leading-snug text-parchment-dark/80">{item && item.food > 0 ? `${UI.food} +${item.food}` : item && item.gift >= 6 ? UI.gift : UI.material}{uses && ` · ${uses}`}</div>
+              {item && item.food > 0 && <button onClick={() => actions.useOnSelf('eat_here', item.id)} className={`${GHOST} mt-1.5 self-start px-2 py-1 text-xs`}>{UI.eat}</button>}
+            </li>
+          );
+        })}
+      </ul>
+      {tools.length > 0 && <p className={`${LABEL} mt-4`}>{UI.tools}</p>}
+      <ul className="mt-1 space-y-1.5">
+        {tools.map((toolId) => {
+          const tool = findTool(toolId);
+          const use = toolUse[toolId];
+          return (
+            <li key={toolId} className="flex items-center justify-between gap-2 rounded-lg bg-earth-soft/70 px-2 py-1.5">
+              <div>
+                <div className="font-display text-sm">{tool?.name ?? toolId}</div>
+                <div className="font-ui text-[11px] leading-snug text-parchment-dark/80">{tool?.use}</div>
+              </div>
+              {use && <button onClick={use.run} className={`${GHOST} shrink-0 px-2 py-1 text-xs`}>{use.label}</button>}
             </li>
           );
         })}

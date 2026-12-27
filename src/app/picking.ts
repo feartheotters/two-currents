@@ -73,7 +73,8 @@ export function nearestFocus(state: GameState, player: AgentState, cameraYaw: nu
   for (const target of candidates(state, player)) {
     const dx = target.x - player.body.x;
     const dz = target.z - player.body.z;
-    const distance = Math.hypot(dx, dz);
+    // Near the thing, or near where you stand to use it.
+    const distance = Math.min(Math.hypot(dx, dz), Math.hypot(target.standX - player.body.x, target.standZ - player.body.z));
     const aboard = player.body.canoeId === target.id;
     const reach = target.type === 'canoe' ? 6 : 3.4;
     if (distance > reach && !aboard) continue;
