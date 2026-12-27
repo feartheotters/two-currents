@@ -11,6 +11,7 @@ import { registerBuiltInInteractions } from './interactions';
 import { registerDealings } from './dealings';
 import { registerUses } from './uses';
 import { registerStory } from './story';
+import { registerCombat } from './combat';
 
 let registered = false;
 
@@ -22,6 +23,7 @@ export function registerContent(): void {
   registerUses();
   registerDealings();
   registerStory();
+  registerCombat();
 }
 
 registerContent();

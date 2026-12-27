@@ -41,6 +41,7 @@ export function Hud() {
         <div className={CHIP}>
           <span title="Trail resonance">◆ {hud.resonance}/{RULES.resonanceGoal}</span>
           <span className="ml-2" title="Community trust">♥ {hud.trust}</span>
+          <span className="ml-2" title={UI.health}>✚ <Meter value={hud.health} max={100} tone={hud.health < 35 ? 'bg-red-600' : 'bg-terracotta-light'} /></span>
           <span className="ml-2" title="Endurance">⚡ <Meter value={hud.endurance} max={10} tone={hud.endurance < 3 ? 'bg-terracotta-light' : 'bg-jade'} /></span>
         </div>
         <div className={`${CHIP} hidden sm:block`}>
@@ -48,6 +49,12 @@ export function Hud() {
             <span key={route.id} className={`mr-2 ${ROUTE_TONE[route.status]}`}>{UI.routeNames[route.id]}</span>
           ))}
         </div>
+        {hud.weapon && (
+          <div className={CHIP}>
+            {hud.weapon}
+            {!touch && <span className="hidden text-parchment-dark sm:inline"> · <kbd className="font-semibold">F</kbd> {UI.attackHelp} · <kbd className="font-semibold">R</kbd> {UI.changeHelp}</span>}
+          </div>
+        )}
         {hud.objective && !covered && (
           <div className="max-w-[17rem] rounded-xl border border-terracotta-light/50 bg-earth/85 px-2.5 py-1.5 shadow-lg backdrop-blur-sm">
             <div className="font-ui text-[10px] uppercase tracking-widest text-terracotta-light">{hud.objective.title}</div>
@@ -69,6 +76,11 @@ export function Hud() {
       </div>
 
       <div className="absolute left-1/2 top-14 flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col items-center gap-1.5" aria-live="polite">
+        {!covered && hud.foes.map((foe) => (
+          <div key={foe.id} className={CHIP}>
+            {foe.name} <Meter value={foe.health} max={1} tone="bg-red-600" />
+          </div>
+        ))}
         {toasts.map((toast) => (
           <div key={toast.id} className="rounded-xl border border-earth-line/70 bg-earth/85 px-3 py-1.5 text-center font-display text-sm text-parchment shadow-lg backdrop-blur-sm">{toast.text}</div>
         ))}
@@ -82,7 +94,11 @@ export function Hud() {
 
       {touch && !covered && (
         <div className="absolute bottom-5 right-3 flex flex-col items-end gap-3">
-          <button aria-label={UI.run} onClick={() => actions.toggleSprint()} className={`${ROUND} h-12 w-12 text-xs ${sprint ? 'border-jade text-jade' : ''}`}>{UI.run}</button>
+          <div className="flex items-end gap-3">
+            {hud.armed && <button aria-label={UI.changeWeapon} onClick={() => actions.nextWeapon()} className={`${ROUND} h-12 w-12 text-lg`}>⇄</button>}
+            {(hud.weapon || hud.foes.length > 0) && <button aria-label={UI.attack} onClick={() => actions.attack()} className={`${ROUND} h-14 w-14 border-red-500/80 bg-red-900/70 text-xs font-semibold`}>{UI.attack}</button>}
+            <button aria-label={UI.run} onClick={() => actions.toggleSprint()} className={`${ROUND} h-12 w-12 text-xs ${sprint ? 'border-jade text-jade' : ''}`}>{UI.run}</button>
+          </div>
           <div className="flex items-end gap-3">
             <button aria-label={UI.act} disabled={!focus} onClick={() => actions.interact()} className={`${ROUND} h-16 min-w-16 px-3 text-xs font-semibold ${focus ? 'border-terracotta-light bg-terracotta/80' : 'opacity-40'}`}>{focus ? focus.action : UI.act}</button>
             <button aria-label={UI.jump} onClick={() => actions.jump()} className={`${ROUND} h-16 w-16 text-xs`}>{UI.jump}</button>

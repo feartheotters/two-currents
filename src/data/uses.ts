@@ -8,6 +8,7 @@
 import type { DecorKind } from '../sim/decor';
 import type { ObjectType } from '../sim/types';
 import type { ItemDefinition } from './items';
+import { REMEDIES } from './weapons';
 
 export interface PropUse {
   type: ObjectType;
@@ -36,6 +37,7 @@ export const PROP_USES: Record<DecorKind, PropUse> = {
   rolled_mats: { type: 'mats', label: 'Rolled mats', lift: 0.6 },
   paddles: { type: 'paddles', label: 'Paddles', lift: 1.0 },
   bow: { type: 'bow_rack', label: 'Bow and arrows', lift: 1.0 },
+  weapon_rack: { type: 'weapon_rack', label: 'Weapon rack', lift: 1.0 },
   hanging_gourds: { type: 'gourds', label: 'Hanging gourds', lift: -0.35 },
   hanging_herbs: { type: 'herbs', label: 'Drying herbs', lift: -0.3 },
   herb_rack: { type: 'herbs', label: 'Herb rack', lift: 1.1 },
@@ -93,6 +95,7 @@ export const ASK_FILTER: Record<string, (item: ItemDefinition) => boolean> = {
   cook: (item) => item.cooksTo !== undefined,
   pound: (item) => item.poundsTo !== undefined,
   hang_fish: (item) => item.driesTo !== undefined,
+  tend_wounds: (item) => item.id in REMEDIES,
   trade: (item) => item.gift >= USES.tradeMinGift,
 };
 

@@ -4,6 +4,7 @@
 /*  thing offers which is data: data/uses.ts and data/affordances.ts.  */
 /* ================================================================== */
 
+import { CARRIED } from '../data/weapons';
 import { findItem, findTool, ITEMS } from '../data/items';
 import { LOVERS } from '../data/residents';
 import { BASKET_YIELD, CARVINGS, TRADE_GOODS, USES } from '../data/uses';
@@ -335,6 +336,7 @@ export function registerUses(): void {
   const handlers: Record<string, InteractionHandler> = {
     drink, cook, take_firewood: takeFirewood, feed_fire: feedFire, pound, take_from_basket: takeFromBasket, take_bait: takeBait, take_herbs: takeHerbs,
     take_pot: takePot, hang_fish: hangFish, take_dried: takeDried, take_mat: takeTool('sleeping_mat'), take_paddle: takeTool('paddle'), take_bow: takeTool('bow'),
+    ...Object.fromEntries(CARRIED.filter((id) => id !== 'bow').map((id) => [`take_${id}`, takeTool(id)])),
     take_gourd: takeTool('gourd'), take_net: takeTool('cast_net'), trade, weave, fire_pot: firePot, help_hull: helpHull, read_carving: readCarving,
     gather_shellfish: gatherShellfish, seed_pen: seedPen, gather_pen: gatherPen, dig_clay: digClay, tap_copaiba: tapCopaiba, cut_fibre: cutFibre, drum,
     look, eat_here: eatHere, drink_gourd: drinkGourd, make_camp: makeCamp, cast, strike,
