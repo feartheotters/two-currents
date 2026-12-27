@@ -7,7 +7,7 @@
 import { create } from 'zustand';
 import type { ProseMood } from '../data/prose';
 import { DEFAULT_HEAT } from '../sim/config';
-import type { CharId, EndingId, Heat, Phase } from '../sim/types';
+import type { MoveMode, CharId, EndingId, Heat, Phase } from '../sim/types';
 import type { GraphicsChoice, QualityLevel } from '../view/quality';
 
 export interface HudSnapshot {
@@ -27,7 +27,7 @@ export interface HudSnapshot {
   trust: number;
   longing: number;
   warmth: number;
-  mode: 'foot' | 'swim' | 'canoe';
+  mode: MoveMode;
   resting: boolean;
   place: string;
   companionPlace: string;

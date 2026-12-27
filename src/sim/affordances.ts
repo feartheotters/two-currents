@@ -9,6 +9,7 @@ import { CHAPTERS } from '../data/chapters';
 import { RULES } from '../data/rules';
 import { ANIMALS } from '../data/species';
 import { QUARRY, type Quarry } from '../data/weapons';
+import { treeObject, trunkAt } from './climb';
 import { canPlaceClue, unreadClueAt } from './clues';
 import { canBeFought, inFight } from './fighters';
 import { findObject } from './layout';
@@ -42,7 +43,7 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
     const kind = animal.species as Quarry;
     return { id, type: 'animal', label: ANIMALS.find((entry) => entry.species === kind)?.name ?? kind, sublabel: '', x: animal.x, y: animal.y + QUARRY[kind].middle, z: animal.z, standX: animal.x, standZ: animal.z, agent: null };
   }
-  const object = findObject(id);
+  const object = findObject(id) ?? treeObject(id);
   if (!object) return null;
   const canoe = state.canoes[id];
   const x = canoe ? canoe.x : object.x;
@@ -93,6 +94,8 @@ export interface AffordanceRule {
   fallen?: boolean;
   /** The actor has lost health. */
   hurt?: boolean;
+  /** Whether the actor is up this very tree. */
+  climbing?: boolean;
 }
 
 export interface AffordanceDef {
@@ -185,6 +188,7 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.fightable && (!state.combat.wielding[actor.id] || !canBeFought(state, target.id))) return false;
   if (rule.fallen && state.combat.animals[target.id]?.mode !== 'down') return false;
   if (rule.hurt && record.stats.health >= 100) return false;
+  if (rule.climbing !== undefined && (actor.body.mode === 'climb' && actor.body.climb?.tree === trunkAt(target.x, target.z)?.index) !== rule.climbing) return false;
   if (rule.fishingHere !== undefined && (state.fishing?.charId === charId && state.fishing.spotId === target.id) !== rule.fishingHere) return false;
   return true;
 }

@@ -244,6 +244,14 @@ export class SoundScape {
   }
 
   private steps(body: AgentState['body'], waterLevel: number, dt: number): void {
+    if (body.mode === 'climb') {
+      // Hands and feet on bark, one after the other.
+      this.stride += Math.abs(body.vy) * dt;
+      if (this.stride < 0.31) return;
+      this.stride = 0;
+      this.play('step_leaf', { gain: SOUNDS.step_leaf.level * (0.5 + Math.random() * 0.25), pan: 0, cut: 5000, echo: 0.03 }, 0.7 + Math.random() * 0.2, true);
+      return;
+    }
     const speed = Math.hypot(body.vx, body.vz);
     const walking = body.mode === 'foot';
     // A swimmer's strokes are heard as the legs kick: see src/view/characters.ts.

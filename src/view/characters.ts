@@ -13,6 +13,7 @@ import type { BodyMetrics } from '../data/bodies';
 import type { BodyPart, Hold } from '../sim/scenes';
 import type { AgentState, CharId, GameState, Variant } from '../sim/types';
 import { breathAt, KICKS, SURFACES } from './breaststroke';
+import { poseClimber } from './climbPose';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
 import { Fighting } from './fighting';
@@ -27,6 +28,8 @@ interface Avatar {
   near: boolean;
   face: FaceMotion;
   fighting: Fighting | null;
+  /** How far the hands and feet have gone to the bark of a tree, 0 to 1. */
+  holding: number;
   /** Metres this body is raised so that the water comes to the right place on it. Eases in and out of a swim. */
   buoyancy: number;
   /** How far through a swimming stroke it was last frame, or null. */
@@ -129,7 +132,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -191,6 +194,12 @@ export class CharacterLayer {
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (staged) character.root.updateMatrixWorld(true);
         else avatar.fighting?.update(state, agent, avatar.sinceUpdate);
+        const climbing = body.mode === 'climb' && !staged;
+        avatar.holding = climbing ? Math.min(1, avatar.holding + avatar.sinceUpdate / 0.25) : 0;
+        if (climbing) {
+          character.root.updateMatrixWorld(true);
+          poseClimber(character.poser, body, agent.appearance.scale, avatar.holding);
+        }
         avatar.sinceUpdate = 0;
         if (visible) this.strokes(avatar, body);
       }
