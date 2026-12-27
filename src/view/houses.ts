@@ -19,7 +19,7 @@ const toVector = (p: Point3): THREE.Vector3 => new THREE.Vector3(p.x, p.y, p.z);
 /* ------------------------------ Thatch ----------------------------- */
 
 /** A roof as the thatcher sees it: `s` goes along the eave (0 to 1), `t` up the slope (0 to 1). */
-interface Slope {
+export interface Slope {
   at(s: number, t: number): Point3;
   /** The eave joins up with itself. */
   closed: boolean;
@@ -56,7 +56,7 @@ interface CourseOptions {
 }
 
 /** Hanging palm leaves in overlapping rows, each row standing a little proud of the one below. */
-function thatchCourses(slope: Slope, options: CourseOptions): THREE.BufferGeometry {
+export function thatchCourses(slope: Slope, options: CourseOptions): THREE.BufferGeometry {
   const { segments, spacing, slopeLength, eaveLength, seed } = options;
   const surface = new Surface3();
   const rows = Math.max(3, Math.round(slopeLength / spacing));
@@ -93,7 +93,7 @@ function thatchCourses(slope: Slope, options: CourseOptions): THREE.BufferGeomet
 }
 
 /** The solid roof under the leaves. It throws the shadow, and it is what you see from indoors. */
-function thatchSkin(slope: Slope, segments: number, rings: number, tilesAlong: number, tilesUp: number, tone = 1): THREE.BufferGeometry {
+export function thatchSkin(slope: Slope, segments: number, rings: number, tilesAlong: number, tilesUp: number, tone = 1): THREE.BufferGeometry {
   const surface = new Surface3();
   for (let i = 0; i <= segments; i += 1) {
     for (let r = 0; r <= rings; r += 1) {

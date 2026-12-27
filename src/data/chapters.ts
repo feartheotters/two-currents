@@ -20,16 +20,14 @@ export type Goal =
   | { fed: string }
   /** Something done since the step began: `stamp(state, name)` marks it. */
   | { stamp: string }
-  /** Any flag whose name starts with this is set. */
-  | { anyFlag: string }
   /** A sunrise has come since the step began. */
   | { dawn: true }
   /** Resting at this thing. */
   | { resting: string }
   /** The river has fallen below this many metres. */
   | { waterBelow: number }
-  /** Given: each is `item>resident`. `fish` stands for any fish, raw, grilled or dried. */
-  | { gave: readonly string[] };
+  /** Given: each is `item>resident`. `fish` stands for any fish, raw, grilled or dried. With `fresh`, only what was given since the step began. */
+  | { gave: readonly string[]; fresh?: true };
 
 export interface Step {
   id: string;
@@ -87,7 +85,7 @@ export const CHAPTERS: readonly Chapter[] = [
     steps: [
       { id: 'gather_roof', goals: [{ carry: ['palm_fibre'], count: 3 }, { carry: ['firewood'], count: 3 }], marks: ['island_driftwood'] },
       { id: 'raise_roof', goals: [{ flag: 'story.roof', min: BUILD_STAGES }], marks: ['island_shelter'] },
-      { id: 'seed_pen', goals: [{ anyFlag: 'pen_shell_pen_' }], marks: ['shell_pen_island'] },
+      { id: 'seed_pen', goals: [{ flag: 'pen_shell_pen_island', min: 1 }], marks: ['shell_pen_island'] },
       { id: 'first_meal', goals: [{ stamp: 'cook' }], marks: ['island_fire'] },
     ],
   },
@@ -121,7 +119,7 @@ export const CHAPTERS: readonly Chapter[] = [
       { id: 'gather_weir', goals: [{ carry: ['palm_fibre'], count: 3 }, { carry: ['firewood'], count: 3 }] },
       { id: 'build_weir', goals: [{ flag: 'story.weir', min: BUILD_STAGES }], marks: ['ford_weir'] },
       { id: 'empty_weir', goals: [{ stamp: 'weir_catch' }], marks: ['ford_weir'] },
-      { id: 'share_catch', goals: [{ gave: ['fish>taina', 'fish>yacy'] }], marks: ['taina', 'yacy'] },
+      { id: 'share_catch', goals: [{ gave: ['fish>taina', 'fish>yacy'], fresh: true }], marks: ['taina', 'yacy'] },
     ],
   },
   {
