@@ -61,6 +61,7 @@ Cloudflare runs every check before it publishes. Its build command was changed f
 - Deploy command stays `npx wrangler deploy`.
 - The output directory has no box there. It comes from `wrangler.jsonc` and stays `./dist`.
 - A change to these settings counts from the next push.
+- A pull request gets a preview address of its own, posted on it by Cloudflare. That needs the `previews` block in `wrangler.jsonc`. The preview runs only `npm run build`; GitHub's check runs the tests.
 
 ## Layout
 
