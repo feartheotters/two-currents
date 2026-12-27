@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 166 unit tests (Vitest, headless, no browser needed)
+npm test             # 175 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -213,6 +213,17 @@ Staged scenes
 - `lens` on a camera beat is a close shot: what it is centred on (`face`, `chest`, `hand_l`, `hand_r`, or a place on the set), the angle, the distance, and `size`, the metres across the short side of the screen. The same shot works on a phone and a desktop.
 - `dark` brings the screen to black for that beat. A change of hour or clothes must have one before it. A test checks this.
 - A beat with no words shows no box, and moves on by itself.
+
+## The map
+
+- Each lover finds a bark-cloth map on a stake a few steps from where they set out (`map_roll_yara`, `map_roll_kaue`). Taking it adds the tool `bark_map`. A hint points to it after the opening.
+- Tools live in `characters[id].tools`. They are kept for good and take no room in the pack. `TOOLS` in `src/data/items.ts` lists them.
+- `state.map` holds the ground walked (`seen`, 30 by 30 cells of 20 m), the player's `pin`, and the last `rumour` of the other lover. `src/sim/mapping.ts` is the whole of the logic. High ground shows more.
+- The picture is drawn in `src/ui/MapView.tsx` from the terrain: land, forest, the river at today's height, the ground the flood will still take, houses, trails in the colour of how they stand today, signs, fires, canoes.
+- The big map: M, or tap the small round map on the HUD. Tap to put a mark down, tap it to lift it. Zoom, drag, key, share of the world walked.
+- To draw another kind of object on the map, add a row to `MAP_MARKS` in `src/data/mapMarks.ts`.
+- Older saves get a blank map and no tools. Saves stay at version 2.
+- A quick tap where the touch stick lives now picks what is there. Before, things on the lower left of a phone could not be tapped.
 
 ## Appearance contract
 
@@ -488,7 +499,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 166 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 175 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.

@@ -33,6 +33,8 @@ export interface Settlements {
   update(state: GameState, camera: THREE.Camera, daylight: number, time: number): void;
   /** A camp fire for a staged scene. */
   camp: Fires['camp'];
+  /** The materials everything here is made of, for other things that stand in the world. */
+  materials: Materials;
 }
 
 /* ------------------------------ Houses ----------------------------- */
@@ -351,6 +353,7 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
       return indoors;
     },
     camp: fires.camp,
+    materials: m,
     update(state, camera, daylight, time) {
       const player = state.playerChar ? state.agents[state.playerChar] : null;
       const inside = player ? buildingAt(player.body.x, player.body.z) : null;

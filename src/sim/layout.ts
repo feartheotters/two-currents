@@ -6,13 +6,13 @@
 /*  the same data to build meshes. Pure data, no three.js.             */
 /* ================================================================== */
 
-import { BLUFF, ISLAND, PORT, ROUTES } from '../data/places';
+import { BLUFF, ISLAND, PORT, ROUTES, SETTLEMENT_SPAWN } from '../data/places';
 import { WORLD_SEED } from '../data/rules';
 import { ColliderField } from './colliders';
 import { addDecorColliders, buildDecor, type DecorDef } from './decor';
 import { distance, pointAlong, polylineDistance, polylineLength, type Vec2 } from './math';
 import { createRng } from './rng';
-import { groundHeight, registerDeck, riverMask, type Deck } from './terrain';
+import { deckAt, groundHeight, registerDeck, riverMask, type Deck } from './terrain';
 import type { ObjectType, Settlement, WorldObject } from './types';
 
 /* ------------------------------ Shapes ----------------------------- */
@@ -418,6 +418,18 @@ function addForage(layout: Layout): void {
 
 /* ------------------------------ Build ------------------------------ */
 
+/** Things left out for whoever sets out: a map by each lover's door. */
+function addFinds(layout: Layout): void {
+  for (const [who, spawn] of Object.entries(SETTLEMENT_SPAWN)) {
+    // In plain view a few steps ahead, on the same footing, and out of the middle of the way.
+    const level = (x: number, z: number) => deckAt(x, z) ?? groundHeight(x, z);
+    const spots = [[1.0, 3.4], [-1.0, 3.4], [0.8, 2.6], [1.6, 3.0]].map(([dx, dz]) => ({ x: spawn.x + dx, z: spawn.z + dz }));
+    const at = spots.find((spot) => Math.abs(level(spot.x, spot.z) - level(spawn.x, spawn.z)) < 0.35 && layout.colliders.clearance(spot.x, spot.z) > 0.3) ?? spots[0];
+    layout.objects.push(makeObject({ id: `map_roll_${who}`, type: 'map_roll', label: 'Bark-cloth map', at, stand: { x: at.x - Math.sign(at.x - spawn.x) * 0.55, z: at.z - 0.8 }, lift: 1.05 }));
+    layout.colliders.add({ kind: 'circle', x: at.x, z: at.z, r: 0.16 });
+  }
+}
+
 function buildLayout(): Layout {
   const random = createRng(WORLD_SEED);
   const layout: Layout = { buildings: [], decks: [], trees: [], lilies: [], palisade: [], racks: [], doors: [], canoes: [], objects: [], decor: [], colliders: new ColliderField() };
@@ -437,6 +449,7 @@ function buildLayout(): Layout {
   addLilies(layout, random);
   addForage(layout);
   // Last, so that a new pot by a door cannot change where the forest grows.
+  addFinds(layout);
   layout.decor = buildDecor(layout.buildings);
   addDecorColliders(layout.decor, layout.colliders);
   for (const canoe of layout.canoes) {

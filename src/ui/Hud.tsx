@@ -4,6 +4,7 @@ import { actions } from '../app/game';
 import { useUi } from '../app/store';
 import { RULES } from '../data/rules';
 import { UI } from '../data/ui';
+import { MiniMap } from './MapView';
 import { CHIP, ROUND } from './styles';
 
 function clockText(hour: number): string {
@@ -50,10 +51,14 @@ export function Hud() {
         <div className="px-1 font-ui text-[11px] text-parchment/80 drop-shadow">{hud.place}{hud.mode !== 'foot' ? ` · ${hud.mode}` : ''}</div>
       </div>
 
-      <div className="absolute right-2 top-2 flex gap-1.5">
-        <button aria-label={UI.journal} onClick={() => actions.openPanel('journal')} className={`${ROUND} h-10 w-10 text-base`}>✎</button>
-        <button aria-label={UI.pack} onClick={() => actions.openPanel('pack')} className={`${ROUND} h-10 w-10 text-base`}>◉</button>
-        <button aria-label={UI.menu} onClick={() => actions.openPanel('pause')} className={`${ROUND} h-10 w-10 text-base`}>☰</button>
+      <div className="absolute right-2 top-2 flex flex-col items-end gap-1.5">
+        <div className="flex gap-1.5">
+          <button aria-label={UI.journal} onClick={() => actions.openPanel('journal')} className={`${ROUND} h-10 w-10 text-base`}>✎</button>
+          <button aria-label={UI.pack} onClick={() => actions.openPanel('pack')} className={`${ROUND} h-10 w-10 text-base`}>◉</button>
+          <button aria-label={UI.menu} onClick={() => actions.openPanel('pause')} className={`${ROUND} h-10 w-10 text-base`}>☰</button>
+        </div>
+        {hud.hasMap && !covered && <MiniMap hud={hud} />}
+        {hud.hasMap && hud.pin && !covered && <div className={CHIP}>⚑ {Math.round(hud.pin.distance)} m</div>}
       </div>
 
       <div className="absolute left-1/2 top-14 flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col items-center gap-1.5" aria-live="polite">

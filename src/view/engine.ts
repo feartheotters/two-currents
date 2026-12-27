@@ -17,6 +17,7 @@ import { createWater, type Water } from './waterMesh';
 import { createSettlements, type Settlements } from './buildings';
 import { createFlora, type Flora } from './flora';
 import { createFauna, type Fauna } from './fauna';
+import { createFinds } from './finds';
 
 /** How much light the camera lets in. Eyes adjust when you step under a roof. */
 const EXPOSURE = { outdoors: 0.92, night: 1.5, indoors: 1.45, rate: 2.2 };
@@ -78,6 +79,7 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
   const settlements = createSettlements(scene, assets);
   const flora = createFlora(scene, assets, renderer);
   const fauna = createFauna(scene, assets, flora.forest);
+  const finds = createFinds(scene, settlements.materials);
   const characters = new CharacterLayer(scene);
 
   let jump = false;
@@ -99,6 +101,7 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
       water.update(state.world.waterLevel, time);
       water.mirrorFire(fire?.spot ?? null, (fire?.power ?? 0) * (1 - sky.daylight));
       settlements.update(state, rig.camera, sky.daylight, time);
+      finds.update(state);
       const exposure = settlements.indoors ? EXPOSURE.indoors : THREE.MathUtils.lerp(EXPOSURE.night, EXPOSURE.outdoors, sky.daylight);
       renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (jump ? 1 : 1 - Math.exp(-EXPOSURE.rate * dt));
       jump = false;

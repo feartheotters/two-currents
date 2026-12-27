@@ -56,3 +56,12 @@ export function setStat(state: GameState, actor: CharId, path: string, value: nu
   const ref = locateStat(state, actor, path);
   ref.bag[ref.key] = clamp(value, ref.min, ref.max);
 }
+
+/** Things that can be taken once, such as the map on its stake. */
+export function isTaken(state: GameState, objectId: string): boolean {
+  return (state.flags[`taken_${objectId}`] ?? 0) > 0;
+}
+
+export function markTaken(state: GameState, objectId: string): void {
+  state.flags[`taken_${objectId}`] = 1;
+}

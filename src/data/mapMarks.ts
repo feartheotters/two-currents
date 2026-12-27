@@ -1,0 +1,45 @@
+/* ================================================================== */
+/*  What is written and drawn on the map. Adding a kind of object to   */
+/*  the map is a row in MAP_MARKS.                                     */
+/* ================================================================== */
+
+import { BLUFF, ISLAND, PORT } from './places';
+import type { ObjectType } from '../sim/types';
+
+/** Names painted on the map. `big` ones show at every zoom. */
+export const MAP_LABELS: ReadonlyArray<{ text: string; x: number; z: number; big?: boolean }> = [
+  { text: 'Itá-Mirim', x: BLUFF.x, z: BLUFF.z - 34, big: true },
+  { text: 'Igapó-Açu', x: PORT.x, z: PORT.z - 22, big: true },
+  { text: 'Great Samaúma', x: ISLAND.x, z: ISLAND.z - 22, big: true },
+  { text: 'Old causeway', x: -128, z: 30 },
+  { text: 'Ridge trail', x: 20, z: -152 },
+  { text: 'Gravel ford', x: 112, z: 128 },
+  { text: 'Portage flats', x: 0, z: 136 },
+  { text: 'Blackwater', x: 10, z: 262 },
+];
+
+export interface MapMark {
+  type: ObjectType;
+  /** One character drawn on the map. */
+  glyph: string;
+  label: string;
+  color: string;
+}
+
+/** Kinds of thing that are drawn once the ground they stand on has been walked. */
+export const MAP_MARKS: readonly MapMark[] = [
+  { type: 'hearth', glyph: '♨', label: 'Fire to rest by', color: '#b3401f' },
+  { type: 'canoe', glyph: '⛵', label: 'Canoe', color: '#2c4c57' },
+  { type: 'flood_marker', glyph: '≈', label: 'Flood marker', color: '#2c4c57' },
+  { type: 'post', glyph: '·', label: 'Post for signs', color: '#4a3423' },
+];
+
+export const MAP_LEGEND: ReadonlyArray<{ glyph: string; label: string }> = [
+  { glyph: '▲', label: 'You' },
+  { glyph: '⚑', label: 'Your mark. Tap the map to set it, tap it again to lift it' },
+  { glyph: '◆', label: 'A sign left or read' },
+  { glyph: '?', label: 'Where they were last seen' },
+  ...MAP_MARKS.map(({ glyph, label }) => ({ glyph, label })),
+  { glyph: '╌', label: 'Trail. Orange is wading, red is cut by water' },
+  { glyph: '▒', label: 'Ground the flood will still take' },
+];

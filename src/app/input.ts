@@ -105,11 +105,9 @@ export class Input {
     const pointer = this.pointers.get(event.pointerId);
     this.pointers.delete(event.pointerId);
     if (!pointer) return;
-    if (pointer.role === 'stick') {
-      Object.assign(this.stick, { active: false, x: 0, y: 0 });
-      return;
-    }
+    if (pointer.role === 'stick') Object.assign(this.stick, { active: false, x: 0, y: 0 });
     // Event times, not handler times: a slow frame must not turn a tap into a hold.
+    // A quick tap where the stick lives is still a tap on whatever is there.
     const tapped = pointer.travelled < TAP_SLOP && event.timeStamp - pointer.startedAt < TAP_MS;
     if (tapped && event.type === 'pointerup') this.onPick(event.clientX, event.clientY);
   };

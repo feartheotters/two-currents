@@ -20,6 +20,22 @@ export const ITEMS: readonly ItemDefinition[] = [
   { id: 'copaiba_oil', name: 'Copaíba oil', food: 0, gift: 14 },
 ];
 
+/** Things kept for good. They take no room in the pack. */
+export interface ToolDefinition {
+  id: string;
+  name: string;
+  /** What it is for, in a few words. */
+  use: string;
+}
+
+export const TOOLS: readonly ToolDefinition[] = [
+  { id: 'bark_map', name: 'Bark-cloth map', use: 'Shows the land, the water and where you stand.' },
+];
+
+export function findTool(id: string): ToolDefinition | undefined {
+  return TOOLS.find((tool) => tool.id === id);
+}
+
 export function findItem(id: string): ItemDefinition | undefined {
   return ITEMS.find((item) => item.id === id);
 }

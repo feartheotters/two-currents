@@ -19,5 +19,6 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'forage', label: 'Forage', glyph: '❦', targets: ['acai', 'cacao', 'peach_palm', 'manioc'], interaction: 'forage' },
   { id: 'board', label: 'Board', glyph: '⛵', targets: ['canoe'], rule: { aboard: false, afloat: true }, interaction: 'board', range: 5.5 },
   { id: 'land', label: 'Land', glyph: '⚓', targets: ['canoe'], rule: { aboard: true }, interaction: 'land', range: 99 },
+  { id: 'take_map', label: 'Take the map', glyph: '▤', targets: ['map_roll'], rule: { lacksTool: 'bark_map' }, interaction: 'take_map' },
   { id: 'read_flood', label: 'Read Marks', glyph: '≈', targets: ['flood_marker'], interaction: 'read_flood' },
 ];

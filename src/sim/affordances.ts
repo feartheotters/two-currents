@@ -57,6 +57,9 @@ export interface AffordanceRule {
   relationshipMin?: number;
   /** Actor's endurance is below its maximum. */
   tired?: boolean;
+  /** The actor has, or does not yet have, this tool. */
+  hasTool?: string;
+  lacksTool?: string;
 }
 
 export interface AffordanceDef {
@@ -125,6 +128,8 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.afloat && !canFloat(target.x, target.z, state.world.waterLevel)) return false;
   if (rule.relationshipMin !== undefined && (target.agent?.relationships[actor.id] ?? 0) < rule.relationshipMin) return false;
   if (rule.tired && record.stats.endurance >= 10) return false;
+  if (rule.hasTool && !record.tools.includes(rule.hasTool)) return false;
+  if (rule.lacksTool && record.tools.includes(rule.lacksTool)) return false;
   return true;
 }
 

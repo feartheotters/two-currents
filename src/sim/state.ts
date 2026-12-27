@@ -9,6 +9,7 @@ import { LOVERS, RESIDENTS, type PersonDef } from '../data/residents';
 import { CLOCK } from '../data/rules';
 import { statKey, statsOfScope, type StatScope } from '../data/stats';
 import { DEFAULT_HEAT } from './config';
+import { emptyMap } from './mapping';
 import { createBody } from './controller';
 import { findObject, getLayout } from './layout';
 import { deckAt, groundHeight } from './terrain';
@@ -63,7 +64,7 @@ export function createAgent(person: PersonDef, kind: AgentState['kind'], at: { x
 }
 
 function createCharacterRecord(charId: CharId): CharacterRecord {
-  return { stats: seedBag('character') as CharacterRecord['stats'], personal: seedBag('personal') as CharacterRecord['personal'], inventory: [...STARTING_ITEMS[charId]] };
+  return { stats: seedBag('character') as CharacterRecord['stats'], personal: seedBag('personal') as CharacterRecord['personal'], inventory: [...STARTING_ITEMS[charId]], tools: [] };
 }
 
 function seedRelationships(agents: Record<string, AgentState>): void {
@@ -116,6 +117,7 @@ export function createInitialState(seed: number): GameState {
     gallery: [],
     flags: {},
     ending: null,
+    map: emptyMap(),
   };
 }
 

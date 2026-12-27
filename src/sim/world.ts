@@ -13,6 +13,7 @@ import { updateCompanion } from './companion';
 import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller';
 import { dueEnding } from './endings';
 import { getLayout } from './layout';
+import { reveal, sightFrom } from './mapping';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { updateResident } from './npc';
 import { bumpStat, flagKey } from './stats';
@@ -374,6 +375,14 @@ function stepTriggers(world: World): void {
 
 const CAUSEWAY_TOP = 0.95;
 
+/** Fills in the map around the player as they go. */
+function stepMap(world: World): void {
+  const player = playerAgent(world.state);
+  if (!player || world.state.phase === 'menu') return;
+  const { x, z } = player.body;
+  reveal(world.state.map, x, z, sightFrom(x, z, world.state.world.waterLevel));
+}
+
 /* ------------------------------- Step ------------------------------ */
 
 export interface StepOptions {
@@ -402,6 +411,7 @@ export function stepWorld(world: World, dt: number, options: StepOptions = {}): 
   }
   stepAgents(world, dt, options.staged);
   if (!options.cinematic) stepTriggers(world);
+  if (state.meta.tick % 20 === 0) stepMap(world);
   const ending = options.cinematic ? null : dueEnding(state);
   if (ending) {
     state.ending = ending;

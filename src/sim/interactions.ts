@@ -13,9 +13,10 @@ import { registerInteraction, type InteractionContext } from './affordances';
 import { placeClue, unreadClueAt } from './clues';
 import { findBuilding, findObject } from './layout';
 import { clamp } from './math';
+import { MAP_TOOL } from './mapping';
 import { clearPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
-import { bumpStat, flagKey } from './stats';
+import { bumpStat, flagKey, markTaken } from './stats';
 import { idleTask, standingHeight } from './state';
 import { routeStatus } from './water';
 import type { AgentState, AnimKey, ClueMeaning, GameState, Settlement } from './types';
@@ -113,6 +114,7 @@ function ask(context: InteractionContext): void {
   const proseId = ago <= 2 ? 'ask_seen_recent' : 'ask_seen_earlier';
   speak(context, npc, proseId, { partner, where, ago: String(ago) }, 6);
   addJournal(context.state, 'rumor', proseId, { partner, where, ago: String(ago), teller: npc.name });
+  context.state.map.rumour = { x: npc.sighting.x, z: npc.sighting.z, hours: npc.sighting.hours };
 }
 
 /** A gift. The first gift to each person in the other town raises communityTrust. */
@@ -262,6 +264,17 @@ function readFlood(context: InteractionContext): void {
 
 /* ---------------------------- Registration ------------------------- */
 
+/** The map hangs by the door of each town, for whoever sets out first. */
+function takeMap(context: InteractionContext): void {
+  const { tools } = context.state.characters[context.charId];
+  if (tools.includes(MAP_TOOL)) return;
+  tools.push(MAP_TOOL);
+  markTaken(context.state, context.target.id);
+  pose(context.state, context.actor, 'pickup', 1.2);
+  addJournal(context.state, 'note', 'journal_map_found');
+  context.emit({ type: 'tool', targetId: MAP_TOOL, proseId: 'toast_map_found' });
+}
+
 export function registerBuiltInInteractions(): void {
   registerInteraction('greet', greet);
   registerInteraction('chat', chat);
@@ -276,4 +289,5 @@ export function registerBuiltInInteractions(): void {
   registerInteraction('board', board);
   registerInteraction('land', land);
   registerInteraction('read_flood', readFlood);
+  registerInteraction('take_map', takeMap);
 }

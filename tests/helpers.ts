@@ -16,3 +16,11 @@ export function run(world: World, seconds: number, dt = 1 / 30): WorldEvent[] {
 }
 
 export { randomSeed };
+
+import { IDLE_INTENT, submitIntent } from '../src/sim/world';
+
+/** Has the player do something to a target, walking there first, and returns what happened. */
+export function act(world: World, targetId: string, affordanceId: string, arg?: string, seconds = 12): WorldEvent[] {
+  submitIntent(world, { ...IDLE_INTENT, affordance: { targetId, affordanceId, arg } });
+  return run(world, seconds);
+}

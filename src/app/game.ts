@@ -20,6 +20,7 @@ import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
 import { spawnNpc, teleport } from '../sim/debug';
 import { unlockScene } from '../sim/gallery';
+import { hasMap, MAP_TOOL, setPin, toPin } from '../sim/mapping';
 import { randomSeed } from '../sim/rng';
 import { browserStorage, loadGame, saveGame, LATEST_KEY } from '../sim/save';
 import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isChoiceBeat, skipScene, type SceneRunner } from '../sim/scenes';
@@ -133,6 +134,7 @@ function finishScene(current: GameState, finished: SceneRunner): void {
     clearStage(game);
   }
   if (!finished.replay) unlockScene(current, finished.sceneId);
+  if (!finished.replay && finished.sceneId.startsWith('opening_') && current.playerChar && !hasMap(current, current.playerChar)) pushToast(narrate('hint_map'), 10);
   runner = null;
   cinema?.stop();
   useUi.setState({ scene: null });
@@ -174,7 +176,7 @@ export function playScene(sceneId: string, options: { replay?: boolean } = {}): 
 
 /* ------------------------------ Events ----------------------------- */
 
-const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', canoe: 'splash', swept: 'splash', forage: 'ui' };
+const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', tool: 'gift', canoe: 'splash', swept: 'splash', forage: 'ui' };
 
 function handleEvents(events: WorldEvent[]): void {
   const current = state();
@@ -182,6 +184,7 @@ function handleEvents(events: WorldEvent[]): void {
   for (const event of events) {
     if ((event.type === 'scene' || event.type === 'ending') && event.sceneId) playScene(event.sceneId);
     else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, event.vars));
+    if (event.type === 'tool' && event.targetId === MAP_TOOL) window.setTimeout(() => useUi.setState({ panel: 'map', wheel: null }), 900);
     const cue = EVENT_CUES[event.type];
     if (cue) sound.cue(cue);
   }
@@ -418,6 +421,14 @@ export const actions = {
   replayScene(sceneId: string): void {
     playScene(sceneId, { replay: true });
   },
+  /** Puts the player's mark on the map, or lifts it with null. */
+  setPin(at: { x: number; z: number } | null): void {
+    const current = state();
+    if (!current) return;
+    setPin(current.map, at);
+    pushToast(narrate(at ? 'toast_pin_set' : 'toast_pin_cleared'), 2);
+    bumpRevision();
+  },
   wear(layer: LayerId, garmentId: string | null): void {
     const current = state();
     if (!current?.playerChar) return;
@@ -496,6 +507,11 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     fps: Math.round(live.fps),
     drawCalls: live.view.renderer.info.render.calls,
     people: live.view.characters.visibleCount,
+    x: player.body.x,
+    z: player.body.z,
+    yaw: player.body.mode === 'canoe' ? player.body.yaw : live.input.yaw,
+    hasMap: hasMap(current, current.playerChar),
+    pin: toPin(current.map, player.body.x, player.body.z),
   };
 }
 
@@ -562,6 +578,7 @@ function onKey(event: KeyboardEvent): void {
   else if (ui.phase === 'menu') return;
   else if (event.code === 'KeyJ') actions.openPanel('journal');
   else if (event.code === 'KeyI') actions.openPanel('pack');
+  else if (event.code === 'KeyM' && useUi.getState().hud?.hasMap) actions.openPanel('map');
   else if (event.code === 'Backquote') actions.openPanel('dev');
 }
 

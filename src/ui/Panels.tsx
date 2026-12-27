@@ -17,6 +17,7 @@ import { listScenes } from '../sim/scenes';
 import { playerAgent } from '../sim/state';
 import { readStat } from '../sim/stats';
 import { LAYER_IDS, type GameState, Variant } from '../sim/types';
+import { MapPanel } from './MapView';
 import { CoopStub, Settings } from './Menu';
 import { BUTTON, GHOST, HEADING, LABEL, PANEL } from './styles';
 
@@ -289,5 +290,6 @@ export function Panels() {
   if (panel === 'journal') return <Journal state={state} />;
   if (panel === 'pack') return <Pack state={state} />;
   if (panel === 'dev') return <Dev state={state} />;
+  if (panel === 'map') return <MapPanel state={state} />;
   return <Pause />;
 }

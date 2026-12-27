@@ -165,6 +165,18 @@ export interface CharacterRecord {
   stats: { endurance: number; [key: string]: number };
   personal: { longing: number; warmth: number; [key: string]: number };
   inventory: string[];
+  /** Things kept for good: the map, a bow, a net. They take no room in the pack. */
+  tools: string[];
+}
+
+/** What the player's map has on it. The ground is always there; these are the marks made on the way. */
+export interface MapRecord {
+  /** Ground walked, one number per row of cells, one bit per cell. */
+  seen: number[];
+  /** A mark the player put down to walk toward. */
+  pin: { x: number; z: number } | null;
+  /** Where someone last said they saw the other lover. */
+  rumour: { x: number; z: number; hours: number } | null;
 }
 
 export interface EndingResolution {
@@ -206,6 +218,7 @@ export interface GameState {
   gallery: string[];
   flags: Record<string, number>;
   ending: EndingResolution | null;
+  map: MapRecord;
 }
 
 /* ------------------------- Intents and events ---------------------- */
@@ -227,7 +240,7 @@ export interface InputIntent {
 }
 
 export interface WorldEvent {
-  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest';
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest' | 'tool';
   agentId?: string;
   targetId?: string;
   proseId?: string;
@@ -240,7 +253,8 @@ export interface WorldEvent {
 
 export type ObjectType =
   | 'npc' | 'post' | 'doorframe' | 'hearth' | 'hammock' | 'canoe' | 'clue'
-  | 'acai' | 'cacao' | 'peach_palm' | 'manioc' | 'workspot' | 'flood_marker';
+  | 'acai' | 'cacao' | 'peach_palm' | 'manioc' | 'workspot' | 'flood_marker'
+  | 'map_roll';
 
 /** Something in the world that can be targeted. NPCs become targets through their agent. */
 export interface WorldObject {

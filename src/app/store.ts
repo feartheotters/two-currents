@@ -27,6 +27,13 @@ export interface HudSnapshot {
   fps: number;
   drawCalls: number;
   people: number;
+  /** Where the player stands and faces, for the map. */
+  x: number;
+  z: number;
+  yaw: number;
+  hasMap: boolean;
+  /** Metres and compass bearing to the mark on the map. */
+  pin: { distance: number; bearing: number } | null;
 }
 
 export interface WheelOption {
@@ -58,7 +65,7 @@ export interface SceneView {
   step: number;
 }
 
-export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | null;
+export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | 'map' | null;
 
 export interface UiState {
   ready: boolean;
