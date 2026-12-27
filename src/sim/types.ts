@@ -7,7 +7,7 @@
 export type CharId = 'yara' | 'kaue';
 export type Variant = 'masc' | 'fem';
 export type LayerId = 'head' | 'face' | 'torso' | 'legs' | 'feet' | 'adornment';
-export type Heat = 'plain' | 'warm';
+export type Heat = 'plain' | 'warm' | 'explicit';
 export type Phase = 'menu' | 'playing' | 'ended';
 export type MoveMode = 'foot' | 'swim' | 'canoe';
 export type Settlement = 'ita_mirim' | 'igapo_acu';

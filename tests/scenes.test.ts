@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { getSlot } from '../src/data/images';
-import { getProse, renderProse, resolveVariant } from '../src/data/prose';
+import { getProse, PROSE, registerProse, renderProse, resolveVariant } from '../src/data/prose';
 import { config, applyConfig } from '../src/sim/config';
 import { listGallery, unlockScene } from '../src/sim/gallery';
 import { advanceScene, availableChoices, beginScene, chooseOption, isChoiceBeat, listScenes, registerScene, skipScene, getScene, type SceneBeat, type SceneDefinition } from '../src/sim/scenes';
+import type { Heat } from '../src/sim/types';
 import { newWorld } from './helpers';
 
 const TEST_SCENE: SceneDefinition = {
@@ -100,5 +101,35 @@ describe('scene step sequencing', () => {
     expect(config.content.variantOf('end_b_2')).toBe('end_b_2');
     expect(renderProse('ask_not_seen', { partner: 'Kauê' })).toContain('Kauê');
     expect(renderProse('no_such_line')).toContain('missing prose');
+  });
+
+  it('falls from explicit to warm to plain, and never upwards', () => {
+    const line = { act: 0, beat: 'test', mood: 'calm' } as const;
+    const variant = (base: string, heat: Heat, text = `${base} ${heat}`) => registerProse({ ...line, id: `${base}__${heat}`, variantOf: base, heat, text });
+    for (const id of ['t_none', 't_warm', 't_explicit', 't_all', 't_empty']) registerProse({ ...line, id, text: `${id} base` });
+    variant('t_warm', 'warm');
+    variant('t_explicit', 'explicit');
+    for (const heat of ['plain', 'warm', 'explicit'] as const) variant('t_all', heat);
+    variant('t_empty', 'explicit', '  ');
+    variant('t_empty', 'warm', '');
+    const at = (id: string) => (['explicit', 'warm', 'plain'] as const).map((heat) => resolveVariant(id, heat));
+    expect(at('t_none')).toEqual(['t_none', 't_none', 't_none']);
+    expect(at('t_warm')).toEqual(['t_warm__warm', 't_warm__warm', 't_warm']);
+    expect(at('t_explicit')).toEqual(['t_explicit__explicit', 't_explicit', 't_explicit']);
+    expect(at('t_all')).toEqual(['t_all__explicit', 't_all__warm', 't_all__plain']);
+    // A variant with no words in it is a missing one.
+    expect(at('t_empty')).toEqual(['t_empty', 't_empty', 't_empty']);
+    expect(renderProse('t_empty', {}, 'explicit')).toBe('t_empty base');
+  });
+
+  it('shows words for every line at every level, even one a damaged save made up', () => {
+    const ids = [...PROSE.values()].filter((entry) => !entry.variantOf).map((entry) => entry.id);
+    for (const heat of ['plain', 'warm', 'explicit', 'no_such_level'] as Heat[]) {
+      for (const id of ids) {
+        const text = renderProse(id, {}, heat);
+        expect(text.trim(), `${id} at ${heat}`).not.toBe('');
+        expect(text, `${id} at ${heat}`).not.toContain('missing prose');
+      }
+    }
   });
 });

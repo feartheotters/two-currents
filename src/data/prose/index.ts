@@ -28,9 +28,24 @@ export function getProse(id: string): ProseEntry | undefined {
   return PROSE.get(id);
 }
 
-/** The id to render for a base prose id at a heat level. Falls back to the base id. */
+/** Where to look for a line at each level, in order. The base line stands behind all of them. */
+const FALLBACK: Record<Heat, readonly Heat[]> = {
+  explicit: ['explicit', 'warm', 'plain'],
+  warm: ['warm', 'plain'],
+  plain: ['plain'],
+};
+
+/**
+ * The id to render for a base prose id at a heat level. A level with no variant falls to the next one down,
+ * and in the end to the base id. A variant with no words in it counts as missing.
+ */
 export function resolveVariant(baseId: string, heat: Heat): string {
-  return VARIANTS.get(variantKey(baseId, heat)) ?? baseId;
+  // A damaged save could hold a level that does not exist.
+  for (const level of FALLBACK[heat] ?? FALLBACK.plain) {
+    const id = VARIANTS.get(variantKey(baseId, level));
+    if (id && PROSE.get(id)?.text.trim()) return id;
+  }
+  return baseId;
 }
 
 /** Fills {tokens} in a line of prose. Unknown ids come back flagged, never thrown. */

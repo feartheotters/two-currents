@@ -12,7 +12,7 @@ export const UI = {
   continue: 'Continue journey',
   newJourney: 'New journey',
   tone: 'Tone',
-  toneNames: { plain: 'Plain', warm: 'Warm' },
+  toneNames: { plain: 'Plain', warm: 'Warm', explicit: 'Explicit' },
   coop: 'Co-op',
   coopStub: 'Coming in phase two. Two players, one shared world.',
   coopRoom: 'Room code',

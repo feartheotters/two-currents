@@ -7,6 +7,7 @@
 import { renderProse, resolveVariant } from '../data/prose';
 import type { GameState, Heat } from './types';
 
+/** The levels the settings screen offers. 'explicit' works but is not offered yet: it has no lines of its own. */
 export const HEAT_LEVELS: readonly Heat[] = ['plain', 'warm'];
 
 interface ContentConfig {
