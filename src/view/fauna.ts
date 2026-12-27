@@ -27,6 +27,8 @@ export interface Fauna {
   rigs: ReadonlyArray<{ model: AnimalModel; rig: Rig }>;
   /** Sounds made since they were last taken. The sound engine empties this every frame. */
   calls: Call[];
+  /** Rings on the water. The fish add theirs to the same set. */
+  ripples: Ripples;
   update(state: GameState, time: number, hour: number, eye: THREE.Vector3): void;
 }
 
@@ -522,6 +524,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
   return {
     rigs: animals,
     calls,
+    ripples,
     update(state, time, hour, eye) {
       const player = playerAgent(state);
       if (player) person.set(player.body.x, player.body.y + 1.5, player.body.z);

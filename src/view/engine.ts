@@ -18,6 +18,7 @@ import { createSettlements, type Settlements } from './buildings';
 import { createFlora, type Flora } from './flora';
 import { createFauna, type Fauna } from './fauna';
 import { createFinds } from './finds';
+import { createFish, type Fish } from './fish';
 
 /** How much light the camera lets in. Eyes adjust when you step under a roof. */
 const EXPOSURE = { outdoors: 0.92, night: 1.5, indoors: 1.45, rate: 2.2 };
@@ -43,6 +44,7 @@ export interface View {
   settlements: Settlements;
   flora: Flora;
   fauna: Fauna;
+  fish: Fish;
   assets: Assets;
   /** Draws one frame of the given state. The caller has already placed the camera. */
   render(state: GameState, dt: number, time: number): void;
@@ -79,6 +81,9 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
   const settlements = createSettlements(scene, assets);
   const flora = createFlora(scene, assets, renderer);
   const fauna = createFauna(scene, assets, flora.forest);
+  const fish = createFish(scene, sky, fauna.ripples, (x, y, z) => {
+    if (fauna.calls.length < 32) fauna.calls.push({ voice: 'boto_dive', x, y, z });
+  });
   const finds = createFinds(scene, settlements.materials);
   const characters = new CharacterLayer(scene);
 
@@ -94,6 +99,7 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
     settlements,
     flora,
     fauna,
+    fish,
     assets,
     render(state, dt, time) {
       const hour = state.clock.hours % 24;
@@ -106,6 +112,7 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
       renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (jump ? 1 : 1 - Math.exp(-EXPOSURE.rate * dt));
       jump = false;
       flora.update(rig.camera, rig.focus, state.world.waterLevel, time);
+      fish.update(state, time, dt, rig.camera.position);
       fauna.update(state, time, hour, rig.camera.position);
       characters.update(state, rig.camera, dt);
       renderer.render(scene, rig.camera);

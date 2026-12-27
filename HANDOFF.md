@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 192 unit tests (Vitest, headless, no browser needed)
+npm test             # 202 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -384,6 +384,20 @@ What they do
 
 Tests in `tests/fauna.test.ts` hold these: every bone the code names exists, nothing swims aground, the jaguar's paws do not slide or sink and it never walks through a tree.
 
+## Life in the river
+
+About 460 animals: sixteen schools of small fish, tucunaré in threes, four pirarucu, a ray for every mussel bed and pen, and six turtles.
+
+- `src/view/fishSim.ts` is how they move, with no three.js in it, so tests run it. `src/view/fish.ts` draws them: one instanced mesh for each kind, five draw calls in all. One step costs about a quarter of a millisecond.
+- A school is a leader nobody sees and fish that follow the path it has just swum, each a little behind and to one side. It swims in bursts, opens out when a wader comes near, and closes up again. Now and then one fish clears the water.
+- Small fish gather under a fishing float.
+- A pirarucu comes up to breathe about once a minute: back out of the water, a ring and a splash.
+- Rays slide over the bed of the shallows. Turtles drift with their heads out, and go under when anyone comes within nine metres.
+- Every animal keeps to water of a depth that suits it. Where the flood has not come yet there are none, and they move in as it rises.
+- The swimming itself is done on the graphics card: a wave down the body, a ray's wings, a turtle's flippers.
+- Fish are drawn after the water and fade with their own depth. They show from above in any water, and not from the side.
+- To add a kind: a shape and a line of movement in `fish.ts`, a class in `fishSim.ts`, a row in `RANGES`.
+
 ## Sound
 
 There are no sound files. 34 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
@@ -516,7 +530,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 192 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 202 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
@@ -531,6 +545,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 - The player's own lips stay shut in a conversation: they have no lines.
 - Men share one build and women share another. They differ in face, hair, skin and height only.
 - Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
+- The river's animals cannot be seen from under the water, and are not mirrored. A fish on the line is not shown coming up.
 - Animals are scenery. They look at the player and the caiman shuts its mouth, but nothing in the story knows they are there.
 - Up close, fur is painted on. It has no loose hairs at the outline.
 - Trees change to a lighter version, then to a picture, as you walk away. The change can be seen if you look for it.
