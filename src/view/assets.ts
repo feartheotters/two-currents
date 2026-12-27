@@ -1,6 +1,7 @@
 /* ================================================================== */
-/*  Asset loading. Every model and texture is imported by the bundler  */
-/*  and inlined into the build, so nothing is fetched at runtime.      */
+/*  Asset loading. Every model and texture is imported by the bundler. */
+/*  The web build serves them as separate files from the same host.    */
+/*  The single-file build has them inside the page as data: URLs.      */
 /* ================================================================== */
 
 import * as THREE from 'three';
@@ -48,17 +49,32 @@ export interface Assets {
 
 /* ------------------------------ Models ----------------------------- */
 
+const RETRY_AFTER = [600, 2000];
+
+/** Tries a download again if it fails. A weak signal drops one request in many, and one lost file would stop the game. */
+export async function withRetry<T>(load: () => Promise<T>, waits: readonly number[] = RETRY_AFTER): Promise<T> {
+  try {
+    return await load();
+  } catch (error) {
+    if (waits.length === 0) throw error;
+    await new Promise((resolve) => setTimeout(resolve, waits[0]));
+    return withRetry(load, waits.slice(1));
+  }
+}
+
 /**
- * The bytes behind an asset URL. In the shipped build every asset is a data: URL, and it is
+ * The bytes behind an asset URL. In the single-file build every asset is a data: URL, and it is
  * decoded here rather than fetched: sandboxed previews block fetch(), even for data: URLs.
  */
 export async function bytesOf(url: string): Promise<ArrayBuffer> {
   const marker = ';base64,';
   const at = url.indexOf(marker);
   if (!url.startsWith('data:') || at < 0) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Could not load ${url} (${response.status})`);
-    return response.arrayBuffer();
+    return withRetry(async () => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Could not load ${url} (${response.status})`);
+      return response.arrayBuffer();
+    });
   }
   const text = atob(url.slice(at + marker.length));
   const bytes = new Uint8Array(text.length);
@@ -79,7 +95,12 @@ function textureUrl(name: string): string {
 }
 
 async function loadTexture(loader: THREE.TextureLoader, name: string, colour: boolean, anisotropy: number): Promise<THREE.Texture> {
-  const texture = await loader.loadAsync(textureUrl(name));
+  const url = textureUrl(name);
+  const texture = await withRetry(() =>
+    loader.loadAsync(url).catch(() => {
+      throw new Error(`Could not load the picture ${name}`);
+    }),
+  );
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = anisotropy;
@@ -175,12 +196,22 @@ export function clipsFor(body: UnpackedBody, owner: UnpackedBody): Map<string, T
 
 /* ------------------------------- Load ------------------------------ */
 
-export async function loadAssets(anisotropy: number): Promise<Assets> {
+/** Loads everything. `onProgress` hears the share done so far, 0 to 1. */
+export async function loadAssets(anisotropy: number, onProgress: (share: number) => void = () => undefined): Promise<Assets> {
+  let done = 0;
+  let asked = 0;
+  const counted = async <T>(load: Promise<T>): Promise<T> => {
+    asked += 1;
+    const loaded = await load;
+    done += 1;
+    onProgress(done / asked);
+    return loaded;
+  };
   const gltf = new GLTFLoader();
   const textures = new THREE.TextureLoader();
   const names: SurfaceName[] = ['earth', 'forest', 'mud', 'thatch', 'bark', 'planks'];
   const flat = async (name: string, colour: boolean): Promise<THREE.Texture> => {
-    const texture = await loadTexture(textures, name, colour, anisotropy);
+    const texture = await counted(loadTexture(textures, name, colour, anisotropy));
     texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
     texture.flipY = false; // glTF texture coordinates start at the top
     return texture;
@@ -190,12 +221,12 @@ export async function loadAssets(anisotropy: number): Promise<Assets> {
     return { young: { map, normalMap, arm }, old: { map: oldMap, normalMap: oldNormal, arm } };
   };
   const [masc, fem, mascSkins, femSkins, hair, ...surfaces] = await Promise.all([
-    loadGlb(gltf, mascUrl).then(unpackBody),
-    loadGlb(gltf, femUrl).then(unpackBody),
+    counted(loadGlb(gltf, mascUrl)).then(unpackBody),
+    counted(loadGlb(gltf, femUrl)).then(unpackBody),
     skins('masc'),
     skins('fem'),
     flat('hair', true),
-    ...names.map((name) => loadSurface(textures, name, anisotropy)),
+    ...names.map((name) => counted(loadSurface(textures, name, anisotropy))),
   ]);
   const asset = (body: UnpackedBody, { young, old }: Awaited<ReturnType<typeof skins>>): BodyAsset => ({
     scene: body.scene,

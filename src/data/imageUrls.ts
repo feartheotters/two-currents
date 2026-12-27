@@ -1,6 +1,5 @@
 /* ================================================================== */
-/*  Maps slot ids to bundled files. The build inlines every file, so   */
-/*  the game never makes a network request for art.                    */
+/*  Maps slot ids to bundled files.                                    */
 /* ================================================================== */
 
 const FILES = import.meta.glob<string>('../assets/slots/*.svg', { eager: true, import: 'default' });

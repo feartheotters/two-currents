@@ -7,7 +7,7 @@ export const UI = {
   title: 'The Two Currents',
   loading: 'Raising the forest…',
   bootFailed: 'The world could not start.',
-  bootHelp: 'This viewer may not allow 3D graphics. Try opening the page in a browser. The reason given was:',
+  bootHelp: 'If the signal is weak, try loading the page again. Some viewers do not allow 3D graphics at all; a browser will. The reason given was:',
   playAs: 'Walk as',
   continue: 'Continue journey',
   newJourney: 'New journey',

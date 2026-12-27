@@ -3,3 +3,5 @@ dist
 shots
 build
 __pycache__
+dist-single
+.wrangler

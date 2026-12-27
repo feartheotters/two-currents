@@ -1,0 +1,7 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "two-currents",
+  "compatibility_date": "2026-12-01",
+  // Files only. There is no server code: the game runs in the browser and saves there.
+  "assets": { "directory": "./dist" }
+}

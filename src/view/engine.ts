@@ -56,10 +56,10 @@ function createRenderer(canvas: HTMLCanvasElement, quality: Quality): THREE.WebG
   return renderer;
 }
 
-export async function createView(canvas: HTMLCanvasElement): Promise<View> {
+export async function createView(canvas: HTMLCanvasElement, onProgress?: (share: number) => void): Promise<View> {
   const quality = pickQuality();
   const renderer = createRenderer(canvas, quality);
-  const assets = await loadAssets(Math.min(quality.anisotropy, renderer.capabilities.getMaxAnisotropy()));
+  const assets = await loadAssets(Math.min(quality.anisotropy, renderer.capabilities.getMaxAnisotropy()), onProgress);
   initCharacterFactory(assets);
 
   const scene = new THREE.Scene();

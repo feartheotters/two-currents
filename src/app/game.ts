@@ -528,7 +528,7 @@ function onKey(event: KeyboardEvent): void {
 }
 
 export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
-  const view = await createView(canvas);
+  const view = await createView(canvas, (loaded) => useUi.setState({ loaded }));
   const input = new Input(canvas);
   const live: Game = { world: createWorld(createInitialState(randomSeed())), view, input, fps: 60 };
   game = live;

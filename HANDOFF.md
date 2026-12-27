@@ -1,4 +1,4 @@
-# The Two Currents (3D, phase one) — Handoff
+# The Two Currents — Handoff
 
 A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê. The other lover is simulated by the same behaviour system as every resident. The UI is a thin React overlay on a live three.js world.
 
@@ -8,13 +8,17 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 100 unit tests (Vitest, headless, no browser needed)
+npm test             # 102 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
-npm run build        # typecheck + single-file build at dist/index.html
+npm run build        # typecheck + web build in dist/
+npm run build:single # typecheck + one HTML file at dist-single/index.html
+npm run size         # checks both against the size limits
 ```
 
-- `dist/index.html` is one file. Models, textures, CSS and JS are inlined. It runs from `file://` with no network.
-- It also runs in locked-down viewers (a sandboxed frame, or a content policy that allows only inline script and data: images). Embedded models are decoded from their data: URLs in code, never fetched, and nothing uses WebAssembly. Keep it that way: `fetch()` on a data: URL is blocked in those viewers.
+- Web build (`dist/`): the page, the code and every model and texture are separate files. Names carry a hash, so a browser downloads each one once. This is the version that goes online and the one to grow.
+- Single-file build (`dist-single/index.html`): everything inside one page. It runs from `file://` with no network, and in locked-down viewers such as the Claude app's preview (a sandboxed frame, or a content policy that allows only inline script and data: images). There, embedded models are decoded from their data: URLs in code, never fetched, and nothing uses WebAssembly. Keep it that way while this build is shipped.
+- Both come from the same source. Only `vite.config.ts` knows the difference.
+- A failed download is tried twice more before the game gives up.
 - If the world cannot start (for example, the viewer has no WebGL), the page says so and shows the reason.
 - `npm run assets -- /path/to/raw` rebuilds the ground, thatch, bark and plank textures from the raw CC0 downloads (see CREDITS.md). You only need this to change those.
 - `npm run bodies` packs both bodies from `build/bodies/` into the game. See tools/README.md.
@@ -24,6 +28,16 @@ Controls
 
 - Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, click a person or object for the wheel, J journal, I pack, Esc menu, backquote dev panel.
 - Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, Act / Jump / Run buttons.
+
+## Hosting
+
+- Code: the private GitHub repo `feartheotters/two-currents`, branch `main`.
+- Checks: `.github/workflows/check.yml` runs the tests, both builds and the size check on every push and pull request.
+- Web host: Cloudflare Workers, files only, no server code. `wrangler.jsonc` holds the settings. The Worker's name must stay `two-currents`, the same as in that file.
+- To connect it once: Cloudflare dashboard, Workers & Pages, Create application, GitHub, pick the repo. Build command `npm run build`, deploy command `npx wrangler deploy`. Every push to `main` then goes live by itself.
+- `public/_headers` lets browsers keep hashed files for a year, and asks search engines to stay away. `public/robots.txt` says the same.
+- The code is private. The web address is not: anyone who has it can play. Cloudflare Access can put a sign-in in front of it.
+- Saves live in the browser, per address. A save made in the Claude app or on another address does not carry over.
 
 ## Layout
 
@@ -344,15 +358,18 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## Budgets, as measured
 
-- Shipped build: 9.52 MB single file (limit 10 MB). People are 4.68 MB of it. The 0.5 MB left will not hold much new art. The clips' JSON (about 0.5 MB) is the first thing to pack tighter.
+- Web build: 7.40 MB in 38 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). `scripts/checkSize.mjs` fails the check over either.
+- Single file: 9.53 MB. Its limit is 10 MB. Over that it only warns: new art should not be held back for it.
+- People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 25 to 149 in the views tested (limit 400). PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
 - Frame rate: 59.9 fps over the 80-second capture on an iPhone, pier included, with everyone realistic. Not yet measured with moving faces, or on a desktop graphics card. See PERF.md.
 
 ## What was checked, and how
 
-- 100 unit tests pass. They cover body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 102 unit tests pass. They cover loading and retries, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
+- The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
 - Not checked: frame rate on a desktop graphics card, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
 

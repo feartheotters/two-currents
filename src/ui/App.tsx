@@ -32,6 +32,7 @@ function EndCard() {
 
 export function App() {
   const ready = useUi((ui) => ui.ready);
+  const loaded = useUi((ui) => ui.loaded);
   const bootError = useUi((ui) => ui.bootError);
   const phase = useUi((ui) => ui.phase);
   const inScene = useUi((ui) => ui.scene !== null);
@@ -45,7 +46,14 @@ export function App() {
     );
   }
   if (!ready) {
-    return <div className="absolute inset-0 flex items-center justify-center bg-earth font-display text-lg text-parchment-dark">{UI.loading}</div>;
+    return (
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-earth font-display text-lg text-parchment-dark">
+        <p>{UI.loading}</p>
+        <div role="progressbar" aria-label={UI.loading} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(loaded * 100)} className="h-1 w-40 overflow-hidden rounded bg-earth-soft">
+          <div className="h-full bg-terracotta-light transition-[width] duration-300" style={{ width: `${loaded * 100}%` }} />
+        </div>
+      </div>
+    );
   }
   if (phase === 'menu') return <Menu />;
   return (

@@ -59,6 +59,8 @@ export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | null;
 
 export interface UiState {
   ready: boolean;
+  /** Share of the models and pictures loaded so far, 0 to 1. */
+  loaded: number;
   /** Why the game could not start, if it could not. */
   bootError: string | null;
   phase: Phase;
@@ -85,6 +87,7 @@ export interface UiState {
 
 export const useUi = create<UiState>(() => ({
   ready: false,
+  loaded: 0,
   bootError: null,
   phase: 'menu',
   playerChar: null,
