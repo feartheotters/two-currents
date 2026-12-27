@@ -19,6 +19,14 @@ const V1 = {
 };
 
 describe('migrateSave v1 to v2', () => {
+  it('leaves off what was taken off', () => {
+    const { state } = newWorld('yara');
+    state.agents.yara.appearance.layers.head = null;
+    state.agents.yara.appearance.layers.torso = null;
+    const { layers } = deserialize(serialize(state))?.agents.yara.appearance ?? {};
+    expect(layers).toEqual(state.agents.yara.appearance.layers);
+  });
+
   it('detects versions in both shapes', () => {
     expect(detectVersion(V1)).toBe(1);
     expect(detectVersion(newWorld().state)).toBe(2);

@@ -249,8 +249,8 @@ Measured 27 December 2026 with `npm run check`. 1 MB is 1,000,000 bytes.
 
 | Build | Limit | Measured | Headroom | Over the limit |
 |---|---|---|---|---|
-| Web build, shipped | 25 MB | 11.14 MB in 72 files | 13.86 MB | Fails. `npm run check` exits with an error |
-| Single file, not shipped | 15 MB | 14.45 MB | 0.55 MB | Warns only. `npm run check` still passes |
+| Web build, shipped | 25 MB | 11.16 MB in 72 files | 13.84 MB | Fails. `npm run check` exits with an error |
+| Single file, not shipped | 15 MB | 14.47 MB | 0.53 MB | Warns only. `npm run check` still passes |
 
 - The web build hard-fails. The single file does not.
 - Any one file in the web build over 25 MiB fails too. That is Cloudflare's own limit. The biggest today is 1.71 MB.

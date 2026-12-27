@@ -5,6 +5,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { standingHeight } from '../sim/state';
 import type { GameState } from '../sim/types';
 import { loadAssets, type Assets } from './assets';
 import { CameraRig } from './cameraRig';
@@ -44,6 +45,10 @@ export interface View {
   assets: Assets;
   /** Draws one frame of the given state. The caller has already placed the camera. */
   render(state: GameState, dt: number, time: number): void;
+  /** A camp fire for a staged scene, and its light on the water. Null puts it out. */
+  camp(at: { x: number; z: number; power: number } | null): void;
+  /** The next frame is a straight cut to somewhere else: eyes do not take time to adjust. */
+  cut(): void;
   resize(): void;
 }
 
@@ -75,6 +80,8 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
   const fauna = createFauna(scene, assets, flora.forest);
   const characters = new CharacterLayer(scene);
 
+  let jump = false;
+  let fire: { spot: THREE.Vector3; power: number } | null = null;
   const view: View = {
     renderer,
     scene,
@@ -90,13 +97,22 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
       const hour = state.clock.hours % 24;
       sky.update(state.clock.hours, rig.focus, renderer.toneMappingExposure);
       water.update(state.world.waterLevel, time);
+      water.mirrorFire(fire?.spot ?? null, (fire?.power ?? 0) * (1 - sky.daylight));
       settlements.update(state, rig.camera, sky.daylight, time);
       const exposure = settlements.indoors ? EXPOSURE.indoors : THREE.MathUtils.lerp(EXPOSURE.night, EXPOSURE.outdoors, sky.daylight);
-      renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (1 - Math.exp(-EXPOSURE.rate * dt));
+      renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (jump ? 1 : 1 - Math.exp(-EXPOSURE.rate * dt));
+      jump = false;
       flora.update(rig.camera, rig.focus, state.world.waterLevel, time);
       fauna.update(state, time, hour, rig.camera.position);
       characters.update(state, rig.camera, dt);
       renderer.render(scene, rig.camera);
+    },
+    camp(at) {
+      settlements.camp(at);
+      fire = at ? { spot: new THREE.Vector3(at.x, standingHeight(at.x, at.z) + 0.5, at.z), power: at.power } : null;
+    },
+    cut() {
+      jump = true;
     },
     resize() {
       renderer.setSize(window.innerWidth, window.innerHeight, false);

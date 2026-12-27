@@ -8,10 +8,11 @@ import * as THREE from 'three';
 import { BLUFF, ISLAND, PORT, ROUTES } from '../data/places';
 import { findPlace } from '../sim/debug';
 import { clamp, smoothstep } from '../sim/math';
-import type { CameraBeat, Framing } from '../sim/scenes';
+import type { BodyPart, CameraBeat, Framing, Lens, StageSet } from '../sim/scenes';
 import { companionAgent, playerAgent, standingHeight } from '../sim/state';
 import type { GameState } from '../sim/types';
 import type { CameraRig } from '../view/cameraRig';
+import { onSet } from './stage';
 
 interface Shot {
   /** Camera distance from the subject, metres. */
@@ -57,6 +58,46 @@ function subjectOf(state: GameState, target: string): Subject {
   return { x: spot.x, y: Math.max(standingHeight(spot.x, spot.z), state.world.waterLevel), z: spot.z, yaw: null };
 }
 
+/** A staged scene as the camera needs it: the set, and where people's faces and hands are. */
+export interface OnStage {
+  set: StageSet;
+  partAt(agentId: string, part: BodyPart): THREE.Vector3 | null;
+}
+
+/** How far above the middle of the screen the subject sits, as a share of its height. The words are below, and cover more of a phone. */
+const RAISE = { wide: 0.1, tall: 0.15 };
+/** A screen taller than this comes closer instead of showing more above and below. */
+const TALLEST = 0.58;
+/** Lowest the camera goes over water or ground on a staged scene. */
+const SKIM = 0.14;
+const CLOSEST = 0.55;
+
+/** The camera for a lens this many seconds in. Pure, so tests can check what each shot sees. */
+export function lensView(lens: Lens, stage: OnStage, seconds: number, aspect: number): { position: THREE.Vector3; look: THREE.Vector3; fov: number } | null {
+  const { set } = stage;
+  const subject = new THREE.Vector3();
+  if (Array.isArray(lens.on)) {
+    const points = lens.on.map(({ who, part }) => stage.partAt(who, part));
+    for (const point of points) {
+      if (!point) return null;
+      subject.addScaledVector(point, 1 / points.length);
+    }
+  } else {
+    const at = onSet(set, lens.on);
+    subject.set(at.x, set.waterLevel + lens.on.up, at.z);
+  }
+  const angle = set.facing + lens.angle + (lens.drift ?? 0) * seconds;
+  const distance = Math.max(CLOSEST, lens.distance - (lens.push ?? 0) * seconds);
+  // The short side of the screen shows `size` metres at the first distance. A push then really does come closer.
+  const tall = (lens.size / Math.min(1, Math.max(TALLEST, aspect))) * (distance / lens.distance);
+  const raise = tall * (aspect < 1 ? RAISE.tall : RAISE.wide);
+  const position = new THREE.Vector3(subject.x + Math.sin(angle) * distance, subject.y + lens.rise, subject.z + Math.cos(angle) * distance);
+  const look = subject.clone();
+  look.y -= raise;
+  position.y = Math.max(position.y - raise, Math.max(standingHeight(position.x, position.z), set.waterLevel) + SKIM);
+  return { position, look, fov: THREE.MathUtils.radToDeg(2 * Math.atan(tall / 2 / distance)) };
+}
+
 export class Cinema {
   private readonly fromPosition = new THREE.Vector3();
   private readonly fromLook = new THREE.Vector3();
@@ -86,9 +127,18 @@ export class Cinema {
     return !this.beat || this.elapsed >= this.beat.duration;
   }
 
-  update(state: GameState, dt: number): void {
+  update(state: GameState, dt: number, stage: OnStage | null = null): void {
     if (!this.beat) return;
     this.elapsed += dt;
+    if (this.beat.lens && stage) {
+      const { camera } = this.rig;
+      const view = lensView(this.beat.lens, stage, this.elapsed, camera.aspect);
+      if (view) {
+        this.rig.place(view.position, view.look);
+        this.rig.zoom(view.fov);
+      }
+      return;
+    }
     const shot = SHOTS[this.beat.framing];
     const subject = subjectOf(state, this.beat.target);
     this.angle += shot.drift * dt;
@@ -105,6 +155,7 @@ export class Cinema {
 
   stop(): void {
     this.beat = null;
+    this.rig.zoom(null);
   }
 }
 

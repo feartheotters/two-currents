@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 153 unit tests (Vitest, headless, no browser needed)
+npm test             # 166 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -105,7 +105,7 @@ One plain JSON object, `GameState` (`src/sim/types.ts`). It is the whole save.
 }
 ```
 
-`AgentState` holds `body` (position, velocity, mode foot/swim/canoe), `appearance` (`layers`, `undressed`, skin, hair, scale), `needs` (rest, hunger, social), `relationships` (toward every other agent), `task`, `anim`, `speech`, `sighting`.
+`AgentState` holds `body` (position, velocity, mode foot/swim/canoe), `appearance` (`layers`, `nudity`, skin, hair, scale), `needs` (rest, hunger, social), `relationships` (toward every other agent), `task`, `anim`, `speech`, `sighting`.
 
 Stats
 
@@ -191,7 +191,7 @@ Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'` or 
 
 ## Scene format
 
-- A scene is a list of beats. Each beat may have `camera`, `proseId`, `imageSlot`, `choices`, `effects`, `when`.
+- A scene is a list of beats. Each beat may have `camera`, `proseId`, `imageSlot`, `choices`, `effects`, `when`, `stage`, `dark`.
 - `camera` is `{ target, framing, duration }`.
   - `target`: `player`, `companion`, an agent id, a world object id, or a place key (`bluff`, `port`, `pier`, `island`, `causeway`, `river`).
   - `framing`: `close`, `medium`, `over_shoulder`, `wide`, `orbit`, `high` (shot table in `src/app/cinema.ts`).
@@ -201,15 +201,32 @@ Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'` or 
 - Scenes play as an overlay over the live world. The towns keep moving; the clock and player pause.
 - Every ending resolves by playing a scene id: `ending_a`, `ending_b`, `ending_c`. There are no ending components. `dueEnding` (`src/sim/endings.ts`) picks the id.
 
+Staged scenes
+
+`src/data/scenes/river.scene.ts` (`river_night`) is the worked example: firelight, the river, a cut to dawn. It is not part of the story yet. Play it from Dev, World, Play scene.
+
+- `stage` on a beat puts both lovers on marks at a spot of its own, with an hour, a water level and a camp fire. It stays until another `stage`, or the end of the scene.
+  - Places are metres from the middle of the set: `right` along the shore, `out` over the water. `depth` is the water a person stands in.
+  - `src/app/stage.ts` remembers the world and gives it back exactly. While a set is up, the simulation leaves both lovers alone, and a save is of the world as it was before.
+- `hold` on a mark is how someone holds themselves on top of their animation: `lean`, `gaze`, `bow`, `tip`, `hands`, `reach`, `eyes`, `smile`. `src/view/hold.ts` works it out each frame from where the other person really is, so hands meet on any two bodies.
+  - A hand can be `held`, `beside`, or on the partner's `cheek`, `shoulder`, `arm`, or `over_hand`.
+- `lens` on a camera beat is a close shot: what it is centred on (`face`, `chest`, `hand_l`, `hand_r`, or a place on the set), the angle, the distance, and `size`, the metres across the short side of the screen. The same shot works on a phone and a desktop.
+- `dark` brings the screen to black for that beat. A change of hour or clothes must have one before it. A test checks this.
+- A beat with no words shows no box, and moves on by itself.
+
 ## Appearance contract
 
 - `createCharacter(variant, opts)` (`src/view/character.ts`) builds any character. `variant` is `'masc' | 'fem'`. `opts` is `{ id, appearance, metrics? }`.
 - There are two realistic bodies, one per variant. They share bone names and one animation set. Variation is face, skin tone, hair, scale, proportions and garments.
 - Garments are separate meshes in six slots: `head`, `face`, `torso`, `legs`, `feet`, `adornment`. Each slot clears on its own. Definitions are data in `src/data/garments.ts`.
-- The character record carries `appearance.layers` and `appearance.undressed`.
-- `resolveAppearance(charId, { layers, undressed })` (`src/sim/appearance.ts`) returns `{ variant, skin, hair, hairStyle, scale, undressed, pieces, hidden }`.
+- The character record carries `appearance.layers` and `appearance.nudity`.
+- `nudity` has two states. `clad`: dressed. `under`: down to the cotton underlayer.
+  - `setUndressed(state, id, true)` goes to `under` and keeps the clothes. `false` puts them back on.
+  - Otherwise it follows the clothes: `clad` if `torso`, `legs` or `feet` holds a piece, `under` if none does. Putting on clothes means getting dressed.
+  - Older saves have a yes-or-no `undressed`. Loading turns it into a state, and any value the game does not know is worked out from the clothes. Saves stay at version 2.
+- `resolveAppearance(charId, { layers, nudity })` (`src/sim/appearance.ts`) returns `{ variant, skin, hair, hairStyle, scale, nudity, undressed, pieces, hidden }`. `undressed` is `nudity` as a yes or no.
   - `pieces` are the garments to show, in layer order.
-  - `undressed` hides `torso`, `legs`, `feet`. `head`, `face` and `adornment` stay. Layer ids are kept, so dressing again restores them.
+  - `under` hides `torso`, `legs`, `feet`. `head`, `face` and `adornment` stay. Layer ids are kept, so dressing again restores them.
 - `character.applyAppearance(record)` rebuilds only the garment meshes.
 - To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`) and a `fitProfile`. No code changes.
 - `shell` garments are cut from the wearer's own surface, straight along the edges of their bands. The mesh does not need edge loops there.
@@ -265,7 +282,7 @@ Hair
 The underlayer
 
 - Every body has a fitted cotton underlayer built into both meshes: a brief, and a breast band on the woman's body. The skin under it does not exist.
-- There is no unclothed version and no switch for one. `undressed` cannot remove it. A test checks this. Keep it for any body added later.
+- There is no unclothed version and no switch for one. `under` shows the same body as `clad`, without the clothes. A test checks this, and that a made-up value in a save changes nothing. Keep it for any body added later.
 - A close-fitting garment lends its colour to the piece beneath it, so the two read as one.
 
 Shared clips
@@ -436,11 +453,11 @@ Mixamo to ours. The full table, with fingers, is `tools/bone_map.json`. Prefixes
 - `playScene(id, { replay })`.
 - `teleport(to, agentId?)` — `to` is a landmark id, object id, agent id or `{ x, z }`.
 - `spawnNpc({ x, z, name, variant, settlement, role })`.
-- `resolveAppearance(charId, { layers, undressed })`.
+- `resolveAppearance(charId, { layers, nudity })`.
 - `window.__PERF__` (with `?perf=1`, or once the overlay is on): `snapshot()`, `reset()`, `capture()`, `lastCapture`.
 - Extras: `setHour(hours)`, `screenOf(targetId)`, `pickAt(x, y)`, `stats()`.
 
-Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock jumps, spawn, scene list, undressed flag. Body tab: live proportions. Performance tab: overlay and capture.
+Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock jumps, spawn, scene list, clothes on or off. Body tab: live proportions. Performance tab: overlay and capture.
 
 ## Co-op seam (phase one)
 
@@ -461,8 +478,8 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## Budgets, as measured
 
-- Web build, shipped: 11.14 MB in 72 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
-- Single file, not shipped: 14.45 MB. Limit 15 MB. Over it, `npm run check` warns and still passes.
+- Web build, shipped: 11.16 MB in 72 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- Single file, not shipped: 14.47 MB. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
@@ -471,12 +488,13 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 153 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 166 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
 - Before the detailed buildings, the single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
 - The sound was recorded from the running game in 13 places and times of day, and measured: loudness, balance, left and right, and which calls came when.
+- The night on the island was played in the web build at 390x844 and 1280x720, start to finish. It draws 25 to 41 calls. The world came back as it was.
 - Not checked: frame rate on a desktop graphics card, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
 
 ## Known gaps
@@ -488,7 +506,8 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 - Animals are scenery. They look at the player and the caiman shuts its mouth, but nothing in the story knows they are there.
 - Up close, fur is painted on. It has no loose hairs at the outline.
 - Trees change to a lighter version, then to a picture, as you walk away. The change can be seen if you look for it.
-- The river mirrors the banks, trees, houses and sky, but not people, animals, canoes or fires.
+- The river mirrors the banks, trees, houses and sky, but not people, animals, canoes or fires. The one exception is a staged scene's camp fire.
+- In a staged scene, people do not cast firelight shadows on each other, and wet skin and hair look dry.
 - Hammock cords can cross the view for a moment indoors.
 - Thatch, pots and tools follow the general forms of Amazonian building and craft. The pottery patterns are invented for the game, not copied from a people or a museum piece.
 - Residents do not use canoes.

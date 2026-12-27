@@ -7,7 +7,7 @@ import { Hud } from './Hud';
 import { ImageSlot } from './ImageSlot';
 import { Menu } from './Menu';
 import { Panels } from './Panels';
-import { SceneOverlay } from './SceneOverlay';
+import { Curtain, SceneOverlay } from './SceneOverlay';
 import { BUTTON, GHOST, PANEL } from './styles';
 import { Wheel } from './Wheel';
 
@@ -61,6 +61,7 @@ export function App() {
       {!inScene && <Hud />}
       {!inScene && <Wheel />}
       {!inScene && <Panels />}
+      <Curtain />
       <SceneOverlay />
       {!inScene && <EndCard />}
     </>

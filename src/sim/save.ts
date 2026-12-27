@@ -7,9 +7,10 @@
 
 import { RULES } from '../data/rules';
 import { MOMENTARY, statKey, STATS, type StatDefinition } from '../data/stats';
+import { nudityOf } from './appearance';
 import { waterLevelAt } from './water';
 import { SAVE_VERSION, createInitialState, startGame, standingHeight } from './state';
-import { CHAR_IDS, type CharId, type Clue, type GameState } from './types';
+import { CHAR_IDS, LAYER_IDS, type AppearanceRecord, type CharId, type Clue, type GameState } from './types';
 
 export const SAVE_PREFIX = 'two-currents-3d/save/';
 export const LATEST_KEY = 'two-currents-3d/latest';
@@ -127,8 +128,26 @@ function hydrate(raw: unknown): GameState | null {
   if (state.playerChar !== null && !isCharId(state.playerChar)) return null;
   // Whatever the file says, a "right now" stat does not outlive the moment.
   for (const stat of momentary()) for (const bag of bagsOf(state, stat)) bag[statKey(stat.path)] = stat.initial;
+  hydrateClothes(state, raw);
   state.meta.version = SAVE_VERSION;
   return state;
+}
+
+/**
+ * Clothes as they were saved. An empty layer is a choice, not a gap, so the defaults must not fill it.
+ * Older saves keep a yes-or-no `undressed` instead of a state. Any other value is worked out from the clothes.
+ */
+function hydrateClothes(state: GameState, raw: Json): void {
+  const saved = isRecord(raw.agents) ? raw.agents : {};
+  for (const [id, { appearance }] of Object.entries(state.agents)) {
+    const was = saved[id];
+    const layers = isRecord(was) && isRecord(was.appearance) && isRecord(was.appearance.layers) ? was.appearance.layers : {};
+    for (const layer of LAYER_IDS) if (layers[layer] === null) appearance.layers[layer] = null;
+    const loaded = appearance as Partial<AppearanceRecord> & { undressed?: unknown };
+    const under = loaded.undressed === undefined ? loaded.nudity === 'under' : loaded.undressed === true;
+    delete loaded.undressed;
+    appearance.nudity = under ? 'under' : nudityOf(appearance.layers);
+  }
 }
 
 export function detectVersion(raw: unknown): number | null {

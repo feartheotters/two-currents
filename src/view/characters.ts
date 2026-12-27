@@ -9,7 +9,8 @@ import { appearanceKey } from '../sim/appearance';
 import { horizontalSpeed } from '../sim/controller';
 import { angleDelta } from '../sim/math';
 import type { BodyMetrics } from '../data/bodies';
-import type { AgentState, GameState, Variant } from '../sim/types';
+import type { BodyPart, Hold } from '../sim/scenes';
+import type { AgentState, CharId, GameState, Variant } from '../sim/types';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
 
@@ -37,6 +38,11 @@ export class CharacterLayer {
   private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
   /** How many character models were drawn last frame. */
   visibleCount = 0;
+
+  /** Both lovers' poses while a scene is staged. */
+  private holds: Record<CharId, Hold | null> | null = null;
+  /** They have just been moved to their marks, so nothing should ease there. */
+  private placed = false;
 
   private readonly metrics = new Map<Variant, BodyMetrics>();
   private fullDetail = true;
@@ -75,6 +81,29 @@ export class CharacterLayer {
     return this.avatars.get(agentId)?.character;
   }
 
+  /** Poses both lovers for a staged scene, at once. Null lets them go. */
+  pose(holds: Record<CharId, Hold | null> | null): void {
+    this.holds = holds;
+    this.placed = holds !== null;
+  }
+
+  /** Where a part of someone's body is in the world, or null if they have no model yet. */
+  partAt(agentId: string, part: BodyPart): THREE.Vector3 | null {
+    return this.avatars.get(agentId)?.character.poser.partAt(part) ?? null;
+  }
+
+  private hold(state: GameState, dt: number): void {
+    if (!this.holds) return;
+    const cast = Object.entries(this.holds).flatMap(([id, hold]) => (state.agents[id] ? [{ hold, poser: this.ensure(state.agents[id]).character.poser }] : []));
+    const everyone = cast.map(({ poser }) => poser);
+    if (this.placed) cast.forEach(({ hold, poser }) => poser.start(hold, everyone.find((other) => other !== poser) ?? null));
+    this.placed = false;
+    everyone.forEach((poser) => poser.lean(dt));
+    everyone.forEach((poser) => poser.look());
+    everyone.forEach((poser) => poser.reach(false));
+    everyone.forEach((poser) => poser.reach(true));
+  }
+
   private ensure(agent: AgentState): Avatar {
     let avatar = this.avatars.get(agent.id);
     if (!avatar) {
@@ -107,7 +136,9 @@ export class CharacterLayer {
         avatar.look = look;
       }
       const body = agent.body;
-      avatar.yaw += angleDelta(avatar.yaw, body.yaw) * (1 - Math.exp(-14 * dt));
+      const hold = this.holds?.[agent.id as CharId] ?? null;
+      const staged = this.holds !== null && agent.id in this.holds;
+      avatar.yaw += angleDelta(avatar.yaw, body.yaw) * (staged ? 1 : 1 - Math.exp(-14 * dt));
       character.root.position.set(body.x, body.y - (SEATED_DROP[agent.anim] ?? 0), body.z);
       character.root.rotation.y = avatar.yaw;
       character.setAnim(agent.anim, horizontalSpeed(body));
@@ -122,13 +153,19 @@ export class CharacterLayer {
         character.setNear(near);
       }
       avatar.sinceUpdate += dt;
-      const due = visible ? (distance > FAR ? avatar.sinceUpdate > 0.1 : true) : avatar.sinceUpdate > 0.5;
+      const due = staged || visible ? (distance > FAR ? avatar.sinceUpdate > 0.1 : true) : avatar.sinceUpdate > 0.5;
       if (due) {
-        character.update(avatar.sinceUpdate);
+        // A second is enough for the last animation to have faded out.
+        character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
+        if (staged) character.root.updateMatrixWorld(true);
         avatar.sinceUpdate = 0;
       }
-      if (visible && near) character.express(avatar.face.update(agent, state, dt));
+      if (visible && near) {
+        const face = avatar.face.update(agent, state, dt);
+        character.express(hold ? { ...face, blink: Math.max(face.blink, hold.eyes ?? 0), smile: Math.max(face.smile, hold.smile ?? 0) } : face);
+      }
       if (visible) this.visibleCount += 1;
     }
+    this.hold(state, dt);
   }
 }

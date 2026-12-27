@@ -6,7 +6,7 @@ import { featuresOf, OLD_SKIN } from '../src/data/features';
 import { GARMENTS } from '../src/data/garments';
 import { LOVERS, RESIDENTS } from '../src/data/residents';
 import { serialize } from '../src/sim/save';
-import type { AnimKey, LayerState, Variant } from '../src/sim/types';
+import { NUDITY_STATES, type AnimKey, type LayerState, type Nudity, type Variant } from '../src/sim/types';
 import type { Assets } from '../src/view/assets';
 import { measureBody, readJoints } from '../src/view/bodyShape';
 import { createCharacter, initCharacterFactory, skinnedMeshes, type Character } from '../src/view/character';
@@ -23,8 +23,8 @@ const BARE: LayerState = { head: null, face: null, torso: null, legs: null, feet
 const LENGTHS: Record<string, number> = {"Fixing_Kneeling":5.2,"Idle_Loop":2.5,"Idle_Talking_Loop":2.933,"Interact":2,"Jog_Fwd_Loop":0.933,"Jump_Land":1.267,"Jump_Loop":2.5,"Jump_Start":1.333,"PickUp_Table":0.833,"Sitting_Enter":1.3,"Sitting_Exit":1.033,"Sitting_Idle_Loop":1.667,"Sitting_Talking_Loop":2.933,"Sprint_Loop":0.667,"Swim_Fwd_Loop":1.333,"Swim_Idle_Loop":3.333,"Walk_Loop":1.333,"Consume":1.333,"Farm_Harvest":2.5,"Idle_FoldArms_Loop":2.5,"Walk_Carry_Loop":2,"Yes":2.5};
 let assets: Assets;
 
-function dressed(variant: Variant, layers: Partial<LayerState>, undressed = false): Character {
-  return createCharacter(variant, { id: LEADS[variant].id, appearance: { ...LEADS[variant].look, layers: { ...BARE, ...layers }, undressed } });
+function dressed(variant: Variant, layers: Partial<LayerState>, nudity: Nudity = 'clad'): Character {
+  return createCharacter(variant, { id: LEADS[variant].id, appearance: { ...LEADS[variant].look, layers: { ...BARE, ...layers }, nudity } });
 }
 
 function ownMeshes(character: Character): THREE.SkinnedMesh[] {
@@ -64,13 +64,17 @@ describe('the two bodies', () => {
     expect(names[1]).toEqual(names[0]);
   });
 
-  it('always keep the cotton underlayer, near and far, whatever the save says', () => {
-    for (const variant of VARIANTS) {
-      const character = dressed(variant, {}, true);
-      expect(character.garments.size).toBe(0);
+  it('are the same body at `under` as when dressed, with the cotton underlayer, near and far, whatever the save says', () => {
+    const clothes = { torso: 'cotton_wrap', legs: 'fibre_skirt', adornment: 'muiraquita_half' };
+    for (const variant of VARIANTS) for (const nudity of [...NUDITY_STATES, 'no_such_state' as Nudity]) {
+      const character = dressed(variant, nudity === 'clad' ? {} : clothes, nudity);
+      const clad = dressed(variant, clothes);
+      expect([...character.garments.keys()]).toEqual(nudity === 'clad' ? [] : ['adornment']);
       for (const near of [true, false]) {
         character.setNear(near);
+        clad.setNear(near);
         const [body] = ownMeshes(character);
+        expect(body.geometry).toBe(ownMeshes(clad)[0].geometry);
         expect(clothPoints(body, 0.375), `${variant} brief`).toBeGreaterThan(near ? 400 : 80);
         if (variant === 'fem') expect(clothPoints(body, 0.625), 'band').toBeGreaterThan(near ? 400 : 80);
       }

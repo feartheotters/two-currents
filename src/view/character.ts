@@ -16,6 +16,7 @@ import type { AnimKey, AppearanceRecord, LayerId, Variant } from '../sim/types';
 import type { Assets, BodyAsset } from './assets';
 import { createBodyLook } from './bodyLook';
 import type { Expression } from './faceMotion';
+import { Holder } from './hold';
 import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint, type Slice } from './bodyShape';
 import { merge, tint } from './geo';
 
@@ -635,6 +636,8 @@ export interface Character {
   setNear(near: boolean): void;
   /** Moves the eyelids and mouth. Shows only in full detail. */
   express(expression: Expression): void;
+  /** Poses for staged scenes, on top of the animation. */
+  poser: Holder;
   dispose(): void;
 }
 
@@ -672,7 +675,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
   const dress = (appearance: AppearanceRecord): void => {
     garments.forEach((meshes) => meshes.forEach((mesh) => mesh.removeFromParent()));
     garments.clear();
-    const resolved = resolveAppearance(opts.id, { layers: appearance.layers, undressed: appearance.undressed });
+    const resolved = resolveAppearance(opts.id, { layers: appearance.layers, nudity: appearance.nudity });
     for (const garment of resolved.pieces) garments.set(garment.layer, dressIn(garment, { template, find, hairStyle: appearance.hairStyle, addSkinned }));
     // A close-fitting garment lends its colour to the underlayer beneath it, so the two read as one piece.
     const fitted = (layer: LayerId) => resolved.pieces.find((piece) => piece.layer === layer && piece.shape.kind === 'shell')?.color ?? null;
@@ -695,6 +698,9 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     root.scale.setScalar(appearance.scale);
     parent?.add(root);
   };
+  // Stands at the origin in the bind pose here, which is what the poser needs to see.
+  root.updateMatrixWorld(true);
+  const poser = new Holder(root, skeleton.bones, faceAnchor);
   applyAppearance(opts.appearance);
 
   const animator = new Animator(rig, base.clips, template.heightRatio);
@@ -710,10 +716,14 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     metrics,
     garments,
     setAnim: (key, speed) => animator.set(key, speed),
-    update: (dt) => animator.update(dt),
+    update: (dt) => {
+      poser.release();
+      animator.update(dt);
+    },
     applyAppearance,
     setNear: (near) => person.setNear(near),
     express: (expression) => person.express(expression),
+    poser,
     dispose: () => {
       root.removeFromParent();
       person.dispose();

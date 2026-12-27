@@ -1,0 +1,256 @@
+/* ================================================================== */
+/*  Held poses for staged scenes: leaning, turning the face to         */
+/*  someone, and putting a hand where it belongs. Worked out each      */
+/*  frame on top of the animation, so people go on breathing, and from */
+/*  where the other person really is, so hands meet on any two bodies. */
+/* ================================================================== */
+
+import * as THREE from 'three';
+import { smoothstep } from '../sim/math';
+import type { BodyPart, HandRest, Hold } from '../sim/scenes';
+
+type Side = 'l' | 'r';
+const SIDES: readonly Side[] = ['l', 'r'];
+const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'] as const;
+const UP = new THREE.Vector3(0, 1, 0);
+/** From the wrist to the middle of the palm, as a share of the way to the knuckles. */
+const PALM = 0.8;
+
+interface HandShape {
+  /** Along the fingers and out of the palm, in the hand bone's own space. */
+  fingers: THREE.Vector3;
+  palm: THREE.Vector3;
+  /** Wrist to middle knuckle, in metres at scale 1. */
+  length: number;
+}
+
+/** Where a palm goes, and which way it lies, in the world. */
+interface Rest {
+  at: THREE.Vector3;
+  fingers: THREE.Vector3;
+  palm: THREE.Vector3;
+  /** How far the fingers close, 0 to 1. */
+  grip: number;
+}
+
+const place = (bone: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld);
+const turnOf = (bone: THREE.Object3D) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(bone.matrixWorld));
+
+/** The rotation that lies along `x` and faces `z`. `z` is squared up to `x` first. */
+function basis(x: THREE.Vector3, z: THREE.Vector3): THREE.Quaternion {
+  const along = x.clone().normalize();
+  const face = z.clone().addScaledVector(along, -z.dot(along)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, face.clone().cross(along), face));
+}
+
+export class Holder {
+  hold: Hold | null = null;
+  private partner: Holder | null = null;
+  private seconds = 0;
+  private readonly bones = new Map<string, THREE.Object3D>();
+  /** Bones a pose has turned this frame, as the animation had them. */
+  private readonly animated = new Map<THREE.Object3D, THREE.Quaternion>();
+  /** Open hands: every finger joint as it is in the bind pose. */
+  private readonly open = new Map<string, THREE.Quaternion>();
+  private readonly shapes: Record<Side, HandShape>;
+  /** From left, up and front to the head bone's own space. */
+  private readonly headSpace: THREE.Quaternion;
+  /** The way the face points, in the head bone's own space. */
+  private readonly forward: THREE.Vector3;
+
+  /** Call while the body stands in its bind pose at the origin, facing +z. */
+  constructor(private readonly root: THREE.Object3D, bones: readonly THREE.Bone[], private readonly face: THREE.Object3D) {
+    bones.forEach((bone) => this.bones.set(bone.name, bone));
+    this.headSpace = turnOf(this.bone('Head')).invert();
+    this.forward = new THREE.Vector3(0, 0, 1).applyQuaternion(this.headSpace);
+    const shape = (side: Side): HandShape => {
+      const hand = this.bone(`hand_${side}`);
+      const wrist = place(hand);
+      const fingers = place(this.bone(`middle_01_${side}`)).sub(wrist);
+      const across = place(this.bone(`index_01_${side}`)).sub(place(this.bone(`pinky_01_${side}`)));
+      const palm = fingers.clone().cross(across).normalize();
+      // Arms hang out and down in the bind pose, so palms face in and down.
+      if (palm.dot(new THREE.Vector3(-Math.sign(wrist.x), -1, 0)) < 0) palm.negate();
+      const own = turnOf(hand).invert();
+      return { length: fingers.length(), fingers: fingers.normalize().applyQuaternion(own), palm: palm.applyQuaternion(own) };
+    };
+    this.shapes = { l: shape('l'), r: shape('r') };
+    for (const side of SIDES) for (const finger of FINGERS) for (const joint of [1, 2, 3]) this.open.set(`${finger}_0${joint}_${side}`, this.bone(`${finger}_0${joint}_${side}`).quaternion.clone());
+  }
+
+  private bone(name: string): THREE.Object3D {
+    const bone = this.bones.get(name);
+    if (!bone) throw new Error(`No bone called ${name}`);
+    return bone;
+  }
+
+  /**
+   * Puts every bone back as the animation left it. Call before the animation moves on: it only writes the bones
+   * that changed, so without this a pose would add to itself frame after frame.
+   */
+  release(): void {
+    this.animated.forEach((turn, bone) => bone.quaternion.copy(turn));
+    this.animated.clear();
+  }
+
+  /** Turns a bone by a rotation given in the world. */
+  private rotate(bone: THREE.Object3D, by: THREE.Quaternion): void {
+    if (!this.animated.has(bone)) this.animated.set(bone, bone.quaternion.clone());
+    const parent = bone.parent ? turnOf(bone.parent) : new THREE.Quaternion();
+    bone.quaternion.premultiply(parent.clone().invert().multiply(by).multiply(parent));
+    bone.updateMatrixWorld(true);
+  }
+
+  private aim(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3): void {
+    this.rotate(bone, new THREE.Quaternion().setFromUnitVectors(from.clone().normalize(), to.clone().normalize()));
+  }
+
+  start(hold: Hold | null, partner: Holder | null): void {
+    this.hold = hold;
+    this.partner = partner;
+    this.seconds = 0;
+  }
+
+  /** Where a part of the body is in the world right now. */
+  partAt(part: BodyPart): THREE.Vector3 {
+    if (part === 'face') return place(this.face);
+    if (part === 'chest') return place(this.bone('spine_03'));
+    const side = part === 'hand_l' ? 'l' : 'r';
+    return place(this.bone(part)).lerp(place(this.bone(`middle_01_${side}`)), PALM);
+  }
+
+  /** A direction given as the body's own left, up and front. */
+  private own(left: number, up: number, front: number): THREE.Vector3 {
+    return new THREE.Vector3(left, up, front).applyQuaternion(turnOf(this.root));
+  }
+
+  /** The same, for the head, which may be turned or bowed. */
+  private facing(left: number, up: number, front: number): THREE.Vector3 {
+    const head = turnOf(this.bone('Head'));
+    return new THREE.Vector3(left, up, front).applyQuaternion(this.headSpace.clone().premultiply(head));
+  }
+
+  private get size(): number {
+    return this.root.scale.x;
+  }
+
+  /* ---------------------------- Steps ----------------------------- */
+  /*  Both people take each step before either takes the next, since    */
+  /*  one's hand goes to where the other's face has ended up.           */
+
+  lean(dt: number): void {
+    this.seconds += dt;
+    const lean = this.hold?.lean ?? 0;
+    if (lean === 0) return;
+    const right = this.own(1, 0, 0);
+    for (const name of ['spine_01', 'spine_02', 'spine_03']) this.rotate(this.bone(name), new THREE.Quaternion().setFromAxisAngle(right, lean / 3));
+  }
+
+  look(): void {
+    const { gaze, bow = 0, tip = 0 } = this.hold ?? {};
+    if (!gaze || !this.partner) return;
+    const [head, neck] = [this.bone('Head'), this.bone('neck_01')];
+    const hands = this.partAt('hand_l').add(this.partAt('hand_r')).multiplyScalar(0.5);
+    // From head to head, not face to face: with foreheads touching, the two faces are nearly in the same place.
+    const target = gaze === 'partner' ? place(this.partner.bone('Head')) : gaze === 'hands' ? hands : place(head).add(this.own(0, 0, 10));
+    const now = () => this.forward.clone().applyQuaternion(turnOf(head));
+    const wanted = target.sub(place(head)).normalize();
+    // Close to, eyes do most of the looking up or down, and the head only part of it.
+    wanted.setY(wanted.y * 0.5).normalize();
+    wanted.applyAxisAngle(wanted.clone().cross(UP).normalize(), -bow);
+    // The neck does a little under half of the turning.
+    this.rotate(neck, new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(now(), wanted), 0.45));
+    this.rotate(head, new THREE.Quaternion().setFromUnitVectors(now(), wanted));
+    if (tip !== 0) {
+      this.rotate(neck, new THREE.Quaternion().setFromAxisAngle(now(), -tip * 0.5));
+      this.rotate(head, new THREE.Quaternion().setFromAxisAngle(now(), -tip * 0.5));
+    }
+  }
+
+  /** `late` hands lie on someone else's hand, so they wait for it. */
+  reach(late: boolean): void {
+    const { hands, reach = 0 } = this.hold ?? {};
+    if (!hands || !this.partner) return;
+    const share = reach > 0 ? smoothstep(0, 1, Math.min(1, this.seconds / reach)) : 1;
+    for (const side of SIDES) {
+      const where = hands[side];
+      if (where && (where === 'over_hand') === late) this.put(side, this.restFor(side, where, this.partner), share);
+    }
+  }
+
+  private restFor(side: Side, where: HandRest, other: Holder): Rest {
+    /** +1 on the side of the partner that this hand faces. Their right is on my left. */
+    const mirror = side === 'l' ? -1 : 1;
+    const size = other.size;
+    if (where === 'held') {
+      const middle = this.partAt('chest').add(other.partAt('chest')).multiplyScalar(0.5);
+      const at = middle.addScaledVector(UP, 0.02).add(this.own(mirror * -0.075, 0, 0));
+      // The taller one's hands go underneath, palms up. The other's rest in them.
+      const under = this.size > other.size;
+      return { at: at.addScaledVector(UP, under ? -0.03 : 0.018), fingers: this.own(mirror * 0.45, under ? -0.1 : 0.12, 0.9), palm: new THREE.Vector3(0, under ? 1 : -1, 0).add(this.own(mirror * 0.3, 0, 0)), grip: under ? 0.08 : 0.3 };
+    }
+    if (where === 'beside') {
+      const at = place(this.bone(`thigh_${side}`)).add(place(other.bone(`thigh_${side === 'l' ? 'r' : 'l'}`))).multiplyScalar(0.5).add(this.own(0, -0.05, 0.05));
+      return { at: at.add(this.own(mirror * 0.014, 0, 0)), fingers: this.own(0, -0.95, 0.3), palm: this.own(-mirror, 0, 0), grip: 0.6 };
+    }
+    if (where === 'cheek') {
+      const at = other.partAt('face').add(other.facing(mirror * 0.098 * size, -0.092 * size, -0.05 * size));
+      return { at, fingers: other.facing(mirror * 0.22, 0.4, -0.88), palm: other.facing(-mirror, 0.12, -0.12), grip: 0.12 };
+    }
+    if (where === 'over_hand') {
+      // Over the partner's hand on this side of my own face.
+      const theirs = side === 'l' ? 'r' : 'l';
+      const shape = other.shapes[theirs];
+      const turn = turnOf(other.bone(`hand_${theirs}`));
+      const palm = shape.palm.clone().applyQuaternion(turn);
+      return { at: other.partAt(`hand_${theirs}`).addScaledVector(palm, -0.034), fingers: shape.fingers.clone().applyQuaternion(turn).add(this.own(0, 0.5, 0)), palm, grip: 0.3 };
+    }
+    const shoulder = place(other.bone(`upperarm_${side === 'l' ? 'r' : 'l'}`));
+    if (where === 'shoulder') return { at: shoulder.add(other.own(mirror * -0.035, 0.062, 0.0)), fingers: other.own(mirror * -0.25, -0.12, -0.95), palm: other.own(mirror * -0.12, -1, 0), grip: 0.28 };
+    const elbow = place(other.bone(`lowerarm_${side === 'l' ? 'r' : 'l'}`));
+    return { at: shoulder.lerp(elbow, 0.55).add(other.own(mirror * 0.055, 0, 0.012)), fingers: other.own(0, 0.35, -0.95), palm: other.own(-mirror, 0, -0.1), grip: 0.42 };
+  }
+
+  /** Bends one arm so the palm comes to rest there, by the law of cosines, with the elbow hanging. */
+  private put(side: Side, rest: Rest, share: number): void {
+    const [upper, lower, hand] = [this.bone(`upperarm_${side}`), this.bone(`lowerarm_${side}`), this.bone(`hand_${side}`)];
+    const shape = this.shapes[side];
+    const start = turnOf(hand);
+    const lie = basis(rest.fingers, rest.palm).multiply(basis(shape.fingers, shape.palm).invert());
+    const turned = start.clone().slerp(lie, share);
+    const wrist = rest.at.clone().sub(shape.fingers.clone().applyQuaternion(lie).multiplyScalar(shape.length * PALM * this.size));
+    const target = place(hand).lerp(wrist, share);
+
+    const shoulder = place(upper);
+    const [a, b] = [shoulder.distanceTo(place(lower)), place(lower).distanceTo(place(hand))];
+    const along = target.clone().sub(shoulder);
+    const reach = Math.min(along.length(), a + b - 0.002);
+    along.normalize();
+    const pole = this.own(side === 'l' ? 0.45 : -0.45, -1, -0.25);
+    pole.addScaledVector(along, -pole.dot(along)).normalize();
+    const cos = THREE.MathUtils.clamp((a * a + reach * reach - b * b) / (2 * a * reach), -1, 1);
+    const elbow = shoulder.clone().addScaledVector(along, a * cos).addScaledVector(pole, a * Math.sqrt(1 - cos * cos));
+    this.aim(upper, place(lower).sub(shoulder), elbow.sub(shoulder));
+    this.aim(lower, place(hand).sub(place(lower)), shoulder.clone().addScaledVector(along, reach).sub(place(lower)));
+
+    // Half of the wrist's twist goes into the forearm, as it does in a real arm.
+    const axis = place(hand).sub(place(lower)).normalize();
+    const left = turned.clone().multiply(turnOf(hand).invert());
+    const twist = 2 * Math.atan2(axis.dot(new THREE.Vector3(left.x, left.y, left.z)), left.w);
+    this.rotate(lower, new THREE.Quaternion().setFromAxisAngle(axis, Math.atan2(Math.sin(twist), Math.cos(twist)) * 0.5));
+    this.rotate(hand, turned.clone().multiply(turnOf(hand).invert()));
+
+    // Fingers open out flat, then close as much as the pose asks. The thumb only opens.
+    const curl = shape.fingers.clone().cross(shape.palm).applyQuaternion(turned);
+    for (const finger of FINGERS) {
+      for (const joint of [1, 2, 3]) {
+        const name = `${finger}_0${joint}_${side}`;
+        const bone = this.bone(name);
+        this.rotate(bone, new THREE.Quaternion());
+        bone.quaternion.slerp(this.open.get(name) ?? bone.quaternion, share);
+        bone.updateMatrixWorld(true);
+        if (finger !== 'thumb') this.rotate(bone, new THREE.Quaternion().setFromAxisAngle(curl, rest.grip * share));
+      }
+    }
+  }
+}

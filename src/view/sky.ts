@@ -141,9 +141,11 @@ export function createSky(scene: THREE.Scene, shadowSize: number, clouds: THREE.
           float cover = dir.y > 0.0 ? texture2D(clouds, vec2(atan(dir.z, dir.x) * 0.15915494 + cloudTurn, asin(dir.y) * 0.63661977)).g : 0.0;
           float toSun = max(dot(dir, sunDir), 0.0);
           color += sunColor * smoothstep(0.99955, 0.9998, toSun) * 7.0 * (1.0 - night) * (1.0 - cover * 0.8);
-          vec2 cell = floor(dir.xz / max(dir.y, 0.05) * 60.0);
-          float star = step(0.9965, hash(cell)) * night * smoothstep(0.05, 0.4, dir.y) * (1.0 - cover);
-          color += vec3(star) * (0.5 + 0.5 * hash(cell + 7.0));
+          // One star to a block of sky, round from every side and in a close shot.
+          vec3 block = floor(dir * 150.0);
+          float pick = hash(block.xy + block.z * 17.31);
+          float star = step(0.984, pick) * (1.0 - smoothstep(0.1, 0.34, length(fract(dir * 150.0) - 0.5))) * night * smoothstep(0.03, 0.35, dir.y) * (1.0 - cover);
+          color += vec3(star) * (0.45 + 0.75 * hash(block.yz + 7.0));
           gl_FragColor = vec4(color, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

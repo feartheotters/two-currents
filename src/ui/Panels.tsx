@@ -10,6 +10,7 @@ import { LANDMARKS } from '../data/places';
 import { SOUNDS, type VoiceId } from '../data/sounds';
 import { STATS } from '../data/stats';
 import { UI } from '../data/ui';
+import { isUndressed } from '../sim/appearance';
 import { narrate } from '../sim/config';
 import { listGallery } from '../sim/gallery';
 import { listScenes } from '../sim/scenes';
@@ -149,7 +150,7 @@ function WorldTab({ state }: { state: GameState }) {
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
         <button onClick={() => actions.devSpawn()} className={GHOST}>{UI.spawn}</button>
-        <button onClick={() => actions.setUndressed(!player.appearance.undressed)} aria-pressed={player.appearance.undressed} className={GHOST}>{UI.undressed}: {player.appearance.undressed ? UI.on : UI.off}</button>
+        <button onClick={() => actions.setUndressed(!isUndressed(player.appearance))} aria-pressed={isUndressed(player.appearance)} className={GHOST}>{UI.nudity}: {UI.nudityNames[player.appearance.nudity]}</button>
       </div>
       <p className={`${LABEL} mt-3`}>{UI.playScene}</p>
       <div className="mt-1 flex flex-wrap gap-1.5">

@@ -101,5 +101,5 @@ export function garmentsFor(layer: LayerId): GarmentDef[] {
   return GARMENTS.filter((garment) => garment.layer === layer);
 }
 
-/** Layers that are hidden while a character's `undressed` flag is set. Head, face and adornment stay. */
+/** Clothing: the layers that are hidden when a character is down to the underlayer. Head, face and adornment stay. */
 export const CLOTHING_LAYERS: readonly LayerId[] = ['torso', 'legs', 'feet'];

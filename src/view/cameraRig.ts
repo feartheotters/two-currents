@@ -81,6 +81,14 @@ export class CameraRig {
     this.started = false;
   }
 
+  /** Sets the vertical field of view in degrees. Null goes back to the ordinary one. */
+  zoom(fov: number | null): void {
+    const wanted = fov ?? (this.camera.aspect < 0.8 ? 68 : 58);
+    if (wanted === this.camera.fov) return;
+    this.camera.fov = wanted;
+    this.camera.updateProjectionMatrix();
+  }
+
   resize(aspect: number): void {
     this.camera.aspect = aspect;
     this.camera.fov = aspect < 0.8 ? 68 : 58;

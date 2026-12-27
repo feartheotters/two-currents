@@ -34,10 +34,14 @@ const FRAGMENT = /* glsl */ `
   uniform vec3 clearWater;
   uniform vec2 confluence;
   uniform vec2 flowDir;
+  uniform vec3 fireAt;
+  uniform float fireGlow;
   varying vec3 vWorld;
   #include <common>
   #include <fog_pars_fragment>
   ${SKY_GLSL}
+
+  const vec3 FIRELIGHT = vec3(1.0, 0.42, 0.13);
 
   vec4 land(vec2 p) { return texture2D(landMap, (p + half_) / (half_ * 2.0)); }
 
@@ -86,6 +90,8 @@ const FRAGMENT = /* glsl */ `
         float inside = max(clamp((top - at.y) / 3.5, 0.0, 1.0), bank);
         vec3 stuff = mix(vec3(0.052, 0.078, 0.026), vec3(0.19, 0.13, 0.075), max(met.b, bank * 0.7)) * (0.35 + 0.65 * clamp((at.y - met.r) / 12.0, 0.0, 1.0));
         vec3 lit = stuff * (horizon * 1.1 + sunColor * 1.5 * (1.0 - night));
+        vec3 fromFire = at - fireAt;
+        lit += stuff * FIRELIGHT * fireGlow * 16.0 / (1.0 + dot(fromFire, fromFire));
         mirrored = mix(mirrored, mix(lit, horizon, 1.0 - exp(-reach * reach * 0.00003)), inside);
         break;
       }
@@ -106,6 +112,11 @@ const FRAGMENT = /* glsl */ `
     vec3 glint = normalize(sunDir + view);
     float spark = pow(max(dot(normal, glint), 0.0), 420.0) * 5.0 + pow(max(dot(normal, glint), 0.0), 60.0) * 0.16;
     vec3 color = mix(body, mirrored, fresnel) + sunColor * spark * (1.0 - night) * smoothstep(0.0, 0.3, depth);
+
+    // A camp fire on the bank: a broken streak toward the eye, and a faint warmth around it.
+    vec3 toFire = fireAt - vWorld;
+    float seen = max(dot(normalize(bounce), normalize(toFire)), 0.0);
+    color += FIRELIGHT * fireGlow * (pow(seen, 340.0) * 2.6 + pow(seen, 40.0) * 0.1) * (0.05 + fresnel) * smoothstep(0.0, 0.2, depth);
 
     // A thin broken line of foam where the water meets the bank.
     float edge = 1.0 - smoothstep(0.0, 0.05 + 0.06 * lap, depth);
@@ -224,6 +235,8 @@ export function createWaveMap(resolution = 256): THREE.DataTexture {
 export interface Water {
   mesh: THREE.Mesh;
   update(level: number, time: number): void;
+  /** A fire on the bank for the river to mirror, or null. Its glow is for after dark. */
+  mirrorFire(at: THREE.Vector3 | null, glow: number): void;
 }
 
 export function createWater(sky: Sky): Water {
@@ -239,6 +252,8 @@ export function createWater(sky: Sky): Water {
       clearWater: { value: new THREE.Color('#28504a') },
       confluence: { value: new THREE.Vector2((ISLAND.x + BASIN.x) / 2 - 30, (ISLAND.z + BASIN.z) / 2 - 30) },
       flowDir: { value: new THREE.Vector2(1, 1).normalize() },
+      fireAt: { value: new THREE.Vector3() },
+      fireGlow: { value: 0 },
     },
   ]);
   const material = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, fog: true, uniforms: { ...own, ...sky.uniforms } });
@@ -254,6 +269,10 @@ export function createWater(sky: Sky): Water {
       mesh.position.y = level;
       material.uniforms.level.value = level;
       material.uniforms.time.value = time;
+    },
+    mirrorFire(at, glow) {
+      if (at) material.uniforms.fireAt.value.copy(at);
+      material.uniforms.fireGlow.value = at ? glow : 0;
     },
   };
 }

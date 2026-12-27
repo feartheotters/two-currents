@@ -16,7 +16,7 @@ import type { Clue, GameState } from '../sim/types';
 import type { Assets } from './assets';
 import { buildCanoes } from './canoe';
 import { buildDecks } from './decks';
-import { buildFires, patch } from './fires';
+import { buildFires, patch, type Fires } from './fires';
 import { buildDecor } from './furnish';
 import { Batch, Surface3, chance, instanced, lashing, log, mergeIndexed, placement, rgb, tint, tube, turned, v3, type Rgb } from './geo';
 import { HOUSE_BEAMS, MALOCA_BEAMS, kitFor } from './houses';
@@ -31,6 +31,8 @@ export interface Settlements {
   /** True while the camera is under a roof. */
   readonly indoors: boolean;
   update(state: GameState, camera: THREE.Camera, daylight: number, time: number): void;
+  /** A camp fire for a staged scene. */
+  camp: Fires['camp'];
 }
 
 /* ------------------------------ Houses ----------------------------- */
@@ -348,6 +350,7 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
     get indoors() {
       return indoors;
     },
+    camp: fires.camp,
     update(state, camera, daylight, time) {
       const player = state.playerChar ? state.agents[state.playerChar] : null;
       const inside = player ? buildingAt(player.body.x, player.body.z) : null;

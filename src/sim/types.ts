@@ -63,10 +63,14 @@ export interface MoveCommand {
 
 export type LayerState = Record<LayerId, string | null>;
 
+/** `clad`: dressed. `under`: down to the cotton underlayer, which is part of the body and never comes off. */
+export const NUDITY_STATES = ['clad', 'under'] as const;
+export type Nudity = (typeof NUDITY_STATES)[number];
+
 export interface AppearanceRecord {
   layers: LayerState;
-  /** When true, torso, legs and feet garments are not shown. The layers keep their pieces. */
-  undressed: boolean;
+  /** At `under`, torso, legs and feet garments are not shown. The layers keep their pieces. */
+  nudity: Nudity;
   skin: string;
   hair: string;
   hairStyle: 'short' | 'bun' | 'long' | 'cropped';

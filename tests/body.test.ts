@@ -18,7 +18,7 @@ const PEOPLE = [...Object.values(LOVERS), ...RESIDENTS];
 let assets: Assets;
 
 function look(layers: Partial<LayerState>): AppearanceRecord {
-  return { layers: { ...BARE, ...layers }, undressed: false, skin: '#8d5a3b', hair: '#15110e', hairStyle: 'short', scale: 1 };
+  return { layers: { ...BARE, ...layers }, nudity: 'clad', skin: '#8d5a3b', hair: '#15110e', hairStyle: 'short', scale: 1 };
 }
 
 function scaled(metrics: BodyMetrics, factors: Partial<BodyMetrics>): BodyMetrics {

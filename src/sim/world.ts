@@ -328,10 +328,10 @@ function syncCanoes(state: GameState): void {
   }
 }
 
-function stepAgents(world: World, dt: number): void {
+function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>): void {
   const { state } = world;
   const player = playerAgent(state);
-  const agents = Object.values(state.agents);
+  const agents = Object.values(state.agents).filter((agent) => !staged?.has(agent.id));
   for (const agent of agents) {
     let cmd: MoveCommand;
     if (agent === player) {
@@ -346,7 +346,7 @@ function stepAgents(world: World, dt: number): void {
     if (agent.speech && agent.speech.until <= state.clock.seconds) agent.speech = null;
   }
   separate(agents);
-  if (player) performPending(world, player);
+  if (player && !staged?.has(player.id)) performPending(world, player);
   for (const agent of agents) agent.anim = chooseAnim(world, agent);
   syncCanoes(state);
 }
@@ -379,6 +379,8 @@ const CAUSEWAY_TOP = 0.95;
 export interface StepOptions {
   /** Scenes freeze the clock and the player, but the towns keep living. */
   cinematic?: boolean;
+  /** People a staged scene has borrowed. They stay exactly where the scene put them. */
+  staged?: ReadonlySet<string>;
 }
 
 /**
@@ -398,7 +400,7 @@ export function stepWorld(world: World, dt: number, options: StepOptions = {}): 
   } else {
     state.clock.seconds += dt;
   }
-  stepAgents(world, dt);
+  stepAgents(world, dt, options.staged);
   if (!options.cinematic) stepTriggers(world);
   const ending = options.cinematic ? null : dueEnding(state);
   if (ending) {

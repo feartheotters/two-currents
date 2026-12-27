@@ -23,7 +23,7 @@ import { unlockScene } from '../sim/gallery';
 import { randomSeed } from '../sim/rng';
 import { browserStorage, loadGame, saveGame, LATEST_KEY } from '../sim/save';
 import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isChoiceBeat, skipScene, type SceneRunner } from '../sim/scenes';
-import { companionAgent, createInitialState, playerAgent, startGame } from '../sim/state';
+import { companionAgent, createInitialState, playerAgent, standingHeight, startGame } from '../sim/state';
 import { flagKey, partnerOf } from '../sim/stats';
 import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
 import { createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World } from '../sim/world';
@@ -37,6 +37,7 @@ import { Input } from './input';
 import { WorldOverlay } from './overlay';
 import { describeDevice, heapMb, PerfHud, PerfWindow, type PerfSnapshot } from './perf';
 import { nearestFocus, pickAt } from './picking';
+import { onSet, Stage } from './stage';
 import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type SceneView } from './store';
 import { TalkCamera } from './talkCamera';
 
@@ -64,6 +65,7 @@ const storage = browserStorage();
 const sound = new SoundScape();
 let cinema: Cinema | null = null;
 const talkCamera = new TalkCamera();
+const stage = new Stage();
 const perf = new PerfWindow();
 let perfHud: PerfHud | null = null;
 let capture: { run: Capture; before: GameState; resolve: (result: CaptureResult) => void } | null = null;
@@ -99,11 +101,37 @@ function sceneView(current: GameState, active: SceneRunner): SceneView {
     mood: (proseId ? getProse(config.content.variantOf(proseId))?.mood : undefined) ?? 'calm',
     choices: availableChoices(active, current).map((choice) => ({ id: choice.id, label: tell(current, choice.labelId) })),
     imageSlot: active.imageSlot,
+    dark: active.current?.dark ?? false,
     step: active.step,
   };
 }
 
+/** Puts up the set a beat asks for: people on their marks, the fire lit, and a straight cut to it. */
+function buildStage(current: GameState, live: Game, active: SceneRunner): void {
+  const set = active.stage;
+  if (!set || set === stage.set) return;
+  const lit = stage.set?.fire;
+  stage.build(current, set);
+  live.view.characters.pose({ yara: set.cast.yara.hold ?? null, kaue: set.cast.kaue.hold ?? null });
+  live.view.cut();
+  if (set.fire === lit) return;
+  const at = set.fire ? onSet(set, set.fire) : null;
+  live.view.camp(at && set.fire ? { ...at, power: set.fire.power } : null);
+  sound.moveTo(at ? { ...at, y: standingHeight(at.x, at.z) + 0.2 } : null);
+}
+
+function clearStage(live: Game): void {
+  live.view.characters.pose(null);
+  live.view.camp(null);
+  live.view.cut();
+  sound.moveTo(null);
+}
+
 function finishScene(current: GameState, finished: SceneRunner): void {
+  if (stage.set && game) {
+    stage.strike(current);
+    clearStage(game);
+  }
   if (!finished.replay) unlockScene(current, finished.sceneId);
   runner = null;
   cinema?.stop();
@@ -120,6 +148,7 @@ function syncScene(): void {
   const current = state();
   if (!current || !runner) return;
   if (runner.finished) return finishScene(current, runner);
+  if (game) buildStage(current, game, runner);
   if (runner.camera && runner.camera !== cinema?.current) cinema?.cut(runner.camera);
   beatClock = 0;
   useUi.setState({ scene: sceneView(current, runner) });
@@ -169,6 +198,10 @@ function adoptWorld(next: GameState): void {
   });
   game.world.transport.send({ kind: 'hello', sessionId: next.meta.sessionId });
   applyConfig(next.config);
+  if (stage.set) {
+    stage.drop();
+    clearStage(game);
+  }
   runner = null;
   sceneQueue.length = 0;
   focus = null;
@@ -187,7 +220,7 @@ function saveNow(announce: boolean): void {
   const current = state();
   // A performance capture plays in a throwaway world. It must never reach the player's save.
   if (!current || current.phase === 'menu' || capture) return;
-  const saved = saveGame(storage, current);
+  const saved = saveGame(storage, stage.offstage(current));
   useUi.setState({ hasSave: saved || useUi.getState().hasSave });
   if (announce && saved) pushToast(narrate('toast_saved'));
 }
@@ -220,7 +253,8 @@ export function setPerfHud(on: boolean): void {
 }
 
 function startCapture(): Promise<CaptureResult> {
-  const before = state();
+  const live = state();
+  const before = live && stage.offstage(live);
   if (!game || !before || capture) return Promise.reject(new Error('A capture is already running, or the game is not ready.'));
   setPerfHud(true);
   const fresh = startGame(createInitialState(CAPTURE_SEED), 'kaue', CAPTURE_SEED);
@@ -490,7 +524,7 @@ function stepSimulation(live: Game, frameDt: number, carry: { time: number }): v
   }
   carry.time += frameDt;
   while (carry.time >= STEP) {
-    stepWorld(live.world, STEP, { cinematic });
+    stepWorld(live.world, STEP, { cinematic, staged: stage.cast });
     carry.time -= STEP;
   }
 }
@@ -508,7 +542,7 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
   }
   if (runner) {
     talkCamera.stop();
-    cinema.update(current, frameDt);
+    cinema.update(current, frameDt, stage.set ? { set: stage.set, partAt: (id, part) => live.view.characters.partAt(id, part) } : null);
     return;
   }
   const player = playerAgent(current);

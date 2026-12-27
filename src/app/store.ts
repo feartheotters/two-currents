@@ -53,6 +53,8 @@ export interface SceneView {
   mood: ProseMood;
   choices: Array<{ id: string; label: string }>;
   imageSlot: string | null;
+  /** The screen is black. */
+  dark: boolean;
   step: number;
 }
 

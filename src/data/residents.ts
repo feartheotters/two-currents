@@ -28,7 +28,7 @@ const HAIR = ['#15110e', '#1e1611', '#241a12'];
 function look(skin: number, hairStyle: AppearanceRecord['hairStyle'], scale: number, layers: Partial<LayerState>): AppearanceRecord {
   return {
     layers: { head: null, face: null, torso: null, legs: null, feet: null, adornment: null, ...layers },
-    undressed: false,
+    nudity: 'clad',
     skin: SKIN[skin % SKIN.length],
     hair: HAIR[skin % HAIR.length],
     hairStyle,

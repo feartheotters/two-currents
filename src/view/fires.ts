@@ -15,6 +15,8 @@ import { MALOCA } from './roofShape';
 
 export interface Fires {
   update(camera: THREE.Camera, daylight: number, time: number, playerIndoors: boolean): void;
+  /** Lights a camp fire on the ground for a staged scene, and takes the light to it. Null puts it out. */
+  camp(at: { x: number; z: number; power: number } | null): void;
 }
 
 /* ------------------------------ Shaders ---------------------------- */
@@ -142,80 +144,113 @@ function card(width: number, height: number): THREE.BufferGeometry {
 
 /* ------------------------------- Build ----------------------------- */
 
+interface Spot {
+  id: string;
+  x: number;
+  z: number;
+  settlement?: string | null;
+}
+
+interface Laid {
+  group: THREE.Group;
+  spots: THREE.Vector3[];
+}
+
 export function buildFires(scene: THREE.Scene, materials: Materials): Fires {
-  const hearths = getLayout().objects.filter((object) => object.type === 'hearth');
-  /** By settlement, so the port's stones are not drawn from the bluff. */
-  const stones = new Map<string, THREE.Matrix4[]>();
-  const flames: THREE.Matrix4[] = [];
-  const coals: THREE.Matrix4[] = [];
-  const smoke: Array<{ matrix: THREE.Matrix4; phase: number }> = [];
-  const spots: THREE.Vector3[] = [];
-  const ground = new Batch<Stuff>();
-  const beds = new Batch<Stuff>();
-  const puff = (x: number, y: number, z: number, size: number, dense: number, seed: number) => {
-    for (let i = 0; i < PUFFS; i += 1) smoke.push({ matrix: new THREE.Matrix4().compose(v3(x, y, z), new THREE.Quaternion(), v3(size, size * dense, size)), phase: (i + chance(seed)) / PUFFS });
-  };
-  hearths.forEach((hearth, index) => {
-    const y = standingHeight(hearth.x, hearth.z);
-    const seed = index * 7 + 2;
-    const house = buildingAt(hearth.x, hearth.z);
-    const big = hearth.id === 'plaza_fire' ? 1.35 : house ? 0.85 : 1;
-    const lay = (geometry: THREE.BufferGeometry, lift = 0) => geometry.translate(hearth.x, y + lift, hearth.z);
-    spots.push(new THREE.Vector3(hearth.x, y + 0.2, hearth.z));
-    // On boards, the fire sits on a bed of clay.
-    const boards = deckAt(hearth.x, hearth.z) !== null;
-    const base = boards ? 0.07 : 0;
-    if (boards) beds.add('clay', lay(tint(new THREE.CylinderGeometry(0.82, 0.9, 0.08, 22), '#a8795a', 0.7), 0.04));
-    ground.add('ash', lay(patch(0.95 * big, 0.95 * big, 1.1, 0.72, [0.62, 0.58, 0.55]), base + 0.03));
-    const ring = Math.round(9 * big);
-    const near = stones.get(hearth.settlement ?? 'wild') ?? [];
-    stones.set(hearth.settlement ?? 'wild', near);
-    for (let i = 0; i < ring; i += 1) {
-      const a = (i / ring) * Math.PI * 2 + chance(seed + i) * 0.2;
-      const r = (0.5 + (chance(seed + i * 2) - 0.5) * 0.06) * big;
-      const size = (0.85 + chance(seed + i * 5) * 0.4) * (0.7 + big * 0.3);
-      near.push(placement(hearth.x + Math.cos(a) * r, y + base + 0.07, hearth.z + Math.sin(a) * r, chance(seed + i * 3) * 6, size, (chance(seed + i * 9) - 0.5) * 0.7, (chance(seed + i * 11) - 0.5) * 0.7));
-    }
-    for (let i = 0; i < 5; i += 1) {
-      const a = (i / 5) * Math.PI * 2 + 0.3 + chance(seed + i) * 0.4;
-      const far = (0.42 + chance(seed + i * 4) * 0.22) * big;
-      beds.add('bark', log(v3(hearth.x + Math.cos(a) * 0.05, y + base + 0.13 * big, hearth.z + Math.sin(a) * 0.05), v3(hearth.x + Math.cos(a) * far, y + base + 0.05, hearth.z + Math.sin(a) * far), 0.042 * big, { sides: 7, bend: 0.015, seed: seed + i, color: '#2c241f', ends: i % 2 ? '#a88a66' : '#1a1411' }));
-    }
-    for (let i = 0; i < 9; i += 1) coals.push(placement(hearth.x + (chance(seed + i * 6) - 0.5) * 0.42 * big, y + base + 0.045, hearth.z + (chance(seed + i * 7) - 0.5) * 0.42 * big, i, (0.7 + chance(seed + i) * 0.7) * big));
-    for (const [dx, dz, size] of [[0, 0, 1], [0.13, 0.07, 0.72], [-0.11, 0.09, 0.66], [0.02, -0.13, 0.6]] as const) flames.push(placement(hearth.x + dx * big, y + base + 0.05, hearth.z + dz * big, 0, size * big * (house ? 0.5 : 1))); // low under a cooking pot
-    if (house) puff(house.x, house.floorY + MALOCA.ridge + 0.1, house.z, 1.1, 0.75, seed);
-    else puff(hearth.x, y + base + 0.55 * big, hearth.z, 0.55 * big, 1, seed);
-  });
-  stones.forEach((matrices) => scene.add(instanced(stone(6, 0.15), materials.rock, matrices, false)));
-  scene.add(ground.build(materials, () => false), beds.build(materials, () => false));
-
   const glow = new THREE.MeshStandardMaterial({ color: '#1b0f0a', emissive: '#ff4a12', emissiveIntensity: 1.6, roughness: 1 });
-  scene.add(instanced(new THREE.IcosahedronGeometry(0.05, 0), glow, coals, false));
-
   const flameMat = flameMaterial();
-  const flameMesh = instanced(card(0.62, 0.95), flameMat, flames, false);
   const smokeMat = smokeMaterial();
-  const smokeCard = new THREE.PlaneGeometry(1, 1);
-  smokeCard.setAttribute('phase', new THREE.InstancedBufferAttribute(new Float32Array(smoke.map((entry) => entry.phase)), 1));
-  const smokeMesh = instanced(smokeCard, smokeMat, smoke.map((entry) => entry.matrix), false);
-  for (const mesh of [flameMesh, smokeMesh]) {
-    mesh.frustumCulled = false;
-    mesh.receiveShadow = false;
-    mesh.renderOrder = 3; // over the water
-  }
-  scene.add(flameMesh, smokeMesh);
+
+  const lay = (hearths: readonly Spot[]): Laid => {
+    const group = new THREE.Group();
+    /** By settlement, so the port's stones are not drawn from the bluff. */
+    const stones = new Map<string, THREE.Matrix4[]>();
+    const flames: THREE.Matrix4[] = [];
+    const coals: THREE.Matrix4[] = [];
+    const smoke: Array<{ matrix: THREE.Matrix4; phase: number }> = [];
+    const spots: THREE.Vector3[] = [];
+    const ground = new Batch<Stuff>();
+    const beds = new Batch<Stuff>();
+    const puff = (x: number, y: number, z: number, size: number, dense: number, seed: number) => {
+      for (let i = 0; i < PUFFS; i += 1) smoke.push({ matrix: new THREE.Matrix4().compose(v3(x, y, z), new THREE.Quaternion(), v3(size, size * dense, size)), phase: (i + chance(seed)) / PUFFS });
+    };
+    hearths.forEach((hearth, index) => {
+      const y = standingHeight(hearth.x, hearth.z);
+      const seed = index * 7 + 2;
+      const house = buildingAt(hearth.x, hearth.z);
+      const big = hearth.id === 'plaza_fire' ? 1.35 : house ? 0.85 : 1;
+      const set = (geometry: THREE.BufferGeometry, lift = 0) => geometry.translate(hearth.x, y + lift, hearth.z);
+      spots.push(new THREE.Vector3(hearth.x, y + 0.2, hearth.z));
+      // On boards, the fire sits on a bed of clay.
+      const boards = deckAt(hearth.x, hearth.z) !== null;
+      const base = boards ? 0.07 : 0;
+      if (boards) beds.add('clay', set(tint(new THREE.CylinderGeometry(0.82, 0.9, 0.08, 22), '#a8795a', 0.7), 0.04));
+      ground.add('ash', set(patch(0.95 * big, 0.95 * big, 1.1, 0.72, [0.62, 0.58, 0.55]), base + 0.03));
+      const ring = Math.round(9 * big);
+      const near = stones.get(hearth.settlement ?? 'wild') ?? [];
+      stones.set(hearth.settlement ?? 'wild', near);
+      for (let i = 0; i < ring; i += 1) {
+        const a = (i / ring) * Math.PI * 2 + chance(seed + i) * 0.2;
+        const r = (0.5 + (chance(seed + i * 2) - 0.5) * 0.06) * big;
+        const size = (0.85 + chance(seed + i * 5) * 0.4) * (0.7 + big * 0.3);
+        near.push(placement(hearth.x + Math.cos(a) * r, y + base + 0.07, hearth.z + Math.sin(a) * r, chance(seed + i * 3) * 6, size, (chance(seed + i * 9) - 0.5) * 0.7, (chance(seed + i * 11) - 0.5) * 0.7));
+      }
+      for (let i = 0; i < 5; i += 1) {
+        const a = (i / 5) * Math.PI * 2 + 0.3 + chance(seed + i) * 0.4;
+        const far = (0.42 + chance(seed + i * 4) * 0.22) * big;
+        beds.add('bark', log(v3(hearth.x + Math.cos(a) * 0.05, y + base + 0.13 * big, hearth.z + Math.sin(a) * 0.05), v3(hearth.x + Math.cos(a) * far, y + base + 0.05, hearth.z + Math.sin(a) * far), 0.042 * big, { sides: 7, bend: 0.015, seed: seed + i, color: '#2c241f', ends: i % 2 ? '#a88a66' : '#1a1411' }));
+      }
+      for (let i = 0; i < 9; i += 1) coals.push(placement(hearth.x + (chance(seed + i * 6) - 0.5) * 0.42 * big, y + base + 0.045, hearth.z + (chance(seed + i * 7) - 0.5) * 0.42 * big, i, (0.7 + chance(seed + i) * 0.7) * big));
+      for (const [dx, dz, size] of [[0, 0, 1], [0.13, 0.07, 0.72], [-0.11, 0.09, 0.66], [0.02, -0.13, 0.6]] as const) flames.push(placement(hearth.x + dx * big, y + base + 0.05, hearth.z + dz * big, 0, size * big * (house ? 0.5 : 1))); // low under a cooking pot
+      if (house) puff(house.x, house.floorY + MALOCA.ridge + 0.1, house.z, 1.1, 0.75, seed);
+      else puff(hearth.x, y + base + 0.55 * big, hearth.z, 0.55 * big, 1, seed);
+    });
+    stones.forEach((matrices) => group.add(instanced(stone(6, 0.15), materials.rock, matrices, false)));
+    group.add(ground.build(materials, () => false), beds.build(materials, () => false));
+
+    group.add(instanced(new THREE.IcosahedronGeometry(0.05, 0), glow, coals, false));
+
+    const flameMesh = instanced(card(0.62, 0.95), flameMat, flames, false);
+    const smokeCard = new THREE.PlaneGeometry(1, 1);
+    smokeCard.setAttribute('phase', new THREE.InstancedBufferAttribute(new Float32Array(smoke.map((entry) => entry.phase)), 1));
+    const smokeMesh = instanced(smokeCard, smokeMat, smoke.map((entry) => entry.matrix), false);
+    for (const mesh of [flameMesh, smokeMesh]) {
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = false;
+      mesh.renderOrder = 3; // over the water
+    }
+    group.add(flameMesh, smokeMesh);
+    scene.add(group);
+    return { group, spots };
+  };
+
+  const { spots } = lay(getLayout().objects.filter((object) => object.type === 'hearth'));
+  let camp: (Laid & { power: number }) | null = null;
 
   const light = new THREE.PointLight('#ff9a4a', 0, 16, 1.6);
   scene.add(light);
   const day = new THREE.Color('#c4c0b8');
   const night = new THREE.Color('#2b2a30');
   return {
+    camp(at) {
+      if (camp) {
+        camp.group.removeFromParent();
+        camp.group.traverse((part) => {
+          if (part instanceof THREE.Mesh) part.geometry.dispose();
+          if (part instanceof THREE.InstancedMesh) part.dispose();
+        });
+        camp = null;
+      }
+      if (at) camp = { ...lay([{ id: 'camp', x: at.x, z: at.z }]), power: at.power };
+    },
     update(camera, daylight, time, playerIndoors) {
-      let nearest = spots[0];
-      for (const spot of spots) if (spot.distanceToSquared(camera.position) < nearest.distanceToSquared(camera.position)) nearest = spot;
+      let nearest = camp?.spots[0] ?? spots[0];
+      if (!camp) for (const spot of spots) if (spot.distanceToSquared(camera.position) < nearest.distanceToSquared(camera.position)) nearest = spot;
       const flicker = 0.88 + 0.08 * Math.sin(time * 11) + 0.06 * Math.sin(time * 23 + 1.3);
       light.position.set(nearest.x + Math.sin(time * 7) * 0.03, nearest.y + 0.55, nearest.z + Math.cos(time * 9) * 0.03);
-      light.intensity = Math.max((1 - daylight) * 26, playerIndoors ? 7 : 0) * flicker;
+      // A scene looks at skin close to, where the ordinary firelight is too red.
+      light.color.set(camp ? '#ffb880' : '#ff9a4a');
+      light.intensity = Math.max((1 - daylight) * 26, playerIndoors ? 7 : 0) * flicker * (camp?.power ?? 1);
       flameMat.uniforms.time.value = time;
       // Firelight looks pale at noon and strong after dark.
       flameMat.uniforms.power.value = 0.9 + (1 - daylight) * 0.25;

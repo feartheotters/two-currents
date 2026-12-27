@@ -45,6 +45,8 @@ export class SoundScape {
   private stride = 0;
   private foot = 1;
   private place: Place | null = null;
+  /** A staged scene's fire, heard instead of the nearest hearth. */
+  private camp: Place['fire'] = null;
   private surveyed = Infinity;
   muted = false;
 
@@ -181,6 +183,12 @@ export class SoundScape {
     if (kind === 'splash') this.play('boto_dive', { gain: 0.5, pan: 0, cut: 14000, echo: 0.1 }, 0.9);
   }
 
+  /** The player has just been put somewhere else. Listens afresh, with this fire nearby if there is one. */
+  moveTo(camp: Place['fire']): void {
+    this.camp = camp;
+    this.place = null;
+  }
+
   update(state: GameState, player: AgentState | null, now: Listening): void {
     const calls = now.calls.splice(0);
     const { context, outside, outsideGain } = this;
@@ -194,7 +202,7 @@ export class SoundScape {
       this.surveyed = 0;
       this.place = survey(body.x, body.z, level);
     }
-    const { place } = this;
+    const place = this.camp ? { ...this.place, fire: this.camp } : this.place;
 
     // The ear is where the person stands and faces the way the camera looks.
     const e = now.camera.matrixWorld.elements;
