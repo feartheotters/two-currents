@@ -42,6 +42,8 @@ export class Input {
   onPick: (x: number, y: number) => void = () => undefined;
   /** Called when the interact key is pressed. */
   onInteractKey: () => void = () => undefined;
+  /** Called when the change-weapon key is pressed. */
+  onWeaponKey: () => void = () => undefined;
   enabled = true;
 
   private readonly keys = new Set<string>();
@@ -51,6 +53,8 @@ export class Input {
   private sprintLatch = false;
   private pendingAffordance: InputIntent['affordance'] = null;
   private pendingInteract = false;
+  private pendingAttack = false;
+  private pendingWield: string | null | undefined;
 
   constructor(private readonly element: HTMLElement) {
     element.addEventListener('pointerdown', this.onDown);
@@ -131,6 +135,8 @@ export class Input {
       event.preventDefault();
     }
     if (event.code === 'KeyE' && !event.repeat) this.onInteractKey();
+    if (event.code === 'KeyF' && !event.repeat) this.pendingAttack = true;
+    if (event.code === 'KeyR' && !event.repeat) this.onWeaponKey();
   };
 
   private axis(negative: string[], positive: string[]): number {
@@ -144,6 +150,15 @@ export class Input {
   pressJump(): void {
     this.jumpQueued = true;
     this.jumpHoldUntil = performance.now() + 260;
+  }
+
+  pressAttack(): void {
+    this.pendingAttack = true;
+  }
+
+  /** Takes a weapon in hand, or puts it away with null. */
+  wield(weaponId: string | null): void {
+    this.pendingWield = weaponId;
   }
 
   toggleSprint(): boolean {
@@ -187,7 +202,11 @@ export class Input {
       interact: this.pendingInteract,
       focus: focusId,
       affordance: this.pendingAffordance,
+      attack: this.enabled && this.pendingAttack,
     };
+    if (this.pendingWield !== undefined) intent.wield = this.pendingWield;
+    this.pendingAttack = false;
+    this.pendingWield = undefined;
     this.jumpQueued = false;
     this.pendingInteract = false;
     this.pendingAffordance = null;

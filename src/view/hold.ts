@@ -176,6 +176,11 @@ export class Holder {
 
   /* ----------------------- Things in the hand ---------------------- */
 
+  /** Where a joint is in the world right now. */
+  joint(name: string): THREE.Vector3 {
+    return place(this.bone(name));
+  }
+
   /** A direction given as the body's own left, up and front. For poses worked out elsewhere. */
   direction(left: number, up: number, front: number): THREE.Vector3 {
     return this.own(left, up, front);
@@ -293,6 +298,8 @@ export class Holder {
 
   private curl(side: Side, curl: THREE.Vector3, grip: number, share: number): void {
     for (const finger of FINGERS) {
+      // A closed fist keeps the thumb where the animation has it, folded in.
+      if (finger === 'thumb' && grip > 1) continue;
       for (const joint of [1, 2, 3]) {
         const name = `${finger}_0${joint}_${side}`;
         const bone = this.bone(name);

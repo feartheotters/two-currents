@@ -3,17 +3,20 @@
 /*  line, caimans float or lie in the sun, howlers sit in real trees   */
 /*  and call at dawn, macaws flap and glide in pairs, morphos drift    */
 /*  over the ridge, and a jaguar sleeps by day and walks from dusk.    */
-/*  They are scenery: nothing here changes the sim.                    */
+/*  Left alone they are scenery, and move themselves. Once one is      */
+/*  attacked, the sim says where it is and this only draws it.         */
 /* ================================================================== */
 
 import * as THREE from 'three';
 import { ANIMALS, BASKING, ROOF_MACAWS, type AnimalDef } from '../data/species';
 import { CLOCK } from '../data/rules';
 import type { Call, VoiceId } from '../data/sounds';
+import type { Quarry } from '../data/weapons';
+import type { Sighting } from '../sim/combat';
 import { findBuilding } from '../sim/layout';
 import { playerAgent } from '../sim/state';
 import { groundHeight } from '../sim/terrain';
-import type { GameState } from '../sim/types';
+import type { AnimalRecord, GameState } from '../sim/types';
 import { waterLevelAt } from '../sim/water';
 import { animalMaterial, reach, Rig, tip, type AnimalModel, type Side } from './animals';
 import type { Assets } from './assets';
@@ -29,6 +32,8 @@ export interface Fauna {
   calls: Call[];
   /** Rings on the water. The fish add theirs to the same set. */
   ripples: Ripples;
+  /** The living, calm animals close enough to the player to be hunted, and where they are. */
+  sightings(state: GameState): Sighting[];
   update(state: GameState, time: number, hour: number, eye: THREE.Vector3): void;
 }
 
@@ -42,11 +47,15 @@ interface Moment {
   /** The canoe the dolphins have come to, and the way it is heading. */
   escort: { x: number; z: number; heading: number } | null;
   ripples: Ripples;
+  /** This animal after someone has attacked it, and the clock its times are in. Null while it is calm. */
+  hunted: AnimalRecord | null;
+  seconds: number;
   /** Makes a sound where the animal is. */
   call(voice: VoiceId, at: THREE.Vector3): void;
 }
 
 interface Animal {
+  id: string;
   model: AnimalModel;
   rig: Rig;
   /** Poses the animal. Returns false when it is out of sight for its own reasons. */
@@ -59,6 +68,8 @@ interface Animal {
 const SEEN = 150;
 /** Close enough for their shadow to matter. */
 const SHADED = 42;
+/** Close enough to the player to be shot at. */
+const HUNTED = 48;
 
 const { sin, cos, PI, max, min } = Math;
 const smooth = (a: number, b: number, x: number): number => {
@@ -93,6 +104,121 @@ function glance(root: THREE.Object3D, head: number, person: THREE.Vector3 | null
   const yaw = Math.atan2(sin(Math.atan2(dx, dz) - root.rotation.y), cos(Math.atan2(dx, dz) - root.rotation.y));
   const keen = smooth(range, range * 0.7, away) * smooth(2.6, 1.9, Math.abs(yaw));
   return { yaw: THREE.MathUtils.clamp(yaw, -1.1, 1.1) * keen, pitch: THREE.MathUtils.clamp(-Math.atan2(dy, away), -0.6, 0.6) * keen, keen };
+}
+
+/* ----------------------------- When hunted ------------------------- */
+
+/** Up and back once, `length` seconds long, from the moment something happened. */
+const since = (now: number, at: number, length: number): number => (now < at || now > at + length ? 0 : sin(((now - at) / length) * PI));
+
+/** How far each lies above where the sim puts it, and how far over it has rolled. */
+const DEAD: Record<AnimalModel, { lift: number; roll: number }> = {
+  jaguar: { lift: 0.19, roll: 1.5 },
+  caiman: { lift: 0.06, roll: 2.9 },
+  howler: { lift: 0.16, roll: 1.45 },
+  otter: { lift: 0.08, roll: 2.6 },
+  boto: { lift: 0.0, roll: 1.9 },
+  macaw: { lift: 0.07, roll: 2.7 },
+  macaw_perched: { lift: 0.07, roll: 2.7 },
+};
+
+function lifeless(model: AnimalModel, rig: Rig, animal: AnimalRecord, seconds: number): boolean {
+  const { lift, roll } = DEAD[model];
+  const over = smooth(0, 0.7, seconds - animal.since);
+  rig.root.position.set(animal.x, animal.y + lift * over, animal.z);
+  rig.root.rotation.set(0, animal.yaw, roll * over);
+  const limp = (name: string, x: number, y = 0, z = 0) => rig.turn(name, x * over, y * over, z * over);
+  // Heads hang toward the ground, whichever way up the body is.
+  const hang = cos(roll);
+  limp('neck', 0.3 * hang, 0.2);
+  limp('head', 0.25 * hang, 0.1);
+  limp('jaw', 0.25);
+  limp('tail1', 0.15, 0.2);
+  limp('tail2', 0.1, 0.2);
+  for (const tag of ['l', 'r'] as const) {
+    const side = tag === 'l' ? 1 : -1;
+    limp(`arm_${tag}`, -0.35 - 0.2 * side);
+    limp(`fore_${tag}`, 0.3);
+    limp(`thigh_${tag}`, 0.35 - 0.2 * side);
+    limp(`shin_${tag}`, 0.2);
+    limp(`wing_${tag}`, 0, 0.5 * side, 0.3 * side);
+    limp(`elbow_${tag}`, 0, 0, -0.5 * side);
+  }
+  return true;
+}
+
+/** Swimming for its life, along the bottom. */
+function bolt(model: 'otter' | 'boto', rig: Rig, animal: AnimalRecord, time: number): boolean {
+  rig.root.position.set(animal.x, animal.y, animal.z);
+  rig.root.rotation.set(0.15, animal.yaw, 0);
+  const beat = (lag: number) => sin(time * 13 - lag);
+  if (model === 'boto') {
+    rig.turn('spine', beat(0) * 0.1);
+    rig.turn('tail1', beat(0.7) * 0.2);
+    rig.turn('tail2', beat(1.4) * 0.28);
+    rig.turn('fluke', beat(2.2) * 0.45);
+  } else {
+    rig.turn('spine', beat(0) * 0.16);
+    rig.turn('hips', beat(0.9) * 0.2);
+    ['tail1', 'tail2', 'tail3'].forEach((name, i) => rig.turn(name, beat(1.8 + i * 0.8) * 0.3));
+  }
+  return true;
+}
+
+/** Up on its legs or swimming hard, tail lashing, and a snap of the jaws when it bites. */
+function lunging(rig: Rig, animal: AnimalRecord, now: Moment): boolean {
+  const { time, seconds, level } = now;
+  const bite = since(seconds, animal.biteAt, 0.55);
+  const afloat = level - groundHeight(animal.x, animal.z) > 0.3;
+  const [fx, fz] = [sin(animal.yaw), cos(animal.yaw)];
+  const lunge = bite * 0.2;
+  rig.root.position.set(animal.x + fx * lunge, animal.y + (afloat ? 0 : 0.07) + bite * 0.12, animal.z + fz * lunge);
+  const slope = afloat ? 0 : -Math.atan2(groundHeight(animal.x + fx, animal.z + fz) - groundHeight(animal.x - fx, animal.z - fz), 2);
+  rig.root.rotation.set(slope - bite * 0.18, animal.yaw + 0.07 * sin(time * 9), 0);
+  const lash = (lag: number, size: number) => sin(time * 9 - lag) * size;
+  rig.turn('hips', 0, lash(0.6, 0.14));
+  rig.turn('tail1', 0, lash(1.3, 0.22));
+  rig.turn('tail2', 0, lash(2.0, 0.3));
+  rig.turn('tail3', 0, lash(2.7, 0.36));
+  rig.turn('tail4', 0, lash(3.4, 0.4));
+  rig.turn('neck', -bite * 0.2, lash(0, -0.08));
+  rig.turn('head', -0.12 - bite * 0.25);
+  // Open on the way in, shut at the end of it.
+  rig.turn('jaw', 0.25 + 0.55 * bite);
+  for (const tag of ['l', 'r'] as const) {
+    const step = sin(time * 9 + (tag === 'l' ? 0 : PI));
+    rig.turn(`arm_${tag}`, afloat ? 0.5 : step * 0.5, 0, 0);
+    rig.turn(`thigh_${tag}`, afloat ? 0.5 : -step * 0.5, 0, 0);
+  }
+  return true;
+}
+
+/** Wings going as hard as they can. */
+function flush(rig: Rig, animal: AnimalRecord, time: number): boolean {
+  const beat = time * 21;
+  const flap = sin(beat);
+  rig.root.position.set(animal.x, animal.y - flap * 0.05, animal.z);
+  rig.root.rotation.set(-0.35, animal.yaw, 0.2 * sin(time * 3));
+  const fold = max(0, cos(beat)) * 0.5;
+  rig.turnPair('wing', 0, fold * 0.35, 0.12 + 0.85 * flap);
+  rig.turnPair('elbow', 0, -fold * 0.3, -fold * 0.75);
+  rig.turnPair('tip', 0, fold * 0.8, 0.45 * sin(beat - 1.3));
+  return true;
+}
+
+/** Draws an attacked animal. The jaguar has its own way of running, so it is not here. */
+function drawHunted(model: AnimalModel, rig: Rig, animal: AnimalRecord, now: Moment, live: (now: Moment) => boolean): boolean {
+  if (animal.mode === 'gone') return false;
+  if (animal.mode === 'down') return lifeless(model, rig, animal, now.seconds);
+  if (model === 'jaguar') return live(now);
+  if (model === 'caiman') return lunging(rig, animal, now);
+  if (model === 'macaw') return flush(rig, animal, now.time);
+  if (model === 'macaw_perched') {
+    rig.root.position.set(animal.x, animal.y, animal.z);
+    rig.root.rotation.set(0, animal.yaw, 0.25 * sin(now.time * 19));
+    return true;
+  }
+  return model === 'howler' ? live(now) : bolt(model, rig, animal, now.time);
 }
 
 /* ------------------------------- Boto ------------------------------ */
@@ -282,9 +408,9 @@ function basker(rig: Rig, spot: { x: number; z: number }, seed: number, dawn: nu
 function howler(rig: Rig, seat: { at: THREE.Vector3; along: number }, seed: number): Animal['live'] {
   const [roars, deep] = [onset(), chance(seed + 4) > 0.45];
   const facing = seat.along + (chance(seed) > 0.5 ? PI / 2 : -PI / 2) + (chance(seed + 1) - 0.5) * 0.5;
-  rig.root.position.copy(seat.at);
-  rig.root.rotation.set(0.04, facing, 0);
   return ({ time, hour, person, call }) => {
+    rig.root.position.copy(seat.at);
+    rig.root.rotation.set(0.04, facing, 0);
     // The whole troop calls together at first light and again before dusk.
     const chorus = (hour > 5.3 && hour < 7.4) || (hour > 16.6 && hour < 17.8);
     const howl = chorus ? now_and_then(time + seed * 0.35, 13, 7.5) : 0;
@@ -370,12 +496,16 @@ const GAIT = { down: 0.64, stride: 0.66, lift: 0.075, speed: 0.92, start: { hind
 /** How far it sinks to lie down. */
 const LIE = 0.315;
 
+/** At a gallop the hind feet push off together, then the forefeet land. */
+const GALLOP = { down: 0.36, stride: 0.86, lift: 0.2, start: { hind_l: 0, hind_r: 0.09, fore_l: 0.46, fore_r: 0.56 } } as const;
+type Gait = typeof GAIT | typeof GALLOP;
+
 /** Where a paw is at a moment of the stride, and how far through its push it is. */
-function pawAt(phase: number): Side & { push: number; swing: number } {
+function pawAt(phase: number, { down, stride, lift }: Gait): Side & { push: number; swing: number } {
   const p = THREE.MathUtils.euclideanModulo(phase, 1);
-  if (p < GAIT.down) return { y: 0, z: GAIT.stride * (0.5 - p / GAIT.down), push: p / GAIT.down, swing: 0 };
-  const s = (p - GAIT.down) / (1 - GAIT.down);
-  return { y: GAIT.lift * sin(s * PI), z: GAIT.stride * (-0.5 + smooth(0, 1, s)), push: 1 - s, swing: sin(s * PI) };
+  if (p < down) return { y: 0, z: stride * (0.5 - p / down), push: p / down, swing: 0 };
+  const s = (p - down) / (1 - down);
+  return { y: lift * sin(s * PI), z: stride * (-0.5 + smooth(0, 1, s)), push: 1 - s, swing: sin(s * PI) };
 }
 
 function jaguar(rig: Rig, route: Route): Animal['live'] {
@@ -386,32 +516,41 @@ function jaguar(rig: Rig, route: Route): Animal['live'] {
   let last = 0;
   let up = -1;
   const [calls, warns] = [onset(), onset()];
-  return ({ time, hour, person, call }) => {
+  const was = { x: 0, z: 0 };
+  let pace = 0;
+  return ({ time, hour, person, call, hunted, seconds }) => {
     const active = hour > CLOCK.sunset - 1.2 || hour < CLOCK.sunrise + 0.4;
     const step = min(0.1, max(0, time - last));
     last = time;
     // It stops and looks when somebody is near, then goes on its way.
     const seen = glance(rig.root, 0.8, person, 16);
     if (up < 0) up = active ? 1 : 0;
-    up = THREE.MathUtils.clamp(up + (active ? step : -step) * 0.4, 0, 1);
+    up = hunted ? min(1, up + step * 3) : THREE.MathUtils.clamp(up + (active ? step : -step) * 0.4, 0, 1);
     const stand = smooth(0, 1, up);
-    const going = up >= 1 ? 1 - smooth(0.4, 0.9, seen.keen) * 0.94 : 0;
-    walked += step * GAIT.speed * going;
-    const at = route.at(walked);
-    const stridePhase = (walked / GAIT.stride) * GAIT.down;
+    const ran = hunted ? min(0.5, Math.hypot(hunted.x - was.x, hunted.z - was.z)) : 0;
+    if (hunted) Object.assign(was, { x: hunted.x, z: hunted.z });
+    // Eased, because the screen may draw more often than the animal moves.
+    pace += ((step > 0 ? ran / step : 0) - pace) * min(1, step * 9);
+    const going = hunted ? smooth(0.2, 1.5, pace) : up >= 1 ? 1 - smooth(0.4, 0.9, seen.keen) * 0.94 : 0;
+    walked += hunted ? ran : step * GAIT.speed * going;
+    const at = hunted ? { x: hunted.x, z: hunted.z, heading: hunted.yaw, turn: 0 } : route.at(walked);
+    const way: Gait = hunted ? GALLOP : GAIT;
+    const stridePhase = (walked / way.stride) * way.down;
+    const bite = hunted ? since(seconds, hunted.biteAt, 0.5) : 0;
     const [fx, fz] = [sin(at.heading), cos(at.heading)];
     const y = groundHeight(at.x, at.z);
     const pitch = -Math.atan2(groundHeight(at.x + fx * 0.45, at.z + fz * 0.45) - groundHeight(at.x - fx * 0.45, at.z - fz * 0.45), 0.9);
     const down = LIE * (1 - stand);
     const gait = smooth(0, 0.2, going);
-    rig.root.position.set(at.x, y - down + 0.010 * sin(stridePhase * 4 * PI) * gait, at.z);
-    rig.root.rotation.set(pitch - (1 - stand) * 0.05, at.heading, 0);
+    rig.root.position.set(at.x, y - down + 0.010 * sin(stridePhase * 4 * PI) * gait + (hunted ? 0.05 * gait * (1 + sin(stridePhase * 2 * PI)) : 0) + bite * 0.16, at.z);
+    rig.root.rotation.set(pitch - (1 - stand) * 0.05 + (hunted ? 0.1 * sin(stridePhase * 2 * PI + 1) * gait : 0) - bite * 0.42, at.heading, 0);
+    if (bite > 0) rig.root.position.add(new THREE.Vector3(fx, 0, fz).multiplyScalar(bite * 0.15));
     for (const tag of ['l', 'r'] as const) {
       const still = tag === 'l' ? 0.05 : -0.04;
-      const front = pawAt(stridePhase + GAIT.start[`fore_${tag}`]);
-      const back = pawAt(stridePhase + GAIT.start[`hind_${tag}`]);
+      const front = pawAt(stridePhase + way.start[`fore_${tag}`], way);
+      const back = pawAt(stridePhase + way.start[`hind_${tag}`], way);
       // Lying down, the forepaws rest in front and the hind feet tuck in beside the belly.
-      const goal = { y: hand.y + down + front.y * gait, z: hand.z + (1 - stand) * 0.20 + (front.z * gait + still * (1 - gait)) * stand };
+      const goal = { y: hand.y + down + front.y * gait, z: hand.z + bite * 0.35 + (1 - stand) * 0.20 + (front.z * gait + still * (1 - gait)) * stand };
       const bend = reach(arm, fore, hand, goal);
       rig.turn(`arm_${tag}`, bend.upper);
       rig.turn(`fore_${tag}`, bend.lower);
@@ -433,7 +572,7 @@ function jaguar(rig: Rig, route: Route): Animal['live'] {
     const sawing = up >= 1 && seen.keen < 0.1 ? now_and_then(time, 52, 4.3) : 0;
     if (calls(sawing > 0 && into(time, 52) < 0.5)) call('jaguar_saw', rig.root.position);
     if (warns(seen.keen > 0.7)) call('jaguar_growl', rig.root.position);
-    rig.turn('jaw', 0.16 * sawing * (0.6 + 0.4 * sin(time * 12)) + 0.10 * smooth(0.6, 1, seen.keen));
+    rig.turn('jaw', 0.16 * sawing * (0.6 + 0.4 * sin(time * 12)) + (hunted ? 0.22 + bite * 0.45 : 0.10 * smooth(0.6, 1, seen.keen)));
     const doze = (1 - stand) * (1 - seen.keen);
     rig.turn('neck', 0.10 * gait + doze * (0.12 + 0.05 * drift(time * 0.2, 1)) + seen.pitch * 0.4, seen.yaw * 0.45 - sway * 0.03 + drift(time * 0.4, 3) * 0.25 * (1 - seen.keen));
     rig.turn('head', -0.06 * gait + 0.02 * sin(stridePhase * 4 * PI) * gait + seen.pitch * 0.5, seen.yaw * 0.5 + drift(time * 0.55, 6) * 0.3 * (1 - seen.keen));
@@ -507,12 +646,15 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
   const material = animalMaterial(assets);
   const ripples = new Ripples(scene);
   const animals: Animal[] = [];
+  const counts = new Map<AnimalModel, number>();
   const add = (model: AnimalModel, bring: (rig: Rig) => Animal['live'] | null): void => {
     const rig = new Rig(assets, model, material);
     const live = bring(rig);
     if (!live) return;
     scene.add(rig.root);
-    animals.push({ model, rig, live, carries: model === 'howler' || model === 'jaguar' });
+    const place = (counts.get(model) ?? 0) + 1;
+    counts.set(model, place);
+    animals.push({ id: `${model}_${place}`, model, rig, live, carries: model === 'howler' || model === 'jaguar' });
   };
   const dawn = waterLevelAt(CLOCK.sunrise);
 
@@ -553,6 +695,15 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
     rigs: animals,
     calls,
     ripples,
+    sightings(state) {
+      const player = playerAgent(state);
+      if (!player) return [];
+      return animals.flatMap(({ id, model, rig: { root } }) => {
+        const { x, y, z } = root.position;
+        const species: Quarry = model === 'macaw_perched' ? 'macaw' : model;
+        return root.visible && Math.hypot(x - player.body.x, z - player.body.z) < HUNTED ? [{ id, species, x, y, z, yaw: root.rotation.y }] : [];
+      });
+    },
     update(state, time, hour, eye) {
       const player = playerAgent(state);
       if (player) {
@@ -562,9 +713,16 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
       }
       const called = player !== null && player.body.mode === 'canoe' && (state.flags.boto_until ?? 0) > state.clock.seconds;
       const escort = called && player ? { x: player.body.x, z: player.body.z, heading } : null;
-      const now: Moment = { time, hour, level: state.world.waterLevel, person: player ? person : null, escort, ripples, call };
-      for (const { model, rig, live, carries } of animals) {
+      const now: Moment = { time, hour, level: state.world.waterLevel, person: player ? person : null, escort, ripples, call, hunted: null, seconds: state.clock.seconds };
+      for (const { id, model, rig, live, carries } of animals) {
         const { root } = rig;
+        const record = state.combat.animals[id];
+        now.hunted = record && record.mode !== 'calm' ? record : null;
+        if (now.hunted) {
+          root.visible = Math.hypot(now.hunted.x - eye.x, now.hunted.z - eye.z) < SEEN && drawHunted(model, rig, now.hunted, now, live);
+          rig.shadow = root.visible;
+          continue;
+        }
         // Judged by where it was last frame. An animal does not cross the haze in one.
         const away = root.position.distanceTo(eye);
         // Dolphins that have been called come from wherever they are.

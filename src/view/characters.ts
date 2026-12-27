@@ -13,6 +13,8 @@ import type { BodyPart, Hold } from '../sim/scenes';
 import type { AgentState, CharId, GameState, Variant } from '../sim/types';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
+import { Fighting } from './fighting';
+import type { Materials } from './materials';
 
 interface Avatar {
   character: Character;
@@ -21,6 +23,7 @@ interface Avatar {
   sinceUpdate: number;
   near: boolean;
   face: FaceMotion;
+  fighting: Fighting | null;
 }
 
 const SEATED_DROP: Partial<Record<AgentState['anim'], number>> = { paddle: 0.2 };
@@ -47,7 +50,8 @@ export class CharacterLayer {
   private readonly metrics = new Map<Variant, BodyMetrics>();
   private fullDetail = true;
 
-  constructor(private readonly scene: THREE.Scene) {}
+  /** Without materials nobody carries or uses a weapon. */
+  constructor(private readonly scene: THREE.Scene, private readonly materials: Materials | null = null) {}
 
   /** Tries out proportions on everyone with this body. Null goes back to data/bodies.ts. Not saved. */
   setMetrics(variant: Variant, metrics: BodyMetrics | null): void {
@@ -109,7 +113,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -158,6 +162,7 @@ export class CharacterLayer {
         // A second is enough for the last animation to have faded out.
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (staged) character.root.updateMatrixWorld(true);
+        else avatar.fighting?.update(state, agent, avatar.sinceUpdate);
         avatar.sinceUpdate = 0;
       }
       if (visible && near) {

@@ -18,6 +18,7 @@ import { createSettlements, type Settlements } from './buildings';
 import { createFlora, type Flora } from './flora';
 import { createFauna, type Fauna } from './fauna';
 import { createFinds } from './finds';
+import { Shots } from './shots';
 import { createFish, type Fish } from './fish';
 import { createWonders } from './wonders';
 
@@ -87,7 +88,8 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
   });
   const finds = createFinds(scene, settlements.materials);
   const wonders = createWonders(scene);
-  const characters = new CharacterLayer(scene);
+  const characters = new CharacterLayer(scene, settlements.materials);
+  const shots = new Shots(scene);
 
   let jump = false;
   let fire: { spot: THREE.Vector3; power: number } | null = null;
@@ -118,6 +120,7 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
       fish.update(state, time, dt, rig.camera.position);
       fauna.update(state, time, hour, rig.camera.position);
       characters.update(state, rig.camera, dt);
+      shots.update(state);
       renderer.render(scene, rig.camera);
     },
     camp(at) {
