@@ -30,6 +30,7 @@ import { browserStorage, loadGame, saveGame, LATEST_KEY } from '../sim/save';
 import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isChoiceBeat, skipScene, type SceneRunner } from '../sim/scenes';
 import { companionAgent, createInitialState, playerAgent, standingHeight, startGame } from '../sim/state';
 import { flagKey, partnerOf } from '../sim/stats';
+import { offerFor, waresOf } from '../sim/temperament';
 import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
 import { createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World } from '../sim/world';
 import type { BodyMetrics } from '../data/bodies';
@@ -335,6 +336,19 @@ function watchGraphics(live: Game, dt: number): void {
 
 /* ------------------------------- Wheel ----------------------------- */
 
+/** What someone has to trade, and what they would give for each thing in the pack. */
+function barterSheet(current: GameState, npcId: string): { title: string; choices: Array<{ id: string; label: string }> } {
+  const name = current.agents[npcId]?.name ?? '';
+  const wares = waresOf(current, npcId).map((item) => item.name).join(', ');
+  const title = (wares ? UI.carriesNow : UI.carriesNothing).replace('{name}', name).replace('{wares}', wares);
+  const choices = askChoices(current, 'barter', 'item').map(({ id, label }) => {
+    const item = findItem(id);
+    const got = item && offerFor(current, npcId, item);
+    return { id, label: `${label} → ${got ? got.name : UI.tooLittle}` };
+  });
+  return { title, choices };
+}
+
 function openWheel(target: Target): void {
   const current = state();
   const player = current ? playerAgent(current) : null;
@@ -427,7 +441,8 @@ export const actions = {
     sound.cue('ui');
     if (definition.ask) {
       const title = definition.ask === 'meaning' ? UI.whatMeaning : UI.whichItem;
-      useUi.setState({ wheel: { ...wheel, ask: { affordanceId, title, choices: askChoices(current, affordanceId, definition.ask) } } });
+      const sheet = affordanceId === 'barter' ? barterSheet(current, wheel.targetId) : { title, choices: askChoices(current, affordanceId, definition.ask) };
+      useUi.setState({ wheel: { ...wheel, ask: { affordanceId, ...sheet } } });
       return;
     }
     game.input.chooseAffordance(wheel.targetId, affordanceId);
