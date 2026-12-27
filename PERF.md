@@ -43,9 +43,25 @@ What this does not show
 
 The same limit applies as before: the screen caps the game at 60, so this shows it keeps up, not how much is left over.
 
-### Phone, with everyone realistic: UNMEASURED
+### Phone, with everyone realistic: measured 26 December 2026
 
-Waiting for a capture on the same phone.
+- Same phone and viewer as above
+- Bodies: everyone realistic, full detail on
+- Capture version 3: 80 seconds, pier included
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | 17 | 17 | 4 / 5 | 68 (91) | 546k (627k) | 17 (3) |
+| Sprint the same loop | 17 | 17 | 4 / 5 | 43 (110) | 477k (780k) | 17 (3) |
+| Enter a longhouse and look around | 17 | 17 | 4 / 5 | 61 (99) | 552k (750k) | 17 (6) |
+| Turn on the spot in the middle of the pier | 17 | 17 | 4 / 5 | 51 (113) | 408k (904k) | 17 (8) |
+| Whole capture | 17 | 17 | 4 / 5 | 53 (113) | 522k (904k) | 17 (8) |
+
+4,796 frames in 80 seconds, which is 59.9 fps. In that build the face shapes were empty by mistake (see HANDOFF.md, "Faces"), so it did not yet pay for them.
+
+### Phone, with moving faces: UNMEASURED
+
+Waiting for a capture on the same phone. The route has no conversations, so the conversation close-up is not part of it.
 
 | Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
 |---|---|---|---|---|---|---|
@@ -103,6 +119,17 @@ These frame times say nothing about a real phone or PC. They are here to compare
 | Enter a longhouse and look around | 350 | 467 | 3.8 / 5.6 | 39 (86) | 436k (595k) | 17 (1) |
 | Whole capture | 367 | 467 | 3.8 / 6.9 | 54 (86) | 496k (595k) | 17 (3) |
 
+### Moving faces against the build before them, 390 x 844
+
+The four-leg route, twice each, alternating. Frames drawn in 80 seconds, so more is better.
+
+| Build | First run | Second run | Most triangles |
+|---|---|---|---|
+| Before, faces still | 166 | 179 | 779k |
+| Now, faces moving | 194 | 196 | 706k |
+
+No slower. The difference is within what this machine varies by on its own.
+
 ### Everyone realistic, 390 x 844
 
 The four-leg route, run back to back. "Off" draws the crowd version of everyone, even up close.
@@ -142,7 +169,7 @@ He costs about 17k triangles more and the same number of draw calls. The frame t
 
 ## What the numbers say
 
-- With Kauê realistic, the game holds 60 fps on the phone tested, pier included. With everyone realistic it is not measured there yet, but on the same route it draws no more than that build did.
+- With everyone realistic, the game holds 60 fps on the phone tested, pier included. With moving faces it is not measured there yet.
 - Our own code takes about 4 ms of the 16.7 ms a frame allows on that phone, and about 5 ms on the 2-core test machine. If a device struggles, look at the drawing first.
 - The heaviest views found are from the middle of the pier: up to 149 draw calls looking one way, and 911k triangles looking another. That came from a sweep of ten places in six directions.
 - The scripted capture uses the plaza of Itá-Mirim. The brief asked for the densest "downtown" view and a building to enter. The plaza is the closest match with both. A fourth leg turns on the spot in the middle of the pier, the heaviest place found.

@@ -45,12 +45,16 @@ What `gen_bodies.py` does
 - Builds in a cotton underlayer: a brief, and a breast band on `fem`. The band is laid over the chest as one smooth surface, so it does not trace the body. MPFB's anatomical geometry is removed. There is no switch for any of this, and the script refuses to export if the cloth did not find its place.
 - Adds the hairstyles. The bun is the ponytail with its tail replaced by a coil. The long hair is shortened to end above the waist.
 - Stores the three face shapes in `FACES` as shape keys. `face_mask` keeps them to the front of the face.
+- Stores the four moving shapes in `EXPRESSIONS` the same way: blink, open, round, smile. The mouth is set to talking strength. At full strength the gums come through the chin.
+- Keeps only the front faces of the front teeth.
 - Works out the normal, cavity and roughness maps from the skin photograph.
 
 What `npm run bodies` (`scripts/packBodies.mjs`) does
 
 - Merges the materials into two, and puts all hair on one grey sheet.
 - Evens out broad light and dark in the skin and hair photographs, and blanks any part of the skin sheet the mesh does not use.
+- Paints the lining of the mouth and the teeth in shade.
+- Reads each file back after writing it, and stops if a face shape came out empty.
 - Solves for the fixed turns that let `fem` play `masc`'s clips, and prints how closely they fit.
 - Drops the fingers from the greeting clip, so it is an open hand and not a thumbs-up.
 

@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 84 unit tests (Vitest, headless, no browser needed)
+npm test             # 100 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + single-file build at dist/index.html
 ```
@@ -178,7 +178,7 @@ Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'`. `c
 
 Everyone is realistic: both lovers and all fifteen residents. The mannequins are gone from the game. They are in the git history up to commit `ac78162`.
 
-Files, 4.45 MB inside the page
+Files, 4.68 MB inside the page
 
 - `src/assets/models/masc.glb` and `fem.glb`: skeleton, near and far meshes, face shapes. All 22 clips are in `masc.glb`.
 - `src/assets/bodies/`: per body, a colour, normal and packed map, plus colour and normal for an older skin. One hair sheet, `hair.webp`, serves both bodies.
@@ -192,7 +192,7 @@ How a person is drawn
 
 | | Near | Far |
 |---|---|---|
-| Triangles, body | 27k | 7.5k |
+| Triangles, body with teeth | 29k | 7.5k |
 | Triangles, hair with brows and lashes | 1.6k to 4.7k | 0.7k to 2.2k |
 
 Faces
@@ -200,7 +200,23 @@ Faces
 - `src/data/features.ts`: each person is a blend of `broad`, `narrow` and `old`, plus `grey` hair. It is not in the save, so old saves pick up any change.
 - From `old: 0.6` up, a person also gets the older skin. Today that is the three elders.
 - Ids that are not in the table get a stable face of their own.
-- Only the front of the face moves, so every hairstyle still fits. Far versions all share one face.
+- Only the front of the face moves for these, so every hairstyle still fits. Far versions all share one still face.
+- Commit `9471c74` shipped these shapes empty: glTF-Transform 4 writes sparse normalized values as zeros, so everyone had the same face. They are now written as plain integers. The packer reads its own file back and stops if a shape is empty, and a test measures them.
+
+Moving faces (`src/view/faceMotion.ts`)
+
+- Four more shapes: `blink`, `open`, `round`, `smile`. Teeth sit behind the lips, and the inside of the mouth is painted dark.
+- Blinks come about every four seconds, irregular and different for each person, and carry on during scenes.
+- Mouths follow the words in the speech bubble, letter by letter: open on a, round on o and u, shut on m, b and p, resting at commas and full stops. A long line is sped up to fit its bubble.
+- Two residents chatting with nothing on screen take turns.
+- A line's `mood` sets how much of a smile goes with it. Sleeping people, and a resting player, close their eyes.
+- It is worked out from the state and the clock each frame, for people in full detail only. Nothing is saved.
+
+The close-up (`src/app/talkCamera.ts`)
+
+- When the player greets, chats, asks or gives, the camera eases in on the person answering, and back when they finish. From the normal camera on a phone, a face is about 15 pixels tall, too small to see any of the above.
+- Walking or looking around ends it at once. People who call out in passing do not trigger it. It skips itself if a wall is in the way on both sides.
+- Numbers are in `CAMERA.talk` in `src/data/rules.ts`.
 
 Hair
 
@@ -328,21 +344,22 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## Budgets, as measured
 
-- Shipped build: 9.28 MB single file (limit 10 MB). People are 4.45 MB of it. The 0.7 MB left will not hold much new art. The clips' JSON (about 0.5 MB) is the first thing to pack tighter.
+- Shipped build: 9.52 MB single file (limit 10 MB). People are 4.68 MB of it. The 0.5 MB left will not hold much new art. The clips' JSON (about 0.5 MB) is the first thing to pack tighter.
 - Draw calls: 25 to 149 in the views tested (limit 400). PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate: 59.9 fps over the 80-second capture on an iPhone, pier included, with Kauê realistic and everyone else a mannequin. Not yet measured with everyone realistic, or on a desktop graphics card. See PERF.md.
+- Frame rate: 59.9 fps over the 80-second capture on an iPhone, pier included, with everyone realistic. Not yet measured with moving faces, or on a desktop graphics card. See PERF.md.
 
 ## What was checked, and how
 
-- 84 unit tests pass. They cover body metrics, garment fit, both bodies and their clips, faces, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 100 unit tests pass. They cover body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
 - Not checked: frame rate on a desktop graphics card, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
 
 ## Known gaps
 
-- No facial animation: eyes do not blink and mouths do not move.
+- Eyes blink but do not look around. Faces do not show anger, fear or surprise.
+- The player's own lips stay shut in a conversation: they have no lines.
 - Men share one build and women share another. They differ in face, hair, skin and height only.
 - Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
 - Flora and buildings are procedural low-poly, not scanned assets. Only ground, thatch, bark and planks use PBR scans.

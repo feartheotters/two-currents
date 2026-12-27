@@ -37,8 +37,8 @@ const JUMPS: Partial<Record<SegmentId, { x: number; z: number }>> = { pier: { x:
 
 export interface CaptureResult {
   kind: 'two-currents-perf-capture';
-  /** 1: mannequins, three legs. 2: realistic Kauê, pier leg added. 3: everyone realistic. */
-  version: 3;
+  /** 1: mannequins, three legs. 2: realistic Kauê, pier leg added. 3: everyone realistic. 4: faces blink and talk. */
+  version: 4;
   /** False if the crowd version was used for everyone, even up close. */
   fullDetail: boolean;
   seed: number;
@@ -121,6 +121,6 @@ export class Capture {
   result(device: DeviceInfo, heap: number | null, fullDetail: boolean): CaptureResult {
     const segments = SEGMENTS.map((segment) => summarise(segment.name, this.samples.get(segment.id) ?? []));
     const all = SEGMENTS.flatMap((segment) => this.samples.get(segment.id) ?? []);
-    return { kind: 'two-currents-perf-capture', version: 3, fullDetail, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
+    return { kind: 'two-currents-perf-capture', version: 4, fullDetail, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
   }
 }

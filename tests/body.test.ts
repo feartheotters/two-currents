@@ -82,8 +82,10 @@ describe('body metrics', () => {
         const { geometry, joints } = template(variant, target);
         const got = measureBody(geometry, joints);
         for (const key of METRIC_KEYS) expect(Math.abs(got[key] / target[key] - 1), `${variant} ${JSON.stringify(ask)} ${key}`).toBeLessThan(0.02);
-        geometry.computeBoundingBox();
-        expect(Math.abs(geometry.boundingBox?.min.y ?? 1)).toBeLessThan(0.01);
+        // Not computeBoundingBox: that adds room for every face shape as well.
+        const { position } = geometry.attributes;
+        const sole = Math.min(...Array.from({ length: position.count }, (_, i) => position.getY(i)));
+        expect(Math.abs(sole)).toBeLessThan(0.01);
       }
     }
   });

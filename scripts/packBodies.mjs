@@ -6,9 +6,9 @@
 /*    node scripts/packBodies.mjs [folder, default build/bodies]       */
 /*                                                                     */
 /*  - Every material becomes one of two: "body" (skin, underlayer,     */
-/*    eyes; solid) and "hair" (hair, brows, lashes; cut out). A person */
-/*    is two draw calls. Each hairstyle is its own mesh with the brows */
-/*    and lashes in it.                                                */
+/*    eyes, teeth; solid) and "hair" (hair, brows, lashes; cut out).   */
+/*    A person is two draw calls. Each hairstyle is its own mesh with  */
+/*    the brows and lashes in it.                                      */
 /*  - The crowd meshes use the same textures.                          */
 /*  - Both bodies share one hair sheet, and one set of clips: the      */
 /*    second skeleton needs only a fixed turn per bone, solved here.   */
@@ -26,15 +26,16 @@ import sharp from 'sharp';
 /** Base height in metres of each body, before a person's own scale. The first one owns the clips. */
 const BASE_HEIGHT = { masc: 1.8292, fem: 1.8082 };
 const BODIES = Object.keys(BASE_HEIGHT);
-/** Positions are stored as 16-bit fractions of this many metres, and face shapes as 8-bit fractions of the second. */
+/** Positions are stored as 16-bit fractions of this many metres. */
 const POSITION_RANGE = 2;
-const FACE_RANGE = 0.02;
+/** Face shapes are stored as whole 8-bit steps of this many metres. The largest move is under 2 cm. */
+const FACE_STEP = 0.02 / 127;
 
 const SKIN = 1024;
 const SMALL = 240;
 /** Where each source material goes in its sheet: x, y, width, height in pixels. */
 const SHEETS = {
-  body: { width: SKIN, height: SKIN + 256, places: { skin: [0, 0, SKIN, SKIN], eyes: [16, SKIN + 16, 224, 224], underlayer: [288, SKIN + 32, 192, 192], underlayer_top: [544, SKIN + 32, 192, 192] } },
+  body: { width: SKIN, height: SKIN + 256, places: { skin: [0, 0, SKIN, SKIN], eyes: [16, SKIN + 16, 224, 224], underlayer: [288, SKIN + 32, 192, 192], underlayer_top: [544, SKIN + 32, 192, 192], teeth: [800, SKIN + 32, 192, 192] } },
   hair: {
     width: 1024,
     height: 1280,
@@ -47,6 +48,13 @@ const SHEETS = {
 /** How rough each cloth is painted in the packed map. The game tells the brief and the band apart by it. */
 const CLOTH = { underlayer: 242, underlayer_top: 200 };
 
+/** The lining of the mouth on the skin sheet, as left, top, right, bottom. No light bounces in a real-time mouth, so it is painted dark. */
+const MOUTH = [0.758, 0.862, 0.926, 0.99].map((v) => Math.round(v * SKIN));
+const MOUTH_LIGHT = 0.4;
+/** Teeth sit in the same shade: as light multipliers for red, green and blue. */
+const TEETH_LIGHT = [0.74, 0.68, 0.6];
+const inMouth = (x, y) => x >= MOUTH[0] && x < MOUTH[2] && y >= MOUTH[1] && y < MOUTH[3];
+
 const input = process.argv[2] ?? join('build', 'bodies');
 const models = join('src', 'assets', 'models');
 const textures = join('src', 'assets', 'bodies');
@@ -54,7 +62,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const plain = (label) => label.split('.')[0];
 /** Brows differ between the bodies, so each has its own place on the shared sheet. */
 const placeName = (material, body) => (material === 'eyebrows' ? `eyebrows_${body}` : material);
-const sheetOf = (material) => (material === 'skin' || material === 'eyes' || material in CLOTH ? 'body' : 'hair');
+const sheetOf = (material) => (['skin', 'eyes', 'teeth'].includes(material) || material in CLOTH ? 'body' : 'hair');
 
 /* ----------------------------- Textures ---------------------------- */
 
@@ -142,7 +150,7 @@ const toSrgb = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v *
  */
 async function bodySheets(file, { materials, albedo, normals, used, withPacked }) {
   const sheet = SHEETS.body;
-  const { skin, eyes, underlayer } = materials;
+  const { skin, eyes, teeth, underlayer } = materials;
   const { places } = sheet;
   const colour = blank(sheet, 3, [120, 90, 70]);
   const skinColour = await levelSkin(await raw(albedo, SKIN, SKIN, 3), SKIN, SKIN);
@@ -155,8 +163,12 @@ async function bodySheets(file, { materials, albedo, normals, used, withPacked }
       skinNormal[i * 3 + k] = k === 2 ? 255 : 128;
     }
   }
+  for (let y = MOUTH[1]; y < MOUTH[3]; y += 1) for (let i = (y * SKIN + MOUTH[0]) * 3; i < (y * SKIN + MOUTH[2]) * 3; i += 1) skinColour[i] = Math.round(skinColour[i] * MOUTH_LIGHT);
   paste(sheet, colour, 3, places.skin, skinColour);
   paste(sheet, colour, 3, places.eyes, await raw(eyes.getBaseColorTexture(), places.eyes[2], places.eyes[3], 3));
+  const shaded = await raw(teeth.getBaseColorTexture(), places.teeth[2], places.teeth[3], 3);
+  for (let i = 0; i < shaded.length; i += 1) shaded[i] = Math.round(shaded[i] * TEETH_LIGHT[i % 3]);
+  paste(sheet, colour, 3, places.teeth, shaded);
   const cotton = underlayer.getBaseColorFactor().slice(0, 3).map(toSrgb);
   for (const cloth of Object.keys(CLOTH)) paste(sheet, colour, 3, places[cloth], flat(places[cloth][2], places[cloth][3], cotton));
 
@@ -173,6 +185,7 @@ async function bodySheets(file, { materials, albedo, normals, used, withPacked }
     const [x, y, w, h] = places.underlayer_top;
     paste(sheet, packed, 3, [x - 32, y - 32, w + 64, h + 64], flat(w + 64, h + 64, [255, CLOTH.underlayer_top, 0]));
     paste(sheet, packed, 3, places.eyes, flat(places.eyes[2], places.eyes[3], [255, 36, 0]));
+    paste(sheet, packed, 3, places.teeth, flat(places.teeth[2], places.teeth[3], [130, 80, 0]));
     paths.push(await save(`${file}_arm`, packed, sheet, 3, 62, 0.5));
   }
   return { paths, skinColour };
@@ -270,7 +283,8 @@ function writeMesh(doc, buffer, name, geometry, material) {
   const mesh = doc.createMesh(name).addPrimitive(primitive);
   const faces = Object.keys(geometry.faces);
   for (const face of faces) {
-    const moved = accessor('VEC3', Int8Array.from(geometry.faces[face], (v) => Math.round(clamp(v / FACE_RANGE, -1, 1) * 127)), true).setSparse(true);
+    // Not marked as normalized: glTF-Transform 4 writes sparse normalized values as zeros.
+    const moved = accessor('VEC3', Int8Array.from(geometry.faces[face], (v) => clamp(Math.round(v / FACE_STEP), -127, 127))).setSparse(true);
     primitive.addTarget(doc.createPrimitiveTarget(face).setAttribute('POSITION', moved));
   }
   if (faces.length) mesh.setExtras({ targetNames: faces }).setWeights(faces.map(() => 0));
@@ -408,16 +422,29 @@ async function readBody(name) {
   return { name, full, crowd, clips, mesh, materials, scale: BASE_HEIGHT[name] / height };
 }
 
+/** Reads the written file back and stops if any face shape came out empty. */
+async function checkFaces(path) {
+  const written = await io.read(path);
+  const [mesh] = written.getRoot().listMeshes().filter((entry) => entry.getName() === 'full_body');
+  const names = mesh.getExtras().targetNames;
+  mesh.listPrimitives()[0].listTargets().forEach((target, i) => {
+    const most = target.getAttribute('POSITION').getArray().reduce((max, v) => Math.max(max, Math.abs(v)), 0) * FACE_STEP;
+    if (most < 0.002) throw new Error(`${path}: the face shape "${names[i]}" is empty`);
+  });
+}
+
 /** The skin's average colour where the body actually uses it. The game divides by this to reach a person's own tone. */
 function averageTone(mesh, skinColour) {
   const tone = [0, 0, 0];
+  let count = 0;
   const uv = mesh.listPrimitives().find((primitive) => plain(primitive.getMaterial().getName()) === 'skin').getAttribute('TEXCOORD_0');
   for (let i = 0; i < uv.getCount(); i += 1) {
-    const [u, v] = uv.getElement(i, []);
-    const at = (clamp(Math.floor(v * SKIN), 0, SKIN - 1) * SKIN + clamp(Math.floor(u * SKIN), 0, SKIN - 1)) * 3;
-    for (let k = 0; k < 3; k += 1) tone[k] += toLinear(skinColour[at + k] / 255) / uv.getCount();
+    const [x, y] = uv.getElement(i, []).map((v) => clamp(Math.floor(v * SKIN), 0, SKIN - 1));
+    if (inMouth(x, y)) continue;
+    count += 1;
+    for (let k = 0; k < 3; k += 1) tone[k] += toLinear(skinColour[(y * SKIN + x) * 3 + k] / 255);
   }
-  return tone.map((v) => Number(v.toFixed(4)));
+  return tone.map((v) => Number((v / count).toFixed(4)));
 }
 
 async function pack({ name, full, crowd, clips, mesh, materials, scale }, shared) {
@@ -465,11 +492,11 @@ async function pack({ name, full, crowd, clips, mesh, materials, scale }, shared
       rig.addChild(doc.createNode(label).setMesh(writeMesh(doc, buffer, label, geometry, look)).setSkin(packedSkin));
       report[label] = geometry.index.length / 3;
     };
-    add(`${detail}_body`, ['skin', 'eyes', ...Object.keys(CLOTH)], looks.body);
+    add(`${detail}_body`, ['skin', 'eyes', 'teeth', ...Object.keys(CLOTH)], looks.body);
     for (const style of styles) add(`${detail}_${style}`, [style, 'eyebrows', 'eyelashes'], looks.hair);
   }
 
-  const extras = { positionRange: POSITION_RANGE, faceRange: FACE_RANGE, skinTone: averageTone(mesh, young.skinColour), oldSkinTone: averageTone(mesh, old.skinColour) };
+  const extras = { positionRange: POSITION_RANGE, faceStep: FACE_STEP, skinTone: averageTone(mesh, young.skinColour), oldSkinTone: averageTone(mesh, old.skinColour) };
   if (shared) {
     const { turns, travel, typical, most, worst } = solveTurns(shared.clips.map(reader), clips.map(reader), order);
     extras.clipTurns = Object.fromEntries([...turns].map(([bone, turn]) => [bone, turn.map((v) => Number(v.toFixed(5)))]));
@@ -485,6 +512,7 @@ async function pack({ name, full, crowd, clips, mesh, materials, scale }, shared
 
   const path = join(models, `${name}.glb`);
   await io.write(path, doc);
+  await checkFaces(path);
   files.push(path);
   console.log(name, `scale ${scale.toFixed(4)}, triangles`, report, 'tones', extras.skinTone, extras.oldSkinTone);
 }

@@ -115,7 +115,7 @@ export function surfaceMaterial(surface: Surface, options: THREE.MeshStandardMat
 /** What scripts/packBodies.mjs writes on a body's rig. */
 interface PackedExtras {
   positionRange?: number;
-  faceRange?: number;
+  faceStep?: number;
   skinTone?: [number, number, number];
   oldSkinTone?: [number, number, number];
   clipTurns?: ClipFit['turns'];
@@ -145,7 +145,7 @@ function inMetres(packed: THREE.BufferAttribute | THREE.InterleavedBufferAttribu
 export function unpackBody(gltf: GLTF): UnpackedBody {
   const extras: PackedExtras = {};
   gltf.scene.traverse((node) => Object.assign(extras, (node.userData as PackedExtras).positionRange ? node.userData : {}));
-  const { positionRange = 1, faceRange = 1, skinTone = [1, 1, 1], oldSkinTone = [1, 1, 1], clipTurns, clipTravel = 1 } = extras;
+  const { positionRange = 1, faceStep = 1, skinTone = [1, 1, 1], oldSkinTone = [1, 1, 1], clipTurns, clipTravel = 1 } = extras;
   gltf.scene.traverse((node) => {
     const mesh = node as THREE.SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
@@ -154,7 +154,7 @@ export function unpackBody(gltf: GLTF): UnpackedBody {
     const faces = geometry.morphAttributes.position;
     if (!faces) return;
     geometry.morphAttributes.position = faces.map((face, i) => {
-      const moved = inMetres(face, faceRange);
+      const moved = inMetres(face, faceStep);
       moved.name = Object.entries(mesh.morphTargetDictionary ?? {}).find(([, at]) => at === i)?.[0] ?? '';
       return moved;
     });

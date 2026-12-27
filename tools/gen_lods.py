@@ -4,7 +4,7 @@ Makes a lighter copy of a body for crowds: about a quarter of the triangles, sam
     blender --background --python tools/gen_lods.py -- --body masc --ratio 0.27
 
 Hair is thinned less than skin, because a card that loses half its triangles is a hole. Eyelashes are
-dropped, and so are the face shapes: from a distance everyone has the same face. Textures shrink to 512, and the normal map goes: at crowd distance nobody can see it.
+dropped, and so are the teeth and the face shapes: from a distance everyone has the same, still face. Textures shrink to 512, and the normal map goes: at crowd distance nobody can see it.
 """
 
 import os
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from blender_common import BODIES_DIR, check_blender, empty_scene, export_glb, parse, select_only, triangles  # noqa: E402
 
 TEXTURE = 512
-DROP = {"eyelashes"}
+DROP = {"eyelashes", "teeth"}
 KEEP = {"eyes", "eyebrows"}
 HAIR_RATIO = 0.5
 

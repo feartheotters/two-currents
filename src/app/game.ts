@@ -37,6 +37,7 @@ import { WorldOverlay } from './overlay';
 import { describeDevice, heapMb, PerfHud, PerfWindow, type PerfSnapshot } from './perf';
 import { nearestFocus, pickAt } from './picking';
 import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type SceneView } from './store';
+import { TalkCamera } from './talkCamera';
 
 const STEP = 1 / 60;
 const FAST_STEP = 1 / 30;
@@ -61,6 +62,7 @@ const sceneQueue: Array<{ id: string; replay: boolean }> = [];
 const storage = browserStorage();
 const sound = new SoundScape();
 let cinema: Cinema | null = null;
+const talkCamera = new TalkCamera();
 const perf = new PerfWindow();
 let perfHud: PerfHud | null = null;
 let capture: { run: Capture; before: GameState; resolve: (result: CaptureResult) => void } | null = null;
@@ -170,6 +172,7 @@ function adoptWorld(next: GameState): void {
   sceneQueue.length = 0;
   focus = null;
   cinema?.stop();
+  talkCamera.stop();
   menuShot = -1;
   const player = playerAgent(next);
   if (player) game.input.yaw = player.body.yaw;
@@ -500,13 +503,16 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
     return;
   }
   if (runner) {
+    talkCamera.stop();
     cinema.update(current, frameDt);
     return;
   }
   const player = playerAgent(current);
   if (!player) return;
   const follow = new THREE.Vector3(player.body.x, player.body.y, player.body.z);
-  live.view.rig.update(frameDt, follow, live.input.yaw, live.input.pitch, live.input.distance, current.world.waterLevel);
+  const { rig, characters } = live.view;
+  rig.update(frameDt, follow, live.input.yaw, live.input.pitch, live.input.distance, current.world.waterLevel);
+  talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.yaw, live.input.pitch, frameDt);
 }
 
 function onKey(event: KeyboardEvent): void {

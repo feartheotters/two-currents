@@ -48,6 +48,8 @@ export const CAMERA = {
   mouseSensitivity: 0.0026,
   touchSensitivity: 0.0052,
   indoorDistance: 2.6,
+  /** The close-up on someone answering the player. Angles in radians, lengths in metres, times in seconds. */
+  talk: { distance: 1.12, angle: 0.5, rise: 0.06, aim: -0.02, reach: 4, easeIn: 0.55, easeOut: 0.7 },
 } as const;
 
 export const CLOCK = {

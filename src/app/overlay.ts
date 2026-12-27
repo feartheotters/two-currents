@@ -39,14 +39,20 @@ export class WorldOverlay {
     node.style.display = 'none';
   }
 
-  /** Projects a world point. Returns false when it is behind the camera. */
+  /**
+   * Projects a world point. Returns false when it is behind the camera or off screen.
+   * With a margin, the node is kept whole on screen: this far from the sides, and under the top edge.
+   */
   private place(node: HTMLElement, camera: THREE.Camera, x: number, y: number, z: number, margin = 0): boolean {
     this.point.set(x, y, z).project(camera);
-    if (this.point.z > 1 || Math.abs(this.point.x) > 1.1 || Math.abs(this.point.y) > 1.1) return false;
+    if (this.point.z > 1 || Math.abs(this.point.x) > 1.1 || this.point.y < -1.1 || this.point.y > (margin ? 2.5 : 1.1)) return false;
     const edge = Math.min(margin, window.innerWidth / 2);
     const sx = Math.min(window.innerWidth - edge, Math.max(edge, (this.point.x * 0.5 + 0.5) * window.innerWidth));
-    const sy = (-this.point.y * 0.5 + 0.5) * window.innerHeight;
     node.style.display = 'block';
+    // On a narrow screen the status bar runs across the top, so bubbles stay under it.
+    const clear = window.innerWidth < 640 ? 98 : 10;
+    const top = margin ? node.offsetHeight + clear : -Infinity;
+    const sy = Math.max(top, (-this.point.y * 0.5 + 0.5) * window.innerHeight);
     node.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
     return true;
   }

@@ -25,6 +25,7 @@ RACE = {"asian": 0.6, "caucasian": 0.1, "african": 0.3}
 PARTS = [
     ("Eyes", "eyes/low-poly/low-poly.mhclo"),
     ("Eyelashes", "eyelashes/eyelashes02/eyelashes02.mhclo"),
+    ("Teeth", "teeth/teeth_base/teeth_base.mhclo"),
 ]
 
 # Face shapes the game blends to tell people apart. Target names are MPFB's, with weights.
@@ -43,6 +44,18 @@ FACES = {
         "cheek/r-cheek-volume-decr": 0.7, "eyes/l-eye-eyefold-down": 0.5, "eyes/r-eye-eyefold-down": 0.5, "mouth/mouth-angles-down": 0.3, "forehead/forehead-temple-decr": 0.5,
     },
 }
+
+# What a face does. The game moves these from moment to moment, on top of the face shapes.
+# The mouth shapes are at the strength of talking, not shouting: at full strength the gums come through the chin.
+UNIT = "expression/units/asian/"
+EXPRESSIONS = {
+    "blink": {UNIT + "eye-left-closure": 1.0, UNIT + "eye-right-closure": 1.0},
+    "open": {UNIT + "mouth-open": 0.45},
+    "round": {UNIT + "mouth-pursing": 0.75},
+    "smile": {UNIT + "mouth-corner-puller": 0.55},
+}
+
+SHAPES = [*FACES, *EXPRESSIONS]
 
 HAIR = {
     "long": "hair/long01/long01.mhclo",
@@ -120,7 +133,7 @@ def create(services, macro, targets):
         path = os.path.join(folder, f"{name}.target.gz")
         if not os.path.isfile(path):
             raise SystemExit(f"MPFB has no target called {name}")
-        target_service.load_target(human, path, weight=weight, name=name.split("/")[1])
+        target_service.load_target(human, path, weight=weight, name=name.split("/")[-1])
     return human
 
 
@@ -166,13 +179,14 @@ def store_faces(services, args, macro, basemesh, parts):
     human_service, target_service, _ = services
     spec = VARIANTS[args.variant]
     base = {"body": coordinates(basemesh), **{kind: coordinates(part) for kind, part in parts.items()}}
-    for face, targets in FACES.items():
+    for face, targets in {**FACES, **EXPRESSIONS}.items():
         other = create(services, macro, {**spec.get("detail", {}), **targets})
         fitted = {kind: human_service.add_mhclo_asset(os.path.join(args.assets, path), other, asset_type=kind, subdiv_levels=0, material_type="MAKESKIN") for kind, path in spec["parts"]}
         target_service.bake_targets(other)
         for kind, obj in {"body": basemesh, **parts}.items():
             moved = coordinates(other if kind == "body" else fitted[kind]) - base[kind]
-            moved *= face_mask(base[kind], base["Eyes"])[:, None]
+            if face in FACES:
+                moved *= face_mask(base[kind], base["Eyes"])[:, None]
             attribute = obj.data.attributes.new(f"face_{face}", "FLOAT_VECTOR", "POINT")
             attribute.data.foreach_set("vector", moved.ravel())
             if kind == "body":
@@ -184,13 +198,13 @@ def store_faces(services, args, macro, basemesh, parts):
 def faces_to_shape_keys(mesh_object):
     mesh_object.shape_key_add(name="Basis", from_mix=False)
     base = coordinates(mesh_object)
-    for face in FACES:
+    for face in SHAPES:
         attribute = mesh_object.data.attributes[f"face_{face}"]
         moved = np.empty(len(base) * 3, dtype=np.float32)
         attribute.data.foreach_get("vector", moved)
         key = mesh_object.shape_key_add(name=face, from_mix=False)
         key.data.foreach_set("co", (base + moved.reshape(-1, 3)).ravel())
-    for face in FACES:
+    for face in SHAPES:
         mesh_object.data.attributes.remove(mesh_object.data.attributes[f"face_{face}"])
 
 
@@ -254,6 +268,20 @@ def make_bun(hair):
     mesh.to_mesh(hair.data)
     mesh.free()
     print(f"[tools] bun: {len(tail)} tail strands removed, coil at {np.round(knot, 3)}")
+
+
+def trim_teeth(teeth):
+    """Keeps the front faces of the front teeth. Nothing else is ever seen, and the full set is as heavy as a crowd body."""
+    import bmesh
+
+    mesh = bmesh.new()
+    mesh.from_mesh(teeth.data)
+    mesh.normal_update()
+    front = min(vertex.co.y for vertex in mesh.verts)
+    hidden = [face for face in mesh.faces if face.calc_center_median().y > front + 0.017 or face.normal.y > 0.1]
+    bmesh.ops.delete(mesh, geom=hidden, context="FACES")
+    mesh.to_mesh(teeth.data)
+    mesh.free()
 
 
 def trim_long(hair, armature):
@@ -557,6 +585,7 @@ def main():
     hair = {f"hair_{style}": fit("Hair", path) for style, path in spec["hair"].items()}
     target_service.bake_targets(basemesh)
     store_faces(services, args, macro, basemesh, parts)
+    trim_teeth(parts["Teeth"])
     make_bun(hair["hair_bun"])
     trim_long(hair["hair_long"], armature)
     parts.update(hair)
@@ -587,7 +616,7 @@ def main():
         source = diffuse_of(part.data.materials[0])
         size = PART_SIZE * 2 if kind.startswith("hair_") else PART_SIZE
         small = pixels_of(resized(source, size))
-        cutout = kind != "Eyes"
+        cutout = kind not in ("Eyes", "Teeth")
         image = new_image(f"{kind.lower()}_albedo", small[..., :3], colour=True, alpha=small[..., 3] if cutout else None)
         part.data.materials.clear()
         part.data.materials.append(plain_material(kind.lower(), image, 0.12 if kind == "Eyes" else 0.6, cutout=cutout))

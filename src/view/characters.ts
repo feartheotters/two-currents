@@ -1,6 +1,6 @@
 /* ================================================================== */
 /*  Keeps one character model in step with every agent in the sim:     */
-/*  position, facing, animation state and appearance. Models far from  */
+/*  position, facing, animation, face and appearance. Models far from  */
 /*  the camera or outside its view are hidden and animate less often.  */
 /* ================================================================== */
 
@@ -11,6 +11,7 @@ import { angleDelta } from '../sim/math';
 import type { BodyMetrics } from '../data/bodies';
 import type { AgentState, GameState, Variant } from '../sim/types';
 import { createCharacter, type Character } from './character';
+import { FaceMotion } from './faceMotion';
 
 interface Avatar {
   character: Character;
@@ -18,6 +19,7 @@ interface Avatar {
   yaw: number;
   sinceUpdate: number;
   near: boolean;
+  face: FaceMotion;
 }
 
 const SEATED_DROP: Partial<Record<AgentState['anim'], number>> = { paddle: 0.2 };
@@ -78,7 +80,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -125,6 +127,7 @@ export class CharacterLayer {
         character.update(avatar.sinceUpdate);
         avatar.sinceUpdate = 0;
       }
+      if (visible && near) character.express(avatar.face.update(agent, state, dt));
       if (visible) this.visibleCount += 1;
     }
   }

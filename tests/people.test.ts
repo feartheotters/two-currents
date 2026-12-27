@@ -127,6 +127,18 @@ describe('people', () => {
     expect(serialize(newWorld('kaue').state)).not.toMatch(/broad|grey/);
   });
 
+  it('have faces that really differ: every shape moves the surface, by millimetres and not more', () => {
+    for (const variant of VARIANTS) {
+      const [body] = ownMeshes(dressed(variant, {}));
+      for (const face of body.geometry.morphAttributes.position) {
+        let most = 0;
+        for (let i = 0; i < face.count; i += 1) most = Math.max(most, Math.hypot(face.getX(i), face.getY(i), face.getZ(i)));
+        expect(most, `${variant} ${face.name}`).toBeGreaterThan(0.004);
+        expect(most, `${variant} ${face.name}`).toBeLessThan(0.025);
+      }
+    }
+  });
+
   it('wear their face on the body, and on the brows and lashes', () => {
     const { broad, narrow, old } = featuresOf('jurema');
     const jurema = RESIDENTS.find((person) => person.id === 'jurema');
@@ -134,8 +146,8 @@ describe('people', () => {
     const meshes = ownMeshes(createCharacter('fem', { id: 'jurema', appearance: jurema.look }));
     expect(meshes).toHaveLength(2);
     for (const mesh of meshes) {
-      expect(mesh.geometry.morphAttributes.position.map((face) => face.name)).toEqual(['broad', 'narrow', 'old']);
-      expect(mesh.morphTargetInfluences).toEqual([broad, narrow, old]);
+      expect(mesh.geometry.morphAttributes.position.map((face) => face.name)).toEqual(['broad', 'narrow', 'old', 'blink', 'open', 'round', 'smile']);
+      expect(mesh.morphTargetInfluences).toEqual([broad, narrow, old, 0, 0, 0, 0]);
     }
   });
 
@@ -173,7 +185,7 @@ describe('detail', () => {
     for (const variant of VARIANTS) {
       const character = dressed(variant, { legs: 'cotton_kilt' });
       const [close, draws] = [triangles(ownMeshes(character)), countDrawCalls(character.root).total];
-      expect(close).toBeLessThan(33000);
+      expect(close).toBeLessThan(34500);
       expect(draws).toBeLessThanOrEqual(5);
       character.setNear(false);
       expect(triangles(ownMeshes(character))).toBeLessThan(close * 0.35);

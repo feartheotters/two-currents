@@ -15,6 +15,7 @@ import { resolveAppearance } from '../sim/appearance';
 import type { AnimKey, AppearanceRecord, LayerId, Variant } from '../sim/types';
 import type { Assets, BodyAsset } from './assets';
 import { createBodyLook } from './bodyLook';
+import type { Expression } from './faceMotion';
 import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint, type Slice } from './bodyShape';
 import { merge, tint } from './geo';
 
@@ -566,6 +567,16 @@ class Person {
     });
   }
 
+  /** Moves the lids and mouth. Both meshes, because the lashes are with the hair. The crowd version has no moving face. */
+  express(expression: Expression): void {
+    for (const mesh of [this.body.near, this.hair?.near]) {
+      mesh?.geometry.morphAttributes.position?.forEach((face, i) => {
+        const amount = expression[face.name as keyof Expression];
+        if (mesh.morphTargetInfluences && amount !== undefined) mesh.morphTargetInfluences[i] = amount;
+      });
+    }
+  }
+
   dress(appearance: AppearanceRecord, brief: string | null, band: string | null): void {
     if (appearance.hairStyle !== this.style) {
       this.hair?.near.removeFromParent();
@@ -611,6 +622,8 @@ export interface Character {
   head: THREE.Object3D;
   /** `anchor_face`: a bone on the front of the face for face pieces to hang from. */
   faceAnchor: THREE.Bone;
+  /** Where the face is in the world right now, at eye height. */
+  readonly face: THREE.Vector3;
   metrics: BodyMetrics;
   /** Garment meshes currently shown, by layer. */
   garments: Map<LayerId, THREE.Object3D[]>;
@@ -620,6 +633,8 @@ export interface Character {
   applyAppearance(appearance: AppearanceRecord): void;
   /** Full detail up close, the crowd version from afar. */
   setNear(near: boolean): void;
+  /** Moves the eyelids and mouth. Shows only in full detail. */
+  express(expression: Expression): void;
   dispose(): void;
 }
 
@@ -689,12 +704,16 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     variant,
     head,
     faceAnchor,
+    get face() {
+      return faceAnchor.getWorldPosition(new THREE.Vector3());
+    },
     metrics,
     garments,
     setAnim: (key, speed) => animator.set(key, speed),
     update: (dt) => animator.update(dt),
     applyAppearance,
     setNear: (near) => person.setNear(near),
+    express: (expression) => person.express(expression),
     dispose: () => {
       root.removeFromParent();
       person.dispose();
