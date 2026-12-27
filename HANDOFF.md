@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 224 unit tests (Vitest, headless, no browser needed)
+npm test             # 242 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -324,6 +324,21 @@ To add another body
 2. Add its measurements to `BODIES`. The tests print the measured values if they are wrong.
 3. Load it in `loadAssets`.
 
+## What residents are like
+
+Each of the fifteen has a temperament: a row in `TEMPERAMENTS` (`src/data/temperaments.ts`). What they say is in `src/data/prose/voices.prose.ts`, one block each, with ids by convention (`greet_<id>_warm`, `no_<id>`, `tell_<id>` and so on).
+
+- `regard` moves their first feeling toward a lover, `warms` how fast kindness counts, `outgoing` how readily they call out and chat, `talks` how well they must think of you before they sit and talk.
+- `honesty` is how they answer Ask: `plain`, `guarded` (will not say), `muddled` (vague place and hour) or `misleads` (names the wrong place). From the feeling `trusts` up, everyone tells the truth.
+- Trade (`barter`): each carries their own goods, one of each, back after 24 hours. `rate` is how generous they are, `likes` what they prize. The list shows what each thing in the pack would fetch.
+- Favour (`favour`): what a friend is good for. A tool, an item, tending, which crossings are open, or where the other lover is now.
+- The wheel shows how they feel about you, and their nature once you have chatted.
+- Rules: `src/sim/temperament.ts` reads, `src/sim/dealings.ts` acts. Memory is in `state.flags` (`caught_`, `favour_`, `sold_`, `false_by`, `false_at`). No new save fields.
+
+False word cannot spoil the story. It is only about where the other lover was seen, never about water, crossings or a task. The place is dry and can be walked to and back. It comes out when the player gets there, hears truer word, or finds the other lover; then the mark leaves the map. Whoever is found out never misleads that lover again, and nobody does once the story after the flood has begun. Gifts are never refused, so every `gave` goal can be met. `tests/temperament.test.ts` holds all of this.
+
+To add a resident's temperament: a row, a block of lines, and nothing else. One without a row gets `PLAIN_FOLK`.
+
 ## Buildings and objects
 
 Everything here is built in code at start-up and skinned with photographed or drawn textures. There are no building or object model files.
@@ -573,7 +588,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 224 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 242 unit tests pass. They cover what residents are like, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.

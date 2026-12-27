@@ -32,11 +32,16 @@ describe('AI companion movement', () => {
   });
 
   it('leaves physical signs along the way', () => {
-    const world = newWorld('yara');
-    run(world, HOUR * 5);
-    const signs = world.state.clues.filter((clue) => clue.author === 'kaue');
-    expect(signs.length).toBeGreaterThan(0);
-    expect(signs[0].meaning).toBe('by_ridge');
+    // One sign in five says to wait at the tree, so no single game proves which way he says he went.
+    const meanings = [1300, 1301, 1302, 1303].flatMap((seed) => {
+      const world = newWorld('yara', seed);
+      run(world, HOUR * 5);
+      const signs = world.state.clues.filter((clue) => clue.author === 'kaue').map((clue) => clue.meaning);
+      expect(signs.length, `seed ${seed}`).toBeGreaterThan(0);
+      return signs;
+    });
+    expect(meanings).not.toContain('by_water');
+    expect(meanings.filter((meaning) => meaning === 'by_ridge').length).toBeGreaterThan(meanings.length / 2);
   });
 
   it('walks the ridge to the island and waits there', () => {
