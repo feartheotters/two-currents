@@ -3,5 +3,7 @@
   "name": "two-currents",
   "compatibility_date": "2026-12-01",
   // Files only. There is no server code: the game runs in the browser and saves there.
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist" },
+  // Cloudflare gives each pull request its own preview address. It needs this block, and the block may be empty.
+  "previews": {}
 }

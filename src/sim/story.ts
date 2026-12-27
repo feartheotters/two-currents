@@ -59,7 +59,11 @@ function onIsland(agent: AgentState): boolean {
 }
 
 const sunrises = (hours: number): number => Math.floor((hours - CLOCK.sunrise) / 24);
-const given = (state: GameState, what: string): boolean => (state.flags[`gave.${what.replace('>', '.')}`] ?? 0) > 0;
+/** Whether something has been given: ever, or only since the step began if the goal asks for that. */
+const given = (state: GameState, goal: Extract<Goal, { gave: readonly string[] }>, what: string): boolean => {
+  const at = state.flags[`gave.${what.replace('>', '.')}`] ?? 0;
+  return at > 0 && (!goal.fresh || at >= (state.story?.since ?? 0));
+};
 
 /** How far along a goal is: what is had, and what is wanted. */
 function measure(state: GameState, charId: CharId, goal: Goal): [number, number] {
@@ -68,11 +72,10 @@ function measure(state: GameState, charId: CharId, goal: Goal): [number, number]
   if (!story) return [0, 1];
   if ('carry' in goal) return [Math.min(goal.count, carried(state, charId, goal.carry)), goal.count];
   if ('flag' in goal) return [Math.min(goal.min, state.flags[goal.flag] ?? 0), goal.min];
-  if ('gave' in goal) return [goal.gave.filter((what) => given(state, what)).length, goal.gave.length];
+  if ('gave' in goal) return [goal.gave.filter((what) => given(state, goal, what)).length, goal.gave.length];
   if ('at' in goal) return [onIsland(player) ? 1 : 0, 1];
   if ('fed' in goal) return [(state.flags[`fed_${goal.fed}`] ?? 0) > state.clock.hours ? 1 : 0, 1];
   if ('stamp' in goal) return [(state.flags[`stamp.${goal.stamp}`] ?? -1) >= story.since ? 1 : 0, 1];
-  if ('anyFlag' in goal) return [Object.entries(state.flags).some(([key, value]) => key.startsWith(goal.anyFlag) && value > 0) ? 1 : 0, 1];
   if ('dawn' in goal) return [sunrises(state.clock.hours) > sunrises(story.since) ? 1 : 0, 1];
   if ('resting' in goal) return [player.task.kind === 'rest' && player.task.targetId === goal.resting ? 1 : 0, 1];
   return [state.world.waterLevel < goal.waterBelow ? 1 : 0, 1];
@@ -116,10 +119,10 @@ export function storyObjective(state: GameState): Objective | null {
   const [chapter, step, charId] = [currentChapter(state), currentStep(state), state.playerChar];
   if (!chapter || !step || !charId) return null;
   // Someone who has had everything they were to be given is no longer somewhere to go.
-  const gifts = step.goals.flatMap((goal) => ('gave' in goal ? goal.gave : []));
+  const gifts = step.goals.flatMap((goal) => ('gave' in goal ? goal.gave.map((what) => ({ what, done: given(state, goal, what) })) : []));
   const waiting = (id: string): boolean => {
-    const theirs = gifts.filter((what) => what.endsWith(`>${id}`));
-    return theirs.length === 0 || theirs.some((what) => !given(state, what));
+    const theirs = gifts.filter(({ what }) => what.endsWith(`>${id}`));
+    return theirs.length === 0 || theirs.some(({ done }) => !done);
   };
   const marks = (step.marks ?? []).filter(waiting);
   return { chapterId: chapter.id, stepId: step.id, progress: progressOf(state, charId, step), marks: marks.map((id) => placeOf(state, id)).filter((at): at is { x: number; z: number } => at !== null) };
@@ -310,11 +313,11 @@ function layFeast(context: InteractionContext): void {
   say(context, 'toast_feast_laid');
 }
 
-/** Remembers who was given what, for the steps that ask for it. */
+/** Remembers who was given what, and at what hour, for the steps that ask for it. */
 export function noteGift(state: GameState, itemId: string, npcId: string): void {
   if (!state.story) return;
-  state.flags[`gave.${itemId}.${npcId}`] = 1;
-  if ((FISH as readonly string[]).includes(itemId)) state.flags[`gave.fish.${npcId}`] = 1;
+  state.flags[`gave.${itemId}.${npcId}`] = state.clock.hours;
+  if ((FISH as readonly string[]).includes(itemId)) state.flags[`gave.fish.${npcId}`] = state.clock.hours;
 }
 
 export function registerStory(): void {
