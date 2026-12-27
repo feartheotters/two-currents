@@ -7,8 +7,11 @@
 import { renderProse, resolveVariant } from '../data/prose';
 import type { GameState, Heat } from './types';
 
-/** The levels the settings screen offers. 'explicit' works but is not offered yet: it has no lines of its own. */
-export const HEAT_LEVELS: readonly Heat[] = ['plain', 'warm'];
+/** The levels the settings screen offers, mildest first. */
+export const HEAT_LEVELS: readonly Heat[] = ['plain', 'warm', 'explicit'];
+
+/** What a new game starts with. A saved game keeps the level it was saved at. */
+export const DEFAULT_HEAT: Heat = 'warm';
 
 interface ContentConfig {
   heat: Heat;
@@ -18,7 +21,7 @@ interface ContentConfig {
 
 export const config: { content: ContentConfig } = {
   content: {
-    heat: 'plain',
+    heat: DEFAULT_HEAT,
     variantOf(proseId, heat = config.content.heat) {
       return resolveVariant(proseId, heat);
     },

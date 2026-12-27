@@ -30,15 +30,19 @@ export function Settings() {
   const heat = useUi((ui) => ui.heat);
   const muted = useUi((ui) => ui.muted);
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className={LABEL}>{UI.tone}</span>
-      {HEAT_LEVELS.map((level) => (
-        <button key={level} onClick={() => actions.setHeat(level)} aria-pressed={heat === level} className={`${GHOST} ${heat === level ? 'border-terracotta-light text-terracotta-light' : ''}`}>
-          {UI.toneNames[level]}
-        </button>
-      ))}
-      <span className={`${LABEL} ml-2`}>{UI.sound}</span>
-      <button onClick={() => actions.toggleMute()} className={GHOST}>{muted ? UI.off : UI.on}</button>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex items-center gap-2">
+        <span className={LABEL}>{UI.tone}</span>
+        {HEAT_LEVELS.map((level) => (
+          <button key={level} onClick={() => actions.setHeat(level)} aria-pressed={heat === level} className={`${GHOST} ${heat === level ? 'border-terracotta-light text-terracotta-light' : ''}`}>
+            {UI.toneNames[level]}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <span className={LABEL}>{UI.sound}</span>
+        <button onClick={() => actions.toggleMute()} className={GHOST}>{muted ? UI.off : UI.on}</button>
+      </div>
     </div>
   );
 }

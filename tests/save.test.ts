@@ -72,6 +72,19 @@ describe('migrateSave v1 to v2', () => {
     expect(state?.characters.yara.personal.warmth).toBeDefined();
     expect(state?.world.trailResonance).toBe(5);
   });
+
+  it('stays version 2, and keeps the heat level a game was saved at', () => {
+    expect(SAVE_VERSION).toBe(2);
+    for (const heat of ['plain', 'warm', 'explicit'] as const) {
+      const { state } = newWorld('yara');
+      state.config.content.heat = heat;
+      const loaded = deserialize(serialize(state));
+      expect(loaded?.meta.version).toBe(2);
+      expect(loaded?.config.content.heat).toBe(heat);
+    }
+    // A v1 game that was on plain stays on plain, though new games now start on warm.
+    expect(migrateSave({ version: 1, seed: 4, player: 'yara', heat: 'plain' }, 1)?.config.content.heat).toBe('plain');
+  });
 });
 
 describe('save storage', () => {

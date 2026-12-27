@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { getSlot } from '../src/data/images';
 import { getProse, PROSE, registerProse, renderProse, resolveVariant } from '../src/data/prose';
-import { config, applyConfig } from '../src/sim/config';
+import { UI } from '../src/data/ui';
+import { config, applyConfig, HEAT_LEVELS } from '../src/sim/config';
 import { listGallery, unlockScene } from '../src/sim/gallery';
 import { advanceScene, availableChoices, beginScene, chooseOption, isChoiceBeat, listScenes, registerScene, skipScene, getScene, type SceneBeat, type SceneDefinition } from '../src/sim/scenes';
+import { createInitialState } from '../src/sim/state';
 import type { Heat } from '../src/sim/types';
 import { newWorld } from './helpers';
 
@@ -101,6 +103,22 @@ describe('scene step sequencing', () => {
     expect(config.content.variantOf('end_b_2')).toBe('end_b_2');
     expect(renderProse('ask_not_seen', { partner: 'Kauê' })).toContain('Kauê');
     expect(renderProse('no_such_line')).toContain('missing prose');
+  });
+
+  it('resolves explicit to the warm variant where there is one, and to the base where there is not', () => {
+    registerProse({ id: 't_base_and_warm', act: 0, beat: 'test', mood: 'calm', text: 'base' });
+    registerProse({ id: 't_base_and_warm__warm', act: 0, beat: 'test', mood: 'calm', variantOf: 't_base_and_warm', heat: 'warm', text: 'warm' });
+    registerProse({ id: 't_base_only', act: 0, beat: 'test', mood: 'calm', text: 'base' });
+    expect(resolveVariant('t_base_and_warm', 'explicit')).toBe('t_base_and_warm__warm');
+    expect(renderProse('t_base_and_warm', {}, 'explicit')).toBe('warm');
+    expect(resolveVariant('t_base_only', 'explicit')).toBe('t_base_only');
+    expect(renderProse('t_base_only', {}, 'explicit')).toBe('base');
+  });
+
+  it('offers three levels in the settings, each with a name, and starts a new game on warm', () => {
+    expect(HEAT_LEVELS).toEqual(['plain', 'warm', 'explicit']);
+    for (const level of HEAT_LEVELS) expect(UI.toneNames[level]).toBeTruthy();
+    expect(createInitialState(1).config.content.heat).toBe('warm');
   });
 
   it('falls from explicit to warm to plain, and never upwards', () => {

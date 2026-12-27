@@ -6,6 +6,7 @@
 
 import { create } from 'zustand';
 import type { ProseMood } from '../data/prose';
+import { DEFAULT_HEAT } from '../sim/config';
 import type { CharId, EndingId, Heat, Phase } from '../sim/types';
 
 export interface HudSnapshot {
@@ -92,7 +93,7 @@ export const useUi = create<UiState>(() => ({
   phase: 'menu',
   playerChar: null,
   hasSave: false,
-  heat: 'plain',
+  heat: DEFAULT_HEAT,
   muted: false,
   touch: false,
   sprint: false,

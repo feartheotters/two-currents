@@ -8,6 +8,7 @@ import { SETTLEMENT_SPAWN } from '../data/places';
 import { LOVERS, RESIDENTS, type PersonDef } from '../data/residents';
 import { CLOCK } from '../data/rules';
 import { statKey, statsOfScope, type StatScope } from '../data/stats';
+import { DEFAULT_HEAT } from './config';
 import { createBody } from './controller';
 import { findObject, getLayout } from './layout';
 import { deckAt, groundHeight } from './terrain';
@@ -102,7 +103,7 @@ export function createInitialState(seed: number): GameState {
   for (const canoe of getLayout().canoes) canoes[canoe.id] = { x: canoe.x, z: canoe.z, yaw: canoe.yaw, riderId: null };
   return {
     meta: { version: SAVE_VERSION, seed, rngState: seed | 0, sessionId: newSessionId(seed), tick: 0, journalSeq: 1, spawnSeq: 0 },
-    config: { content: { heat: 'plain' } },
+    config: { content: { heat: DEFAULT_HEAT } },
     phase: 'menu',
     playerChar: null,
     clock: { hours: CLOCK.startHour, seconds: 0, speed: 1 },

@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 137 unit tests (Vitest, headless, no browser needed)
+npm test             # 140 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -164,7 +164,7 @@ The player and NPCs both walk to the target first; `requestAffordance` handles p
 
 All narrative text is in `src/data/prose/*.prose.ts` as `{ id, act, beat, text, mood }`. Files are loaded automatically. Components hold no narrative strings; button labels live in `src/data/ui.ts`.
 
-Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'` or `'explicit'`. A level with no variant falls to the next one down: explicit, then warm, then plain, then the base line. A variant with no words counts as missing. `explicit` has no lines yet, so the settings screen does not offer it. To offer it, add it to `HEAT_LEVELS` in `src/sim/config.ts`. `config.content.heat` picks the level. `config.content.variantOf(id)` returns the id to render. `narrate(id, vars)` renders it.
+Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'` or `'explicit'`. A level with no variant falls to the next one down: explicit, then warm, then plain, then the base line. A variant with no words counts as missing. The settings screen offers all three (`HEAT_LEVELS` in `src/sim/config.ts`). New games start on `warm` (`DEFAULT_HEAT`). A saved game keeps its own level. `explicit` has no lines yet, so it reads the same as `warm`. `config.content.heat` picks the level. `config.content.variantOf(id)` returns the id to render. `narrate(id, vars)` renders it.
 
 ## Scene format
 
@@ -447,7 +447,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 137 unit tests pass. They cover loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 140 unit tests pass. They cover loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
