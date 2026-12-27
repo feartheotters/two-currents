@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 202 unit tests (Vitest, headless, no browser needed)
+npm test             # 212 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -398,6 +398,26 @@ About 460 animals: sixteen schools of small fish, tucunaré in threes, four pira
 - Fish are drawn after the water and fade with their own depth. They show from above in any water, and not from the side.
 - To add a kind: a shape and a line of movement in `fish.ts`, a class in `fishSim.ts`, a row in `RANGES`.
 
+## Surprises
+
+Things that happen once, when the player is in the right place at the right hour. One table: `SURPRISES` in `src/sim/surprises.ts`. Each row has `when(now)` and `then(now)`; `now` is a `Moment` (hour, night, woods, depth, byFire). `stepSurprises` runs once a second and lets at most one happen.
+
+| id | when | what happens |
+| --- | --- | --- |
+| `night_glow` | night, on foot in the wild woods, away from a fire | the forest floor glows green around you |
+| `jaguar_eyes` | the same, more than an hour after the glow | two eyes beyond the light; twice at most |
+| `poraque` | wading knee to waist deep in flooded forest, from noon on day 1 | an electric eel's jolt costs 2 endurance |
+| `boto_escort` | in the canoe on deep water, at first or last light | the river dolphins leave their rounds and swim beside the canoe for 45 seconds (`boto` in `src/view/fauna.ts`); trail resonance +1 |
+| `macaw_feather` | sunrise, on foot on the island | a red tail feather to keep (a gift item) |
+| `rain_squall` | the second afternoon (hours 37.5 to 41) | rain for 2.5 hours: streaks, louder leaves, endurance drain in the open |
+| `curupira` | by day, on foot in the woods near the ridge trail | scene with a choice: leave a gift, follow the tracks, walk away |
+| `stranger` | at night, resting by either town's fire | scene: the man who never takes off his hat (the boto) |
+
+- A choice in a scene sets a flag; what the flag leads to is a row in `AFTERMATH` (same file). The urn (`struck_urn`, second dig at a clay bank), the drum answered at midnight and the first pirarucu landed are there too.
+- Memory is in `state.flags`: `wonder_<id>` (the hour it last happened) and `wonders_<id>` (how often). No new save fields.
+- What it looks like: `src/view/wonders.ts` (glow flecks, eyes, rain; three draw calls at most). What it sounds like: `wonder()` in `src/app/game.ts`.
+- To add one: a row in `SURPRISES`, its lines in `src/data/prose/surprises.prose.ts`, and a scene in `src/data/scenes/surprises.scene.ts` if it has a choice.
+
 ## Sound
 
 There are no sound files. 34 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
@@ -530,7 +550,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 202 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 212 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.

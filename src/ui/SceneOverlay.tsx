@@ -13,6 +13,12 @@ export function Curtain() {
   return <div aria-hidden className={`pointer-events-none absolute inset-0 bg-black transition-opacity ease-in-out ${dark ? 'opacity-100 duration-700' : 'opacity-0 duration-[1400ms]'}`} />;
 }
 
+/** A white flash that is gone in half a second. */
+export function Flash() {
+  const flash = useUi((ui) => ui.flash);
+  return flash > 0 ? <div key={flash} aria-hidden className="flash pointer-events-none absolute inset-0 bg-white" /> : null;
+}
+
 export function SceneOverlay() {
   const scene = useUi((ui) => ui.scene);
   if (!scene) return null;

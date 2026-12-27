@@ -23,6 +23,7 @@ import { spawnNpc, teleport } from '../sim/debug';
 import { unlockScene } from '../sim/gallery';
 import { hasMap, MAP_TOOL, setPin, toPin } from '../sim/mapping';
 import { randomSeed } from '../sim/rng';
+import { isRaining } from '../sim/surprises';
 import { browserStorage, loadGame, saveGame, LATEST_KEY } from '../sim/save';
 import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isChoiceBeat, skipScene, type SceneRunner } from '../sim/scenes';
 import { companionAgent, createInitialState, playerAgent, standingHeight, startGame } from '../sim/state';
@@ -177,19 +178,29 @@ export function playScene(sceneId: string, options: { replay?: boolean } = {}): 
 
 /* ------------------------------ Events ----------------------------- */
 
-const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui' | 'drum'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', tool: 'gift', bite: 'splash', catch: 'gift', drum: 'drum', canoe: 'splash', swept: 'splash', forage: 'ui' };
+const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui' | 'drum' | 'chime'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', tool: 'gift', surprise: 'chime', bite: 'splash', catch: 'gift', drum: 'drum', canoe: 'splash', swept: 'splash', forage: 'ui' };
 
 function handleEvents(events: WorldEvent[]): void {
   const current = state();
   if (!current) return;
   for (const event of events) {
     if ((event.type === 'scene' || event.type === 'ending') && event.sceneId) playScene(event.sceneId);
-    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, event.vars));
+    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, event.vars), event.type === 'surprise' ? 11 : 4.5);
+    if (event.type === 'surprise' && event.targetId) wonder(event.targetId);
     if (event.type === 'tool' && event.targetId === MAP_TOOL) window.setTimeout(() => useUi.setState({ panel: 'map', wheel: null }), 900);
     const cue = EVENT_CUES[event.type];
     if (cue) sound.cue(cue);
   }
   if (events.length > 0) bumpRevision();
+}
+
+/** What a surprise sounds like, and whether the screen flashes. */
+const WONDER_VOICE: Record<string, VoiceId> = { jaguar_eyes: 'jaguar_growl', boto_escort: 'boto_blow', stranger: 'boto_blow', macaw_feather: 'macaw_chat', giant_fish: 'boto_dive' };
+
+function wonder(id: string): void {
+  if (WONDER_VOICE[id]) sound.sample(WONDER_VOICE[id]);
+  if (id === 'samauma_knock') window.setTimeout(() => sound.cue('drum'), 1600);
+  if (id === 'poraque') useUi.setState({ flash: performance.now() });
 }
 
 /** Makes `next` the live world. Events reach the UI over its transport, as a remote client's would. */
@@ -655,7 +666,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const ui = useUi.getState();
     const marker = focus && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null;
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
-    sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls });
+    sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls, rain: isRaining(current) });
 
     const sample = { at: now, frameMs, cpuMs: performance.now() - workStart, calls: view.renderer.info.render.calls, tris: view.renderer.info.render.triangles, actors: Object.keys(current.agents).length, drawn: view.characters.visibleCount };
     perf.record(sample);

@@ -87,6 +87,8 @@ export interface UiState {
   toasts: Array<{ id: number; text: string }>;
   panel: Panel;
   ending: { id: EndingId; title: string; summary: string } | null;
+  /** When the screen last flashed white (performance.now), for a shock. */
+  flash: number;
   /** The performance read-out is on. */
   perfOn: boolean;
   /** JSON of the last performance capture, for copying out. */
@@ -113,6 +115,7 @@ export const useUi = create<UiState>(() => ({
   toasts: [],
   panel: null,
   ending: null,
+  flash: 0,
   perfOn: false,
   captureText: null,
   revision: 0,

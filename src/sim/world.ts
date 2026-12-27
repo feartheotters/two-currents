@@ -15,6 +15,7 @@ import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller
 import { dueEnding } from './endings';
 import { getLayout } from './layout';
 import { stepFishing } from './fishing';
+import { stepSurprises } from './surprises';
 import { reveal, sightFrom } from './mapping';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { updateResident } from './npc';
@@ -417,6 +418,7 @@ export function stepWorld(world: World, dt: number, options: StepOptions = {}): 
   stepAgents(world, dt, options.staged);
   if (!options.cinematic) stepTriggers(world);
   if (state.meta.tick % 20 === 0) stepMap(world);
+  if (state.meta.tick % 30 === 0 && !options.cinematic) stepSurprises(state, (event) => emit(world, event));
   if (state.fishing && !options.cinematic) stepFishing(state, (event) => emit(world, event));
   const ending = options.cinematic ? null : dueEnding(state);
   if (ending) {

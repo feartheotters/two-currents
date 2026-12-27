@@ -258,7 +258,7 @@ export interface InputIntent {
 }
 
 export interface WorldEvent {
-  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum';
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise';
   agentId?: string;
   targetId?: string;
   proseId?: string;

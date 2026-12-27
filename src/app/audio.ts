@@ -23,6 +23,8 @@ export interface Listening {
   dt: number;
   /** Sounds the animals made. Emptied here. */
   calls: Call[];
+  /** Rain on the leaves: the rustle of the forest, much louder, everywhere. */
+  rain?: boolean;
 }
 
 const VOLUME = 1.05;
@@ -214,7 +216,8 @@ export class SoundScape {
     outside.frequency.setTargetAtTime(now.indoors ? 1100 : 18000, at, 0.25);
     outsideGain.gain.setTargetAtTime(now.indoors ? 0.62 : 1, at, 0.25);
     const shares = beds(place, hour, gustAt(now.time, body.x, body.z));
-    for (const id of BEDS) this.steady.get(id)?.gain.setTargetAtTime(shares[id] * SOUNDS[id].level, at, 0.5);
+    if (now.rain) Object.assign(shares, { leaves: 2.6, cicadas: 0, crickets: shares.crickets * 0.2 });
+    for (const id of BEDS) this.steady.get(id)?.gain.setTargetAtTime(shares[id] * SOUNDS[id].level, at, now.rain ? 1.5 : 0.5);
     this.steady.get('fire')?.gain.setTargetAtTime(place.fire ? hear('fire', place.fire, ear, 0).gain : 0, at, 0.2);
 
     for (const call of calls) this.play(call.voice, hear(call.voice, call, ear, place.woods), 0.94 + Math.random() * 0.12);

@@ -43,6 +43,8 @@ export const ITEMS: readonly ItemDefinition[] = [
   { id: 'grilled_surubim', name: 'Grilled surubim', food: 5, gift: 10 },
   { id: 'grilled_pirarucu', name: 'Grilled pirarucu', food: 6, gift: 12 },
   { id: 'dried_fish', name: 'Dried fish', food: 3, gift: 8 },
+  { id: 'macaw_feather', name: 'Red macaw feather', food: 0, gift: 12 },
+  { id: 'greenstone_bead', name: 'Old greenstone bead', food: 0, gift: 20 },
 ];
 
 /** Things kept for good. They take no room in the pack. */

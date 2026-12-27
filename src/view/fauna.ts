@@ -39,6 +39,8 @@ interface Moment {
   level: number;
   /** Where the player's head is, if there is a player. */
   person: THREE.Vector3 | null;
+  /** The canoe the dolphins have come to, and the way it is heading. */
+  escort: { x: number; z: number; heading: number } | null;
   ripples: Ripples;
   /** Makes a sound where the animal is. */
   call(voice: VoiceId, at: THREE.Vector3): void;
@@ -95,14 +97,37 @@ function glance(root: THREE.Object3D, head: number, person: THREE.Vector3 | null
 
 /* ------------------------------- Boto ------------------------------ */
 
-function boto(rig: Rig, route: Route, seed: number): Animal['live'] {
+/** Where the dolphins swim beside a canoe: metres to the right of it, and ahead. Two close, two behind. */
+const BESIDE = [[2.3, 1.6], [-2.7, -0.8], [3.6, -4.2], [-3.4, -5.4]];
+
+function boto(rig: Rig, route: Route, seed: number, place: number): Animal['live'] {
   const every = 8.5 + chance(seed) * 4;
   let above = false;
-  return ({ time, level, ripples, call }) => {
-    const at = route.at(time * 1.25 + seed * 31);
+  // 0 on its own round of the river, 1 alongside the canoe.
+  let beside = 0;
+  let last = 0;
+  const at = { x: 0, z: 0, heading: 0, turn: 0 };
+  return ({ time, level, ripples, call, escort }) => {
+    const own = route.at(time * 1.25 + seed * 31);
+    const slot = BESIDE[place];
+    const step = THREE.MathUtils.clamp(time - last, 0, 0.1);
+    last = time;
+    beside = THREE.MathUtils.clamp(beside + (escort && slot ? step / 5 : -step / 7), 0, 1);
+    Object.assign(at, own);
+    if (beside > 0 && escort && slot) {
+      const [c, s] = [cos(escort.heading), sin(escort.heading)];
+      const weave = sin(time * 0.7 + seed) * 0.5;
+      const k = smooth(0, 1, beside);
+      at.x = THREE.MathUtils.lerp(own.x, escort.x + c * (slot[0] + weave) + s * slot[1], k);
+      at.z = THREE.MathUtils.lerp(own.z, escort.z - s * (slot[0] + weave) + c * slot[1], k);
+      at.heading = own.heading + Math.atan2(sin(escort.heading - own.heading), cos(escort.heading - own.heading)) * k;
+      at.turn = own.turn * (1 - k);
+    }
+    // On the way over it stays under: a dolphin crossing the river does not do it in the air.
+    const there = beside === 0 || beside === 1;
     // Up for a breath: snout, melon and back in one slow roll.
     const u = THREE.MathUtils.euclideanModulo(time + seed * 5.3, every) / 3.4;
-    const roll = u < 1 ? smooth(0, 0.42, u) * smooth(1, 0.55, u) : 0;
+    const roll = u < 1 && there ? smooth(0, 0.42, u) * smooth(1, 0.55, u) : 0;
     // Nose up as the beak breaks the surface, over the top, then nose down so the back follows.
     const pitch = u < 1 ? THREE.MathUtils.lerp(-0.34, 0.5, smooth(0.34, 0.86, u)) * smooth(0, 0.16, u) * smooth(1, 0.86, u) : 0;
     rig.root.position.set(at.x, level - 1.0 + roll * 1.02, at.z);
@@ -491,11 +516,13 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
   };
   const dawn = waterLevelAt(CLOCK.sunrise);
 
+  let pods = -1;
   for (const def of ANIMALS) {
+    if (def.species === 'boto') pods += 1;
     const seats = def.species === 'howler' ? forest.boughs(def.x, def.z, def.range, def.count) : [];
     for (let i = 0; i < def.count; i += 1) {
       const seed = i * 1.7 + def.x;
-      if (def.species === 'boto') add('boto', (rig) => { const route = waterRoute(def.x, def.z, def.range * (0.6 + 0.3 * i), seed, dawn, 1.6); return route && boto(rig, route, seed); });
+      if (def.species === 'boto') add('boto', (rig) => { const route = waterRoute(def.x, def.z, def.range * (0.6 + 0.3 * i), seed, dawn, 1.6); return route && boto(rig, route, seed, pods * 2 + i); });
       if (def.species === 'otter') add('otter', (rig) => { const route = waterRoute(def.x, def.z, def.range, def.x, dawn, 0.9); return route && otter(rig, route, i); });
       if (def.species === 'caiman') add('caiman', (rig) => caiman(rig, def, i));
       if (def.species === 'howler' && seats[i]) add('howler', (rig) => howler(rig, seats[i], seed));
@@ -516,6 +543,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
   });
   const morphos = createMorphos(scene, assets);
   const person = new THREE.Vector3();
+  let heading = 0;
   const calls: Call[] = [];
   const call = (voice: VoiceId, { x, y, z }: THREE.Vector3): void => {
     if (calls.length < 32) calls.push({ voice, x, y, z });
@@ -527,13 +555,20 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
     ripples,
     update(state, time, hour, eye) {
       const player = playerAgent(state);
-      if (player) person.set(player.body.x, player.body.y + 1.5, player.body.z);
-      const now: Moment = { time, hour, level: state.world.waterLevel, person: player ? person : null, ripples, call };
-      for (const { rig, live, carries } of animals) {
+      if (player) {
+        const [dx, dz] = [player.body.x - person.x, player.body.z - person.z];
+        if (Math.hypot(dx, dz) > 0.01) heading = Math.atan2(dx, dz);
+        person.set(player.body.x, player.body.y + 1.5, player.body.z);
+      }
+      const called = player !== null && player.body.mode === 'canoe' && (state.flags.boto_until ?? 0) > state.clock.seconds;
+      const escort = called && player ? { x: player.body.x, z: player.body.z, heading } : null;
+      const now: Moment = { time, hour, level: state.world.waterLevel, person: player ? person : null, escort, ripples, call };
+      for (const { model, rig, live, carries } of animals) {
         const { root } = rig;
         // Judged by where it was last frame. An animal does not cross the haze in one.
         const away = root.position.distanceTo(eye);
-        const near = away < SEEN || root.position.lengthSq() === 0;
+        // Dolphins that have been called come from wherever they are.
+        const near = away < SEEN || root.position.lengthSq() === 0 || (escort !== null && model === 'boto');
         root.visible = (near || carries) && live(now) && near;
         rig.shadow = root.visible && away < SHADED;
       }

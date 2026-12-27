@@ -97,6 +97,8 @@ export interface StageSet {
 export interface Condition {
   actor?: CharId;
   hasItem?: string;
+  /** The actor carries something, whatever it is. */
+  anyItem?: boolean;
   stat?: string;
   min?: number;
   max?: number;
@@ -179,6 +181,7 @@ export function conditionPasses(state: GameState, actor: CharId, condition?: Con
   if (!condition) return true;
   if (condition.actor && condition.actor !== actor) return false;
   if (condition.hasItem && !state.characters[actor].inventory.includes(condition.hasItem)) return false;
+  if (condition.anyItem && state.characters[actor].inventory.length === 0) return false;
   if (!condition.stat) return true;
   const value = readStat(state, actor, condition.stat);
   if (condition.min !== undefined && value < condition.min) return false;

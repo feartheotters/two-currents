@@ -255,7 +255,11 @@ function gatherPen(context: InteractionContext): void {
 }
 
 function digClay(context: InteractionContext): void {
-  gain(context, 'clay', 1, 'toast_took', 'harvest');
+  if (gain(context, 'clay', 1, 'toast_took', 'harvest') === 0) return;
+  // The second time at one bank, the stick finds something that is not clay.
+  const key = `digs_${context.target.id}`;
+  context.state.flags[key] = (context.state.flags[key] ?? 0) + 1;
+  if (context.state.flags[key] === 2) context.state.flags[flagKey(context.charId, 'struck_urn')] = 1;
 }
 
 function tapCopaiba(context: InteractionContext): void {
@@ -272,6 +276,7 @@ function cutFibre(context: InteractionContext): void {
 function drum(context: InteractionContext): void {
   const { state, charId, actor } = context;
   pose(state, actor, 'work', 2.6);
+  state.flags[flagKey(charId, 'drummed')] = 1;
   context.emit({ type: 'drum', agentId: actor.id, targetId: context.target.id });
   const other = state.agents[partnerOf(charId)];
   const heard = other !== undefined && Math.hypot(other.body.x - actor.body.x, other.body.z - actor.body.z) < USES.drumRange;

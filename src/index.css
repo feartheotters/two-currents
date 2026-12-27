@@ -38,3 +38,12 @@ body {
 #root .ui {
   pointer-events: auto;
 }
+
+/* A shock: white, and gone in half a second. */
+@keyframes flash {
+  from { opacity: 0.85; }
+  to { opacity: 0; }
+}
+.flash {
+  animation: flash 0.5s ease-out forwards;
+}
