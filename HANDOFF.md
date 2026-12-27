@@ -35,9 +35,9 @@ Controls
 - Live at https://two-currents.rcw24n6svr.workers.dev since 26 December 2026. Open link, no sign-in.
 - Code: the private GitHub repo `feartheotters/two-currents`, branch `main`.
 - Checks: `.github/workflows/check.yml` runs `npm run check` (both builds, tests, size limits) on every push and pull request.
-- On 26 December 2026 GitHub would not start that check because of a billing problem on the account. Cloudflare's build command is still `npm run build`, which runs no tests and no size limits. Until that is changed (see "Which build goes online"), run `npm run check` before every push.
+- On 26 December 2026 GitHub would not start that check because of a billing problem on the account. Cloudflare now runs the same `npm run check` before it publishes, so a failure there keeps a bad version offline. Running it yourself before a push is still quicker than waiting to find out.
 - Web host: Cloudflare Workers, files only, no server code. `wrangler.jsonc` holds the settings. The Worker's name must stay `two-currents`, the same as in that file.
-- Already connected. If it ever has to be done again: Cloudflare dashboard, Workers & Pages, Create application, GitHub, pick the repo. Build command `npm run build`, deploy command `npx wrangler deploy`. Every push to `main` then goes live by itself.
+- Already connected. If it ever has to be done again: Cloudflare dashboard, Workers & Pages, Create application, GitHub, pick the repo. Build command `npm run check`, deploy command `npx wrangler deploy`. Every push to `main` then goes live by itself.
 - `public/_headers` lets browsers keep hashed files for a year, and asks search engines to stay away. `public/robots.txt` says the same.
 - The code is private. The web address is not: anyone who has it can play. Cloudflare Access can put a sign-in in front of it.
 - Saves live in the browser, per address. A save made in the Claude app or on another address does not carry over.
@@ -55,13 +55,12 @@ Both write a page called `index.html`, so they must never share a folder. If the
 2. `npm run check` makes the web build last. Each build empties its folder first, so the web build would win even in a shared folder.
 3. `tests/published.test.ts` opens the page in the folder that `wrangler.jsonc` names. It fails if a bundle is written into the page, or if the page does not load `assets/index-<hash>.js`. It also fails if the folders or the order in points 1 and 2 change. `npm run check` runs the tests after the builds, so there is always a page to look at. Plain `npm test` before any build skips the page and still checks the folders and the order.
 
-To make Cloudflare run every check before it publishes (a dashboard step, not done yet on 27 December 2026):
+Cloudflare runs every check before it publishes. Its build command was changed from `npm run build` to `npm run check` on 27 December 2026. A failed test or a web build over its limit stops the publish, and the old version stays online.
 
-1. Cloudflare dashboard, Workers & Pages, `two-currents`, Settings, Build.
-2. Change Build command from `npm run build` to `npm run check`. Save.
-3. Leave Deploy command as `npx wrangler deploy`. Leave the output directory alone: a Worker has no box for it there. It comes from `wrangler.jsonc` and stays `./dist`.
-
-The change counts from the next push. After it, a failed test or a web build over its limit stops the publish, and the old version stays online.
+- Where the setting is: Cloudflare dashboard, Workers & Pages, `two-currents`, Settings, Build, Build command.
+- Deploy command stays `npx wrangler deploy`.
+- The output directory has no box there. It comes from `wrangler.jsonc` and stays `./dist`.
+- A change to these settings counts from the next push.
 
 ## Layout
 
