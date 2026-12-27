@@ -10,7 +10,7 @@ import type { Assets } from './assets';
 import { chance } from './geo';
 import { impostorMaterial, photograph } from './impostors';
 import { leafMaterial } from './leafMaterial';
-import { TREES, type Bark, type TreeKind, type TreeParts } from './trees';
+import { seats, TREES, type Bark, type TreeKind, type TreeParts } from './trees';
 
 export interface Standing {
   kind: TreeKind;
@@ -176,6 +176,25 @@ export class Forest {
     this.picture.clearUpdateRanges();
     this.picture.addUpdateRange(0, farCount * 4);
     this.picture.needsUpdate = true;
+  }
+
+  /** Seats on real boughs near a spot, one to a tree, nearest trees first. For the howlers. */
+  boughs(x: number, z: number, range: number, count: number): Array<{ at: THREE.Vector3; along: number }> {
+    const found: Array<{ away: number; at: THREE.Vector3; along: number }> = [];
+    const matrix = new THREE.Matrix4();
+    for (const stand of this.stands) {
+      const options = seats(stand.kind);
+      if (options.length === 0) continue;
+      stand.trees.forEach((tree, i) => {
+        const away = Math.hypot(tree.x - x, tree.z - z);
+        if (away > range) return;
+        const { at, along } = options[i % options.length];
+        matrix.fromArray(stand.matrices, i * 16);
+        const way = along.clone().transformDirection(matrix);
+        found.push({ away, at: at.clone().applyMatrix4(matrix), along: Math.atan2(way.x, way.z) });
+      });
+    }
+    return found.sort((a, b) => a.away - b.away).slice(0, count);
   }
 
   /** How many trees are drawn at each level. For tests and the performance notes. */

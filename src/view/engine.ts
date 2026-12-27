@@ -72,7 +72,7 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
   scene.add(createTerrain(assets), water.mesh);
   const settlements = createSettlements(scene, assets);
   const flora = createFlora(scene, assets, renderer);
-  const fauna = createFauna(scene);
+  const fauna = createFauna(scene, assets, flora.forest);
   const characters = new CharacterLayer(scene);
 
   const view: View = {
@@ -94,7 +94,7 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
       const exposure = settlements.indoors ? EXPOSURE.indoors : THREE.MathUtils.lerp(EXPOSURE.night, EXPOSURE.outdoors, sky.daylight);
       renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (1 - Math.exp(-EXPOSURE.rate * dt));
       flora.update(rig.camera, rig.focus, state.world.waterLevel, time);
-      fauna.update(state, time, dt, hour);
+      fauna.update(state, time, hour, rig.camera.position);
       characters.update(state, rig.camera, dt);
       renderer.render(scene, rig.camera);
     },

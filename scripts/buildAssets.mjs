@@ -81,6 +81,11 @@ async function buildSmallParts() {
     await save(sharp(join(RAW, 'drawn', 'foliage_albedo.png')), 'foliage_albedo', 84);
     await save(sharp(join(RAW, 'drawn', 'foliage_data.png')), 'foliage_data', 74);
   }
+  if (wants('animals')) {
+    // From tools/gen_animals.py. The first has cut-outs for feathers and wings.
+    await save(sharp(join(RAW, 'drawn', 'animals_albedo.png')), 'animals_albedo', 84);
+    await save(sharp(join(RAW, 'drawn', 'animals_data.png')), 'animals_data', 80);
+  }
   if (wants('clouds')) await save(sharp(join(RAW, 'drawn', 'clouds.png')), 'clouds', 72);
   if (wants('pottery')) await save(sharp(join(RAW, 'drawn', 'pottery.png')), 'pottery_albedo', 76);
 }

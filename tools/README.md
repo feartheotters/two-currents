@@ -63,3 +63,13 @@ What `npm run bodies` (`scripts/packBodies.mjs`) does
 - Download as FBX, 30 fps, **With Skin**. Without the skin, the file may hold a mid-stride pose as its rest pose. The script checks for that and refuses.
 - Mixamo needs an Adobe account, so no real Mixamo file has been through this yet. It was tested on a stand-in: a CC0 Quaternius walk with its bones renamed the Mixamo way, saved as FBX. `make_fbx_fixture.py` makes that file.
 - Check Adobe's terms before shipping a Mixamo clip. They are not CC0, and this project's rule so far is CC0 only.
+
+## Animals
+
+`gen_animals.py` needs only Python: `pip install numpy scipy scikit-image xatlas fast-simplification opencv-python-headless cairocffi`.
+
+1. `python3 tools/gen_animals.py /tmp/animals` makes all of them. Add names to make only some: `... /tmp/animals jaguar,otter`. The rest are kept from the last run.
+2. Copy `animals_albedo.png` and `animals_data.png` to `RAW/drawn`, then `node scripts/buildAssets.mjs RAW animals`.
+3. Copy `animals.glb` to `src/assets/models`.
+
+To add an animal: write a function that returns a `Body` and a `paint` function, and give it a place on the sheet in `KINDS`. Then add its name to `AnimalModel` in `src/view/animals.ts` and a behaviour to `src/view/fauna.ts`.

@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 115 unit tests (Vitest, headless, no browser needed)
+npm test             # 123 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -292,6 +292,29 @@ Night is brighter than a real one, on purpose, so the game can be played on a ph
 
 Tests in `tests/nature.test.ts` hold these: the forest stays inside its share of draw calls and triangles, near trees are always drawn, small plants keep off trails, and night is never black.
 
+## Animals
+
+Seven models, one shared material and one shared pair of pictures. They live in the view only.
+
+- `tools/gen_animals.py`: each animal's shape, skeleton and coat. `tools/sculpt.py` is the kit it uses, `tools/glb.py` writes the file. It takes about a minute. How to run it is in tools/README.md.
+- `src/data/species.ts`: which animals there are, how many and where. Also the tame macaws on roofs (`ROOF_MACAWS`) and where caimans lie in the sun (`BASKING`).
+- `src/view/animals.ts`: the material, `Rig` (turn a bone by name) and `reach`, which bends a leg so the paw lands where it should.
+- `src/view/fauna.ts`: how each kind behaves. One function per kind.
+- `src/view/routes.ts`: closed paths. `waterRoute` stays over deep water, `landRoute` steps round trunks.
+- `src/view/ripples.ts`: rings on the water.
+
+What they do
+
+- Jaguar: lies down by day, walks from about 17:00 to 06:30. Stops and looks if you come close.
+- Botos: surface to breathe every 9 to 12 seconds, beak first.
+- Giant otters: a family of three swims in line by the pier.
+- Caimans: float, or lie on the bank until the flood lifts them. The three in the flooded forest appear once there is water there.
+- Howlers: sit on real boughs along the ridge trail. They call at first light and before dusk (movement only, no sound yet).
+- Macaws: fly in pairs by day round the Great Samaúma and over the causeway. Five tame ones sit on roofs in the towns.
+- Morphos: on the ridge and east of the bluff, by day.
+
+Tests in `tests/fauna.test.ts` hold these: every bone the code names exists, nothing swims aground, the jaguar's paws do not slide or sink and it never walks through a tree.
+
 ## Body metrics contract
 
 `src/data/bodies.ts`
@@ -397,16 +420,16 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## Budgets, as measured
 
-- Web build: 9.44 MB in 68 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). `scripts/checkSize.mjs` fails the check over either.
+- Web build: 11.10 MB in 71 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). `scripts/checkSize.mjs` fails the check over either.
 - Single file: 11.08 MB. That is over its 10 MB limit, so it is no longer shipped. It still builds and only warns. The web build is the game.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
-- Draw calls: 31 to 208 in 60 views, 83 in the middle one (limit 400). At most 601k triangles. PERF.md has the detail.
+- Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate: 59.9 fps over the 80-second capture on an iPhone, with everyone realistic, faces moving and detailed buildings. The new forest, river and sky have not been measured on a phone yet. No desktop graphics card has been measured. See PERF.md.
+- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings and the new forest, river and sky. The new animals have not been measured on a phone yet. No desktop graphics card has been measured. See PERF.md.
 
 ## What was checked, and how
 
-- 115 unit tests pass. They cover loading and retries, buildings and objects, the forest, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 123 unit tests pass. They cover loading and retries, buildings and objects, the forest, the animals, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
@@ -419,9 +442,11 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 - The player's own lips stay shut in a conversation: they have no lines.
 - Men share one build and women share another. They differ in face, hair, skin and height only.
 - Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
-- Animals are still simple shapes in flat colours. They now look plainer than everything around them.
+- Animals are scenery. They look at the player and the caiman shuts its mouth, but nothing in the story knows they are there.
+- Animals make no sound of their own yet, not even the howlers' dawn chorus.
+- Up close, fur is painted on. It has no loose hairs at the outline.
 - Trees change to a lighter version, then to a picture, as you walk away. The change can be seen if you look for it.
-- The river mirrors the banks, trees, houses and sky, but not people, canoes or fires.
+- The river mirrors the banks, trees, houses and sky, but not people, animals, canoes or fires.
 - Hammock cords can cross the view for a moment indoors.
 - Thatch, pots and tools follow the general forms of Amazonian building and craft. The pottery patterns are invented for the game, not copied from a people or a museum piece.
 - Residents do not use canoes.

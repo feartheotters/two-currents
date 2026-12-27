@@ -1,0 +1,128 @@
+/* ================================================================== */
+/*  Animal bodies: one skinned model for each kind, one material for   */
+/*  all of them, and the maths that puts a paw on a chosen spot.       */
+/*  Bones have no turn of their own at rest. So turning one about x    */
+/*  tips it forward, about y turns it left, about z lifts its left.    */
+/*  Models and pictures come from tools/gen_animals.py.                */
+/* ================================================================== */
+
+import * as THREE from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { Assets } from './assets';
+
+export type AnimalModel = 'jaguar' | 'caiman' | 'howler' | 'otter' | 'boto' | 'macaw' | 'macaw_perched';
+export const ANIMAL_MODELS: readonly AnimalModel[] = ['jaguar', 'caiman', 'howler', 'otter', 'boto', 'macaw', 'macaw_perched'];
+
+/** Fur, feathers, hide and wet skin. The second picture holds the lean of the skin in R and G, and roughness in B. */
+export function animalMaterial(assets: Assets): THREE.MeshStandardMaterial {
+  const { map, data } = assets.animals;
+  const material = new THREE.MeshStandardMaterial({ map, normalMap: data, roughness: 1, metalness: 0, alphaTest: 0.5 });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = texture2D(normalMap, vNormalMapUv).b;')
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `vec2 lean = texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0;
+        normal = normalize(tbn * vec3(lean, sqrt(max(0.05, 1.0 - dot(lean, lean)))));`,
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        /* glsl */ `#include <lights_physical_fragment>
+        // A dry coat catches light at its edge, where hairs stand out from the body.
+        float rim = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+        material.diffuseColor *= 1.0 + rim * rim * 1.1 * smoothstep(0.55, 0.8, roughnessFactor);`,
+      );
+  };
+  return material;
+}
+
+export class Rig {
+  readonly root: THREE.Object3D;
+  private readonly bones = new Map<string, THREE.Object3D>();
+  private readonly rests = new Map<string, THREE.Vector3>();
+  private mesh: THREE.SkinnedMesh | null = null;
+
+  constructor(assets: Assets, model: AnimalModel, material: THREE.Material) {
+    const source = assets.animals.models.getObjectByName(model);
+    if (!source) throw new Error(`No model for ${model}`);
+    this.root = clone(source);
+    this.root.updateMatrixWorld(true);
+    this.root.traverse((node) => {
+      const mesh = node as THREE.SkinnedMesh;
+      if (mesh.isSkinnedMesh) {
+        mesh.material = material;
+        mesh.receiveShadow = true;
+        // Roomy enough for any pose, so nothing vanishes at the edge of the screen.
+        mesh.geometry.computeBoundingSphere();
+        const { center, radius } = mesh.geometry.boundingSphere as THREE.Sphere;
+        mesh.boundingSphere = new THREE.Sphere(center.clone(), radius * 1.35);
+        this.mesh = mesh;
+      } else if ((node as THREE.Bone).isBone) {
+        const name = node.name.slice(model.length + 1);
+        this.bones.set(name, node);
+        this.rests.set(name, this.root.worldToLocal(node.getWorldPosition(new THREE.Vector3())));
+      }
+    });
+    this.root.rotation.order = 'YXZ';
+  }
+
+  /** Turns a bone from its resting place. */
+  turn(name: string, x = 0, y = 0, z = 0): void {
+    this.bones.get(name)?.rotation.set(x, y, z);
+  }
+
+  /** The same turn on both sides, mirrored. */
+  turnPair(name: string, x = 0, y = 0, z = 0): void {
+    this.turn(`${name}_l`, x, y, z);
+    this.turn(`${name}_r`, x, -y, -z);
+  }
+
+  /** Where a joint is at rest, in the animal's own space. */
+  rest(name: string): THREE.Vector3 {
+    const at = this.rests.get(name);
+    if (!at) throw new Error(`No bone called ${name}`);
+    return at;
+  }
+
+  set shadow(on: boolean) {
+    if (this.mesh) this.mesh.castShadow = on;
+  }
+
+  boneNames(): string[] {
+    return [...this.bones.keys()];
+  }
+}
+
+/* ------------------------------- Legs ------------------------------ */
+
+/** A side view of a point: y up, z forward. */
+export interface Side {
+  y: number;
+  z: number;
+}
+
+const angleOf = (from: Side, to: Side): number => Math.atan2(to.z - from.z, to.y - from.y);
+const near = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+/**
+ * Bends a two-part limb so its end reaches `goal`. The joint keeps bending the way it does at rest.
+ * Returns the turn of the upper part, and of the lower part on top of it.
+ */
+export function reach(top: Side, middle: Side, end: Side, goal: Side): { upper: number; lower: number } {
+  const a = Math.hypot(middle.y - top.y, middle.z - top.z);
+  const b = Math.hypot(end.y - middle.y, end.z - middle.z);
+  const far = THREE.MathUtils.clamp(Math.hypot(goal.y - top.y, goal.z - top.z), Math.abs(a - b) + 0.005, (a + b) * 0.995);
+  const bend = Math.sign((middle.z - top.z) * (end.y - top.y) - (middle.y - top.y) * (end.z - top.z)) || 1;
+  const line = angleOf(top, goal);
+  const inner = Math.acos(THREE.MathUtils.clamp((a * a + far * far - b * b) / (2 * a * far), -1, 1));
+  const upperAngle = line + bend * inner;
+  const knee = { y: top.y + Math.cos(upperAngle) * a, z: top.z + Math.sin(upperAngle) * a };
+  const tip = { y: top.y + Math.cos(line) * far, z: top.z + Math.sin(line) * far };
+  const upper = near(upperAngle - angleOf(top, middle));
+  return { upper, lower: near(angleOf(knee, tip) - angleOf(middle, end) - upper) };
+}
+
+/** Turns a side-view offset about x. */
+export function tip(offset: Side, angle: number): Side {
+  return { y: offset.y * Math.cos(angle) - offset.z * Math.sin(angle), z: offset.y * Math.sin(angle) + offset.z * Math.cos(angle) };
+}

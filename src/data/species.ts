@@ -1,6 +1,6 @@
 /* ================================================================== */
-/*  Animals of the two currents. Counts and home ranges are data; the  */
-/*  view builds a simple animated model for each.                      */
+/*  Animals of the two currents: how many there are, and where home    */
+/*  is. How they look and move is in the view.                         */
 /* ================================================================== */
 
 import { ISLAND, PORT } from './places';
@@ -20,11 +20,27 @@ export const ANIMALS: readonly AnimalDef[] = [
   { species: 'boto', name: 'Pink river dolphin', x: 150, z: 236, range: 26, count: 2 },
   { species: 'boto', name: 'Pink river dolphin', x: -110, z: 240, range: 22, count: 2 },
   { species: 'macaw', name: 'Scarlet macaw', x: ISLAND.x, z: ISLAND.z, range: 26, count: 8 },
+  { species: 'macaw', name: 'Scarlet macaw', x: -150, z: -30, range: 34, count: 2 },
   { species: 'morpho', name: 'Blue morpho', x: 70, z: -100, range: 30, count: 12 },
   { species: 'morpho', name: 'Blue morpho', x: -80, z: -150, range: 24, count: 10 },
   { species: 'caiman', name: 'Black caiman', x: -120, z: 60, range: 30, count: 3 },
   { species: 'caiman', name: 'Black caiman', x: PORT.bayX + 30, z: PORT.bayZ + 24, range: 14, count: 2 },
-  { species: 'otter', name: 'Giant otter', x: -125, z: 150, range: 20, count: 3 },
-  { species: 'howler', name: 'Howler monkey', x: 30, z: -130, range: 60, count: 5 },
+  { species: 'otter', name: 'Giant otter', x: -146, z: 226, range: 13, count: 3 },
+  { species: 'howler', name: 'Howler monkey', x: 0, z: -136, range: 34, count: 5 },
   { species: 'jaguar', name: 'Jaguar', x: 105, z: -40, range: 34, count: 1 },
+];
+
+/** Tame macaws that live in the towns, on the roof of a house. `along` is where on the ridge, -1 to 1. */
+export const ROOF_MACAWS: ReadonlyArray<{ building: string; along: number; turn: number }> = [
+  { building: 'maloca_2', along: 0.7, turn: 0.5 },
+  { building: 'maloca_2', along: 0.52, turn: -0.4 },
+  { building: 'maloca_0', along: -0.6, turn: 0.2 },
+  { building: 'stilt_1', along: 0.8, turn: 0.3 },
+  { building: 'stilt_3', along: -0.75, turn: -0.5 },
+];
+
+/** Where a caiman hauls out to lie in the sun: it takes the lowest dry ground near here, and swims when that floods. */
+export const BASKING: ReadonlyArray<{ x: number; z: number }> = [
+  { x: -112, z: 200 },
+  { x: -196, z: 196 },
 ];

@@ -90,18 +90,21 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 
 4,793 frames in 80 seconds, which is 59.9 fps. Our own code takes about 1 to 2 ms more per frame than before the detailed buildings, because there are more pieces to hand to the graphics chip.
 
-### Phone, with the new forest, river and sky: UNMEASURED
+### Phone, with the new forest, river and sky: measured 27 December 2026
 
-Capture version 5 adds a fifth leg, a run through the forest, so it takes 100 seconds. The first four legs are the same as before.
+- Same phone, in Safari at the web address
+- Capture version 5: 100 seconds. It adds a fifth leg, a run through the forest. The first four legs are the same as before.
 
 | Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
 |---|---|---|---|---|---|---|
-| Walk the plaza of Itá-Mirim | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Sprint the same loop | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Enter a longhouse and look around | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Turn on the spot in the middle of the pier | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Run the ridge trail through the forest | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Whole capture | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Walk the plaza of Itá-Mirim | 17 | 17 | 6 / 7 | 129 (156) | 477k (531k) | 17 (3) |
+| Sprint the same loop | 17 | 17 | 6 / 7 | 77 (154) | 421k (520k) | 17 (3) |
+| Enter a longhouse and look around | 17 | 17 | 6 / 8 | 79 (152) | 456k (515k) | 17 (5) |
+| Turn on the spot in the middle of the pier | 17 | 17 | 6 / 8 | 98 (170) | 467k (575k) | 17 (7) |
+| Run the ridge trail through the forest | 17 | 17 | 5 / 7 | 62 (128) | 449k (544k) | 17 (2) |
+| Whole capture | 17 | 17 | 6 / 8 | 79 (170) | 451k (575k) | 17 (7) |
+
+5,987 frames in 100 seconds, which is 59.9 fps. The forest leg ran at 59.8. The new leaves and water cost the graphics chip nothing that shows. Our own code takes about 1 ms more per frame than before, for choosing which trees to draw in full.
 
 ### Desktop: UNMEASURED
 
@@ -204,7 +207,7 @@ Same machine, same route, run back to back on 27 December 2026.
 | Turn on the pier | 483 / 483 | 88 (117) | 98 (111) | 428k (490k) | 504k (737k) |
 | Run through the forest | 483 / not in the old route | 64 (64) | | 449k (453k) | |
 
-About a quarter fewer triangles, because far trees are now pictures. Frame times are the same within the noise. Leaves and water ask more of the graphics chip for each dot on the screen, and only a real phone can say what that costs.
+About a quarter fewer triangles, because far trees are now pictures. Frame times are the same within the noise. Leaves and water ask more of the graphics chip for each dot on the screen. The phone run above shows it copes.
 
 ### Realism spike stage, 1280 x 720
 
@@ -215,9 +218,9 @@ About a quarter fewer triangles, because far trees are now pictures. Frame times
 
 ## What the numbers say
 
-- With everyone realistic, faces moving and detailed buildings, the game holds 60 fps on the phone tested, pier included. The new forest, river and sky still need a phone run.
+- With everyone realistic, detailed buildings and the new forest, river and sky, the game holds 60 fps on the phone tested, pier and forest included. The new animals still need a phone run.
 - Our own code takes about 4 ms of the 16.7 ms a frame allows on that phone, and about 5 ms on the 2-core test machine. If a device struggles, look at the drawing first.
-- The most draw calls found are 208, from the end of the pier looking back along it. The most triangles are 601k, from the shore at Igapó-Açu. That came from a sweep of ten places in six directions with the new forest and river. Half of those views cost 83 calls or fewer. Before the new forest, the heaviest view was 239 calls and 951k triangles.
+- The most draw calls found are 210, from the end of the pier looking back along it. The most triangles are 628k, from the shore at Igapó-Açu. That came from a sweep of ten places in six directions with the new animals. Half of those views cost 76 calls or fewer. The animals added 2 calls and 27k triangles to the heaviest views. Before the new forest, the heaviest view was 239 calls and 951k triangles.
 - The scripted capture uses the plaza of Itá-Mirim. The brief asked for the densest "downtown" view and a building to enter. The plaza is the closest match with both. A fourth leg turns on the spot in the middle of the pier, the heaviest place found.
 
 ## Correction

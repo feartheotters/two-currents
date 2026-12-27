@@ -46,7 +46,8 @@ People
 
 Made for this project
 
-- Terrain, water, buildings, objects, plants, animals and garments are generated in code.
+- Terrain, water, buildings, objects, plants and garments are generated in code.
+- The animals are sculpted and painted by `tools/gen_animals.py`, from numbers alone. No outside models or pictures. Sizes and markings follow the living species.
 - Branches, fronds and plants are put together from the leaf photographs by `tools/draw_foliage.py`.
 - The thatch fringe and the pottery paint are drawn by `tools/draw_textures.py`. The patterns are original. The hair bun is modelled by script.
 - Sound is synthesised in the browser.

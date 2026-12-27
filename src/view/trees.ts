@@ -236,14 +236,18 @@ function crown({ centre, wide, tall, clumps, cells, cards, size, fold, tone, see
 }
 
 /** Branches from the trunk to each clump, forking off at different heights. */
-function branches(shape: TrunkShape, clumps: Clump[], from: number, radius: number, sides: number, color: string): THREE.BufferGeometry[] {
+function boughLines(shape: TrunkShape, clumps: Clump[], from: number): Array<[THREE.Vector3, THREE.Vector3, THREE.Vector3, number]> {
   return clumps.map((clump, i) => {
     const t = from + (1 - from) * (i / clumps.length) * 0.9;
     const start = trunkLine(shape, t);
     const end = clump.at.clone().add(v3(0, -clump.radius * 0.2, 0));
     const middle = start.clone().lerp(end, 0.5).add(v3(0, -0.12 * start.distanceTo(end) + 0.3, 0));
-    return tube([start, middle, end], radius * (1 - 0.3 * t), { sides, taper: 0.35, seed: i + shape.seed, color, tile: 1.4 });
+    return [start, middle, end, t];
   });
+}
+
+function branches(shape: TrunkShape, clumps: Clump[], from: number, radius: number, sides: number, color: string): THREE.BufferGeometry[] {
+  return boughLines(shape, clumps, from).map(([start, middle, end, t], i) => tube([start, middle, end], radius * (1 - 0.3 * t), { sides, taper: 0.35, seed: i + shape.seed, color, tile: 1.4 }));
 }
 
 /* ------------------------------ Hangers-on ------------------------- */
@@ -376,6 +380,17 @@ const CANOPY: Record<'canopy_round' | 'canopy_tall' | 'canopy_flat', BroadleafSh
   canopy_tall: { trunk: { height: 17, foot: 0.4, top: 0.17, flare: 1.5, roots: 4, lean: -0.6, seed: 4.1, color: '#8f8577', moss: 0.6 }, crown: { wide: 3.1, tall: 3.3, low: 11.0, clumps: 13, radius: 1.6 }, cells: [LEAF.broad], tone: '#dfe9d8', branch: 0.13, vines: 3, ferns: 1 },
   canopy_flat: { trunk: { height: 12, foot: 0.33, top: 0.18, flare: 0.7, roots: 6, lean: 0.9, seed: 7.7, color: '#b3a897', moss: 1 }, crown: { wide: 4.6, tall: 1.3, low: 10.2, clumps: 13, radius: 1.6, flat: 1 }, cells: [LEAF.laurel], tone: '#fbfbe6', branch: 0.13, vines: 1, ferns: 2 },
 };
+
+/** Where a monkey could sit: the middle of the most level boughs, with the way each bough runs. */
+export function seats(kind: TreeKind): Array<{ at: THREE.Vector3; along: THREE.Vector3 }> {
+  if (!(kind in CANOPY)) return [];
+  const shape = CANOPY[kind as keyof typeof CANOPY];
+  const clumps = clumpsOf(shape);
+  return boughLines({ ...shape.trunk, sides: 0, rings: 0 }, clumps, 0.62)
+    .sort(([a, b], [c, d]) => (b.y - a.y) / b.distanceTo(a) - (d.y - c.y) / d.distanceTo(c))
+    .slice(0, 3)
+    .map(([start, middle]) => ({ at: start.clone().lerp(middle, 0.8).add(v3(0, shape.branch * 0.75, 0)), along: middle.clone().sub(start).normalize() }));
+}
 
 function igapo(close: boolean): TreeParts {
   const roots = Array.from({ length: close ? 9 : 5 }, (_, i) => {

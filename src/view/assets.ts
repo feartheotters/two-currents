@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import animalsUrl from '../assets/models/animals.glb?url';
 import femUrl from '../assets/models/fem.glb?url';
 import mascUrl from '../assets/models/masc.glb?url';
 import type { Variant } from '../sim/types';
@@ -61,6 +62,8 @@ export interface Assets {
   pottery: THREE.Texture;
   /** Leaves, fronds and plants in 4 x 4 cells. `data` is R = normal x, G = cut-out, B = normal y. */
   foliage: { map: THREE.Texture; data: THREE.Texture };
+  /** One skinned model for each kind of animal, by name, and the two pictures they share. */
+  animals: { models: THREE.Object3D; map: THREE.Texture; data: THREE.Texture };
   /** The upper half of a sky. R = brightness, G = cover. */
   clouds: THREE.Texture;
 }
@@ -254,7 +257,8 @@ export async function loadAssets(anisotropy: number, onProgress: (share: number)
     picture('foliage_data', false),
     picture('clouds', false),
   ]);
-  const [masc, fem, mascSkins, femSkins, hair, ...surfaces] = await Promise.all([
+  const [animals, masc, fem, mascSkins, femSkins, hair, ...surfaces] = await Promise.all([
+    Promise.all([counted(loadGlb(gltf, animalsUrl)), flat('animals_albedo', true), flat('animals_data', false)]),
     counted(loadGlb(gltf, mascUrl)).then(unpackBody),
     counted(loadGlb(gltf, femUrl)).then(unpackBody),
     skins('masc'),
@@ -284,6 +288,7 @@ export async function loadAssets(anisotropy: number, onProgress: (share: number)
     netAlpha,
     pottery,
     foliage: { map: leaves, data: leafData },
+    animals: { models: animals[0].scene, map: animals[1], data: animals[2] },
     clouds,
   };
 }

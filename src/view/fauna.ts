@@ -1,217 +1,492 @@
 /* ================================================================== */
-/*  Fauna. Small procedural models, moved by simple rules: botos       */
-/*  surface in the rivers, macaws wheel round the Great Samaúma,       */
-/*  morphos flutter on the ridge, caimans drift, otters bob, howlers   */
-/*  sit in the canopy, and a jaguar walks the ridge from dusk.         */
+/*  The animals, alive. Botos roll up to breathe, otters travel in     */
+/*  line, caimans float or lie in the sun, howlers sit in real trees   */
+/*  and call at dawn, macaws flap and glide in pairs, morphos drift    */
+/*  over the ridge, and a jaguar sleeps by day and walks from dusk.    */
+/*  They are scenery: nothing here changes the sim.                    */
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { ANIMALS, type AnimalDef } from '../data/species';
+import { ANIMALS, BASKING, ROOF_MACAWS, type AnimalDef } from '../data/species';
+import { CLOCK } from '../data/rules';
+import { findBuilding } from '../sim/layout';
+import { playerAgent } from '../sim/state';
 import { groundHeight } from '../sim/terrain';
 import type { GameState } from '../sim/types';
-import { merge, tint } from './geo';
+import { waterLevelAt } from '../sim/water';
+import { animalMaterial, reach, Rig, tip, type AnimalModel, type Side } from './animals';
+import type { Assets } from './assets';
+import type { Forest } from './forest';
+import { chance } from './geo';
+import { Ripples } from './ripples';
+import { HOUSE, MALOCA } from './roofShape';
+import { airRoute, landRoute, waterRoute, type Route } from './routes';
 
 export interface Fauna {
-  update(state: GameState, time: number, dt: number, hour: number): void;
+  rigs: ReadonlyArray<{ model: AnimalModel; rig: Rig }>;
+  update(state: GameState, time: number, hour: number, eye: THREE.Vector3): void;
+}
+
+/** What an animal knows each frame. */
+interface Moment {
+  time: number;
+  hour: number;
+  level: number;
+  /** Where the player's head is, if there is a player. */
+  person: THREE.Vector3 | null;
+  ripples: Ripples;
 }
 
 interface Animal {
-  def: AnimalDef;
-  index: number;
-  object: THREE.Object3D;
-  parts: THREE.Object3D[];
+  model: AnimalModel;
+  rig: Rig;
+  /** Poses the animal. Returns false when it is out of sight for its own reasons. */
+  live(now: Moment): boolean;
 }
 
-const MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, side: THREE.DoubleSide });
+/** Beyond this the haze hides them, so they are neither moved nor drawn. */
+const SEEN = 150;
+/** Close enough for their shadow to matter. */
+const SHADED = 42;
 
-function mesh(geometry: THREE.BufferGeometry, shadows = true): THREE.Mesh {
-  const made = new THREE.Mesh(geometry, MATERIAL);
-  made.castShadow = shadows;
-  return made;
-}
-
-/* ------------------------------ Models ----------------------------- */
-
-function botoModel(): THREE.Object3D {
-  const body = tint(new THREE.CapsuleGeometry(0.28, 1.5, 5, 10).rotateX(Math.PI / 2), '#d79a9c', 0.8);
-  const snout = tint(new THREE.ConeGeometry(0.09, 0.5, 6).rotateX(Math.PI / 2).translate(0, -0.03, 1.2), '#e2abab');
-  const ridge = tint(new THREE.ConeGeometry(0.12, 0.2, 4).scale(0.4, 1, 2.2).translate(0, 0.3, -0.1), '#c98b8f');
-  const fluke = tint(new THREE.BoxGeometry(0.7, 0.04, 0.26).translate(0, 0, -1.15), '#c98b8f');
-  return mesh(merge([body, snout, ridge, fluke]), false);
-}
-
-function macawModel(): { object: THREE.Object3D; parts: THREE.Object3D[] } {
-  const group = new THREE.Group();
-  const body = tint(new THREE.SphereGeometry(0.13, 7, 6).scale(1, 1, 2.3), '#c0271d');
-  const tail = tint(new THREE.ConeGeometry(0.05, 0.6, 4).rotateX(-Math.PI / 2).translate(0, 0, -0.55), '#1f5fa8');
-  const head = tint(new THREE.SphereGeometry(0.085, 6, 5).translate(0, 0.05, 0.3), '#d93a2b');
-  group.add(mesh(merge([body, tail, head]), false));
-  const wings = [-1, 1].map((side) => {
-    const shape = new THREE.BufferGeometry();
-    shape.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.16, side * 0.62, 0, 0.02, 0, 0, -0.2, side * 0.62, 0, 0.02, side * 0.5, 0, -0.24, 0, 0, -0.2], 3));
-    shape.computeVertexNormals();
-    const wing = mesh(tint(shape, side > 0 ? '#e0b22c' : '#e0b22c'), false);
-    group.add(wing);
-    return wing;
-  });
-  return { object: group, parts: wings };
-}
-
-function caimanModel(): THREE.Object3D {
-  const body = tint(new THREE.BoxGeometry(0.55, 0.2, 2.2, 1, 1, 4), '#2b3327', 0.7);
-  const head = tint(new THREE.BoxGeometry(0.34, 0.14, 0.75).translate(0, 0.01, 1.4), '#323a2c');
-  const tail = tint(new THREE.ConeGeometry(0.2, 1.7, 5).rotateX(-Math.PI / 2).translate(0, 0, -1.9), '#263024');
-  const eyes = [-0.11, 0.11].map((x) => tint(new THREE.SphereGeometry(0.045, 5, 4).translate(x, 0.11, 1.25), '#b8a13a'));
-  return mesh(merge([body, head, tail, ...eyes]), false);
-}
-
-function otterModel(): THREE.Object3D {
-  const body = tint(new THREE.CapsuleGeometry(0.14, 0.85, 4, 8).rotateX(Math.PI / 2), '#4a3323', 0.8);
-  const head = tint(new THREE.SphereGeometry(0.13, 7, 6).translate(0, 0.09, 0.6), '#5b4030');
-  const bib = tint(new THREE.SphereGeometry(0.07, 5, 4).translate(0, 0.02, 0.66), '#d8c9a8');
-  return mesh(merge([body, head, bib]), false);
-}
-
-function howlerModel(): THREE.Object3D {
-  const body = tint(new THREE.SphereGeometry(0.28, 7, 6).scale(1, 1.25, 1), '#5a2e1c', 0.7);
-  const head = tint(new THREE.SphereGeometry(0.15, 7, 6).translate(0, 0.42, 0.12), '#3a1e14');
-  const tail = tint(new THREE.TorusGeometry(0.3, 0.035, 4, 10, Math.PI * 1.2).rotateY(Math.PI / 2).translate(0, -0.2, -0.25), '#4a2618');
-  return mesh(merge([body, head, tail]));
-}
-
-function jaguarModel(): { object: THREE.Object3D; parts: THREE.Object3D[] } {
-  const group = new THREE.Group();
-  const body = tint(new THREE.CapsuleGeometry(0.24, 0.95, 4, 8).rotateX(Math.PI / 2).translate(0, 0.72, 0), '#c89545', 0.75);
-  const head = tint(new THREE.SphereGeometry(0.2, 7, 6).scale(1, 0.9, 1.15).translate(0, 0.86, 0.72), '#d2a04c');
-  const tail = tint(new THREE.CylinderGeometry(0.04, 0.03, 0.8, 5).rotateX(1.1).translate(0, 0.62, -0.95), '#b98839');
-  const spots = Array.from({ length: 14 }, (_, i) => tint(new THREE.SphereGeometry(0.045, 4, 3).translate(Math.cos(i * 2.4) * 0.23, 0.74 + Math.sin(i * 1.7) * 0.14, -0.5 + (i / 14) * 1.0), '#2a1d10'));
-  group.add(mesh(merge([body, head, tail, ...spots])));
-  const legs = [[-0.15, 0.42], [0.15, 0.42], [-0.15, -0.42], [0.15, -0.42]].map(([x, z]) => {
-    const leg = mesh(tint(new THREE.CylinderGeometry(0.07, 0.05, 0.62, 5).translate(0, -0.31, 0), '#c08d40'));
-    leg.position.set(x, 0.62, z);
-    group.add(leg);
-    return leg;
-  });
-  return { object: group, parts: legs };
-}
-
-/** Butterflies are two wings each; one instanced mesh draws them all. */
-function morphoMesh(count: number): THREE.InstancedMesh {
-  const wing = new THREE.BufferGeometry();
-  wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.05, 0.12, 0, 0.09, 0.1, 0, -0.07, 0, 0, 0.05, 0.1, 0, -0.07, 0, 0, -0.04], 3));
-  wing.computeVertexNormals();
-  const made = new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ color: '#2f86ff', side: THREE.DoubleSide }), count * 2);
-  made.frustumCulled = false;
-  return made;
-}
-
-/* ------------------------------ Motion ----------------------------- */
-
-function orbit(def: AnimalDef, index: number, time: number, speed: number, spread = 1): { x: number; z: number; heading: number } {
-  const phase = index * 2.4 + time * speed;
-  const radius = def.range * spread * (0.45 + 0.5 * Math.sin(index * 1.7 + time * speed * 0.31));
-  return { x: def.x + Math.cos(phase) * radius, z: def.z + Math.sin(phase) * radius, heading: Math.atan2(-Math.sin(phase), Math.cos(phase)) + Math.PI };
-}
-
-const MOVERS: Record<AnimalDef['species'], (animal: Animal, state: GameState, time: number, hour: number) => void> = {
-  boto(animal, state, time) {
-    const at = orbit(animal.def, animal.index, time, 0.05);
-    const breach = Math.sin(time * 0.55 + animal.index * 2.1);
-    animal.object.position.set(at.x, state.world.waterLevel - 0.42 + Math.max(0, breach) * 0.5, at.z);
-    animal.object.rotation.set(-Math.cos(time * 0.55 + animal.index * 2.1) * 0.5 * (breach > 0 ? 1 : 0), at.heading, 0, 'YXZ');
-  },
-  macaw(animal, _state, time, hour) {
-    const roosting = hour < 5.6 || hour > 18.6;
-    const at = orbit(animal.def, animal.index, time, roosting ? 0 : 0.34, 0.85);
-    const height = groundHeight(animal.def.x, animal.def.z) + (roosting ? 41 : 30 + Math.sin(time * 0.4 + animal.index) * 5);
-    animal.object.position.set(at.x, height, at.z);
-    animal.object.rotation.set(0, at.heading, roosting ? 0 : -0.25, 'YXZ');
-    const flap = roosting ? 1.2 : Math.sin(time * 9 + animal.index) * 0.75;
-    animal.parts[0].rotation.z = flap;
-    animal.parts[1].rotation.z = -flap;
-  },
-  morpho() {
-    return undefined;
-  },
-  caiman(animal, state, time) {
-    const at = orbit(animal.def, animal.index, time, 0.012);
-    const depth = state.world.waterLevel - groundHeight(at.x, at.z);
-    animal.object.visible = depth > 0.25;
-    animal.object.position.set(at.x, state.world.waterLevel - 0.07, at.z);
-    animal.object.rotation.y = at.heading + Math.sin(time * 0.3 + animal.index) * 0.3;
-  },
-  otter(animal, state, time) {
-    const at = orbit(animal.def, animal.index, time, 0.09);
-    const depth = state.world.waterLevel - groundHeight(at.x, at.z);
-    animal.object.visible = depth > 0.3;
-    animal.object.position.set(at.x, state.world.waterLevel - 0.1 - Math.max(0, Math.sin(time * 0.7 + animal.index * 3)) * 0.35, at.z);
-    animal.object.rotation.y = at.heading;
-  },
-  howler(animal, _state, time) {
-    const angle = animal.index * 1.9;
-    const x = animal.def.x + Math.cos(angle) * animal.def.range * (0.3 + 0.14 * animal.index);
-    const z = animal.def.z + Math.sin(angle) * animal.def.range * 0.4;
-    animal.object.position.set(x, groundHeight(x, z) + 9.2 + Math.sin(time * 0.8 + animal.index) * 0.05, z);
-    animal.object.rotation.y = Math.sin(time * 0.2 + animal.index) * 0.8;
-  },
-  jaguar(animal, _state, time, hour) {
-    const prowling = hour > 17 || hour < 6.2;
-    const at = orbit(animal.def, 0, prowling ? time : 0, 0.035, 0.7);
-    animal.object.position.set(at.x, groundHeight(at.x, at.z) - (prowling ? 0 : 0.38), at.z);
-    animal.object.rotation.y = at.heading;
-    animal.parts.forEach((leg, i) => {
-      leg.rotation.x = prowling ? Math.sin(time * 4.2 + (i % 3 === 0 ? 0 : Math.PI)) * 0.5 : 1.3;
-    });
-  },
+const { sin, cos, PI, max, min } = Math;
+const smooth = (a: number, b: number, x: number): number => {
+  const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
 };
+/** Slow restless movement, -1 to 1, that does not repeat in a way you would notice. */
+const drift = (t: number, seed: number): number => (sin(t + seed * 7.1) + sin(t * 0.61 + seed * 3.7) + sin(t * 0.37 + seed)) / 3;
+/** Something that happens now and then: rises to 1 and back over `length` seconds, every `every` seconds. */
+const now_and_then = (t: number, every: number, length: number): number => {
+  const at = THREE.MathUtils.euclideanModulo(t, every);
+  return at < length ? smooth(0, length * 0.2, at) * smooth(length, length * 0.8, at) : 0;
+};
+
+/** How far to turn the head, left and up, to look at someone. Fades out past `range`. */
+function glance(root: THREE.Object3D, head: number, person: THREE.Vector3 | null, range: number): { yaw: number; pitch: number; keen: number } {
+  if (!person) return { yaw: 0, pitch: 0, keen: 0 };
+  const [dx, dy, dz] = [person.x - root.position.x, person.y - root.position.y - head, person.z - root.position.z];
+  const away = Math.hypot(dx, dz);
+  const yaw = Math.atan2(sin(Math.atan2(dx, dz) - root.rotation.y), cos(Math.atan2(dx, dz) - root.rotation.y));
+  const keen = smooth(range, range * 0.7, away) * smooth(2.6, 1.9, Math.abs(yaw));
+  return { yaw: THREE.MathUtils.clamp(yaw, -1.1, 1.1) * keen, pitch: THREE.MathUtils.clamp(-Math.atan2(dy, away), -0.6, 0.6) * keen, keen };
+}
+
+/* ------------------------------- Boto ------------------------------ */
+
+function boto(rig: Rig, route: Route, seed: number): Animal['live'] {
+  const every = 8.5 + chance(seed) * 4;
+  let above = false;
+  return ({ time, level, ripples }) => {
+    const at = route.at(time * 1.25 + seed * 31);
+    // Up for a breath: snout, melon and back in one slow roll.
+    const u = THREE.MathUtils.euclideanModulo(time + seed * 5.3, every) / 3.4;
+    const roll = u < 1 ? smooth(0, 0.42, u) * smooth(1, 0.55, u) : 0;
+    // Nose up as the beak breaks the surface, over the top, then nose down so the back follows.
+    const pitch = u < 1 ? THREE.MathUtils.lerp(-0.34, 0.5, smooth(0.34, 0.86, u)) * smooth(0, 0.16, u) * smooth(1, 0.86, u) : 0;
+    rig.root.position.set(at.x, level - 1.0 + roll * 1.02, at.z);
+    rig.root.rotation.set(pitch, at.heading, -at.turn * 1.2);
+    const beat = sin(time * 5.2 + seed);
+    const arch = roll * 0.24 * smooth(0.25, 0.6, u);
+    rig.turn('neck', arch * 0.9 - 0.12 * roll * smooth(0.55, 0.3, u) - 0.02 * beat);
+    rig.turn('spine', -arch + beat * 0.03, at.turn * 0.5);
+    rig.turn('tail1', -arch + sin(time * 5.2 + seed - 0.7) * 0.09, at.turn * 0.6);
+    rig.turn('tail2', -arch + sin(time * 5.2 + seed - 1.4) * 0.15, at.turn * 0.5);
+    rig.turn('fluke', sin(time * 5.2 + seed - 2.2) * 0.3);
+    rig.turnPair('fin', 0.15 * beat, -0.2, -0.25 - 0.1 * sin(time * 0.8));
+    const out = roll > 0.72;
+    if (out !== above) ripples.add(at.x + sin(at.heading) * (out ? 0.7 : -0.6), at.z + cos(at.heading) * (out ? 0.7 : -0.6), time, 2.4, 3.4);
+    above = out;
+    return true;
+  };
+}
+
+/* ------------------------------ Otters ----------------------------- */
+
+function otter(rig: Rig, route: Route, place: number): Animal['live'] {
+  let last = 0;
+  return ({ time, level, ripples }) => {
+    // One family, nose to tail. A dive passes down the line.
+    const at = route.at(time * 0.95 - place * 1.75);
+    const t = time - place * 1.6;
+    const dive = now_and_then(t, 15, 3.6);
+    const peer = now_and_then(t + 7, 21, 3.2) * (1 - dive);
+    const wave = (lag: number) => sin(time * 4.4 - lag - place);
+    rig.root.position.set(at.x, level - 0.035 - dive * 0.75 + wave(0) * 0.014, at.z);
+    rig.root.rotation.set(0.5 * now_and_then(t, 15, 1.7) - 0.35 * now_and_then(t - 2.2, 15, 1.4) - 0.04 - peer * 0.3, at.heading + 0.05 * sin(time * 2.2 - place), -at.turn * 0.8);
+    rig.turn('neck', -0.12 - peer * 0.45 + wave(-0.6) * 0.03, at.turn * 0.8);
+    rig.turn('head', 0.1 + peer * 0.5, at.turn * 0.6 + peer * drift(time * 1.4, place) * 0.8);
+    rig.turn('spine', wave(0.9) * 0.10, -at.turn * 0.5);
+    rig.turn('hips', wave(1.8) * 0.13 + peer * 0.25, -at.turn * 0.5);
+    rig.turn('tail1', wave(2.6) * 0.17, -at.turn * 0.5);
+    rig.turn('tail2', wave(3.4) * 0.22);
+    rig.turn('tail3', wave(4.2) * 0.26);
+    rig.turn('arm_l', sin(time * 6 + place) * 0.35, 0.2);
+    rig.turn('arm_r', -sin(time * 6 + place) * 0.35, -0.2);
+    rig.turn('thigh_l', -sin(time * 6 + place) * 0.4);
+    rig.turn('thigh_r', sin(time * 6 + place) * 0.4);
+    if (dive < 0.3 && time - last > 0.55) {
+      last = time;
+      ripples.add(at.x + sin(at.heading) * 0.35, at.z + cos(at.heading) * 0.35, time, 0.95, 1.9);
+    }
+    return true;
+  };
+}
+
+/* ------------------------------ Caimans ---------------------------- */
+
+function floating(rig: Rig, x: number, z: number, heading: number, time: number, level: number, seed: number, effort: number): void {
+  const sink = 0.02 + 0.03 * smooth(-0.2, 0.6, drift(time * 0.21, seed));
+  rig.root.position.set(x, level - 0.03 - sink, z);
+  rig.root.rotation.set(-0.02, heading, 0.015 * sin(time * 0.6 + seed));
+  const sweep = (lag: number, size: number) => sin(time * (0.7 + effort) - lag + seed) * size * (0.35 + effort);
+  rig.turn('hips', 0, sweep(0.4, 0.06));
+  rig.turn('tail1', 0, sweep(1.0, 0.16));
+  rig.turn('tail2', 0, sweep(1.8, 0.24));
+  rig.turn('tail3', 0, sweep(2.6, 0.30));
+  rig.turn('tail4', 0, sweep(3.4, 0.34));
+  rig.turn('neck', 0, drift(time * 0.17, seed + 4) * 0.12);
+  rig.turn('head', 0, 0);
+  rig.turn('jaw', 0);
+  // Legs trail along the body.
+  rig.turnPair('arm', 0, 1.0, -0.1);
+  rig.turnPair('fore', 0, 0.5);
+  rig.turnPair('thigh', 0, 0.9, -0.1);
+  rig.turnPair('shin', 0, 0.5);
+}
+
+function caiman(rig: Rig, def: AnimalDef, index: number): Animal['live'] {
+  const seed = index * 2.7 + def.x;
+  const routes = new Map<number, Route | null>();
+  return ({ time, level }) => {
+    // The flooded forest is only theirs once the river is in it. Look again each time the water has risen by a hand.
+    const step = Math.floor(level / 0.15);
+    if (!routes.has(step)) routes.set(step, waterRoute(def.x + (chance(seed) - 0.5) * def.range, def.z + (chance(seed + 1) - 0.5) * def.range, def.range * 0.5, seed, level - 0.05, 0.38));
+    const route = routes.get(step);
+    if (!route) return false;
+    // Mostly they hang still, then slide on a little.
+    const push = 0.5 + 0.5 * sin(time * 0.09 + seed);
+    const at = route.at(time * 0.16 + 1.6 * sin(time * 0.09 + seed - PI / 2) + seed * 13);
+    floating(rig, at.x, at.z, at.heading, time, level, seed, push * 0.7);
+    return true;
+  };
+}
+
+/** The lowest ground near a spot that is still dry at first light. */
+function mudbank(x: number, z: number, level: number): { x: number; z: number; heading: number } {
+  let best = { x, z, heading: 0, cost: Infinity };
+  for (let i = -14; i <= 14; i += 1) {
+    for (let j = -14; j <= 14; j += 1) {
+      const [px, pz] = [x + i, z + j];
+      const h = groundHeight(px, pz) - level;
+      const [sx, sz] = [groundHeight(px + 1, pz) - groundHeight(px - 1, pz), groundHeight(px, pz + 1) - groundHeight(px, pz - 1)];
+      const cost = Math.abs(h - 0.35) * 4 + Math.hypot(sx, sz) * 3 + Math.hypot(i, j) * 0.05;
+      // Facing the water, a little aslant.
+      if (cost < best.cost) best = { x: px, z: pz, heading: Math.atan2(-sx, -sz) + 0.5, cost };
+    }
+  }
+  return best;
+}
+
+function basker(rig: Rig, spot: { x: number; z: number }, seed: number, dawn: number): Animal['live'] {
+  const bank = mudbank(spot.x, spot.z, dawn);
+  const [fx, fz] = [sin(bank.heading), cos(bank.heading)];
+  const ground = (along: number, across: number) => groundHeight(bank.x + fx * along + fz * across, bank.z + fz * along - fx * across);
+  const middle = ground(0, 0);
+  const pitch = -Math.atan2(ground(0.9, 0) - ground(-0.9, 0), 1.8);
+  const roll = Math.atan2(ground(0, 0.35) - ground(0, -0.35), 0.7);
+  return ({ time, level, person }) => {
+    if (level - middle > 0.32) {
+      floating(rig, bank.x + drift(time * 0.05, seed) * 1.5, bank.z + drift(time * 0.04, seed + 9) * 1.5, bank.heading + drift(time * 0.03, seed) * 0.6, time, level, seed, 0.2);
+      return true;
+    }
+    const wary = glance(rig.root, 0.1, person, 11).keen;
+    rig.root.position.set(bank.x, middle + 0.205, bank.z);
+    rig.root.rotation.set(pitch, bank.heading, roll);
+    // Mouth open to cool down. It shuts when somebody comes close.
+    const gape = now_and_then(time + seed * 11, 34, 21) * (1 - wary);
+    rig.turn('neck', -0.05 - gape * 0.10, drift(time * 0.12, seed) * 0.12);
+    rig.turn('head', -0.02 - gape * 0.20);
+    rig.turn('jaw', gape * 0.52);
+    rig.turn('hips', 0, 0.12);
+    rig.turn('tail1', 0, 0.16);
+    rig.turn('tail2', 0.02, 0.20 + drift(time * 0.2, seed) * 0.05);
+    rig.turn('tail3', 0.02, 0.22 + drift(time * 0.3, seed) * 0.12);
+    rig.turn('tail4', 0, 0.20 + drift(time * 0.4, seed) * 0.2);
+    rig.turnPair('arm', 0, 0.25, 0.12);
+    rig.turnPair('fore', 0, 0.2);
+    rig.turnPair('thigh', 0, 0.3, 0.12);
+    rig.turnPair('shin', 0, 0.2);
+    return true;
+  };
+}
+
+/* ------------------------------ Howlers ---------------------------- */
+
+function howler(rig: Rig, seat: { at: THREE.Vector3; along: number }, seed: number): Animal['live'] {
+  const facing = seat.along + (chance(seed) > 0.5 ? PI / 2 : -PI / 2) + (chance(seed + 1) - 0.5) * 0.5;
+  rig.root.position.copy(seat.at);
+  rig.root.rotation.set(0.04, facing, 0);
+  return ({ time, hour, person }) => {
+    // The whole troop calls together at first light and again before dusk.
+    const chorus = (hour > 5.3 && hour < 7.4) || (hour > 16.6 && hour < 17.8);
+    const howl = chorus ? now_and_then(time + seed * 0.35, 13, 7.5) : 0;
+    const look = glance(rig.root, 0.45, person, 22);
+    const scratch = now_and_then(time + seed * 17, 41, 3.4) * (1 - howl);
+    const breath = sin(time * (1.3 + howl * 2.2) + seed);
+    rig.turn('spine', 0.03 * breath - howl * 0.10, drift(time * 0.2, seed) * 0.12);
+    rig.turn('chest', 0.02 * breath - howl * 0.12, 0);
+    rig.turn('neck', -howl * 0.42 + look.pitch * 0.4, look.yaw * 0.4 + drift(time * 0.33, seed + 2) * 0.35 * (1 - look.keen));
+    rig.turn('head', -howl * 0.38 + look.pitch * 0.5 + scratch * 0.15, look.yaw * 0.6 + drift(time * 0.41, seed + 5) * 0.5 * (1 - look.keen), scratch * 0.2);
+    rig.turn('jaw', howl * (0.42 + 0.06 * sin(time * 21)));
+    const rub = scratch * sin(time * 17) * 0.22;
+    rig.turn('arm_r', -scratch * 1.1, scratch * 0.3, -scratch * 0.7);
+    rig.turn('fore_r', -scratch * 1.2 + rub, -scratch * 0.5);
+    rig.turn('hand_r', rub);
+    rig.turn('tail1', drift(time * 0.5, seed) * 0.10, 0, drift(time * 0.43, seed + 3) * 0.12);
+    rig.turn('tail2', drift(time * 0.6, seed + 1) * 0.10, 0, drift(time * 0.52, seed + 4) * 0.12);
+    rig.turn('tail3', drift(time * 0.7, seed + 2) * 0.12, 0, drift(time * 0.6, seed + 5) * 0.14);
+    return true;
+  };
+}
+
+/* ------------------------------ Macaws ----------------------------- */
+
+function flyingMacaw(rig: Rig, def: AnimalDef, index: number): Animal['live'] {
+  // They mate for life and fly wing to wing.
+  const pair = Math.floor(index / 2);
+  const seed = pair * 3.1 + def.z;
+  const route = airRoute(def.x, def.z, def.range * (0.62 + 0.2 * (pair % 3)), seed);
+  const height = groundHeight(def.x, def.z) + 11 + pair * 4.2;
+  const beside = index % 2 ? 0.95 : 0;
+  return ({ time, hour }) => {
+    if (hour < 5.7 || hour > 18.4) return false; // asleep, high in a crown
+    const at = route.at(time * 7.4 + pair * 47 - beside * 1.1);
+    const effort = 0.35 + 0.65 * smooth(-0.35, 0.15, sin(time * 0.62 + index * 1.7));
+    const beat = time * 11.5 + index * 2.2;
+    const flap = sin(beat);
+    const bank = THREE.MathUtils.clamp(-at.turn * 5, -0.55, 0.55);
+    rig.root.position.set(at.x + cos(at.heading) * beside, height + drift(time * 0.35, seed) * 2.6 + beside * 0.4 - flap * 0.035 * effort, at.z - sin(at.heading) * beside);
+    rig.root.rotation.set(-0.05, at.heading, bank);
+    // Down with the whole wing open, up with it half folded.
+    const lift = 0.16 * (1 - effort) + effort * (0.10 + 0.72 * flap);
+    const fold = effort * max(0, cos(beat)) * 0.5;
+    rig.turnPair('wing', 0, fold * 0.35, lift);
+    rig.turnPair('elbow', 0, -fold * 0.3, -fold * 0.75 + effort * 0.15 * sin(beat - 0.7));
+    rig.turnPair('tip', 0, fold * 0.8, effort * 0.45 * sin(beat - 1.3) + 0.06);
+    rig.turn('tail', 0.05 * flap * effort + 0.04, at.turn * 1.4);
+    rig.turn('neck', 0.04, at.turn);
+    return true;
+  };
+}
+
+/** Feet of the perched model, in its own space. They hold the ridge while the body is stood up round them. */
+const FEET = { y: -0.09, z: 0.004 };
+
+function roofMacaw(rig: Rig, at: THREE.Vector3, heading: number, seed: number): Animal['live'] {
+  const upright = -0.82;
+  const feet = tip(FEET, upright);
+  return ({ time, person }) => {
+    const bob = now_and_then(time + seed * 9, 23, 2.6) * sin(time * 7) * 0.1;
+    const look = glance(rig.root, 0.15, person, 14);
+    rig.root.position.set(at.x - sin(heading) * feet.z, at.y - feet.y, at.z - cos(heading) * feet.z);
+    rig.root.rotation.set(upright + 0.03 * sin(time * 1.1 + seed) + bob, heading, 0);
+    const tilt = Math.round(drift(time * 0.5, seed) * 2.4) * 0.22;
+    rig.turn('neck', 0.34 - bob, look.yaw * 0.3 + drift(time * 0.7, seed + 2) * 0.3);
+    rig.turn('head', 0.36 - bob * 0.6 + look.pitch * 0.5, look.yaw * 0.6 + drift(time * 0.9, seed + 5) * 0.5 * (1 - look.keen), tilt * 0.6);
+    rig.turn('tail', 0.06 * sin(time * 0.8 + seed));
+    return true;
+  };
+}
+
+/* ------------------------------- Jaguar ---------------------------- */
+
+/** Four-beat walk: each foot is down for this share of a stride, and they start in this order. */
+const GAIT = { down: 0.64, stride: 0.66, lift: 0.075, speed: 0.92, start: { hind_l: 0, fore_l: 0.25, hind_r: 0.5, fore_r: 0.75 } } as const;
+/** How far it sinks to lie down. */
+const LIE = 0.315;
+
+/** Where a paw is at a moment of the stride, and how far through its push it is. */
+function pawAt(phase: number): Side & { push: number; swing: number } {
+  const p = THREE.MathUtils.euclideanModulo(phase, 1);
+  if (p < GAIT.down) return { y: 0, z: GAIT.stride * (0.5 - p / GAIT.down), push: p / GAIT.down, swing: 0 };
+  const s = (p - GAIT.down) / (1 - GAIT.down);
+  return { y: GAIT.lift * sin(s * PI), z: GAIT.stride * (-0.5 + smooth(0, 1, s)), push: 1 - s, swing: sin(s * PI) };
+}
+
+function jaguar(rig: Rig, route: Route): Animal['live'] {
+  const side = (name: string): Side => ({ y: rig.rest(name).y, z: rig.rest(name).z });
+  const [arm, fore, hand] = ['arm_l', 'fore_l', 'hand_l'].map(side);
+  const [thigh, shin, foot, toes] = ['thigh_l', 'shin_l', 'foot_l', 'toes_l'].map(side);
+  let walked = 0;
+  let last = 0;
+  let up = -1;
+  return ({ time, hour, person }) => {
+    const active = hour > CLOCK.sunset - 1.2 || hour < CLOCK.sunrise + 0.4;
+    const step = min(0.1, max(0, time - last));
+    last = time;
+    // It stops and looks when somebody is near, then goes on its way.
+    const seen = glance(rig.root, 0.8, person, 16);
+    if (up < 0) up = active ? 1 : 0;
+    up = THREE.MathUtils.clamp(up + (active ? step : -step) * 0.4, 0, 1);
+    const stand = smooth(0, 1, up);
+    const going = up >= 1 ? 1 - smooth(0.4, 0.9, seen.keen) * 0.94 : 0;
+    walked += step * GAIT.speed * going;
+    const at = route.at(walked);
+    const stridePhase = (walked / GAIT.stride) * GAIT.down;
+    const [fx, fz] = [sin(at.heading), cos(at.heading)];
+    const y = groundHeight(at.x, at.z);
+    const pitch = -Math.atan2(groundHeight(at.x + fx * 0.45, at.z + fz * 0.45) - groundHeight(at.x - fx * 0.45, at.z - fz * 0.45), 0.9);
+    const down = LIE * (1 - stand);
+    const gait = smooth(0, 0.2, going);
+    rig.root.position.set(at.x, y - down + 0.010 * sin(stridePhase * 4 * PI) * gait, at.z);
+    rig.root.rotation.set(pitch - (1 - stand) * 0.05, at.heading, 0);
+    for (const tag of ['l', 'r'] as const) {
+      const still = tag === 'l' ? 0.05 : -0.04;
+      const front = pawAt(stridePhase + GAIT.start[`fore_${tag}`]);
+      const back = pawAt(stridePhase + GAIT.start[`hind_${tag}`]);
+      // Lying down, the forepaws rest in front and the hind feet tuck in beside the belly.
+      const goal = { y: hand.y + down + front.y * gait, z: hand.z + (1 - stand) * 0.20 + (front.z * gait + still * (1 - gait)) * stand };
+      const bend = reach(arm, fore, hand, goal);
+      rig.turn(`arm_${tag}`, bend.upper);
+      rig.turn(`fore_${tag}`, bend.lower);
+      rig.turn(`hand_${tag}`, -bend.upper - bend.lower + front.swing * 0.75 * gait);
+      const heel = (0.55 * Math.pow(back.push, 2.2) - 0.05 + back.swing * 0.25) * gait * stand + (1 - stand) * -1.05;
+      const toe = { y: toes.y + down + back.y * gait, z: toes.z + (1 - stand) * 0.17 + (back.z * gait - still * (1 - gait)) * stand };
+      const shank = tip({ y: foot.y - toes.y, z: foot.z - toes.z }, heel);
+      const leg = reach(thigh, shin, foot, { y: toe.y + shank.y, z: toe.z + shank.z });
+      rig.turn(`thigh_${tag}`, leg.upper);
+      rig.turn(`shin_${tag}`, leg.lower);
+      rig.turn(`foot_${tag}`, heel - leg.upper - leg.lower);
+      rig.turn(`toes_${tag}`, -heel + back.swing * 0.5 * gait);
+    }
+    const sway = sin(stridePhase * 2 * PI) * gait;
+    const breath = sin(time * 1.5) * 0.012;
+    rig.turn('spine', breath, -sway * 0.05 + at.turn * 0.4);
+    rig.turn('chest', -breath, sway * 0.07 + at.turn * 0.4, sway * 0.02);
+    const doze = (1 - stand) * (1 - seen.keen);
+    rig.turn('neck', 0.10 * gait + doze * (0.12 + 0.05 * drift(time * 0.2, 1)) + seen.pitch * 0.4, seen.yaw * 0.45 - sway * 0.03 + drift(time * 0.4, 3) * 0.25 * (1 - seen.keen));
+    rig.turn('head', -0.06 * gait + 0.02 * sin(stridePhase * 4 * PI) * gait + seen.pitch * 0.5, seen.yaw * 0.5 + drift(time * 0.55, 6) * 0.3 * (1 - seen.keen));
+    const flick = now_and_then(time, 9, 1.4);
+    rig.turn('tail1', 0.05, sin(time * 1.3) * 0.12 + (1 - stand) * 0.5);
+    rig.turn('tail2', (1 - stand) * 0.75, sin(time * 1.3 - 0.6) * 0.16 + (1 - stand) * 0.4);
+    rig.turn('tail3', (1 - stand) * 0.25 - 0.1 * stand, sin(time * 1.3 - 1.2) * 0.2);
+    rig.turn('tail4', -0.15 * stand - flick * 0.35 * sin(time * 9), sin(time * 1.3 - 1.8) * 0.3 + flick * 0.4);
+    return true;
+  };
+}
+
+/* ----------------------------- Butterflies -------------------------- */
+
+/** Where the morpho is on the animals' sheet, in shares of its width: MORPHO in tools/gen_animals.py. Upper side, then under side. */
+const MORPHO = { x: 1536 / 2048, y: 1920 / 2048, w: 128 / 2048, h: 128 / 2048 };
+
+function createMorphos(scene: THREE.Scene, assets: Assets): (time: number, hour: number, eye: THREE.Vector3) => void {
+  const defs = ANIMALS.filter((def) => def.species === 'morpho');
+  const all = defs.flatMap((def) => Array.from({ length: def.count }, (_, i) => ({ def, i, route: airRoute(def.x + (chance(i * 3.7) - 0.5) * def.range, def.z + (chance(i * 5.3) - 0.5) * def.range, def.range * (0.25 + 0.5 * chance(i * 2.9)), i * 1.9 + def.x) })));
+  const wing = new THREE.PlaneGeometry(0.075, 0.085, 1, 1).rotateX(-PI / 2).translate(0.0375, 0, 0);
+  const uv = wing.attributes.uv as THREE.BufferAttribute;
+  // Rows of a plane laid flat run from its far edge to its near one. The head end of the picture goes to +z.
+  for (let k = 0; k < uv.count; k += 1) uv.setXY(k, MORPHO.x + uv.getX(k) * MORPHO.w, MORPHO.y + uv.getY(k) * MORPHO.h);
+  const material = new THREE.MeshStandardMaterial({ map: assets.animals.map, roughness: 0.42, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      /* glsl */ `bool above = vMirror > 0.0 ? gl_FrontFacing : !gl_FrontFacing;
+      vec4 scales = texture2D(map, vMapUv + vec2(above ? 0.0 : ${MORPHO.w.toFixed(5)}, 0.0));
+      // The blue is not a dye. It flares and fades with the angle.
+      float flash = above ? 0.75 + 1.5 * pow(abs(dot(normalize(vNormal), normalize(vViewPosition))), 1.5) : 1.0;
+      diffuseColor *= vec4(scales.rgb * flash, scales.a);`,
+    ).replace('#include <common>', '#include <common>\nvarying float vMirror;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vMirror;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMirror = determinant(mat3(instanceMatrix));');
+  };
+  const mesh = new THREE.InstancedMesh(wing, material, all.length * 2);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.name = 'morphos';
+  scene.add(mesh);
+  const [base, half, hinge, spin] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Quaternion()];
+  const [place, turned, size] = [new THREE.Vector3(), new THREE.Euler(0, 0, 0, 'YXZ'), new THREE.Vector3(1.5, 1.5, 1.5)];
+  return (time, hour, eye) => {
+    let count = 0;
+    if (hour > 6.2 && hour < 17.8) {
+      for (const { i, def, route } of all) {
+        // Three or four beats, then a short glide that drops: never a straight line.
+        const at = route.at(time * 1.5 + i * 13);
+        if (Math.hypot(at.x - eye.x, at.z - eye.z) > 60) continue;
+        const beat = time * 13 + i * 1.3;
+        const glide = smooth(0.2, 0.7, sin(time * 1.7 + i * 2.1));
+        const flap = 0.25 * glide + (1 - glide) * (0.35 + 0.95 * sin(beat));
+        place.set(at.x + sin(time * 1.9 + i) * 0.5, groundHeight(at.x, at.z) + 1.5 + chance(i + def.z) * 1.3 + sin(time * 1.3 + i * 2) * 0.45 - (1 - glide) * 0.09 * sin(beat), at.z + cos(time * 1.6 + i * 1.4) * 0.5);
+        turned.set(-0.25, at.heading + sin(time * 2 + i) * 0.7, 0.25 * sin(time * 2.3 + i));
+        base.compose(place, spin.setFromEuler(turned), size);
+        mesh.setMatrixAt(count, half.copy(base).multiply(hinge.makeRotationZ(flap)));
+        mesh.setMatrixAt(count + 1, half.copy(base).multiply(hinge.makeScale(-1, 1, 1)).multiply(new THREE.Matrix4().makeRotationZ(flap)));
+        count += 2;
+      }
+    }
+    mesh.count = count;
+    mesh.visible = count > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+}
 
 /* ------------------------------ Create ----------------------------- */
 
-function buildAnimal(def: AnimalDef, index: number): Animal {
-  if (def.species === 'macaw') return { def, index, ...macawModel() };
-  if (def.species === 'jaguar') return { def, index, ...jaguarModel() };
-  const object = def.species === 'boto' ? botoModel() : def.species === 'caiman' ? caimanModel() : def.species === 'otter' ? otterModel() : howlerModel();
-  return { def, index, object, parts: [] };
-}
-
-export function createFauna(scene: THREE.Scene): Fauna {
+export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest): Fauna {
+  const material = animalMaterial(assets);
+  const ripples = new Ripples(scene);
   const animals: Animal[] = [];
-  const morphoDefs = ANIMALS.filter((def) => def.species === 'morpho');
+  const add = (model: AnimalModel, bring: (rig: Rig) => Animal['live'] | null): void => {
+    const rig = new Rig(assets, model, material);
+    const live = bring(rig);
+    if (!live) return;
+    scene.add(rig.root);
+    animals.push({ model, rig, live });
+  };
+  const dawn = waterLevelAt(CLOCK.sunrise);
+
   for (const def of ANIMALS) {
-    if (def.species === 'morpho') continue;
+    const seats = def.species === 'howler' ? forest.boughs(def.x, def.z, def.range, def.count) : [];
     for (let i = 0; i < def.count; i += 1) {
-      const animal = buildAnimal(def, i);
-      scene.add(animal.object);
-      animals.push(animal);
+      const seed = i * 1.7 + def.x;
+      if (def.species === 'boto') add('boto', (rig) => { const route = waterRoute(def.x, def.z, def.range * (0.6 + 0.3 * i), seed, dawn, 1.6); return route && boto(rig, route, seed); });
+      if (def.species === 'otter') add('otter', (rig) => { const route = waterRoute(def.x, def.z, def.range, def.x, dawn, 0.9); return route && otter(rig, route, i); });
+      if (def.species === 'caiman') add('caiman', (rig) => caiman(rig, def, i));
+      if (def.species === 'howler' && seats[i]) add('howler', (rig) => howler(rig, seats[i], seed));
+      if (def.species === 'macaw') add('macaw', (rig) => flyingMacaw(rig, def, i));
+      if (def.species === 'jaguar') add('jaguar', (rig) => jaguar(rig, landRoute(def.x, def.z, def.range * 0.7, seed, 0.75)));
     }
   }
-  const morphoCount = morphoDefs.reduce((sum, def) => sum + def.count, 0);
-  const morphos = morphoMesh(morphoCount);
-  scene.add(morphos);
-  const matrix = new THREE.Matrix4();
-  const flip = new THREE.Matrix4().makeScale(-1, 1, 1);
-
-  const updateMorphos = (time: number, hour: number): void => {
-    let slot = 0;
-    const awake = hour > 6 && hour < 18;
-    for (const def of morphoDefs) {
-      for (let i = 0; i < def.count; i += 1) {
-        const at = orbit(def, i, time, 0.07);
-        const y = groundHeight(at.x, at.z) + 1.3 + Math.sin(time * 1.3 + i * 2) * 0.6;
-        const flap = Math.sin(time * 14 + i * 1.3) * 1.1;
-        const base = new THREE.Matrix4().compose(new THREE.Vector3(at.x, awake ? y : -50, at.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, at.heading + Math.sin(time * 2 + i) * 0.8, 0)), new THREE.Vector3(1.6, 1.6, 1.6));
-        morphos.setMatrixAt(slot, matrix.copy(base).multiply(new THREE.Matrix4().makeRotationZ(flap)));
-        morphos.setMatrixAt(slot + 1, matrix.copy(base).multiply(flip).multiply(new THREE.Matrix4().makeRotationZ(flap)));
-        slot += 2;
-      }
-    }
-    morphos.instanceMatrix.needsUpdate = true;
-  };
+  BASKING.forEach((spot, i) => add('caiman', (rig) => basker(rig, spot, i * 3 + 1, dawn)));
+  ROOF_MACAWS.forEach(({ building, along, turn }, i) => {
+    const house = findBuilding(building);
+    if (!house) return;
+    const long = house.kind === 'maloca' ? house.halfLength * MALOCA.ridgeReach : house.halfLength;
+    const ridge = house.kind === 'maloca' ? MALOCA.ridge + 0.36 : HOUSE.ridge + 0.3;
+    // The ridge runs along the house. The bird sits across it.
+    const [lx, c, s] = [along * long, cos(house.theta), sin(house.theta)];
+    const at = new THREE.Vector3(house.x + c * lx, house.floorY + ridge, house.z + s * lx);
+    add('macaw_perched', (rig) => roofMacaw(rig, at, -house.theta + turn, i * 2.3));
+  });
+  const morphos = createMorphos(scene, assets);
+  const person = new THREE.Vector3();
 
   return {
-    update(state, time, _dt, hour) {
-      for (const animal of animals) MOVERS[animal.def.species](animal, state, time, hour);
-      updateMorphos(time, hour);
+    rigs: animals,
+    update(state, time, hour, eye) {
+      const player = playerAgent(state);
+      if (player) person.set(player.body.x, player.body.y + 1.5, player.body.z);
+      const now: Moment = { time, hour, level: state.world.waterLevel, person: player ? person : null, ripples };
+      for (const { rig, live } of animals) {
+        const { root } = rig;
+        // Judged by where it was last frame. An animal does not cross the haze in one.
+        const away = root.position.distanceTo(eye);
+        root.visible = (away < SEEN || root.position.lengthSq() === 0) && live(now);
+        rig.shadow = root.visible && away < SHADED;
+      }
+      morphos(time, hour, eye);
+      ripples.update(time, now.level);
     },
   };
 }
