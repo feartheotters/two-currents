@@ -7,7 +7,7 @@ import sys
 import bpy
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-BODIES_DIR = os.path.join(ROOT, "public", "models", "bodies")
+BODIES_DIR = os.path.join(ROOT, "build", "bodies")
 
 BLENDER_VERSION = (4, 5)
 MPFB_VERSION = "2.0.18"
@@ -45,7 +45,7 @@ def select_only(*objects):
     bpy.context.view_layer.objects.active = objects[0]
 
 
-def export_glb(path, objects, animations=False):
+def export_glb(path, objects, animations=False, morphs=False):
     """Writes the objects as one GLB: Y up, facing +Z, metres, textures as WebP inside the file."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     select_only(*objects)
@@ -63,7 +63,9 @@ def export_glb(path, objects, animations=False):
         export_animation_mode="NLA_TRACKS" if animations else "ACTIONS",
         export_force_sampling=True,
         export_optimize_animation_size=True,
-        export_morph=False,
+        export_morph=morphs,
+        export_morph_normal=False,
+        export_morph_tangent=False,
         export_image_format="WEBP",
         export_image_quality=82,
         export_materials="EXPORT",

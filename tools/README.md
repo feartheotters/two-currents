@@ -19,36 +19,40 @@ blender --command extension install-file -r user_default -e add-on-mpfb-v2.0.18.
 unzip makehuman_system_assets_cc0.zip -d /path/to/system_assets
 ```
 
-## Make a body
+## Make the game's two bodies
+
+`$LIB` holds the two Quaternius GLB files. `$ASSETS` is the unpacked system assets.
 
 ```
-blender --background --python tools/gen_bodies.py -- --variant spike_male --assets /path/to/system_assets
-blender --background --python tools/gen_lods.py   -- --body spike_male --ratio 0.3
-blender --background --python tools/retarget.py   -- --source walk.fbx --body spike_male --name walk
-```
-
-Output goes to `public/models/bodies/`.
-
-- Every body has a cotton underlayer built in. MPFB's anatomical geometry is removed. There is no switch for either.
-- The normal, cavity and roughness maps are worked out from the skin photograph.
-
-## Make a body for the game
-
-This is how `real_masc` (Kauê) was made. `$LIB` holds the two Quaternius GLB files.
-
-```
-blender --background --python tools/gen_bodies.py -- --variant real_masc --assets /path/to/system_assets --out build/bodies
-blender --background --python tools/gen_lods.py   -- --body real_masc --dir build/bodies --ratio 0.3
-blender --background --python tools/retarget.py   -- --source $LIB/AnimationLibrary_Godot_Standard.glb --body real_masc --dir build/bodies --clips "$CLIPS_A" --name clips_a
-blender --background --python tools/retarget.py   -- --source $LIB/UAL2_Standard.glb --body real_masc --dir build/bodies --clips "$CLIPS_B" --name clips_b
+for BODY in masc fem; do
+  blender --background --python tools/gen_bodies.py -- --variant $BODY --assets $ASSETS
+  blender --background --python tools/gen_lods.py   -- --body $BODY
+  blender --background --python tools/retarget.py   -- --source $LIB/AnimationLibrary_Godot_Standard.glb --body $BODY --clips "$CLIPS_A" --name clips_a
+  blender --background --python tools/retarget.py   -- --source $LIB/UAL2_Standard.glb --body $BODY --clips "$CLIPS_B" --name clips_b
+done
 npm run bodies
 ```
 
 - `CLIPS_A`: `Idle_Loop,Idle_Talking_Loop,Walk_Loop,Jog_Fwd_Loop,Sprint_Loop,Jump_Start,Jump_Loop,Jump_Land,Sitting_Enter,Sitting_Idle_Loop,Sitting_Talking_Loop,Sitting_Exit,Interact,PickUp_Table,Swim_Fwd_Loop,Swim_Idle_Loop,Fixing_Kneeling`
 - `CLIPS_B`: `Farm_Harvest,Idle_FoldArms_Loop,Yes,Walk_Carry_Loop,Consume`
 - The game's own list is `src/data/animations.ts`. It uses 19 of the 22 clips. The other three (`Jump_Land`, `Sitting_Enter`, `Sitting_Exit`) are spare.
-- `build/` is not in git. The packed result in `src/assets` is.
-- `npm run bodies` (`scripts/packBody.mjs`) merges the six materials into two, evens out broad light and dark in the skin photograph, blanks any part of the skin sheet the mesh does not use, and drops the fingers from the greeting clip so it is an open hand and not a thumbs-up.
+- Output goes to `build/bodies/`, which is not in git. The packed result in `src/assets` is.
+- The clips only need converting again if a skeleton changes. New hair, faces or cloth do not need it.
+
+What `gen_bodies.py` does
+
+- Sets the body from MPFB's sliders. Age 0.5 is a 25-year-old adult. Never go lower.
+- Builds in a cotton underlayer: a brief, and a breast band on `fem`. The band is laid over the chest as one smooth surface, so it does not trace the body. MPFB's anatomical geometry is removed. There is no switch for any of this, and the script refuses to export if the cloth did not find its place.
+- Adds the hairstyles. The bun is the ponytail with its tail replaced by a coil. The long hair is shortened to end above the waist.
+- Stores the three face shapes in `FACES` as shape keys. `face_mask` keeps them to the front of the face.
+- Works out the normal, cavity and roughness maps from the skin photograph.
+
+What `npm run bodies` (`scripts/packBodies.mjs`) does
+
+- Merges the materials into two, and puts all hair on one grey sheet.
+- Evens out broad light and dark in the skin and hair photographs, and blanks any part of the skin sheet the mesh does not use.
+- Solves for the fixed turns that let `fem` play `masc`'s clips, and prints how closely they fit.
+- Drops the fingers from the greeting clip, so it is an open hand and not a thumbs-up.
 
 ## Mixamo clips
 

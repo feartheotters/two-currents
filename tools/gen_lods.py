@@ -1,10 +1,10 @@
 """
-Makes a lighter copy of a body for crowds: about 30% of the triangles, same skeleton and bone names.
+Makes a lighter copy of a body for crowds: about a quarter of the triangles, same skeleton and bone names.
 
-    blender --background --python tools/gen_lods.py -- --body spike_male --ratio 0.3
+    blender --background --python tools/gen_lods.py -- --body masc --ratio 0.27
 
 Hair is thinned less than skin, because a card that loses half its triangles is a hole. Eyelashes are
-dropped. Textures shrink to 512, and the normal map goes: at crowd distance nobody can see it.
+dropped, and so are the face shapes: from a distance everyone has the same face. Textures shrink to 512, and the normal map goes: at crowd distance nobody can see it.
 """
 
 import os
@@ -17,11 +17,13 @@ from blender_common import BODIES_DIR, check_blender, empty_scene, export_glb, p
 
 TEXTURE = 512
 DROP = {"eyelashes"}
+KEEP = {"eyes", "eyebrows"}
+HAIR_RATIO = 0.5
 
 
 def arguments(parser):
-    parser.add_argument("--body", default="spike_male")
-    parser.add_argument("--ratio", type=float, default=0.3)
+    parser.add_argument("--body", default="masc")
+    parser.add_argument("--ratio", type=float, default=0.27, help="share of the skin's triangles to keep")
     parser.add_argument("--dir", default=BODIES_DIR, help="folder with the body, and where the result goes")
 
 
@@ -46,6 +48,7 @@ def main():
     armature = next(obj for obj in bpy.data.objects if obj.type == "ARMATURE")
     mesh = next(obj for obj in bpy.data.objects if obj.type == "MESH" and obj.find_armature() == armature)
     full = triangles(mesh)
+    mesh.shape_key_clear()
 
     select_only(mesh)
     bpy.ops.object.mode_set(mode="EDIT")
@@ -57,13 +60,9 @@ def main():
         pieces.remove(piece)
         bpy.data.objects.remove(piece, do_unlink=True)
 
-    # Spend what is left of the budget on the skin after the parts that cannot lose much.
-    fixed = {"eyes": 1.0, "eyebrows": 1.0, "hair": 0.6}
-    spent = sum(triangles(p) * fixed[material_name(p)] for p in pieces if material_name(p) in fixed)
-    soft = [p for p in pieces if material_name(p) not in fixed]
-    skin_ratio = max(0.08, (full * args.ratio - spent) / sum(triangles(p) for p in soft))
     for piece in pieces:
-        ratio = fixed.get(material_name(piece), skin_ratio)
+        name = material_name(piece)
+        ratio = 1 if name in KEEP else HAIR_RATIO if name.startswith("hair_") else args.ratio
         if ratio < 1:
             decimate(piece, ratio)
 

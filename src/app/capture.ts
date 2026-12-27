@@ -37,9 +37,10 @@ const JUMPS: Partial<Record<SegmentId, { x: number; z: number }>> = { pier: { x:
 
 export interface CaptureResult {
   kind: 'two-currents-perf-capture';
-  version: 2;
-  /** Whether people who have realistic bodies were shown with them. */
-  realistic: boolean;
+  /** 1: mannequins, three legs. 2: realistic Kauê, pier leg added. 3: everyone realistic. */
+  version: 3;
+  /** False if the crowd version was used for everyone, even up close. */
+  fullDetail: boolean;
   seed: number;
   device: DeviceInfo;
   heapMb: number | null;
@@ -117,9 +118,9 @@ export class Capture {
     for (let i = 0; i + 1 < path.length; i += 2) this.waypoints.push({ x: path[i], z: path[i + 1] });
   }
 
-  result(device: DeviceInfo, heap: number | null, realistic: boolean): CaptureResult {
+  result(device: DeviceInfo, heap: number | null, fullDetail: boolean): CaptureResult {
     const segments = SEGMENTS.map((segment) => summarise(segment.name, this.samples.get(segment.id) ?? []));
     const all = SEGMENTS.flatMap((segment) => this.samples.get(segment.id) ?? []);
-    return { kind: 'two-currents-perf-capture', version: 2, realistic, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
+    return { kind: 'two-currents-perf-capture', version: 3, fullDetail, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
   }
 }

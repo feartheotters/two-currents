@@ -6,7 +6,6 @@
 
 import { create } from 'zustand';
 import type { ProseMood } from '../data/prose';
-import type { SpikeDetail, SpikeStage, SpikeView } from '../view/spike';
 import type { CharId, EndingId, Heat, Phase } from '../sim/types';
 
 export interface HudSnapshot {
@@ -56,14 +55,6 @@ export interface SceneView {
   step: number;
 }
 
-export interface SpikeUi {
-  status: 'loading' | 'ready' | 'failed';
-  view: SpikeView;
-  detail: SpikeDetail;
-  walking: boolean;
-  facts: SpikeStage['facts'] | null;
-}
-
 export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | null;
 
 export interface UiState {
@@ -84,8 +75,6 @@ export interface UiState {
   toasts: Array<{ id: number; text: string }>;
   panel: Panel;
   ending: { id: EndingId; title: string; summary: string } | null;
-  /** The realism test stage, when it is open. */
-  spike: SpikeUi | null;
   /** The performance read-out is on. */
   perfOn: boolean;
   /** JSON of the last performance capture, for copying out. */
@@ -111,7 +100,6 @@ export const useUi = create<UiState>(() => ({
   toasts: [],
   panel: null,
   ending: null,
-  spike: null,
   perfOn: false,
   captureText: null,
   revision: 0,

@@ -8,8 +8,8 @@ import * as THREE from 'three';
 import { appearanceKey } from '../sim/appearance';
 import { horizontalSpeed } from '../sim/controller';
 import { angleDelta } from '../sim/math';
-import { bodyFor, type BodyId, type BodyMetrics } from '../data/bodies';
-import type { AgentState, GameState } from '../sim/types';
+import type { BodyMetrics } from '../data/bodies';
+import type { AgentState, GameState, Variant } from '../sim/types';
 import { createCharacter, type Character } from './character';
 
 interface Avatar {
@@ -22,9 +22,11 @@ interface Avatar {
 
 const SEATED_DROP: Partial<Record<AgentState['anim'], number>> = { paddle: 0.2 };
 const FAR = 70;
-/** Realistic bodies swap to their crowd version past this, and back a little nearer, so nobody flickers at the edge. */
-const CROWD_FROM = 16;
-const CROWD_UNTIL = 14;
+/** People are drawn in full detail within this distance, the nearest few only. The rest are the crowd version. */
+const NEAR = 15;
+const MOST_NEAR = 5;
+/** Someone already in full detail counts as this much closer, so nobody flickers at the edge. */
+const STICKY = 1.5;
 
 export class CharacterLayer {
   private readonly avatars = new Map<string, Avatar>();
@@ -34,26 +36,37 @@ export class CharacterLayer {
   /** How many character models were drawn last frame. */
   visibleCount = 0;
 
-  private readonly metrics = new Map<BodyId, BodyMetrics>();
-  private realistic = true;
+  private readonly metrics = new Map<Variant, BodyMetrics>();
+  private fullDetail = true;
 
   constructor(private readonly scene: THREE.Scene) {}
 
   /** Tries out proportions on everyone with this body. Null goes back to data/bodies.ts. Not saved. */
-  setMetrics(body: BodyId, metrics: BodyMetrics | null): void {
-    if (metrics) this.metrics.set(body, metrics);
-    else this.metrics.delete(body);
-    for (const [id, avatar] of this.avatars) if (avatar.character.body === body) this.remove(id);
+  setMetrics(variant: Variant, metrics: BodyMetrics | null): void {
+    if (metrics) this.metrics.set(variant, metrics);
+    else this.metrics.delete(variant);
+    for (const [id, avatar] of this.avatars) if (avatar.character.variant === variant) this.remove(id);
   }
 
-  get isRealistic(): boolean {
-    return this.realistic;
+  get isFullDetail(): boolean {
+    return this.fullDetail;
   }
 
-  /** Off: everyone is a mannequin again. For comparing the two in the same place. Not saved. */
-  setRealistic(on: boolean): void {
-    this.realistic = on;
-    for (const id of [...this.avatars.keys()]) this.remove(id);
+  /** Off: everyone is the crowd version, even up close. For comparing speed. Not saved. */
+  setFullDetail(on: boolean): void {
+    this.fullDetail = on;
+  }
+
+  /** The nearest few people, who get full detail this frame. */
+  private nearest(state: GameState, camera: THREE.Camera): Set<string> {
+    if (!this.fullDetail) return new Set();
+    const point = new THREE.Vector3();
+    const near: Array<{ id: string; distance: number }> = [];
+    for (const { id, body } of Object.values(state.agents)) {
+      const distance = camera.position.distanceTo(point.set(body.x, body.y + 0.9, body.z)) - (this.avatars.get(id)?.near ? STICKY : 0);
+      if (distance < NEAR) near.push({ id, distance });
+    }
+    return new Set(near.sort((a, b) => a.distance - b.distance).slice(0, MOST_NEAR).map(({ id }) => id));
   }
 
   get(agentId: string): Character | undefined {
@@ -63,8 +76,7 @@ export class CharacterLayer {
   private ensure(agent: AgentState): Avatar {
     let avatar = this.avatars.get(agent.id);
     if (!avatar) {
-      const body = this.realistic ? bodyFor(agent.id, agent.variant) : agent.variant;
-      const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, body, metrics: this.metrics.get(body) });
+      const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
       avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true };
       this.avatars.set(agent.id, avatar);
@@ -82,6 +94,7 @@ export class CharacterLayer {
     this.frustum.setFromProjectionMatrix(this.matrix);
     this.visibleCount = 0;
     for (const id of this.avatars.keys()) if (!state.agents[id]) this.remove(id);
+    const nearest = this.nearest(state, camera);
 
     for (const agent of Object.values(state.agents)) {
       const avatar = this.ensure(agent);
@@ -101,7 +114,7 @@ export class CharacterLayer {
       const distance = camera.position.distanceTo(this.sphere.center);
       const visible = distance < 190 && this.frustum.intersectsSphere(this.sphere);
       character.root.visible = visible;
-      const near = distance < (avatar.near ? CROWD_FROM : CROWD_UNTIL);
+      const near = nearest.has(agent.id);
       if (near !== avatar.near) {
         avatar.near = near;
         character.setNear(near);

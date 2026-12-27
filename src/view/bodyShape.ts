@@ -212,8 +212,10 @@ function applyStretch(source: THREE.BufferGeometry, joints: readonly Joint[], st
 
 /** Fresh normals, smooth across texture seams, where one point of the surface is stored more than once. */
 function smoothNormals(geometry: THREE.BufferGeometry): void {
-  geometry.computeVertexNormals();
   const position = geometry.attributes.position as THREE.BufferAttribute;
+  // Packed bodies store normals in 8 bits, too coarse to add up in: small triangles would round to nothing.
+  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(position.count * 3), 3));
+  geometry.computeVertexNormals();
   const normal = geometry.attributes.normal as THREE.BufferAttribute;
   const sums = new Map<string, THREE.Vector3>();
   const keyOf = (i: number) => `${Math.round(position.getX(i) * 1e4)},${Math.round(position.getY(i) * 1e4)},${Math.round(position.getZ(i) * 1e4)}`;

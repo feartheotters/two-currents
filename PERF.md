@@ -25,9 +25,27 @@ What this does not show
 - At most 6 people were in view, all of them mannequins.
 - The route is the plaza. The middle of the pier is heavier: up to 149 draw calls and 911k triangles. It has not been measured on a phone.
 
-### Phone, with realistic Kauê and the pier: UNMEASURED
+### Phone, with realistic Kauê and the pier: measured 26 December 2026
 
-Waiting for a capture on the same phone. The first three legs are the same route as above, so they can be compared line by line.
+- Same phone and viewer: iPhone, 440 x 806 at 3x, "Apple GPU", iOS reported as 18.7
+- Bodies: Kauê realistic, everyone else a mannequin
+- Capture version 2: 80 seconds, pier included
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | 17 | 17 | 4 / 5 | 66 (85) | 545k (629k) | 17 (3) |
+| Sprint the same loop | 17 | 17 | 4 / 5 | 43 (110) | 477k (777k) | 17 (3) |
+| Enter a longhouse and look around | 17 | 17 | 4 / 5 | 61 (99) | 556k (749k) | 17 (6) |
+| Turn on the spot in the middle of the pier | 17 | 17 | 4 / 5 | 50 (113) | 372k (864k) | 17 (8) |
+| Whole capture | 17 | 17 | 4 / 5 | 53 (113) | 507k (864k) | 17 (8) |
+
+4,795 frames in 80 seconds, which is 59.9 fps. Every leg ran at 59.9 or better. The gate for converting everyone else was 60 fps held on all four legs, so it passed.
+
+The same limit applies as before: the screen caps the game at 60, so this shows it keeps up, not how much is left over.
+
+### Phone, with everyone realistic: UNMEASURED
+
+Waiting for a capture on the same phone.
 
 | Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
 |---|---|---|---|---|---|---|
@@ -36,8 +54,6 @@ Waiting for a capture on the same phone. The first three legs are the same route
 | Enter a longhouse and look around | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
 | Turn on the spot in the middle of the pier | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
 | Whole capture | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-
-The gate for the next step: 60 fps held on all four legs. If it is not held, no more bodies are converted.
 
 ### Desktop: UNMEASURED
 
@@ -55,9 +71,9 @@ Device and browser: UNMEASURED
 1. Open the game and start a journey.
 2. Menu, then Dev, then the Performance tab.
 3. Press "Run 80-second capture". It plays by itself for 80 seconds, then puts you back. Your save is not touched.
-4. Press Copy. The text has every number above, plus the browser, the graphics chip, and whether Kauê was realistic.
+4. Press Copy. The text has every number above, plus the browser, the graphics chip, and whether full detail was on.
 
-To compare with the mannequin, turn off "Realistic Kauê" in the Body tab and run it again.
+To see what the close-up bodies cost, turn off "Full detail up close" in the Body tab and run it again.
 
 On a computer: `npm run perf` opens the dev server with the overlay on. The console has `await window.__PERF__.capture()`.
 
@@ -87,6 +103,22 @@ These frame times say nothing about a real phone or PC. They are here to compare
 | Enter a longhouse and look around | 350 | 467 | 3.8 / 5.6 | 39 (86) | 436k (595k) | 17 (1) |
 | Whole capture | 367 | 467 | 3.8 / 6.9 | 54 (86) | 496k (595k) | 17 (3) |
 
+### Everyone realistic, 390 x 844
+
+The four-leg route, run back to back. "Off" draws the crowd version of everyone, even up close.
+
+| Scene | Frame p50 ms, full detail on / off | Draw calls, median (max), on | Draw calls, off | Triangles, median (max), on | Triangles, off |
+|---|---|---|---|---|---|
+| Walk the plaza | 433 / 383 | 66 (75) | 66 (75) | 545k (560k) | 524k (539k) |
+| Sprint the same loop | 317 / 300 | 49 (64) | 49 (68) | 531k (552k) | 489k (535k) |
+| Enter a longhouse | 333 / 350 | 43 (75) | 38 (75) | 475k (610k) | 432k (589k) |
+| Turn on the pier | 433 / 367 | 56 (77) | 60 (77) | 389k (657k) | 406k (680k) |
+| Whole capture | 417 / 383 | 57 (77) | 60 (77) | 531k (657k) | 489k (680k) |
+
+Converting the other sixteen people cost nothing measurable against the build with Kauê alone (683k triangles at most, 417 ms). Their crowd version, at 8k to 10k triangles, is lighter than the 14k mannequin it replaced. Eight residents gathered in the plaza, with Yara in front, came to 132 draw calls and 812k triangles.
+
+Start-up took the same time as the last build: about 4.5 seconds to the menu on this machine.
+
 ### Realistic Kauê against the mannequin, 390 x 844
 
 Same build, same four-leg route, run back to back.
@@ -110,7 +142,7 @@ He costs about 17k triangles more and the same number of draw calls. The frame t
 
 ## What the numbers say
 
-- The game with mannequins holds 60 fps on the phone tested, on the plaza route. With realistic Kauê it is not measured there yet.
+- With Kauê realistic, the game holds 60 fps on the phone tested, pier included. With everyone realistic it is not measured there yet, but on the same route it draws no more than that build did.
 - Our own code takes about 4 ms of the 16.7 ms a frame allows on that phone, and about 5 ms on the 2-core test machine. If a device struggles, look at the drawing first.
 - The heaviest views found are from the middle of the pier: up to 149 draw calls looking one way, and 911k triangles looking another. That came from a sweep of ten places in six directions.
 - The scripted capture uses the plaza of Itá-Mirim. The brief asked for the densest "downtown" view and a building to enter. The plaza is the closest match with both. A fourth leg turns on the spot in the middle of the pier, the heaviest place found.
@@ -126,7 +158,8 @@ The old fps figure could never read below 10, because it was worked out from a c
 | Build | Main | Shadow | Total | Result |
 |---|---|---|---|---|
 | Before this phase | 4,711 | 3,882 | 8,593 | over |
-| Now | 2,166 | 1,107 | 3,273 | passes |
+| Spike phase | 2,166 | 1,107 | 3,273 | passes |
+| Now, everyone realistic | 2,166 | 707 | 2,873 | passes |
 
 The saving came from merging hair, eyes, brows, feathers and pendants into single meshes, and from not drawing shadows for cloth that lies flat on the skin. In the game, the same plaza view went from 166 calls to 134.
 

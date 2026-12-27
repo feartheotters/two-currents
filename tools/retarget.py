@@ -1,11 +1,11 @@
 """
 Retargets one animation clip onto a generated body and writes it as a clip-only GLB.
 
-    blender --background --python tools/retarget.py -- --source walk.fbx --body spike_male --name walk
+    blender --background --python tools/retarget.py -- --source walk.fbx --body masc --name walk
 
 Several clips from one library at once, into one file:
 
-    ... -- --source library.glb --clips Idle_Loop,Walk_Loop --body real_masc --dir build/bodies --name clips_a --keep-travel
+    ... -- --source library.glb --clips Idle_Loop,Walk_Loop --body masc --name clips_a --keep-travel
 
 --source takes a Mixamo FBX (download it "With Skin", 30 fps: without the skin the file may not
 hold a true rest pose, and this script will refuse it), or a GLB whose bones are in
@@ -43,7 +43,7 @@ def arguments(parser):
     parser.add_argument("--source", required=True)
     parser.add_argument("--clip", default=None, help="one clip by name; the output clip is called --name")
     parser.add_argument("--clips", default=None, help="comma-separated clips; each keeps its own name")
-    parser.add_argument("--body", default="spike_male")
+    parser.add_argument("--body", default="masc")
     parser.add_argument("--name", default="walk")
     parser.add_argument("--dir", default=BODIES_DIR, help="folder with the body, and where the result goes")
     parser.add_argument("--keep-travel", action="store_true", help="keep forward travel instead of walking on the spot")

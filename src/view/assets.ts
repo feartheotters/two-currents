@@ -5,12 +5,10 @@
 
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import realMascUrl from '../assets/models/real_masc.glb?url';
-import clipsAUrl from '../assets/models/clips_a.glb?url';
-import clipsBUrl from '../assets/models/clips_b.glb?url';
 import femUrl from '../assets/models/fem.glb?url';
 import mascUrl from '../assets/models/masc.glb?url';
-import type { BodyId } from '../data/bodies';
+import type { Variant } from '../sim/types';
+import { fitClips, type ClipFit } from './sharedClips';
 
 const TEXTURE_FILES = import.meta.glob<string>(['../assets/tex/*.webp', '../assets/bodies/*.webp'], { eager: true, import: 'default' });
 
@@ -24,23 +22,27 @@ export interface Surface {
   arm: THREE.Texture;
 }
 
-/** What a realistic body has beyond a rig: photographic textures, and a lighter version for the distance. */
-export interface RealisticParts {
-  skin: { map: THREE.Texture; normalMap: THREE.Texture; arm: THREE.Texture };
-  hair: THREE.Texture;
-  /** The skin texture's average colour, linear. A person's own tone is reached by dividing by it. */
-  skinTone: THREE.Color;
+/** One skin for a body. */
+export interface SkinMaps {
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  /** R = cavity, G = roughness, B = how much of this point is skin. */
+  arm: THREE.Texture;
+  /** The skin's average colour, linear. A person's own tone is reached by dividing by it. */
+  tone: THREE.Color;
 }
 
 export interface BodyAsset {
   scene: THREE.Object3D;
-  /** Clips made for this body's own skeleton. The two mannequins share one set. */
   clips: Map<string, THREE.AnimationClip>;
-  realistic: RealisticParts | null;
+  young: SkinMaps;
+  old: SkinMaps;
 }
 
 export interface Assets {
-  bodies: Record<BodyId, BodyAsset>;
+  bodies: Record<Variant, BodyAsset>;
+  /** Every hairstyle, brow and lash, for both bodies. Grey, so a person's colour can tint it. */
+  hair: THREE.Texture;
   surfaces: Record<SurfaceName, Surface>;
 }
 
@@ -110,44 +112,65 @@ export function surfaceMaterial(surface: Surface, options: THREE.MeshStandardMat
 
 /* ------------------------------- Bodies ---------------------------- */
 
-function clipMap(...files: GLTF[]): Map<string, THREE.AnimationClip> {
-  return new Map(files.flatMap((file) => file.animations).map((clip) => [clip.name, clip]));
+/** What scripts/packBodies.mjs writes on a body's rig. */
+interface PackedExtras {
+  positionRange?: number;
+  faceRange?: number;
+  skinTone?: [number, number, number];
+  oldSkinTone?: [number, number, number];
+  clipTurns?: ClipFit['turns'];
+  clipTravel?: number;
 }
 
-/** Puts a packed body's 16-bit positions back into metres. Everything that reads a body expects metres. */
-export function unpackBody(gltf: GLTF): { scene: THREE.Object3D; skinTone: THREE.Color } {
-  let range = 1;
-  const skinTone = new THREE.Color(1, 1, 1);
-  gltf.scene.traverse((node) => {
-    const extras = node.userData as { positionRange?: number; skinTone?: [number, number, number] };
-    if (extras.positionRange) range = extras.positionRange;
-    if (extras.skinTone) skinTone.setRGB(...extras.skinTone);
-  });
+export interface UnpackedBody {
+  scene: THREE.Object3D;
+  clips: Map<string, THREE.AnimationClip>;
+  tone: THREE.Color;
+  oldTone: THREE.Color;
+  /** Set on a body that plays another body's clips. */
+  fit: ClipFit | null;
+}
+
+function inMetres(packed: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, range: number): THREE.BufferAttribute {
+  const metres = new Float32Array(packed.count * 3);
+  for (let i = 0; i < packed.count; i += 1) {
+    metres[i * 3] = packed.getX(i) * range;
+    metres[i * 3 + 1] = packed.getY(i) * range;
+    metres[i * 3 + 2] = packed.getZ(i) * range;
+  }
+  return new THREE.BufferAttribute(metres, 3);
+}
+
+/** Puts a packed body's 16-bit positions and 8-bit face shapes back into metres. Everything that reads a body expects metres. */
+export function unpackBody(gltf: GLTF): UnpackedBody {
+  const extras: PackedExtras = {};
+  gltf.scene.traverse((node) => Object.assign(extras, (node.userData as PackedExtras).positionRange ? node.userData : {}));
+  const { positionRange = 1, faceRange = 1, skinTone = [1, 1, 1], oldSkinTone = [1, 1, 1], clipTurns, clipTravel = 1 } = extras;
   gltf.scene.traverse((node) => {
     const mesh = node as THREE.SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
-    const packed = mesh.geometry.attributes.position as THREE.BufferAttribute;
-    const metres = new Float32Array(packed.count * 3);
-    for (let i = 0; i < packed.count; i += 1) {
-      metres[i * 3] = packed.getX(i) * range;
-      metres[i * 3 + 1] = packed.getY(i) * range;
-      metres[i * 3 + 2] = packed.getZ(i) * range;
-    }
-    mesh.geometry.setAttribute('position', new THREE.BufferAttribute(metres, 3));
+    const { geometry } = mesh;
+    geometry.setAttribute('position', inMetres(geometry.attributes.position, positionRange));
+    const faces = geometry.morphAttributes.position;
+    if (!faces) return;
+    geometry.morphAttributes.position = faces.map((face, i) => {
+      const moved = inMetres(face, faceRange);
+      moved.name = Object.entries(mesh.morphTargetDictionary ?? {}).find(([, at]) => at === i)?.[0] ?? '';
+      return moved;
+    });
   });
-  return { scene: gltf.scene, skinTone };
+  return {
+    scene: gltf.scene,
+    clips: new Map(gltf.animations.map((clip) => [clip.name, clip])),
+    tone: new THREE.Color().setRGB(...skinTone),
+    oldTone: new THREE.Color().setRGB(...oldSkinTone),
+    fit: clipTurns ? { turns: clipTurns, travel: clipTravel } : null,
+  };
 }
 
-async function loadRealistic(gltf: GLTFLoader, textures: THREE.TextureLoader, name: string, url: string, anisotropy: number): Promise<BodyAsset> {
-  const flat = async (part: string, colour: boolean): Promise<THREE.Texture> => {
-    const texture = await loadTexture(textures, `${name}_${part}`, colour, anisotropy);
-    texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-    texture.flipY = false; // glTF texture coordinates start at the top
-    return texture;
-  };
-  const [file, map, normalMap, arm, hair] = await Promise.all([loadGlb(gltf, url), flat('albedo', true), flat('normal', false), flat('arm', false), flat('hair', true)]);
-  const { scene, skinTone } = unpackBody(file);
-  return { scene, clips: clipMap(file), realistic: { skin: { map, normalMap, arm }, hair, skinTone } };
+/** The clips a body plays: its own, or another body's fitted to its skeleton. */
+export function clipsFor(body: UnpackedBody, owner: UnpackedBody): Map<string, THREE.AnimationClip> {
+  return body.fit ? fitClips(owner.clips, body.fit, body.scene) : body.clips;
 }
 
 /* ------------------------------- Load ------------------------------ */
@@ -156,18 +179,30 @@ export async function loadAssets(anisotropy: number): Promise<Assets> {
   const gltf = new GLTFLoader();
   const textures = new THREE.TextureLoader();
   const names: SurfaceName[] = ['earth', 'forest', 'mud', 'thatch', 'bark', 'planks'];
-  const [realMasc, masc, fem, clipsA, clipsB, ...surfaces] = await Promise.all([
-    loadRealistic(gltf, textures, 'real_masc', realMascUrl, anisotropy),
-    loadGlb(gltf, mascUrl),
-    loadGlb(gltf, femUrl),
-    loadGlb(gltf, clipsAUrl),
-    loadGlb(gltf, clipsBUrl),
+  const flat = async (name: string, colour: boolean): Promise<THREE.Texture> => {
+    const texture = await loadTexture(textures, name, colour, anisotropy);
+    texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.flipY = false; // glTF texture coordinates start at the top
+    return texture;
+  };
+  const skins = async (variant: Variant) => {
+    const [map, normalMap, arm, oldMap, oldNormal] = await Promise.all([flat(`${variant}_albedo`, true), flat(`${variant}_normal`, false), flat(`${variant}_arm`, false), flat(`${variant}_old_albedo`, true), flat(`${variant}_old_normal`, false)]);
+    return { young: { map, normalMap, arm }, old: { map: oldMap, normalMap: oldNormal, arm } };
+  };
+  const [masc, fem, mascSkins, femSkins, hair, ...surfaces] = await Promise.all([
+    loadGlb(gltf, mascUrl).then(unpackBody),
+    loadGlb(gltf, femUrl).then(unpackBody),
+    skins('masc'),
+    skins('fem'),
+    flat('hair', true),
     ...names.map((name) => loadSurface(textures, name, anisotropy)),
   ]);
-  const clips = clipMap(clipsA, clipsB);
+  const asset = (body: UnpackedBody, { young, old }: Awaited<ReturnType<typeof skins>>): BodyAsset => ({
+    scene: body.scene,
+    clips: clipsFor(body, masc),
+    young: { ...young, tone: body.tone },
+    old: { ...old, tone: body.oldTone },
+  });
   const bySurface = Object.fromEntries(names.map((name, index) => [name, surfaces[index]])) as Record<SurfaceName, Surface>;
-  return {
-    bodies: { masc: { scene: masc.scene, clips, realistic: null }, fem: { scene: fem.scene, clips, realistic: null }, real_masc: realMasc },
-    surfaces: bySurface,
-  };
+  return { bodies: { masc: asset(masc, mascSkins), fem: asset(fem, femSkins) }, hair, surfaces: bySurface };
 }

@@ -1,23 +1,22 @@
 /* ================================================================== */
 /*  Character factory. Every person in the world comes from            */
-/*  createCharacter(variant, opts): a rigged CC0 base, a skin tone,    */
-/*  hair, a scale, and garments built as separate meshes on their own  */
-/*  layers. The base is a mannequin or a realistic body; the wardrobe, */
-/*  the animation states and the proportions work the same on both.    */
+/*  createCharacter(variant, opts): a rigged CC0 base, a face, a skin  */
+/*  tone, hair, a scale, and garments built as separate meshes on      */
+/*  their own layers.                                                  */
 /* ================================================================== */
 
 import * as THREE from 'three';
-import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ANIMATIONS, DEFAULT_FADE } from '../data/animations';
-import { BODIES, headDiameter, METRIC_KEYS, type BodyId, type BodyMetrics } from '../data/bodies';
+import { BODIES, headDiameter, METRIC_KEYS, type BodyMetrics } from '../data/bodies';
+import { featuresOf, OLD_SKIN, type Features } from '../data/features';
 import type { BodyBand, GarmentDef } from '../data/garments';
 import { resolveAppearance } from '../sim/appearance';
 import type { AnimKey, AppearanceRecord, LayerId, Variant } from '../sim/types';
-import type { Assets, RealisticParts } from './assets';
-import { jointNamed, measureBody, readJoints, reshapeBody, sliceAt, type Joint, type Slice } from './bodyShape';
+import type { Assets, BodyAsset } from './assets';
+import { createBodyLook } from './bodyLook';
+import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint, type Slice } from './bodyShape';
 import { merge, tint } from './geo';
-import { realisticLook } from './realistic';
 
 /* ----------------------------- Templates --------------------------- */
 
@@ -34,9 +33,14 @@ export interface BodyTemplate {
   /** Where the face looks out: the point `anchor_face` sits on. */
   face: THREE.Vector3;
   shared: Map<string, THREE.BufferGeometry>;
-  /** Realistic bodies only: their own hair, and the lighter pair drawn from a distance. */
-  realistic: { hair: THREE.BufferGeometry; crowdBody: THREE.BufferGeometry; crowdHair: THREE.BufferGeometry } | null;
+  /** The lighter body drawn from a distance. */
+  crowd: THREE.BufferGeometry;
+  /** Each hairstyle with the brows and lashes, up close and from a distance. */
+  hair: Map<HairStyle, { near: THREE.BufferGeometry; far: THREE.BufferGeometry }>;
 }
+
+export type HairStyle = AppearanceRecord['hairStyle'];
+const HAIR_STYLES: readonly HairStyle[] = ['short', 'bun', 'long', 'cropped'];
 
 const MAX_TEMPLATES = 12;
 let assets: Assets | null = null;
@@ -71,55 +75,48 @@ function headBounds(geometry: THREE.BufferGeometry, metrics: BodyMetrics, eyeY: 
   return box;
 }
 
-/**
- * Turns a rigged base mesh into a body template with the given proportions, or its own if `asked` is null.
- * `isBody` leaves out meshes that are not part of the body's surface, such as hair.
- */
-export function buildTemplate(root: THREE.Object3D, asked: BodyMetrics | null, eyeLine: number, isBody: (mesh: THREE.SkinnedMesh) => boolean = () => true): BodyTemplate {
+/** Turns a rigged base mesh into a body template with the given proportions. Mesh names come from scripts/packBodies.mjs. */
+export function buildTemplate(root: THREE.Object3D, metrics: BodyMetrics, eyeLine: number): BodyTemplate {
   root.updateMatrixWorld(true);
   const all = skinnedMeshes(root);
-  const packed = PACKED_PARTS.map((name) => all.find((mesh) => mesh.name === name)?.geometry).filter((part) => part !== undefined);
-  const realistic = packed.length === PACKED_PARTS.length;
-  const meshes = all.filter(isBody);
-  const base = realistic ? packed[0] : weld(meshes);
-  const bind = readJoints(meshes[0].skeleton.bones);
-  const metrics = asked ?? measureBody(base, bind);
-  const { geometry, alongside, joints, heightRatio } = reshapeBody(base, bind, metrics, packed.slice(1));
-  geometry.boundingSphere = bodySphere(metrics);
+  const named = (name: string) => all.find((mesh) => mesh.name === name)?.geometry;
+  const [full, crowd] = [named('full_body'), named('crowd_body')];
+  if (!full || !crowd) throw new Error('This model has no full_body and crowd_body. Pack it with scripts/packBodies.mjs.');
+  const styles = HAIR_STYLES.flatMap((style) => {
+    const [near, far] = [named(`full_hair_${style}`), named(`crowd_hair_${style}`)];
+    return near && far ? [{ style, near, far }] : [];
+  });
+  const { geometry, alongside, joints, heightRatio } = reshapeBody(full, readJoints(all[0].skeleton.bones), metrics, [crowd, ...styles.flatMap(({ near, far }) => [near, far])]);
+  [geometry, ...alongside].forEach((part) => (part.boundingSphere = bodySphere(metrics)));
+  const [crowdBody, ...hairParts] = alongside;
+  const hair = new Map(styles.map(({ style }, i) => [style, { near: hairParts[i * 2], far: hairParts[i * 2 + 1] }]));
   const headJoint = jointNamed(joints, 'Head').position;
   const eyeY = THREE.MathUtils.lerp(headJoint.y, metrics.height, eyeLine);
   const face = new THREE.Vector3(0, eyeY, sliceAt(geometry, eyeY)?.maxZ ?? headJoint.z);
-  const [hair, crowdBody, crowdHair] = alongside;
-  alongside.forEach((part) => (part.boundingSphere = bodySphere(metrics)));
-  return { geometry, metrics, joints, heightRatio, head: headBounds(geometry, metrics, eyeY), face, shared: new Map(), realistic: realistic ? { hair, crowdBody, crowdHair } : null };
+  return { geometry, metrics, joints, heightRatio, head: headBounds(geometry, metrics, eyeY), face, shared: new Map(), crowd: crowdBody, hair };
 }
 
-/** Mesh names in a file from scripts/packBody.mjs. */
-const PACKED_PARTS = ['full_body', 'full_hair', 'crowd_body', 'crowd_hair'];
-
-/** Joins a mannequin's pieces into one smooth surface. */
-function weld(meshes: THREE.SkinnedMesh[]): THREE.BufferGeometry {
-  const welded = BufferGeometryUtils.mergeVertices(BufferGeometryUtils.mergeGeometries(meshes.map((mesh) => mesh.geometry)), 1e-4);
-  welded.computeVertexNormals();
-  return welded;
+/** The hair a body has for a style. A style nobody has modelled for it falls back to the closest cut. */
+function hairFor(template: BodyTemplate, style: HairStyle): { near: THREE.BufferGeometry; far: THREE.BufferGeometry } {
+  const found = template.hair.get(style) ?? template.hair.get('cropped');
+  if (!found) throw new Error('This body has no hair');
+  return found;
 }
 
 function bodySphere(metrics: BodyMetrics): THREE.Sphere {
   return new THREE.Sphere(new THREE.Vector3(0, metrics.height * 0.52, 0), metrics.height * 0.74);
 }
 
-function templateFor(body: BodyId, metrics: BodyMetrics): BodyTemplate {
+function templateFor(variant: Variant, metrics: BodyMetrics): BodyTemplate {
   if (!assets) throw new Error('initCharacterFactory must be called before createCharacter');
-  const key = `${body}|${METRIC_KEYS.map((name) => metrics[name].toFixed(4)).join('|')}`;
+  const key = `${variant}|${METRIC_KEYS.map((name) => metrics[name].toFixed(4)).join('|')}`;
   let template = templates.get(key);
   if (!template) {
-    template = buildTemplate(assets.bodies[body].scene, metrics, BODIES[body].eyeLine);
+    template = buildTemplate(assets.bodies[variant].scene, metrics, BODIES[variant].eyeLine);
     // Dragging a slider makes many short-lived bodies. Keep the recent ones only.
     if (templates.size >= MAX_TEMPLATES) {
       const [oldest, stale] = templates.entries().next().value as [string, BodyTemplate];
-      stale.geometry.dispose();
-      if (stale.realistic) Object.values(stale.realistic).forEach((geometry) => geometry.dispose());
-      stale.shared.forEach((geometry) => geometry.dispose());
+      [stale.geometry, stale.crowd, ...[...stale.hair.values()].flatMap(({ near, far }) => [near, far]), ...stale.shared.values()].forEach((geometry) => geometry.dispose());
       templates.delete(oldest);
     }
   } else {
@@ -320,15 +317,18 @@ function ringGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], {
   return merge(parts);
 }
 
-function headOutline(template: BodyTemplate, y: number): Slice | null {
+/** Outline of the head with its hair at one height. Hair counts only where it hugs the head: a bun is not part of it. */
+function headOutline(template: BodyTemplate, style: HairStyle, y: number): Slice | null {
   const head = sliceAt(template.geometry, y);
-  const hair = template.realistic ? sliceAt(template.realistic.hair, y) : null;
+  const hair = sliceAt(hairFor(template, style).near, y);
   if (!head || !hair) return head;
-  return { minX: Math.min(head.minX, hair.minX), maxX: Math.max(head.maxX, hair.maxX), minZ: Math.min(head.minZ, hair.minZ), maxZ: Math.max(head.maxZ, hair.maxZ) };
+  const most = template.metrics.height * 0.014;
+  const out = (edge: number, further: number) => edge + THREE.MathUtils.clamp(further - edge, -most, most);
+  return { minX: Math.min(head.minX, out(head.minX, hair.minX)), maxX: Math.max(head.maxX, out(head.maxX, hair.maxX)), minZ: Math.min(head.minZ, out(head.minZ, hair.minZ)), maxZ: Math.max(head.maxZ, out(head.maxZ, hair.maxZ)) };
 }
 
 /** Rings round bones: headbands and armbands. A ring's axis runs along the bone. */
-function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'rings' }>, template: BodyTemplate, find: BoneLookup): THREE.Object3D[] {
+function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'rings' }>, template: BodyTemplate, find: BoneLookup, style: HairStyle): THREE.Object3D[] {
   const { scales, anchors } = garment.fitProfile;
   const { metrics, joints } = template;
   const radius = (scales.headScale ?? 0) * headDiameter(metrics) + (scales.limbGirth ?? 0) * metrics.limbGirth;
@@ -343,7 +343,7 @@ function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { k
     const ring = new THREE.Mesh(geometry, TRIM_MATERIAL);
     const at = start.clone().addScaledVector(axis, shape.lift);
     // A headband takes the outline of the head, and of any hair, at its own height.
-    const outline = next ? null : headOutline(template, at.y);
+    const outline = next ? null : headOutline(template, style, at.y);
     if (outline) {
       const ease = (2 * (scales.headScale ?? 0.5)) / (2 * radius);
       ring.scale.set((outline.maxX - outline.minX) * ease, 1, (outline.maxZ - outline.minZ) * ease);
@@ -433,48 +433,20 @@ function buildSoles(garment: GarmentDef, template: BodyTemplate, find: BoneLooku
 export interface Wearer {
   template: BodyTemplate;
   find: BoneLookup;
+  hairStyle: HairStyle;
   /** Skins a bind-pose geometry to the wearer's skeleton. */
   addSkinned(geometry: THREE.BufferGeometry, material: THREE.Material, castShadow: boolean): THREE.SkinnedMesh;
 }
 
 /** Builds one garment on a wearer standing in the bind pose at the origin. */
-export function dressIn(garment: GarmentDef, { template, find, addSkinned }: Wearer): THREE.Object3D[] {
+export function dressIn(garment: GarmentDef, { template, find, hairStyle, addSkinned }: Wearer): THREE.Object3D[] {
   const shape = garment.shape;
-  if (shape.kind === 'rings') return buildRings(garment, shape, template, find);
+  if (shape.kind === 'rings') return buildRings(garment, shape, template, find, hairStyle);
   if (shape.kind === 'pendant') return buildPendant(garment, shape.stone, template, find);
   if (shape.kind === 'soles') return buildSoles(garment, template, find);
   const geometry = sharedGeometry(template, garment.id, () => (shape.kind === 'shell' ? shellGeometry(garment, shape.bands, template) : skirtGeometry(garment, shape, template)));
   // A shell lies on the skin, so the body's own shadow already covers it. A skirt stands away from it.
   return [addSkinned(geometry, garmentMaterial(garment), shape.kind === 'skirt')];
-}
-
-/* -------------------------------- Hair ----------------------------- */
-
-/** Hair, eyes and brows as one coloured geometry, centred on the head. Sizes follow the head's own. */
-function hairGeometry(style: AppearanceRecord['hairStyle'], color: string, template: BodyTemplate): THREE.BufferGeometry {
-  const size = template.head.getSize(new THREE.Vector3());
-  const centre = template.head.getCenter(new THREE.Vector3());
-  const radius = Math.max(size.x, size.z) / 2;
-  const cap = new THREE.SphereGeometry(radius * 1.07, 18, 12, 0, Math.PI * 2, 0, Math.PI * (style === 'cropped' ? 0.45 : 0.52));
-  cap.scale(1.02, size.y / (radius * 2) + 0.04, 1.1).rotateX(-0.78).translate(0, radius * 0.175, radius * -0.05);
-  const parts = [tint(cap, color)];
-  if (style === 'bun') parts.push(tint(new THREE.SphereGeometry(radius * 0.42, 10, 8).translate(0, radius * 0.75, -radius * 0.8), color));
-  if (style === 'long') parts.push(tint(new THREE.CapsuleGeometry(radius * 0.72, radius * 1.75, 4, 10).scale(1.05, 1, 0.5).translate(0, -radius * 1.49, -radius * 0.78), color));
-  // Eyes and brows give the base's blank head a face.
-  const eyeY = template.face.y - centre.y;
-  const faceZ = template.head.max.z - centre.z - radius * 0.105;
-  for (const side of [-1, 1]) {
-    parts.push(tint(new THREE.SphereGeometry(radius * 0.109, 8, 6).scale(1.25, 0.8, 0.5).translate(side * radius * 0.297, eyeY, faceZ - radius * 0.052), '#14100c'));
-    parts.push(tint(new THREE.BoxGeometry(radius * 0.315, radius * 0.061, radius * 0.07).rotateZ(-side * 0.12).translate(side * radius * 0.306, eyeY + radius * 0.21, faceZ - radius * 0.035), color));
-  }
-  return merge(parts);
-}
-
-function buildHair(style: AppearanceRecord['hairStyle'], color: string, template: BodyTemplate, head: THREE.Object3D): THREE.Object3D {
-  const hair = new THREE.Mesh(sharedGeometry(template, `hair|${style}|${color}`, () => hairGeometry(style, color, template)), TRIM_MATERIAL);
-  hair.castShadow = true;
-  attachToBone(head, hair, template.head.getCenter(new THREE.Vector3()));
-  return hair;
 }
 
 /* ------------------------------ Skeleton --------------------------- */
@@ -567,43 +539,67 @@ class Animator {
   }
 }
 
-/* -------------------------------- Skin ----------------------------- */
+/* -------------------------------- Body ----------------------------- */
 
-interface Skin {
-  setColours(skin: string, hair: string, underlayer: string | null): void;
-  setNear(near: boolean): void;
-  dispose(): void;
-}
+const GREY_HAIR = new THREE.Color('#a39e94');
 
-function mannequinSkin(template: BodyTemplate, addSkinned: Wearer['addSkinned']): Skin {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0 });
-  addSkinned(template.geometry, material, true);
-  return { setColours: (skin) => void material.color.set(skin), setNear: () => undefined, dispose: () => material.dispose() };
-}
+/** The person themself, without clothes on top: near and far meshes, face, colours and hair. */
+class Person {
+  private readonly look;
+  private readonly features: Features;
+  private readonly body: { near: THREE.SkinnedMesh; far: THREE.SkinnedMesh };
+  private hair: { near: THREE.SkinnedMesh; far: THREE.SkinnedMesh } | null = null;
+  private style: HairStyle | null = null;
+  private near = true;
 
-function realisticSkin(parts: RealisticParts, template: BodyTemplate, addSkinned: Wearer['addSkinned']): Skin {
-  const { realistic, geometry } = template;
-  if (!realistic) throw new Error('Not a realistic body');
-  const look = realisticLook(parts);
-  // Hair is cut-out cards. The head under it already casts the shadow.
-  const near = [addSkinned(geometry, look.body, true), addSkinned(realistic.hair, look.hair, false)];
-  const far = [addSkinned(realistic.crowdBody, look.body, true), addSkinned(realistic.crowdHair, look.hair, false)];
-  const setNear = (isNear: boolean): void => {
-    near.forEach((mesh) => (mesh.visible = isNear));
-    far.forEach((mesh) => (mesh.visible = !isNear));
-  };
-  setNear(true);
-  return { setColours: look.setColours, setNear, dispose: look.dispose };
+  constructor(id: string, asset: BodyAsset, hairMap: THREE.Texture, private readonly template: BodyTemplate, private readonly addSkinned: Wearer['addSkinned']) {
+    this.features = featuresOf(id);
+    this.look = createBodyLook(this.features.old >= OLD_SKIN ? asset.old : asset.young, hairMap);
+    this.body = { near: addSkinned(template.geometry, this.look.body, true), far: addSkinned(template.crowd, this.look.body, true) };
+    this.shapeFace(this.body.near);
+    this.setNear(true);
+  }
+
+  private shapeFace(mesh: THREE.SkinnedMesh): void {
+    mesh.geometry.morphAttributes.position?.forEach((face, i) => {
+      if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[i] = this.features[face.name as keyof Features] ?? 0;
+    });
+  }
+
+  dress(appearance: AppearanceRecord, brief: string | null, band: string | null): void {
+    if (appearance.hairStyle !== this.style) {
+      this.hair?.near.removeFromParent();
+      this.hair?.far.removeFromParent();
+      const { near, far } = hairFor(this.template, appearance.hairStyle);
+      // Hair is cut-out cards. The head under it already casts the shadow.
+      this.hair = { near: this.addSkinned(near, this.look.hair, false), far: this.addSkinned(far, this.look.hair, false) };
+      this.shapeFace(this.hair.near);
+      this.style = appearance.hairStyle;
+      this.setNear(this.near);
+    }
+    this.look.setColours({ skin: appearance.skin, hair: new THREE.Color(appearance.hair).lerp(GREY_HAIR, this.features.grey), brief, band });
+  }
+
+  setNear(near: boolean): void {
+    this.near = near;
+    for (const pair of [this.body, this.hair]) {
+      if (!pair) continue;
+      pair.near.visible = near;
+      pair.far.visible = !near;
+    }
+  }
+
+  dispose(): void {
+    this.look.dispose();
+  }
 }
 
 /* ------------------------------ Factory ---------------------------- */
 
 export interface CharacterOptions {
-  /** Agent id. Body traits (skin, hair, scale) are looked up from it. */
+  /** Agent id. The face (data/features.ts) and body traits (skin, hair, scale) are looked up from it. */
   id: string;
   appearance: AppearanceRecord;
-  /** Which base mesh to use. Defaults to the variant's mannequin; the world asks bodyFor(). */
-  body?: BodyId;
   /** Body proportions. Defaults to the body's set in data/bodies.ts. */
   metrics?: BodyMetrics;
 }
@@ -611,7 +607,6 @@ export interface CharacterOptions {
 export interface Character {
   root: THREE.Group;
   variant: Variant;
-  body: BodyId;
   /** The head bone, for speech bubbles and camera framing. */
   head: THREE.Object3D;
   /** `anchor_face`: a bone on the front of the face for face pieces to hang from. */
@@ -623,7 +618,7 @@ export interface Character {
   update(dt: number): void;
   /** Rebuilds garments to match an appearance record. */
   applyAppearance(appearance: AppearanceRecord): void;
-  /** Realistic bodies: full detail up close, the crowd version from afar. Mannequins ignore it. */
+  /** Full detail up close, the crowd version from afar. */
   setNear(near: boolean): void;
   dispose(): void;
 }
@@ -631,10 +626,9 @@ export interface Character {
 /** Builds a character. Every person in the world comes from here. */
 export function createCharacter(variant: Variant, opts: CharacterOptions): Character {
   if (!assets) throw new Error('initCharacterFactory must be called before createCharacter');
-  const body = opts.body ?? variant;
-  const base = assets.bodies[body];
-  const metrics = opts.metrics ?? BODIES[body].metrics;
-  const template = templateFor(body, metrics);
+  const base = assets.bodies[variant];
+  const metrics = opts.metrics ?? BODIES[variant].metrics;
+  const template = templateFor(variant, metrics);
   const root = new THREE.Group();
   const rig = SkeletonUtils.clone(base.scene);
   root.add(rig);
@@ -653,24 +647,21 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     holder.add(mesh);
     return mesh;
   };
-  const skin = base.realistic && template.realistic ? realisticSkin(base.realistic, template, addSkinned) : mannequinSkin(template, addSkinned);
+  const person = new Person(opts.id, base, assets.hair, template, addSkinned);
 
   const find = (name: string) => skeleton.bones.find((bone) => bone.name === name);
   const head = find('Head') ?? rig;
   const faceAnchor = addFaceAnchor(head, template);
   const garments = new Map<LayerId, THREE.Object3D[]>();
-  let hair: THREE.Object3D | null = null;
 
   const dress = (appearance: AppearanceRecord): void => {
     garments.forEach((meshes) => meshes.forEach((mesh) => mesh.removeFromParent()));
     garments.clear();
-    hair?.removeFromParent();
     const resolved = resolveAppearance(opts.id, { layers: appearance.layers, undressed: appearance.undressed });
-    for (const garment of resolved.pieces) garments.set(garment.layer, dressIn(garment, { template, find, addSkinned }));
-    hair = template.realistic ? null : buildHair(appearance.hairStyle, appearance.hair, template, head);
-    // A close-fitting leg garment takes over the underlayer's colour, so the two read as one piece.
-    const fitted = resolved.pieces.find((piece) => piece.layer === 'legs' && piece.shape.kind === 'shell');
-    skin.setColours(appearance.skin, appearance.hair, fitted?.color ?? null);
+    for (const garment of resolved.pieces) garments.set(garment.layer, dressIn(garment, { template, find, hairStyle: appearance.hairStyle, addSkinned }));
+    // A close-fitting garment lends its colour to the underlayer beneath it, so the two read as one piece.
+    const fitted = (layer: LayerId) => resolved.pieces.find((piece) => piece.layer === layer && piece.shape.kind === 'shell')?.color ?? null;
+    person.dress(appearance, fitted('legs'), fitted('torso'));
   };
 
   const applyAppearance = (appearance: AppearanceRecord): void => {
@@ -696,7 +687,6 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
   return {
     root,
     variant,
-    body,
     head,
     faceAnchor,
     metrics,
@@ -704,10 +694,10 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     setAnim: (key, speed) => animator.set(key, speed),
     update: (dt) => animator.update(dt),
     applyAppearance,
-    setNear: skin.setNear,
+    setNear: (near) => person.setNear(near),
     dispose: () => {
       root.removeFromParent();
-      skin.dispose();
+      person.dispose();
     },
   };
 }

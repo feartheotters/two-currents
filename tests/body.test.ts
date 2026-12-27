@@ -88,6 +88,17 @@ describe('body metrics', () => {
     }
   });
 
+  it('keeps the surface facing outward when a body is reshaped', () => {
+    for (const variant of VARIANTS) {
+      const before = template(variant).geometry.attributes.normal as THREE.BufferAttribute;
+      const after = template(variant, scaled(BODIES[variant].metrics, { height: 1.1, waistWidth: 1.1 })).geometry.attributes.normal as THREE.BufferAttribute;
+      const [a, b] = [new THREE.Vector3(), new THREE.Vector3()];
+      let turned = 0;
+      for (let i = 0; i < before.count; i += 1) if (a.fromBufferAttribute(before, i).normalize().dot(b.fromBufferAttribute(after, i)) < 0.5) turned += 1;
+      expect(turned / before.count, variant).toBeLessThan(0.01);
+    }
+  });
+
   it('reproduces the same body from metrics that went out as JSON and came back', () => {
     const dialled = scaled(BODIES.fem.metrics, { height: 0.93, waistWidth: 1.12, headScale: 1.05 });
     const pasted = JSON.parse(JSON.stringify(dialled)) as BodyMetrics;
@@ -154,7 +165,7 @@ describe('garments fit the wearer', () => {
         meshes += 1;
         expect(mesh.geometry.attributes.position.count).toBeGreaterThan(0);
       });
-      expect(meshes, person.id).toBe(2); // body, and hair with eyes and brows
+      expect(meshes, person.id).toBe(4); // body and hair, each near and far
       character.setAnim('idle');
       character.update(0.1);
     }

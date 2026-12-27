@@ -8,7 +8,6 @@ import { ImageSlot } from './ImageSlot';
 import { Menu } from './Menu';
 import { Panels } from './Panels';
 import { SceneOverlay } from './SceneOverlay';
-import { SpikePanel } from './SpikePanel';
 import { BUTTON, GHOST, PANEL } from './styles';
 import { Wheel } from './Wheel';
 
@@ -35,7 +34,6 @@ export function App() {
   const ready = useUi((ui) => ui.ready);
   const bootError = useUi((ui) => ui.bootError);
   const phase = useUi((ui) => ui.phase);
-  const inSpike = useUi((ui) => ui.spike !== null);
   const inScene = useUi((ui) => ui.scene !== null);
   if (bootError) {
     return (
@@ -49,7 +47,6 @@ export function App() {
   if (!ready) {
     return <div className="absolute inset-0 flex items-center justify-center bg-earth font-display text-lg text-parchment-dark">{UI.loading}</div>;
   }
-  if (inSpike) return <SpikePanel />;
   if (phase === 'menu') return <Menu />;
   return (
     <>

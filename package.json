@@ -7,12 +7,11 @@
     "dev": "vite",
     "perf": "vite --open \"/?perf=1\"",
     "assets": "node scripts/buildAssets.mjs",
-    "bodies": "node scripts/packBody.mjs real_masc",
+    "bodies": "node scripts/packBodies.mjs",
     "placeholders": "vite-node scripts/generatePlaceholders.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
-    "build:spike": "npm run build && node scripts/buildSpike.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -31,7 +30,6 @@
     "@types/three": "^0.170.0",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
-    "meshoptimizer": "^0.22.0",
     "postcss": "^8.4.49",
     "sharp": "^0.33.5",
     "tailwindcss": "^3.4.17",
