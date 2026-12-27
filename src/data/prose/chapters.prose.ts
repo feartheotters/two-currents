@@ -26,7 +26,7 @@ const entries: ProseEntry[] = [
   line('chapter_roof_done', 'tender', 'A roof, a pen of mussels, and a hearth that is nobody else\'s.'),
   note('step_gather_roof', 'Gather three lengths of palm fibre and three of wood. Açaí and peach palms give fibre. Driftwood lies on the east side of the island.'),
   note('step_raise_roof', 'Raise the shelter on the level ground between the roots: posts, then rafters, then thatch.'),
-  note('step_seed_pen', 'Seed a mussel pen, so there is food that waits for you. Gather mussels from a bed in the shallows first.'),
+  note('step_seed_pen', 'Seed the mussel pen on the island shore, so there is food that waits for you. Gather mussels from a bed in the shallows first.'),
   note('step_first_meal', 'Cook something at your own fire. It takes a piece of firewood.'),
   line('roof_open_b', 'wistful', 'They did not get far. A day upriver the current stood up like a wall, and the only dry ground that belonged to nobody was the island they had left. They turned the bow around.'),
   line('roof_open_c', 'wistful', 'There is still a ban between two towns, and neither will take in the other\'s child. The water would not let them leave in any case.'),

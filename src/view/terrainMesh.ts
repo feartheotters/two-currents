@@ -45,31 +45,66 @@ function buildGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-/** Standard PBR material whose colour is a three-way blend picked by the `blend` attribute. */
-function buildMaterial(assets: Assets): THREE.MeshStandardMaterial {
+/** Swaps one piece of a shader for another, and fails loudly if three.js no longer has that piece. */
+function swap(source: string, from: string, to: string): string {
+  if (!source.includes(from)) throw new Error(`Ground shader: cannot find ${from}`);
+  return source.replace(from, to);
+}
+
+/**
+ * Standard PBR material that blends three grounds by the `blend` attribute. Colour, bumps, roughness and shade in the
+ * hollows all use the same weights, so mud shines like mud and trodden earth is not embossed with leaves.
+ */
+export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStandardMaterial {
   const { forest, earth, mud } = assets.surfaces;
-  const material = surfaceMaterial(forest, { vertexColors: true });
+  // Nothing on the ground is metal. Leaving that map out saves a read.
+  const material = surfaceMaterial(forest, { vertexColors: true, metalnessMap: null, metalness: 0 });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.earthMap = { value: earth.map };
-    shader.uniforms.mudMap = { value: mud.map };
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 blend;\nvarying vec2 vBlend;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D earthMap;\nuniform sampler2D mudMap;\nvarying vec2 vBlend;')
-      .replace(
-        '#include <map_fragment>',
-        `vec3 forestTex = mix(texture2D(map, vMapUv).rgb, texture2D(map, vMapUv * 0.23).rgb, 0.35);
-         vec3 earthTex = mix(texture2D(earthMap, vMapUv).rgb, texture2D(earthMap, vMapUv * 0.27).rgb, 0.35);
-         vec3 mudTex = mix(texture2D(mudMap, vMapUv).rgb, texture2D(mudMap, vMapUv * 0.31).rgb, 0.35);
-         diffuseColor.rgb *= mix(mix(forestTex, mudTex, vBlend.y), earthTex, vBlend.x);`,
-      );
+    Object.assign(shader.uniforms, {
+      earthMap: { value: earth.map },
+      mudMap: { value: mud.map },
+      earthNormal: { value: earth.normalMap },
+      mudNormal: { value: mud.normalMap },
+      earthArm: { value: earth.arm },
+      mudArm: { value: mud.arm },
+    });
+    shader.vertexShader = swap(shader.vertexShader, '#include <common>', '#include <common>\nattribute vec2 blend;\nvarying vec2 vBlend;');
+    shader.vertexShader = swap(shader.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend;');
+    let fragment = swap(
+      shader.fragmentShader,
+      '#include <common>',
+      `#include <common>
+       uniform sampler2D earthMap;
+       uniform sampler2D mudMap;
+       uniform sampler2D earthNormal;
+       uniform sampler2D mudNormal;
+       uniform sampler2D earthArm;
+       uniform sampler2D mudArm;
+       varying vec2 vBlend;
+       vec3 ground(vec3 forest, vec3 earth, vec3 mud) { return mix(mix(forest, mud, vBlend.y), earth, vBlend.x); }`,
+    );
+    fragment = swap(
+      fragment,
+      '#include <map_fragment>',
+      `vec3 forestTex = mix(texture2D(map, vMapUv).rgb, texture2D(map, vMapUv * 0.23).rgb, 0.35);
+       vec3 earthTex = mix(texture2D(earthMap, vMapUv).rgb, texture2D(earthMap, vMapUv * 0.27).rgb, 0.35);
+       vec3 mudTex = mix(texture2D(mudMap, vMapUv).rgb, texture2D(mudMap, vMapUv * 0.31).rgb, 0.35);
+       diffuseColor.rgb *= ground(forestTex, earthTex, mudTex);
+       vec3 groundArm = ground(texture2D(roughnessMap, vMapUv).rgb, texture2D(earthArm, vMapUv).rgb, texture2D(mudArm, vMapUv).rgb);`,
+    );
+    fragment = swap(fragment, '#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * groundArm.g;');
+    fragment = swap(
+      fragment,
+      '#include <normal_fragment_maps>',
+      swap(THREE.ShaderChunk.normal_fragment_maps, 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;'),
+    );
+    shader.fragmentShader = swap(fragment, '#include <aomap_fragment>', swap(THREE.ShaderChunk.aomap_fragment, 'texture2D( aoMap, vAoMapUv ).r', 'groundArm.r'));
   };
   return material;
 }
 
 export function createTerrain(assets: Assets): THREE.Mesh {
-  const mesh = new THREE.Mesh(buildGeometry(), buildMaterial(assets));
+  const mesh = new THREE.Mesh(buildGeometry(), groundMaterial(assets));
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
   return mesh;

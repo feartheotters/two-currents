@@ -5,11 +5,11 @@ import { getProse } from '../src/data/prose';
 
 const hasProse = (id: string): boolean => getProse(id) !== undefined;
 import { affordancesFor, describeTarget } from '../src/sim/affordances';
-import { findObject } from '../src/sim/layout';
+import { findObject, getLayout } from '../src/sim/layout';
 import { deserialize, serialize } from '../src/sim/save';
 import { getScene } from '../src/sim/scenes';
 import { standingHeight } from '../src/sim/state';
-import { beginStory, chaptersFor, currentStep, storyObjective } from '../src/sim/story';
+import { beginStory, chaptersFor, currentStep, noteGift, storyObjective } from '../src/sim/story';
 import { floodPeakHours, peakWaterLevel, waterLevelAt } from '../src/sim/water';
 import type { CharId, EndingId, WorldEvent } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -151,6 +151,41 @@ describe('the story after the flood', () => {
     expect(pack(world)).toContain('steamed_mussels');
     expect(scenes(events)).toContain('roof_done');
     expect(state.story?.chapter).toBe('fever');
+  });
+
+  it('asks for the pen on the island, whatever was seeded elsewhere before', () => {
+    const world = ended('ending_b');
+    const { state } = world;
+    const elsewhere = getLayout().objects.find((object) => object.type === 'shell_pen' && object.id !== 'shell_pen_island')!;
+    state.flags[`pen_${elsewhere.id}`] = 1;
+    beginStory(state);
+    run(world, 1.2);
+    state.story!.step = 2;
+    run(world, 1.2);
+    expect(step(world)).toBe('seed_pen');
+    state.flags.pen_shell_pen_island = 1;
+    run(world, 1.2);
+    expect(step(world)).toBe('first_meal');
+  });
+
+  it('shares the catch only with fish given after the weir was emptied', () => {
+    const world = ended('ending_a');
+    const { state } = world;
+    beginStory(state);
+    noteGift(state, 'piaba', 'taina');
+    noteGift(state, 'piaba', 'yacy');
+    state.clock.hours += 1;
+    state.story = { ...state.story!, chapter: 'weir', step: 4, since: state.clock.hours };
+    run(world, 1.2);
+    expect(step(world)).toBe('share_catch');
+    expect(storyObjective(state)).toMatchObject({ progress: '0/2' });
+    expect(storyObjective(state)!.marks).toHaveLength(2);
+    noteGift(state, 'tucunare', 'taina');
+    expect(storyObjective(state)).toMatchObject({ progress: '1/2' });
+    expect(storyObjective(state)!.marks).toHaveLength(1);
+    noteGift(state, 'surubim', 'yacy');
+    run(world, 1.2);
+    expect(state.story?.chapter).toBe('joining');
   });
 
   it('counts what is given to whom, and is swift or slow about the fever', () => {
