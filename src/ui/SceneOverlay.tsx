@@ -19,6 +19,12 @@ export function Flash() {
   return flash > 0 ? <div key={flash} aria-hidden className="flash pointer-events-none absolute inset-0 bg-white" /> : null;
 }
 
+/** Red at the edges of the screen when the player is hurt. */
+export function Hurt() {
+  const hurt = useUi((ui) => ui.hurt);
+  return hurt > 0 ? <div key={hurt} aria-hidden className="flash pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(ellipse at center, transparent 45%, rgba(140, 20, 10, 0.75) 100%)' }} /> : null;
+}
+
 export function SceneOverlay() {
   const scene = useUi((ui) => ui.scene);
   if (!scene) return null;

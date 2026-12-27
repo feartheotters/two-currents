@@ -13,7 +13,7 @@ import { standingHeight } from '../sim/state';
 import { CLIMB } from '../data/trunks';
 import type { AgentState, GameState, ObjectType } from '../sim/types';
 
-const PICK_RADIUS: Partial<Record<ObjectType, number>> = { npc: 0.6, canoe: 1.7, hearth: 1.0, hammock: 1.0, acai: 1.3, cacao: 1.2, peach_palm: 1.3, manioc: 0.9, doorframe: 0.9, post: 0.5, flood_marker: 0.5 };
+const PICK_RADIUS: Partial<Record<ObjectType, number>> = { npc: 0.6, animal: 0.8, canoe: 1.7, hearth: 1.0, hammock: 1.0, acai: 1.3, cacao: 1.2, peach_palm: 1.3, manioc: 0.9, doorframe: 0.9, post: 0.5, flood_marker: 0.5 };
 const MAX_RANGE = 60;
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -26,6 +26,10 @@ function candidates(state: GameState, player: AgentState): Target[] {
     if (agent.id === player.id) continue;
     const target = describeTarget(state, agent.id, standingHeight);
     if (target) targets.push({ ...target, y: agent.body.y + 1.0 });
+  }
+  for (const id of Object.keys(state.combat.animals)) {
+    const target = describeTarget(state, id, standingHeight);
+    if (target) targets.push(target);
   }
   for (const object of getLayout().objects) {
     if (object.type === 'workspot') continue;

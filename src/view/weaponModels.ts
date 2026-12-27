@@ -107,8 +107,8 @@ export function weaponModel(id: Exclude<WeaponId, 'fists'>, materials: Materials
 /* ------------------------------- Shots ----------------------------- */
 
 const SHAFTS: Record<ShotKind, { length: number; radius: number; feather: number }> = {
-  arrow: { length: 1.1, radius: 0.0055, feather: 0.034 },
-  long_dart: { length: 1.55, radius: 0.0085, feather: 0.045 },
+  arrow: { length: 1.1, radius: 0.0055, feather: 0.017 },
+  long_dart: { length: 1.55, radius: 0.0085, feather: 0.022 },
   small_dart: { length: 0.27, radius: 0.0022, feather: 0.012 },
 };
 
@@ -123,7 +123,7 @@ export function shaft(kind: ShotKind): THREE.BufferGeometry {
   parts.push(tint(new THREE.ConeGeometry(radius * 2.1, length * 0.12, 5).rotateX(Math.PI / 2).translate(0, 0, -length * 0.05), PALM_WOOD));
   // A tuft of cotton seals a blowgun dart. Feathers steer the others.
   if (kind === 'small_dart') parts.push(tint(new THREE.SphereGeometry(feather, 7, 5).scale(1, 1, 1.7).translate(0, 0, -length), '#efe9da'));
-  else for (let i = 0; i < 3; i += 1) parts.push(tint(new THREE.PlaneGeometry(length * 0.13, feather).rotateY(Math.PI / 2).translate(0, feather / 2, -length * 0.88).rotateZ((i / 3) * 6.283), i ? '#a32c1c' : '#e3d9c4'));
+  else for (let i = 0; i < 3; i += 1) parts.push(tint(new THREE.PlaneGeometry(length * 0.1, feather).rotateY(Math.PI / 2).translate(0, feather / 2, -length * 0.88).rotateZ((i / 3) * 6.283), i ? '#a32c1c' : '#e3d9c4'));
   return mergeIndexed(parts);
 }
 

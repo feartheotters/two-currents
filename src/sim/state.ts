@@ -14,8 +14,8 @@ import { createBody } from './controller';
 import { findObject, getLayout } from './layout';
 import { deckAt, groundHeight } from './terrain';
 import { waterLevelAt } from './water';
-import { temperamentOf } from './temperament';
 import type { AgentState, CharId, CharacterRecord, CombatRecord, GameState, Task } from './types';
+import { temperamentOf } from './temperament';
 
 export const SAVE_VERSION = 2;
 

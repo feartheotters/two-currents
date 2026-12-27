@@ -581,7 +581,7 @@ function stepCharge(world: World, animal: AnimalRecord, dt: number): void {
   const gap = flat(animal, player.body);
   const slowed = animal.poison ? FIGHT.poisonedPace : 1;
   const yaw = bearing(animal, player.body);
-  if (gap > def.bite.reach * 0.75) {
+  if (gap > def.bite.reach * 0.92) {
     // Round a trunk rather than into it.
     if (!prowl(world, animal, yaw, def.speed * slowed, dt)) prowl(world, animal, yaw + 0.9, def.speed * slowed, dt);
   } else animal.yaw += clamp(angleDelta(animal.yaw, yaw), -7 * dt, 7 * dt);
