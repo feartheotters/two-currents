@@ -307,6 +307,19 @@ function finishCapture(live: Game): void {
 
 /* ------------------------------- Wheel ----------------------------- */
 
+/** What someone has to trade, and what they would give for each thing in the pack. */
+function barterSheet(current: GameState, npcId: string): { title: string; choices: Array<{ id: string; label: string }> } {
+  const name = current.agents[npcId]?.name ?? '';
+  const wares = waresOf(current, npcId).map((item) => item.name).join(', ');
+  const title = (wares ? UI.carriesNow : UI.carriesNothing).replace('{name}', name).replace('{wares}', wares);
+  const choices = askChoices(current, 'barter', 'item').map(({ id, label }) => {
+    const item = findItem(id);
+    const got = item && offerFor(current, npcId, item);
+    return { id, label: `${label} → ${got ? got.name : UI.tooLittle}` };
+  });
+  return { title, choices };
+}
+
 function openWheel(target: Target): void {
   const current = state();
   const player = current ? playerAgent(current) : null;
@@ -322,19 +335,6 @@ function askChoices(current: GameState, affordanceId: string, kind: 'item' | 'me
   const pack = current.playerChar ? current.characters[current.playerChar].inventory : [];
   const items = [...new Set(pack)].map(findItem).filter((item) => item !== undefined);
   return items.filter(ASK_FILTER[affordanceId] ?? (() => true)).map((item) => ({ id: item.id, label: item.name }));
-}
-
-/** What someone has to trade, and what they would give for each thing in the pack. */
-function barterSheet(current: GameState, npcId: string): { title: string; choices: Array<{ id: string; label: string }> } {
-  const name = current.agents[npcId]?.name ?? '';
-  const wares = waresOf(current, npcId).map((item) => item.name).join(', ');
-  const title = (wares ? UI.carriesNow : UI.carriesNothing).replace('{name}', name).replace('{wares}', wares);
-  const choices = askChoices(current, 'barter', 'item').map(({ id, label }) => {
-    const item = findItem(id);
-    const got = item && offerFor(current, npcId, item);
-    return { id, label: `${label} → ${got ? got.name : UI.tooLittle}` };
-  });
-  return { title, choices };
 }
 
 /* ------------------------------ Actions ---------------------------- */
