@@ -122,16 +122,35 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 
 5,981 frames in 100 seconds, which is 59.8 fps. The plaza walk ran at 59.3 and missed about 14 frames in 20 seconds. The other four legs ran at 59.9 or better. That leg starts just after the game loads.
 
-### Desktop: UNMEASURED
+### Desktop with a graphics card, before Low and High: measured 27 December 2026
 
-Device and browser: UNMEASURED
+- Windows laptop, NVIDIA GeForce RTX 4060 Laptop GPU, Microsoft Edge 159
+- Window: 844 x 928 at 1.5x
+- Capture version 5: 100 seconds, on the live game, before the graphics settings existed
 
 | Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
 |---|---|---|---|---|---|---|
-| Walk the plaza of Itá-Mirim | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Sprint the same loop | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Enter a longhouse and look around | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
-| Whole capture | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Walk the plaza of Itá-Mirim | 6.1 | 6.2 | 2.4 / 2.9 | 151 (174) | 564k (601k) | 17 (3) |
+| Sprint the same loop | 6.1 | 6.2 | 2.3 / 4 | 91 (172) | 482k (596k) | 17 (3) |
+| Enter a longhouse and look around | 6.1 | 6.2 | 2.4 / 4.1 | 93 (166) | 523k (601k) | 17 (6) |
+| Turn on the spot in the middle of the pier | 6.1 | 6.2 | 2.6 / 3.5 | 120 (191) | 544k (639k) | 17 (7) |
+| Run the ridge trail through the forest | 6.1 | 6.2 | 1.9 / 2.9 | 67 (152) | 509k (624k) | 17 (7) |
+| Whole capture | 6.1 | 6.2 | 2.3 / 3.4 | 95 (191) | 517k (639k) | 17 (7) |
+
+16,412 frames in 100 seconds, about 164 fps. The screen's refresh rate probably caps it.
+
+### High on a graphics card: UNMEASURED
+
+What it asks for is known from software rendering, at 1280 x 720 (Low) and the same window at 1.5x (High):
+
+| View | Draw calls, Low / High | Triangles, Low / High |
+|---|---|---|
+| Plaza | 177 / 198 | 637k / 1,006k |
+| Pier | 166 / 201 | 586k / 945k |
+| Forest trail | 132 / 134 | 615k / 1,062k |
+| River | 102 / 113 | 517k / 672k |
+
+From capture version 6 on, the result says which setting was on (`graphics`).
 
 ### How to run the capture
 

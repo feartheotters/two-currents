@@ -24,6 +24,7 @@ const entries: ProseEntry[] = [
   note('toast_landed', 'calm', 'You step ashore.'),
   note('toast_no_shore', 'tense', 'No shore within reach here.'),
   note('toast_swept_back', 'ominous', 'Out of strength, the current carries you back to where you last stood dry.'),
+  note('toast_graphics_low', 'calm', 'Graphics are now on Low, to keep things smooth. You can change this in the menu.'),
   note('toast_saved', 'calm', 'Game saved.'),
   note('toast_loaded', 'calm', 'Game loaded.'),
   note('toast_no_save', 'calm', 'No saved game found.'),

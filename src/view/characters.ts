@@ -13,6 +13,7 @@ import type { BodyPart, Hold } from '../sim/scenes';
 import type { AgentState, CharId, GameState, Variant } from '../sim/types';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
+import { QUALITY, type Quality } from './quality';
 
 interface Avatar {
   character: Character;
@@ -25,9 +26,6 @@ interface Avatar {
 
 const SEATED_DROP: Partial<Record<AgentState['anim'], number>> = { paddle: 0.2 };
 const FAR = 70;
-/** People are drawn in full detail within this distance, the nearest few only. The rest are the crowd version. */
-const NEAR = 15;
-const MOST_NEAR = 5;
 /** Someone already in full detail counts as this much closer, so nobody flickers at the edge. */
 const STICKY = 1.5;
 
@@ -46,6 +44,8 @@ export class CharacterLayer {
 
   private readonly metrics = new Map<Variant, BodyMetrics>();
   private fullDetail = true;
+  /** People are drawn in full detail within this distance, the nearest few only. The rest are the crowd version. */
+  private close = QUALITY.low.people;
 
   constructor(private readonly scene: THREE.Scene) {}
 
@@ -65,6 +65,10 @@ export class CharacterLayer {
     this.fullDetail = on;
   }
 
+  setQuality({ people }: Quality): void {
+    this.close = people;
+  }
+
   /** The nearest few people, who get full detail this frame. */
   private nearest(state: GameState, camera: THREE.Camera): Set<string> {
     if (!this.fullDetail) return new Set();
@@ -72,9 +76,9 @@ export class CharacterLayer {
     const near: Array<{ id: string; distance: number }> = [];
     for (const { id, body } of Object.values(state.agents)) {
       const distance = camera.position.distanceTo(point.set(body.x, body.y + 0.9, body.z)) - (this.avatars.get(id)?.near ? STICKY : 0);
-      if (distance < NEAR) near.push({ id, distance });
+      if (distance < this.close.near) near.push({ id, distance });
     }
-    return new Set(near.sort((a, b) => a.distance - b.distance).slice(0, MOST_NEAR).map(({ id }) => id));
+    return new Set(near.sort((a, b) => a.distance - b.distance).slice(0, this.close.most).map(({ id }) => id));
   }
 
   get(agentId: string): Character | undefined {

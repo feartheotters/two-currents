@@ -19,6 +19,7 @@ import { animalMaterial, reach, Rig, tip, type AnimalModel, type Side } from './
 import type { Assets } from './assets';
 import type { Forest } from './forest';
 import { chance } from './geo';
+import { QUALITY, type Quality } from './quality';
 import { Ripples } from './ripples';
 import { HOUSE, MALOCA } from './roofShape';
 import { airRoute, landRoute, waterRoute, type Route } from './routes';
@@ -30,6 +31,7 @@ export interface Fauna {
   /** Rings on the water. The fish add theirs to the same set. */
   ripples: Ripples;
   update(state: GameState, time: number, hour: number, eye: THREE.Vector3): void;
+  setQuality(quality: Quality): void;
 }
 
 /** What an animal knows each frame. */
@@ -57,8 +59,6 @@ interface Animal {
 
 /** Beyond this the haze hides them, so they are neither moved nor drawn. */
 const SEEN = 150;
-/** Close enough for their shadow to matter. */
-const SHADED = 42;
 
 const { sin, cos, PI, max, min } = Math;
 const smooth = (a: number, b: number, x: number): number => {
@@ -549,8 +549,12 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
     if (calls.length < 32) calls.push({ voice, x, y, z });
   };
 
+  let shaded = QUALITY.low.animalShadows;
   return {
     rigs: animals,
+    setQuality(quality) {
+      shaded = quality.animalShadows;
+    },
     calls,
     ripples,
     update(state, time, hour, eye) {
@@ -570,7 +574,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
         // Dolphins that have been called come from wherever they are.
         const near = away < SEEN || root.position.lengthSq() === 0 || (escort !== null && model === 'boto');
         root.visible = (near || carries) && live(now) && near;
-        rig.shadow = root.visible && away < SHADED;
+        rig.shadow = root.visible && away < shaded;
       }
       morphos(time, hour, eye);
       ripples.update(time, now.level);

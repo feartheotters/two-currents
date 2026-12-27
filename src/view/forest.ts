@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import type { Assets } from './assets';
 import { chance } from './geo';
 import { impostorMaterial, photograph } from './impostors';
-import { leafMaterial } from './leafMaterial';
+import { leafMaterial, leafShadowMaterial } from './leafMaterial';
+import { QUALITY, type Quality } from './quality';
 import { seats, TREES, type Bark, type TreeKind, type TreeParts } from './trees';
 
 export interface Standing {
@@ -37,12 +38,18 @@ interface Stand {
   height: number;
   near: Level;
   middle: Level;
+  /** For small plants: where they shrink away. */
+  fade: { value: THREE.Vector2 };
+  /** Shadows of leaves that move with the leaves. */
+  leafShadow: THREE.MeshDepthMaterial;
 }
 
 /** Rebuild after the camera has gone this far, or turned this much (as the cosine of the angle). */
 const MOVED = 1.2;
 const TURNED = 0.9986;
 const SPARE = 5;
+/** Small plants shrink to nothing over the last of these metres. */
+const FADE = 8;
 
 export class Forest {
   private readonly stands: Stand[] = [];
@@ -54,6 +61,7 @@ export class Forest {
   private readonly view = new THREE.Matrix4();
   private readonly ball = new THREE.Sphere();
   private readonly facing = new THREE.Vector3();
+  private reach = QUALITY.low.trees;
 
   constructor(scene: THREE.Scene, assets: Assets, renderer: THREE.WebGLRenderer | null, standing: Standing[]) {
     const barks: Record<Bark, THREE.MeshLambertMaterial> = {
@@ -71,7 +79,9 @@ export class Forest {
       const spec = TREES[kind];
       const parts = spec.build(true);
       close.set(kind, parts);
-      const leaves = leafMaterial(assets, { sway: spec.sway, tall: spec.tall, fade: spec.tall < 2 ? [spec.middle - 8, spec.middle] : undefined });
+      const fade = { value: new THREE.Vector2() };
+      const leafOptions = { sway: spec.sway, tall: spec.tall, fade: spec.tall < 2 ? fade : undefined };
+      const leaves = leafMaterial(assets, leafOptions);
       const level = (built: TreeParts, casts: boolean): Level => ({
         count: 0,
         meshes: ([[built.wood, barks[spec.bark]], [built.leaves, leaves]] as const).map(([geometry, material]) => {
@@ -89,7 +99,7 @@ export class Forest {
       const box = new THREE.Box3().setFromBufferAttribute(parts.leaves.attributes.position as THREE.BufferAttribute);
       const matrices = new Float32Array(trees.length * 16);
       trees.forEach((tree, i) => matrix.compose(new THREE.Vector3(tree.x, tree.y, tree.z), turn.setFromAxisAngle(up, tree.yaw), new THREE.Vector3(tree.scale * (0.88 + chance(i * 3.3) * 0.28), tree.scale * (0.86 + chance(i * 5.1) * 0.3), tree.scale * (0.88 + chance(i * 7.9) * 0.28))).toArray(matrices, i * 16));
-      this.stands.push({ kind, trees, matrices, height: box.max.y, reach: Math.max(box.max.y / 2, box.max.x, -box.min.x) * 1.1, near: level(parts, true), middle: level(spec.build(false), false) });
+      this.stands.push({ kind, trees, matrices, height: box.max.y, reach: Math.max(box.max.y / 2, box.max.x, -box.min.x) * 1.1, near: level(parts, true), middle: level(spec.build(false), false), fade, leafShadow: leafShadowMaterial(assets, leafOptions) });
     }
     // Pictures of the kinds that are still worth seeing far away.
     const distant = kinds.filter((kind) => close.has(kind) && standing.some((tree) => tree.kind === kind && tree.far));
@@ -105,10 +115,23 @@ export class Forest {
     this.far.frustumCulled = false;
     this.far.count = 0;
     scene.add(this.far);
+    this.setQuality(QUALITY.low);
     this.seats = new Map(distant.map((kind, i) => [kind, [i, ...pictures.sizes[i]] as const]));
   }
 
   private readonly seats: Map<TreeKind, readonly [number, number, number]>;
+
+  setQuality({ trees, leafShadows }: Quality): void {
+    this.reach = trees;
+    for (const { kind, near, middle, fade, leafShadow } of this.stands) {
+      const end = TREES[kind].middle * trees.middle;
+      fade.value.set(end - FADE, end);
+      for (const mesh of middle.meshes) mesh.castShadow = leafShadows;
+      for (const [, leaves] of [near.meshes, middle.meshes]) leaves.customDepthMaterial = leafShadows ? leafShadow : undefined;
+    }
+    // Sorts the trees again on the next frame, even if the camera is still.
+    this.lastPosition.set(Infinity, 0, 0);
+  }
 
   update(camera: THREE.PerspectiveCamera): void {
     camera.updateMatrixWorld();
@@ -122,7 +145,8 @@ export class Forest {
     const farPictures = this.picture.array as Float32Array;
     let farCount = 0;
     for (const stand of this.stands) {
-      const { near, middle } = TREES[stand.kind];
+      const near = TREES[stand.kind].near * this.reach.near;
+      const middle = TREES[stand.kind].middle * this.reach.middle;
       const nearArrays = stand.near.meshes.map((mesh) => mesh.instanceMatrix.array as Float32Array);
       const middleArrays = stand.middle.meshes.map((mesh) => mesh.instanceMatrix.array as Float32Array);
       const seat = this.seats.get(stand.kind);

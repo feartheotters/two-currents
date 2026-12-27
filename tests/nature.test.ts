@@ -134,7 +134,7 @@ describe('river', () => {
 describe('daylight', () => {
   it('is full at midday, gone at night, and never leaves the night black', () => {
     const scene = new THREE.Scene();
-    const sky = createSky(scene, 512, new THREE.Texture());
+    const sky = createSky(scene, new THREE.Texture());
     const hemisphere = scene.children.find((node): node is THREE.HemisphereLight => (node as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight;
     const at = (hour: number) => {
       sky.update(hour, new THREE.Vector3(), 1);

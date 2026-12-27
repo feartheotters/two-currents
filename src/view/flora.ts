@@ -15,13 +15,15 @@ import { groundHeight } from '../sim/terrain';
 import type { Assets } from './assets';
 import { Forest, type Standing } from './forest';
 import { Surface3, chance, merge, placement, rgb, tint, turned } from './geo';
-import { leafMaterial, watched, wind } from './leafMaterial';
+import { leafMaterial, updateLeaves } from './leafMaterial';
+import type { Quality } from './quality';
 import { samauma, type TreeKind } from './trees';
 import { Undergrowth } from './undergrowth';
 
 export interface Flora {
   forest: Forest;
   update(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, waterLevel: number, time: number): void;
+  setQuality(quality: Quality): void;
 }
 
 /* ------------------------------ Placement -------------------------- */
@@ -117,8 +119,7 @@ export function createFlora(scene: THREE.Scene, assets: Assets, renderer: THREE.
   return {
     forest,
     update(camera, focus, waterLevel, time) {
-      wind.value = time;
-      watched.value.copy(focus);
+      updateLeaves(time, camera.position, focus);
       forest.update(camera);
       undergrowth.update(camera, waterLevel);
       // Lilies float on the surface, so they rise with the flood and sit dry until it reaches them.
@@ -129,6 +130,10 @@ export function createFlora(scene: THREE.Scene, assets: Assets, renderer: THREE.
         lilies.setMatrixAt(index, placement(lily.x, afloat ? waterLevel + 0.02 : grounds[index] + 0.02, lily.z, index * 1.9, afloat ? 0.7 + (index % 5) * 0.12 : 0.45));
       });
       lilies.instanceMatrix.needsUpdate = true;
+    },
+    setQuality(quality) {
+      forest.setQuality(quality);
+      undergrowth.setQuality(quality);
     },
   };
 }
