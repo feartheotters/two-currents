@@ -4,6 +4,7 @@ import { hullGeometry } from '../src/view/canoe';
 import { createSettlements, seatGeometry } from '../src/view/buildings';
 import { chance } from '../src/view/geo';
 import { propKit, stone } from '../src/view/props';
+import { SHELTER } from '../src/view/finds';
 import { MALOCA_POSTS, kitFor } from '../src/view/houses';
 import { CameraRig } from '../src/view/cameraRig';
 import { headroom, inDoorway, roofHeight, toLocal, underRoof } from '../src/view/roofShape';
@@ -94,6 +95,22 @@ describe('settlement meshes', () => {
     // The world's limit is 400. People, trees, water and sky need about 120 of them.
     expect(most.calls, JSON.stringify(most)).toBeLessThanOrEqual(260);
     expect(most.tris, JSON.stringify(most)).toBeLessThanOrEqual(260000);
+  });
+
+  it('lays the shelter roof over its posts and rafters, thatched on top', () => {
+    const [posts, rafters, roof] = SHELTER.map((parts) => (stuffs: string[]) => parts.filter(([stuff]) => stuffs.includes(stuff)).map(([, geometry]) => new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))));
+    const skin = roof(['thatch']);
+    const leaves = roof(['fringe']);
+    const over = (x: number, z: number, meshes: THREE.Mesh[]) => new THREE.Raycaster(new THREE.Vector3(x, 5, z), new THREE.Vector3(0, -1, 0)).intersectObjects(meshes)[0]?.point.y ?? -Infinity;
+    for (const x of [-1.3, -0.84, 0, 0.84, 1.3]) {
+      for (const z of [-1.1, -0.95, -0.5, 0, 0.5, 0.95, 1.1]) {
+        const top = over(x, z, skin);
+        expect(top, `frame through the roof at ${x}, ${z}`).toBeGreaterThan(over(x, z, [...posts(['timber']), ...rafters(['timber', 'rope'])]));
+        expect(over(x, z, leaves), `bare roof at ${x}, ${z}`).toBeGreaterThan(top);
+      }
+    }
+    // The open side is the high one.
+    expect(over(0, 1.1, skin)).toBeGreaterThan(over(0, -1.1, skin) + 0.6);
   });
 
   it('turns no solid part inside out', () => {
