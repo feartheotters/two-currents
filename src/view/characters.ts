@@ -8,9 +8,11 @@ import * as THREE from 'three';
 import { appearanceKey } from '../sim/appearance';
 import { horizontalSpeed } from '../sim/controller';
 import { angleDelta } from '../sim/math';
+import { MOTOR } from '../data/rules';
 import type { BodyMetrics } from '../data/bodies';
 import type { BodyPart, Hold } from '../sim/scenes';
 import type { AgentState, CharId, GameState, Variant } from '../sim/types';
+import { breathAt, KICKS, SURFACES } from './breaststroke';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
 import { QUALITY, type Quality } from './quality';
@@ -22,7 +24,17 @@ interface Avatar {
   sinceUpdate: number;
   near: boolean;
   face: FaceMotion;
+  /** Metres this body is raised so that the water comes to the right place on it. Eases in and out of a swim. */
+  buoyancy: number;
+  /** How far through a swimming stroke it was last frame, or null. */
+  stroke: number | null;
 }
+
+/** The moments of a swimming stroke that show and sound on the water. */
+export type StrokeMoment = 'surface' | 'kick';
+const STROKE_MOMENTS: ReadonlyArray<readonly [StrokeMoment, number]> = [['surface', SURFACES], ['kick', KICKS]];
+/** From the hips of a swimmer to their face, and back to their feet, in metres. */
+const REACH: Record<StrokeMoment, number> = { surface: 0.55, kick: -0.75 };
 
 const SEATED_DROP: Partial<Record<AgentState['anim'], number>> = { paddle: 0.2 };
 const FAR = 70;
@@ -47,7 +59,8 @@ export class CharacterLayer {
   /** People are drawn in full detail within this distance, the nearest few only. The rest are the crowd version. */
   private close = QUALITY.low.people;
 
-  constructor(private readonly scene: THREE.Scene) {}
+  /** `onStroke` hears of each moment of a swimmer's stroke, and where on the water it happens. */
+  constructor(private readonly scene: THREE.Scene, private readonly onStroke?: (moment: StrokeMoment, x: number, z: number) => void) {}
 
   /** Tries out proportions on everyone with this body. Null goes back to data/bodies.ts. Not saved. */
   setMetrics(variant: Variant, metrics: BodyMetrics | null): void {
@@ -113,7 +126,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -122,6 +135,16 @@ export class CharacterLayer {
   private remove(agentId: string): void {
     this.avatars.get(agentId)?.character.dispose();
     this.avatars.delete(agentId);
+  }
+
+  /** Tells of the moments a swimmer's stroke has passed since the last frame. */
+  private strokes(avatar: Avatar, body: AgentState['body']): void {
+    const [before, now] = [avatar.stroke, avatar.character.stroke];
+    avatar.stroke = now;
+    if (before === null || now === null) return;
+    for (const [moment, when] of STROKE_MOMENTS) {
+      if (before <= now ? before < when && when <= now : before < when || when <= now) this.onStroke?.(moment, body.x + Math.sin(avatar.yaw) * REACH[moment], body.z + Math.cos(avatar.yaw) * REACH[moment]);
+    }
   }
 
   update(state: GameState, camera: THREE.Camera, dt: number): void {
@@ -143,7 +166,9 @@ export class CharacterLayer {
       const hold = this.holds?.[agent.id as CharId] ?? null;
       const staged = this.holds !== null && agent.id in this.holds;
       avatar.yaw += angleDelta(avatar.yaw, body.yaw) * (staged ? 1 : 1 - Math.exp(-14 * dt));
-      character.root.position.set(body.x, body.y - (SEATED_DROP[agent.anim] ?? 0), body.z);
+      const afloat = body.mode === 'swim' ? MOTOR.swimSubmerge - character.floatLine * agent.appearance.scale : 0;
+      avatar.buoyancy += (afloat - avatar.buoyancy) * (1 - Math.exp(-6 * dt));
+      character.root.position.set(body.x, body.y - (SEATED_DROP[agent.anim] ?? 0) + avatar.buoyancy, body.z);
       character.root.rotation.y = avatar.yaw;
       character.setAnim(agent.anim, horizontalSpeed(body));
 
@@ -163,9 +188,11 @@ export class CharacterLayer {
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (staged) character.root.updateMatrixWorld(true);
         avatar.sinceUpdate = 0;
+        if (visible) this.strokes(avatar, body);
       }
       if (visible && near) {
-        const face = avatar.face.update(agent, state, dt);
+        const resting = avatar.face.update(agent, state, dt);
+        const face = character.stroke === null ? resting : { ...resting, open: Math.max(resting.open, breathAt(character.stroke)) };
         character.express(hold ? { ...face, blink: Math.max(face.blink, hold.eyes ?? 0), smile: Math.max(face.smile, hold.smile ?? 0) } : face);
       }
       if (visible) this.visibleCount += 1;

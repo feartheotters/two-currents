@@ -319,6 +319,14 @@ Shared clips
 - The clips belong to `masc`. Its rig and `fem`'s differ by one fixed turn per bone. `scripts/packBodies.mjs` solves for those turns and stores them in `fem.glb`; `src/view/sharedClips.ts` applies them at load.
 - Checked against a direct conversion: half of all bone angles are within 0.01 degrees, 99% within 1.6, the worst 2.8.
 
+Swimming
+
+- `src/view/breaststroke.ts` makes the breaststroke when the bodies load. It takes the arms and legs of the library's `Swim_Fwd_Loop`, times them afresh (pull and breathe, kick, glide), and gives them a back, a head and a rise of its own. No model file changed.
+- One stroke is 1.9 seconds at full speed, and slower when the swimmer is. The face clears the water once in every stroke and the mouth opens for air. The curves at the top of the file are what to change.
+- `floatLine` on a character is where the water comes to on that body. `characters.ts` raises or lowers the swimmer to match, so both bodies float alike.
+- Each stroke leaves two rings on the water, as the head comes up and as the legs kick. The splash is heard on the kick.
+- `tests/swim.test.ts` holds these.
+
 To add another body
 
 1. Add a variant to `tools/gen_bodies.py` and a base height to `scripts/packBodies.mjs`, then follow tools/README.md.

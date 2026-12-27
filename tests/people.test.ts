@@ -20,7 +20,7 @@ const LEADS = { masc: LOVERS.kaue, fem: LOVERS.yara };
 const PEOPLE = [...Object.values(LOVERS), ...RESIDENTS];
 const BARE: LayerState = { head: null, face: null, torso: null, legs: null, feet: null, adornment: null };
 /** Clip lengths in the Quaternius libraries, in seconds. Conversion must not change them. */
-const LENGTHS: Record<string, number> = {"Fixing_Kneeling":5.2,"Idle_Loop":2.5,"Idle_Talking_Loop":2.933,"Interact":2,"Jog_Fwd_Loop":0.933,"Jump_Land":1.267,"Jump_Loop":2.5,"Jump_Start":1.333,"PickUp_Table":0.833,"Sitting_Enter":1.3,"Sitting_Exit":1.033,"Sitting_Idle_Loop":1.667,"Sitting_Talking_Loop":2.933,"Sprint_Loop":0.667,"Swim_Fwd_Loop":1.333,"Swim_Idle_Loop":3.333,"Walk_Loop":1.333,"Consume":1.333,"Farm_Harvest":2.5,"Idle_FoldArms_Loop":2.5,"Walk_Carry_Loop":2,"Yes":2.5};
+const LENGTHS: Record<string, number> = {"Fixing_Kneeling":5.2,"Idle_Loop":2.5,"Idle_Talking_Loop":2.933,"Interact":2,"Jog_Fwd_Loop":0.933,"Jump_Land":1.267,"Jump_Loop":2.5,"Jump_Start":1.333,"PickUp_Table":0.833,"Sitting_Enter":1.3,"Sitting_Exit":1.033,"Sitting_Idle_Loop":1.667,"Sitting_Talking_Loop":2.933,"Sprint_Loop":0.667,"Swim_Fwd_Loop":1.333,"Swim_Breaststroke":1.9,"Swim_Idle_Loop":3.333,"Walk_Loop":1.333,"Consume":1.333,"Farm_Harvest":2.5,"Idle_FoldArms_Loop":2.5,"Walk_Carry_Loop":2,"Yes":2.5};
 let assets: Assets;
 
 function dressed(variant: Variant, layers: Partial<LayerState>, nudity: Nudity = 'clad'): Character {
