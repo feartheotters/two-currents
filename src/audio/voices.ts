@@ -408,6 +408,59 @@ function step(rng: Rng, ground: 'earth' | 'leaf' | 'wood'): Float32Array {
   return finish(tape.data, rate);
 }
 
+/* ------------------------------- Fights ------------------------------ */
+
+/** Air parting round something swung: a band that rises and falls. */
+function swing(rng: Rng): Float32Array {
+  const [rate, n] = [FULL, Math.round(0.34 * FULL)];
+  return finish(shape(band(hiss(n, rng), rate, line([[0, 420], [0.15, 1500], [0.34, 500]], n, rate), 1.6), line([[0, 0], [0.13, 1], [0.34, 0]], n, rate)), rate);
+}
+
+/** A dull slap with some wood in it. */
+function impact(rng: Rng, low: number, seconds: number): Float32Array {
+  const rate = FULL;
+  const tape = new Tape(seconds, rate);
+  const n = Math.round(0.09 * rate);
+  tape.add(shape(lowpass(hiss(n, rng), rate, 1300, 2), line([[0, 0], [0.003, 1], [0.09, 0]], n, rate)), 0, 2.2);
+  tape.add(knock([[low, 1, 0.12], [low * 1.83, 0.6, 0.08], [low * 3.1, 0.25, 0.04]], seconds - 0.02, rate), 0.002);
+  return finish(tape.data, rate);
+}
+
+/** Down in two parts, and the leaves they land on. */
+function bodyFall(rng: Rng): Float32Array {
+  const tape = new Tape(0.8, FULL);
+  tape.add(impact(rng, 150, 0.3), 0.01, 0.7).add(impact(rng, 118, 0.35), 0.19, 1);
+  for (let i = 0; i < 26; i += 1) {
+    const m = Math.round((0.003 + rng() * 0.008) * FULL);
+    tape.add(shape(band(hiss(m, rng), FULL, 1600 + rng() * 3600, 1), line([[0, 1], [m / FULL, 0]], m, FULL)), 0.18 + rng() * 0.45, 0.3 * rng());
+  }
+  return finish(tape.data, FULL);
+}
+
+function bowLoose(rng: Rng): Float32Array {
+  const tape = new Tape(0.5, FULL);
+  tape.add(knock([[196, 1, 0.2], [393, 0.6, 0.13], [588, 0.35, 0.09], [1190, 0.2, 0.04]], 0.45, FULL), 0.004);
+  return finish(tape.add(swing(rng), 0.02, 0.35).data, FULL);
+}
+
+function dartPuff(rng: Rng): Float32Array {
+  const [rate, n] = [FULL, Math.round(0.2 * FULL)];
+  return finish(shape(band(hiss(n, rng), rate, line([[0, 1500], [0.2, 620]], n, rate), 2.4), line([[0, 0], [0.008, 1], [0.05, 0.5], [0.2, 0]], n, rate)), rate);
+}
+
+function shaftStick(rng: Rng): Float32Array {
+  const tape = new Tape(0.42, FULL);
+  // The shaft goes on humming after the point has stopped.
+  return finish(tape.add(impact(rng, 310, 0.15), 0, 1).add(knock([[142, 0.8, 0.3], [286, 0.3, 0.18]], 0.38, FULL), 0.01).data, FULL);
+}
+
+/** A breath knocked out of someone. */
+function grunt(rng: Rng): Float32Array {
+  const [rate, n] = [FULL, Math.round(0.28 * FULL)];
+  const voice = throat(line([[0, 168], [0.08, 190], [0.28, 112]], n, rate), rate, 0.25, rng);
+  return finish(shape(sum([band(voice, rate, 620, 4), 1], [band(voice, rate, 1080, 5), 0.6], [band(hiss(n, rng), rate, 1500, 1), 0.12]), line([[0, 0], [0.02, 1], [0.12, 0.7], [0.28, 0]], n, rate)), rate);
+}
+
 /* ------------------------------- List -------------------------------- */
 
 const MAKERS: Record<VoiceId, readonly [rate: number, make: (rng: Rng) => Float32Array, loop?: true]> = {
@@ -434,6 +487,13 @@ const MAKERS: Record<VoiceId, readonly [rate: number, make: (rng: Rng) => Float3
   nightjar: [FULL, nightjar],
   siren_cicada: [FULL, sirenCicada],
   frog_trill: [LOW, toadTrill],
+  swing: [FULL, swing],
+  blow_land: [FULL, (rng) => impact(rng, 190, 0.28)],
+  body_fall: [FULL, bodyFall],
+  bow_loose: [FULL, bowLoose],
+  dart_puff: [FULL, dartPuff],
+  shaft_stick: [FULL, shaftStick],
+  grunt: [FULL, grunt],
   step_earth: [FULL, (rng) => step(rng, 'earth')],
   step_leaf: [FULL, (rng) => step(rng, 'leaf')],
   step_wood: [FULL, (rng) => step(rng, 'wood')],

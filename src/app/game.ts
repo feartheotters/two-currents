@@ -7,7 +7,9 @@
 
 import * as THREE from 'three';
 import { CLUE_MEANINGS } from '../data/clues';
-import { findItem } from '../data/items';
+import { findItem, findTool } from '../data/items';
+import { ANIMALS } from '../data/species';
+import { CARRIED, isWeapon, QUARRY, type Quarry } from '../data/weapons';
 import { nearestLandmark } from '../data/places';
 import { getProse } from '../data/prose';
 import { LOVERS } from '../data/residents';
@@ -20,7 +22,9 @@ import { canHail, stillWith } from '../sim/attention';
 import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
 import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
+import { foesOf, noteAnimals } from '../sim/combat';
 import { spawnNpc, teleport } from '../sim/debug';
+import { healthShare } from '../sim/fighters';
 import { unlockScene } from '../sim/gallery';
 import { hasMap, MAP_TOOL, setPin, toPin } from '../sim/mapping';
 import { randomSeed } from '../sim/rng';
@@ -202,12 +206,19 @@ function handleEvents(events: WorldEvent[]): void {
     // What the story asks next is already on the screen, under the clock. Only its last word needs saying.
     else if (event.type === 'story' && event.targetId !== AFTER) continue;
     else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, event.vars), event.type === 'surprise' || event.type === 'story' ? 11 : 4.5);
+    if (event.type === 'tool' && isWeapon(event.targetId)) {
+      actions.wield(event.targetId);
+      pushToast(tell(current, 'hint_weapon', { how: useUi.getState().touch ? UI.howTouch : UI.howKeys }), 8);
+    }
+    if (event.sound && game && game.view.fauna.calls.length < 32) game.view.fauna.calls.push(event.sound);
+    if (event.type === 'hurt' && event.agentId && event.agentId === current.playerChar) useUi.setState({ hurt: performance.now() });
     if (event.type === 'surprise' && event.targetId) wonder(event.targetId);
     if (event.type === 'tool' && event.targetId === MAP_TOOL) window.setTimeout(() => useUi.setState({ panel: 'map', wheel: null }), 900);
     const cue = EVENT_CUES[event.type];
     if (cue) sound.cue(cue);
   }
-  if (events.length > 0) bumpRevision();
+  // Blows come many a second, and nothing in the panels changes with them.
+  if (events.some(({ type }) => type !== 'fight' && type !== 'hurt')) bumpRevision();
 }
 
 /** What a surprise sounds like, and whether the screen flashes. */
@@ -359,7 +370,7 @@ function openWheel(target: Target): void {
   const all = affordancesFor(current, player, target).map((entry) => ({ id: entry.id, label: entry.label, glyph: entry.glyph }));
   if (all.length === 0) return;
   // Someone close is greeted by the tap itself, so the wheel holds what can come after a greeting.
-  const greeted = target.agent !== null && canHail(player, target.agent) && all.length > 1;
+  const greeted = target.agent !== null && canHail(current, player, target.agent) && all.length > 1;
   const options = greeted ? all.filter((entry) => entry.id !== 'greet') : all;
   sound.cue('ui');
   useUi.setState({ wheel: { targetId: target.id, label: target.label, sublabel: target.sublabel, greeted, options, ask: null, openedAt: performance.now() }, panel: null });
@@ -505,6 +516,23 @@ export const actions = {
   jump(): void {
     game?.input.pressJump();
   },
+  attack(): void {
+    if (!runner) game?.input.pressAttack();
+  },
+  /** Takes a weapon in hand, or puts it away with null. */
+  wield(weaponId: string | null): void {
+    game?.input.wield(weaponId);
+    sound.cue('ui');
+    window.setTimeout(bumpRevision, 120);
+  },
+  /** The next weapon the player owns, then bare hands, then the first again. */
+  nextWeapon(): void {
+    const current = state();
+    if (!current?.playerChar || runner) return;
+    const { tools } = current.characters[current.playerChar];
+    const owned: Array<string | null> = [null, ...CARRIED.filter((id) => tools.includes(id))];
+    actions.wield(owned[(owned.indexOf(current.combat.wielding[current.playerChar] ?? null) + 1) % owned.length]);
+  },
   toggleSprint(): void {
     if (game) useUi.setState({ sprint: game.input.toggleSprint() });
   },
@@ -602,6 +630,19 @@ function objectiveText(current: GameState): HudSnapshot['objective'] {
   return { title: tell(current, `chapter_${objective.chapterId}_title`), text: tell(current, `step_${objective.stepId}`), progress: objective.progress };
 }
 
+function weaponName(id: string | undefined): string | null {
+  return id ? findTool(id)?.name ?? null : null;
+}
+
+/** Everyone the player is fighting, and any animal that has been hurt and is still there. */
+function foeBars(current: GameState): HudSnapshot['foes'] {
+  const people = foesOf(current).map(({ id, name }) => ({ id, name, health: healthShare(current, id) }));
+  const animals = Object.entries(current.combat.animals)
+    .filter(([, { mode, hurtAt }]) => mode === 'charge' || ((mode === 'calm' || mode === 'flee') && hurtAt > current.clock.seconds - 6))
+    .map(([id, { species, health }]) => ({ id, name: ANIMALS.find((def) => def.species === species)?.name ?? species, health: health / QUARRY[species as Quarry].health }));
+  return [...people, ...animals].slice(0, 3);
+}
+
 function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
   const player = playerAgent(current);
   const companion = companionAgent(current);
@@ -614,6 +655,10 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     waterLevel: level,
     waterPeak: peakWaterLevel(),
     endurance: record.stats.endurance,
+    health: record.stats.health,
+    weapon: weaponName(current.combat.wielding[current.playerChar]),
+    armed: record.tools.some(isWeapon),
+    foes: foeBars(current),
     resonance: current.world.trailResonance,
     trust: current.world.communityTrust,
     longing: record.personal.longing,
@@ -644,7 +689,7 @@ function updateFocus(current: GameState, live: Game): void {
   const hovered = !busy && live.input.hover ? pickAt(current, player, live.view.rig.camera, live.input.hover.x, live.input.hover.y) : null;
   focus = busy ? null : hovered ?? nearestFocus(current, player, live.input.yaw);
   const waiting = attended();
-  if (waiting && player && !stillWith(player, current.agents[waiting])) actions.closeWheel();
+  if (waiting && player && !stillWith(current, player, current.agents[waiting])) actions.closeWheel();
   const previous = useUi.getState().focus;
   if (!focus || !player) {
     if (previous) useUi.setState({ focus: null });
@@ -719,6 +764,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
   adoptWorld(live.world.state);
 
   input.onInteractKey = () => actions.interact();
+  input.onWeaponKey = () => actions.nextWeapon();
   input.onPick = (x, y) => {
     sound.start();
     const current = live.world.state;
@@ -757,7 +803,10 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
       input.pitch = intent.look.pitch;
       sceneQueue.length = 0;
     }
-    if (playing && !runner) submitIntent(live.world, { ...intent, attend: attended() });
+    if (playing && !runner) {
+      noteAnimals(live.world.state, view.fauna.sightings(live.world.state));
+      submitIntent(live.world, { ...intent, attend: attended() });
+    }
     stepSimulation(live, frameDt, carry);
     if (!runner && sceneQueue.length > 0) startNextScene();
     // A beat with nothing to read moves on by itself once the camera settles.

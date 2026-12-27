@@ -11,6 +11,7 @@ import { CLOCK, MOTOR, RULES } from '../data/rules';
 import { USES } from '../data/uses';
 import { stepAttention } from './attention';
 import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, SELF, selfTarget, type Target } from './affordances';
+import { fightCommand, hampered, playerFight, stepCombat } from './combat';
 import { updateCompanion } from './companion';
 import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller';
 import { dueEnding } from './endings';
@@ -235,9 +236,9 @@ function drainInbox(world: World): InputIntent {
   if (world.inbox.length === 0) return world.held;
   const latest = world.inbox[world.inbox.length - 1];
   const acting = world.inbox.find((entry) => entry.affordance !== null || entry.interact);
-  const merged: InputIntent = { ...latest, jump: world.inbox.some((entry) => entry.jump), interact: acting?.interact ?? false, focus: acting?.focus ?? latest.focus, affordance: acting?.affordance ?? null, travel: world.inbox.reduce<InputIntent['travel']>((found, entry) => entry.travel ?? found, null) };
+  const merged: InputIntent = { ...latest, jump: world.inbox.some((entry) => entry.jump), interact: acting?.interact ?? false, focus: acting?.focus ?? latest.focus, affordance: acting?.affordance ?? null, travel: world.inbox.reduce<InputIntent['travel']>((found, entry) => entry.travel ?? found, null), attack: world.inbox.some((entry) => entry.attack), wield: world.inbox.filter((entry) => entry.wield !== undefined).pop()?.wield };
   world.inbox.length = 0;
-  world.held = { ...merged, interact: false, affordance: null, travel: null };
+  world.held = { ...merged, interact: false, affordance: null, travel: null, attack: false, wield: undefined };
   return merged;
 }
 
@@ -257,6 +258,9 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
   stepAttention(world, player, intent.attend ?? null);
   if (intent.travel) travelTo(world, player, intent.travel.x, intent.travel.z);
   const steering = Math.hypot(intent.move.x, intent.move.y) > 0.15 || intent.jump;
+  const fighting = playerFight(world, player, intent, steering, dt);
+  if (fighting || intent.attack) world.travel = null;
+  if (fighting) return fighting;
   if (steering) {
     world.travel = null;
     clearPath(player);
@@ -376,9 +380,9 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>): voi
       // Before they have met, each travels alone. After, the other one goes where the player goes.
       cmd = state.story ? followPartner(state, agent, dt) : updateCompanion(world, agent, dt);
     } else {
-      cmd = updateResident(world, agent, dt);
+      cmd = fightCommand(world, agent, dt) ?? updateResident(world, agent, dt);
     }
-    stepMotor(agent.body, cmd, world.env, dt);
+    stepMotor(agent.body, hampered(state, agent, cmd), world.env, dt);
     if (agent.speech && agent.speech.until <= state.clock.seconds) agent.speech = null;
   }
   separate(agents);
@@ -445,6 +449,7 @@ export function stepWorld(world: World, dt: number, options: StepOptions = {}): 
     state.clock.seconds += dt;
   }
   stepAgents(world, dt, options.staged);
+  stepCombat(world, dt, options.cinematic ?? false);
   if (!options.cinematic) stepTriggers(world);
   if (state.meta.tick % 20 === 0) stepMap(world);
   if (state.meta.tick % 30 === 0 && !options.cinematic) stepSurprises(state, (event) => emit(world, event));

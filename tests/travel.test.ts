@@ -188,10 +188,38 @@ describe('greeting someone', () => {
 
   it('is only for people close by who are awake', () => {
     const { world, jaci } = meeting(RULES.hailRange + 3);
-    expect(canHail(me(world), jaci)).toBe(false);
+    expect(canHail(world.state, me(world), jaci)).toBe(false);
     teleport(world.state, 'jaci', { x: PLAZA.x, z: PLAZA.z + 3 });
-    expect(canHail(me(world), jaci)).toBe(true);
+    expect(canHail(world.state, me(world), jaci)).toBe(true);
     jaci.task = { ...jaci.task, kind: 'sleep', arrived: true };
-    expect(canHail(me(world), jaci)).toBe(false);
+    expect(canHail(world.state, me(world), jaci)).toBe(false);
+  });
+
+  it('ends when it comes to blows, and nobody can be greeted in a fight', () => {
+    const { world, jaci } = meeting(1.4);
+    submitIntent(world, { ...IDLE_INTENT, wield: 'fists', attend: 'jaci' });
+    run(world, 0.5);
+    submitIntent(world, { ...IDLE_INTENT, attend: 'jaci', affordance: { targetId: 'jaci', affordanceId: 'attack' } });
+    run(world, 2);
+    expect(world.state.combat.people.jaci?.foe).toBe('kaue');
+    expect(canHail(world.state, me(world), jaci)).toBe(false);
+    expect(jaci.task.kind).not.toBe('wait');
+  });
+
+  it('gives way to an attack, and going somewhere calls the attack off', () => {
+    const { world } = meeting(7);
+    submitIntent(world, { ...IDLE_INTENT, wield: 'fists' });
+    run(world, 0.1);
+    submitIntent(world, { ...IDLE_INTENT, affordance: { targetId: 'jaci', affordanceId: 'attack' } });
+    run(world, 0.2);
+    expect(world.state.combat.engage).toBe('jaci');
+    go(world, PLAZA.x - 8, PLAZA.z);
+    run(world, 0.3);
+    expect(world.state.combat.engage).toBeNull();
+    expect(world.travel).not.toBeNull();
+    submitIntent(world, { ...IDLE_INTENT, look: { yaw: Math.PI, pitch: 0 }, attack: true });
+    run(world, 0.3);
+    expect(world.travel).toBeNull();
+    expect(world.state.combat.moves.kaue?.kind).toBe('strike');
   });
 });

@@ -10,6 +10,7 @@ import { LANDMARKS } from '../data/places';
 import { SOUNDS, type VoiceId } from '../data/sounds';
 import { STATS } from '../data/stats';
 import { UI } from '../data/ui';
+import { isWeapon, REMEDIES } from '../data/weapons';
 import { isUndressed } from '../sim/appearance';
 import { narrate } from '../sim/config';
 import { listGallery } from '../sim/gallery';
@@ -72,7 +73,9 @@ function Pack({ state }: { state: GameState }) {
   const player = playerAgent(state);
   if (!player || !state.playerChar) return null;
   const { inventory: pack, tools } = state.characters[state.playerChar];
+  const hurt = state.characters[state.playerChar].stats.health < 100;
   const gourd = state.flags[flagKey(state.playerChar, 'gourd')] ?? 0;
+  const inHand = state.combat.wielding[state.playerChar];
   /** What can be done with a tool from here, if anything. */
   const toolUse: Record<string, { label: string; run: () => void } | undefined> = {
     bark_map: { label: UI.openIt, run: () => actions.openPanel('map') },
@@ -91,6 +94,7 @@ function Pack({ state }: { state: GameState }) {
               <div className="font-display text-sm">{item?.name ?? itemId}</div>
               <div className="font-ui text-[11px] leading-snug text-parchment-dark/80">{item && item.food > 0 ? `${UI.food} +${item.food}` : item && item.gift >= 6 ? UI.gift : UI.material}{uses && ` · ${uses}`}</div>
               {item && item.food > 0 && <button onClick={() => actions.useOnSelf('eat_here', item.id)} className={`${GHOST} mt-1.5 self-start px-2 py-1 text-xs`}>{UI.eat}</button>}
+              {hurt && REMEDIES[itemId] && <button onClick={() => actions.useOnSelf('tend_wounds', itemId)} className={`${GHOST} mt-1.5 self-start px-2 py-1 text-xs`}>{UI.tendWounds}</button>}
             </li>
           );
         })}
@@ -99,7 +103,7 @@ function Pack({ state }: { state: GameState }) {
       <ul className="mt-1 space-y-1.5">
         {tools.map((toolId) => {
           const tool = findTool(toolId);
-          const use = toolUse[toolId];
+          const use = isWeapon(toolId) ? { label: inHand === toolId ? UI.putAway : UI.hold, run: () => actions.wield(inHand === toolId ? null : toolId) } : toolUse[toolId];
           return (
             <li key={toolId} className="flex items-center justify-between gap-2 rounded-lg bg-earth-soft/70 px-2 py-1.5">
               <div>

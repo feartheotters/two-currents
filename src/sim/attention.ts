@@ -7,9 +7,10 @@
 
 import { RULES } from '../data/rules';
 import { getAffordance, getInteraction } from './affordances';
+import { inFight, isDown } from './fighters';
 import { clearPath, distanceTo } from './mover';
 import { askToWait, emit, isAsleep, stopResting, targetOf, type World } from './world';
-import type { AgentState } from './types';
+import type { AgentState, GameState } from './types';
 
 /** How long someone goes on standing there after the last tick that asked them to, in seconds. */
 const LINGER = 0.8;
@@ -21,13 +22,13 @@ function within(player: AgentState, npc: AgentState, range: number): boolean {
 }
 
 /** Whether a tap on this person greets them, rather than only showing what could be done. */
-export function canHail(player: AgentState, npc: AgentState): boolean {
-  return npc !== player && !isAsleep(npc) && within(player, npc, RULES.hailRange);
+export function canHail(state: GameState, player: AgentState, npc: AgentState): boolean {
+  return npc !== player && !isAsleep(npc) && !isDown(state, player.id) && !inFight(state, npc.id) && within(player, npc, RULES.hailRange);
 }
 
-/** Whether someone already greeted is still near enough to be spoken to. */
-export function stillWith(player: AgentState, npc: AgentState): boolean {
-  return within(player, npc, RULES.hailLeave);
+/** Whether someone already greeted is still near enough to be spoken to, and no blow has come between them. */
+export function stillWith(state: GameState, player: AgentState, npc: AgentState): boolean {
+  return !isDown(state, player.id) && !inFight(state, npc.id) && within(player, npc, RULES.hailLeave);
 }
 
 function facePlayer(player: AgentState, npc: AgentState): void {
@@ -42,6 +43,7 @@ function hail(world: World, player: AgentState, npc: AgentState): void {
   clearPath(player);
   player.pending = null;
   world.travel = null;
+  world.state.combat.engage = null;
   if (player.body.mode !== 'canoe') player.body.yaw = Math.atan2(npc.body.x - player.body.x, npc.body.z - player.body.z);
   askToWait(world, npc, player);
   npc.body.vx = 0;
@@ -67,10 +69,10 @@ export function stepAttention(world: World, player: AgentState, npcId: string | 
   const npc = npcId ? world.state.agents[npcId] : null;
   if (!npc) return;
   if (!world.attending) {
-    if (canHail(player, npc)) hail(world, player, npc);
+    if (canHail(world.state, player, npc)) hail(world, player, npc);
     return;
   }
-  if (!stillWith(player, npc)) return;
+  if (!stillWith(world.state, player, npc)) return;
   if (npc.task.kind !== 'wait') askToWait(world, npc, player);
   npc.task.targetId = player.id;
   npc.task.until = Math.max(npc.task.until, now + LINGER);

@@ -12,7 +12,7 @@ import { standingHeight } from '../sim/state';
 import type { AgentState, GameState, ObjectType } from '../sim/types';
 import { inDoorway, underRoof } from '../view/roofShape';
 
-const PICK_RADIUS: Partial<Record<ObjectType, number>> = { npc: 0.6, canoe: 1.7, hearth: 1.0, hammock: 1.0, acai: 1.3, cacao: 1.2, peach_palm: 1.3, manioc: 0.9, doorframe: 0.9, post: 0.5, flood_marker: 0.5 };
+const PICK_RADIUS: Partial<Record<ObjectType, number>> = { npc: 0.6, animal: 0.8, canoe: 1.7, hearth: 1.0, hammock: 1.0, acai: 1.3, cacao: 1.2, peach_palm: 1.3, manioc: 0.9, doorframe: 0.9, post: 0.5, flood_marker: 0.5 };
 const MAX_RANGE = 60;
 /** How far off a place to walk to can be, and how far a click on the sky sends the player. */
 const PLACE_RANGE = 160;
@@ -30,6 +30,10 @@ function candidates(state: GameState, player: AgentState): Target[] {
     if (agent.id === player.id) continue;
     const target = describeTarget(state, agent.id, standingHeight);
     if (target) targets.push({ ...target, y: agent.body.y + 1.0 });
+  }
+  for (const id of Object.keys(state.combat.animals)) {
+    const target = describeTarget(state, id, standingHeight);
+    if (target) targets.push(target);
   }
   for (const object of getLayout().objects) {
     if (object.type === 'workspot') continue;

@@ -7,6 +7,7 @@
 
 import { MOTOR, RULES } from '../data/rules';
 import { NO_MOVE } from './controller';
+import { isDown } from './fighters';
 import { clearPath, hasPath, steerAlongPath, walkTo } from './mover';
 import { isDeep, nearestPassable, pathLength } from './nav';
 import { idleTask } from './state';
@@ -49,11 +50,13 @@ function plan(player: AgentState, x: number, z: number, level: number): boolean 
   return (!wet && walkTo(player, x, z, level)) || walkTo(player, x, z, level, 'swim');
 }
 
-/** Sets the player on the way to a place. Returns false, and says why, if they cannot get there. */
+/** Sets the player on the way to a place, breaking off any attack. Returns false, and says why, if they cannot get there. */
 export function travelTo(world: World, player: AgentState, x: number, z: number): boolean {
   const { state } = world;
+  if (isDown(state, player.id)) return false;
   const level = state.world.waterLevel;
   world.travel = null;
+  state.combat.engage = null;
   player.pending = null;
   stopResting(world, player);
   if (player.task.kind === 'wait') player.task = idleTask(player.body.x, player.body.z);
