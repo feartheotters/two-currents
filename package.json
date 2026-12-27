@@ -15,7 +15,7 @@
     "build": "tsc --noEmit && vite build",
     "build:single": "tsc --noEmit && vite build --mode single",
     "size": "node scripts/checkSize.mjs",
-    "check": "npm test && npm run build && npm run build:single && npm run size",
+    "check": "npm run build:single && npm run build && npm test && npm run size",
     "preview": "vite preview"
   },
   "dependencies": {

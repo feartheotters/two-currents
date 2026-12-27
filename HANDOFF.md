@@ -8,12 +8,12 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 148 unit tests (Vitest, headless, no browser needed)
+npm test             # 153 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
 npm run size         # checks both against the size limits
-npm run check        # tests, both builds and the size limits, in one go
+npm run check        # single file, web build, tests, size limits, in that order
 ```
 
 - Web build (`dist/`): the page, the code and every model and texture are separate files. Names carry a hash, so a browser downloads each one once. This is the version that goes online and the one to grow.
@@ -34,13 +34,34 @@ Controls
 
 - Live at https://two-currents.rcw24n6svr.workers.dev since 26 December 2026. Open link, no sign-in.
 - Code: the private GitHub repo `feartheotters/two-currents`, branch `main`.
-- Checks: `.github/workflows/check.yml` runs `npm run check` (tests, both builds, size limits) on every push and pull request.
-- On 26 December 2026 GitHub would not start that check because of a billing problem on the account. Cloudflare's build does not run the tests or the size limits, so run `npm run check` before every push until the check works.
+- Checks: `.github/workflows/check.yml` runs `npm run check` (both builds, tests, size limits) on every push and pull request.
+- On 26 December 2026 GitHub would not start that check because of a billing problem on the account. Cloudflare's build command is still `npm run build`, which runs no tests and no size limits. Until that is changed (see "Which build goes online"), run `npm run check` before every push.
 - Web host: Cloudflare Workers, files only, no server code. `wrangler.jsonc` holds the settings. The Worker's name must stay `two-currents`, the same as in that file.
 - Already connected. If it ever has to be done again: Cloudflare dashboard, Workers & Pages, Create application, GitHub, pick the repo. Build command `npm run build`, deploy command `npx wrangler deploy`. Every push to `main` then goes live by itself.
 - `public/_headers` lets browsers keep hashed files for a year, and asks search engines to stay away. `public/robots.txt` says the same.
 - The code is private. The web address is not: anyone who has it can play. Cloudflare Access can put a sign-in in front of it.
 - Saves live in the browser, per address. A save made in the Claude app or on another address does not carry over.
+
+### Which build goes online
+
+| Build | Command | Writes to | Published |
+| --- | --- | --- | --- |
+| Web build | `npm run build` | `dist/` | Yes. `wrangler.jsonc` says `"directory": "./dist"` |
+| Single file | `npm run build:single` | `dist-single/` | Never |
+
+Both write a page called `index.html`, so they must never share a folder. If they did, every visitor would download the 14 MB single file. Three things prevent it:
+
+1. Separate folders, set by `outDir` in `vite.config.ts`.
+2. `npm run check` makes the web build last. Each build empties its folder first, so the web build would win even in a shared folder.
+3. `tests/published.test.ts` opens the page in the folder that `wrangler.jsonc` names. It fails if a bundle is written into the page, or if the page does not load `assets/index-<hash>.js`. It also fails if the folders or the order in points 1 and 2 change. `npm run check` runs the tests after the builds, so there is always a page to look at. Plain `npm test` before any build skips the page and still checks the folders and the order.
+
+To make Cloudflare run every check before it publishes (a dashboard step, not done yet on 27 December 2026):
+
+1. Cloudflare dashboard, Workers & Pages, `two-currents`, Settings, Build.
+2. Change Build command from `npm run build` to `npm run check`. Save.
+3. Leave Deploy command as `npx wrangler deploy`. Leave the output directory alone: a Worker has no box for it there. It comes from `wrangler.jsonc` and stays `./dist`.
+
+The change counts from the next push. After it, a failed test or a web build over its limit stops the publish, and the old version stays online.
 
 ## Layout
 
@@ -451,7 +472,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 148 unit tests pass. They cover loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 153 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
