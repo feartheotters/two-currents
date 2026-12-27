@@ -7,7 +7,10 @@
 
 import { CHAPTERS } from '../data/chapters';
 import { RULES } from '../data/rules';
+import { ANIMALS } from '../data/species';
+import { QUARRY, type Quarry } from '../data/weapons';
 import { canPlaceClue, unreadClueAt } from './clues';
+import { canBeFought, inFight } from './fighters';
 import { findObject } from './layout';
 import { canFloat } from './water';
 import type { AgentState, CharId, GameState, ObjectType, WorldEvent } from './types';
@@ -32,6 +35,11 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
   const agent = state.agents[id];
   if (agent) {
     return { id, type: 'npc', label: agent.name, sublabel: agent.role, x: agent.body.x, y: agent.body.y + 1.5, z: agent.body.z, standX: agent.body.x, standZ: agent.body.z, agent };
+  }
+  const animal = state.combat.animals[id];
+  if (animal && animal.mode !== 'gone') {
+    const kind = animal.species as Quarry;
+    return { id, type: 'animal', label: ANIMALS.find((entry) => entry.species === kind)?.name ?? kind, sublabel: '', x: animal.x, y: animal.y + QUARRY[kind].middle, z: animal.z, standX: animal.x, standZ: animal.z, agent: null };
   }
   const object = findObject(id);
   if (!object) return null;
@@ -74,6 +82,12 @@ export interface AffordanceRule {
   /** A counter in `state.flags` is at least, or at most, this. */
   flagMin?: readonly [string, number];
   flagMax?: readonly [string, number];
+  /** The actor has a weapon out and this can be fought. */
+  fightable?: boolean;
+  /** An animal that has been brought down. */
+  fallen?: boolean;
+  /** The actor has lost health. */
+  hurt?: boolean;
 }
 
 export interface AffordanceDef {
@@ -161,6 +175,9 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.notStory && step === storyStepKey(rule.notStory)) return false;
   if (rule.flagMin && (state.flags[rule.flagMin[0]] ?? 0) < rule.flagMin[1]) return false;
   if (rule.flagMax && (state.flags[rule.flagMax[0]] ?? 0) > rule.flagMax[1]) return false;
+  if (rule.fightable && (!state.combat.wielding[actor.id] || !canBeFought(state, target.id))) return false;
+  if (rule.fallen && state.combat.animals[target.id]?.mode !== 'down') return false;
+  if (rule.hurt && record.stats.health >= 100) return false;
   if (rule.fishingHere !== undefined && (state.fishing?.charId === charId && state.fishing.spotId === target.id) !== rule.fishingHere) return false;
   return true;
 }
@@ -169,7 +186,9 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
 export function affordancesFor(state: GameState, actor: AgentState, target: Target): AffordanceDef[] {
   const charId = actor.charId;
   if (!charId) return [];
-  return listAffordances().filter((entry) => entry.targets.includes(target.type) && rulePasses(state, actor, charId, target, entry.rule));
+  // Nobody chats in the middle of a fight, or flat on their back.
+  const fighting = target.agent !== null && inFight(state, target.id);
+  return listAffordances().filter((entry) => (!fighting || entry.id === 'attack') && entry.targets.includes(target.type) && rulePasses(state, actor, charId, target, entry.rule));
 }
 
 /** The actor as a target, for things done from the pack: eating, drinking, making camp. */

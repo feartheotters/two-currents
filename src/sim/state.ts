@@ -14,7 +14,7 @@ import { createBody } from './controller';
 import { findObject, getLayout } from './layout';
 import { deckAt, groundHeight } from './terrain';
 import { waterLevelAt } from './water';
-import type { AgentState, CharId, CharacterRecord, GameState, Task } from './types';
+import type { AgentState, CharId, CharacterRecord, CombatRecord, GameState, Task } from './types';
 
 export const SAVE_VERSION = 2;
 
@@ -96,6 +96,10 @@ function newSessionId(seed: number): string {
   return `tc-${(seed >>> 0).toString(36)}-${Date.now().toString(36)}`;
 }
 
+export function emptyCombat(): CombatRecord {
+  return { wielding: {}, moves: {}, people: {}, animals: {}, shots: [], engage: null, playerHurtAt: -99, playerPoison: null, safeUntil: 0 };
+}
+
 /* --------------------------- Initial state ------------------------- */
 
 /** The world before a lover is chosen: both towns alive, the menu over the top. */
@@ -120,6 +124,7 @@ export function createInitialState(seed: number): GameState {
     map: emptyMap(),
     fishing: null,
     story: null,
+    combat: emptyCombat(),
   };
 }
 

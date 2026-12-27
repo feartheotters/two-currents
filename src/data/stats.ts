@@ -20,6 +20,7 @@ export const STATS: readonly StatDefinition[] = [
   { path: 'trailResonance', scope: 'world', label: 'Resonance', hint: 'Grows when signs are found and read rightly.', min: 0, max: 10, initial: 0 },
   { path: 'communityTrust', scope: 'world', label: 'Trust', hint: 'How the two towns see your journey.', min: -5, max: 5, initial: 0 },
   { path: 'endurance', scope: 'character', label: 'Endurance', hint: 'Spent swimming and sprinting. Rest or eat to restore.', min: 0, max: 10, initial: 8 },
+  { path: 'health', scope: 'character', label: 'Health', hint: 'Lost in fights. Comes back with time, or with a remedy.', min: 0, max: 100, initial: 100 },
   { path: 'personal.longing', scope: 'personal', label: 'Longing', hint: 'The ache of distance.', min: 0, max: 10, initial: 4 },
   { path: 'personal.warmth', scope: 'personal', label: 'Warmth', hint: 'The certainty of being loved.', min: 0, max: 10, initial: 3 },
   { path: 'personal.arousal', scope: 'personal', label: 'Arousal', hint: 'Rises with closeness and time apart.', min: 0, max: 10, initial: 1 },

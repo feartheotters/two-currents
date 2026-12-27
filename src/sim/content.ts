@@ -10,6 +10,7 @@ import { registerAffordance } from './affordances';
 import { registerBuiltInInteractions } from './interactions';
 import { registerUses } from './uses';
 import { registerStory } from './story';
+import { registerCombat } from './combat';
 
 let registered = false;
 
@@ -20,6 +21,7 @@ export function registerContent(): void {
   registerBuiltInInteractions();
   registerUses();
   registerStory();
+  registerCombat();
 }
 
 registerContent();
