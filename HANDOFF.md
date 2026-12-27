@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 224 unit tests (Vitest, headless, no browser needed)
+npm test             # 236 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -27,8 +27,8 @@ npm run check        # single file, web build, tests, size limits, in that order
 
 Controls
 
-- Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, click a person or object for the wheel, J journal, I pack, Esc menu, backquote dev panel.
-- Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, Act / Jump / Run buttons.
+- Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, click a person or object for the wheel, double-click a place to go there, J journal, I pack, Esc menu, backquote dev panel.
+- Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, double-tap a place to go there, Act / Jump / Run buttons.
 
 ## Hosting
 
@@ -224,6 +224,16 @@ Staged scenes
 - To draw another kind of object on the map, add a row to `MAP_MARKS` in `src/data/mapMarks.ts`.
 - Older saves get a blank map and no tools. Saves stay at version 2.
 - A quick tap where the touch stick lives now picks what is there. Before, things on the lower left of a phone could not be tapped.
+
+## Going places and greeting
+
+- Double click or double tap: the player goes there. `src/app/input.ts` spots the second tap, `placeAt` in `src/app/picking.ts` turns it into a place, and `src/sim/travel.ts` finds the way. It travels as `travel` on the `InputIntent`.
+  - Under 5 m they walk, further they run, and with Run on they sprint (`RULES.strollMetres`). In a canoe they paddle, to the water nearest the place.
+  - A house means its door, a trunk its foot, the sky "that way". A double tap on a person or object goes up to it.
+  - Where there is no dry way they swim (nav mode `swim`), but not further than their endurance allows.
+  - Any steering ends it. `src/view/travelMark.ts` draws the ring at the end of the way.
+- Tapping someone within 8 m (`RULES.hailRange`), or pressing Act on them, runs the `greet` interaction at once. They stop, turn and wait for as long as the wheel is open, then go back to what they were doing. `src/sim/attention.ts` does this from `attend` on the `InputIntent`.
+  - People further off, or asleep, get the wheel with Greet on it, as before.
 
 ## Using things
 
@@ -547,7 +557,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 ## Co-op seam (phase one)
 
 - `Transport` in `src/sim/transport.ts`: `send`, `onMessage`, `close`. `LocalTransport` is a loopback and is in use every frame.
-- Player control is an `InputIntent` (`move`, `look`, `jump`, `sprint`, `interact`, `focus`, `affordance`). Input never touches the controller directly.
+- Player control is an `InputIntent` (`move`, `look`, `jump`, `sprint`, `interact`, `focus`, `affordance`, `travel`, `attend`). Input never touches the controller directly.
 - `stepWorld(world, dt)` is the only function that advances the sim. It drains queued intents and returns a `WorldEvent[]`. The same events go out over the transport, and the UI listens there.
 - Saves carry `sessionId` and are keyed by it.
 - The menu has a disabled Co-op entry with a room-code field.
@@ -573,7 +583,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 224 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 236 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.

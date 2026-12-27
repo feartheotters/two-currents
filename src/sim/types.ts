@@ -269,6 +269,10 @@ export interface InputIntent {
   focus: string | null;
   /** A specific affordance picked from the wheel. */
   affordance: { targetId: string; affordanceId: string; arg?: string } | null;
+  /** A place to go to by itself, from a double click or double tap. */
+  travel?: { x: number; z: number } | null;
+  /** Who the player has greeted and is choosing what to do with. They stand and wait for as long as this is set. */
+  attend?: string | null;
 }
 
 export interface WorldEvent {

@@ -23,6 +23,7 @@ const entries: ProseEntry[] = [
   note('toast_boarded', 'calm', 'You push off.'),
   note('toast_landed', 'calm', 'You step ashore.'),
   note('toast_no_shore', 'tense', 'No shore within reach here.'),
+  note('toast_too_far_to_swim', 'tense', 'Too far to swim on the strength you have. Rest first, or find a canoe.'),
   note('toast_swept_back', 'ominous', 'Out of strength, the current carries you back to where you last stood dry.'),
   note('toast_saved', 'calm', 'Game saved.'),
   note('toast_loaded', 'calm', 'Game loaded.'),
@@ -30,7 +31,7 @@ const entries: ProseEntry[] = [
   note('flood_marks_dry', 'calm', 'The water is below the first red band. The causeway is dry.'),
   note('flood_marks_wading', 'tense', 'The water is past the causeway stones. It can still be waded, slowly.'),
   note('flood_marks_cut', 'ominous', 'The water is over the third band. The causeway is cut. Canoe or ridge now.'),
-  note('hint_move', 'calm', 'Move with WASD or the left stick. Drag to look. Tap or click a person or object to act.'),
+  note('hint_move', 'calm', 'Move with WASD or the left stick. Drag to look. Double-tap or double-click a place to go there. Tap or click a person or object to act.'),
 ];
 
 export default entries;
