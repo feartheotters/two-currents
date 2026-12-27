@@ -38,7 +38,7 @@ describe('frame budget', () => {
 });
 
 describe('capture route', () => {
-  it('walks, sprints, and ends up inside the longhouse, using intents only', () => {
+  it('walks, sprints, gets inside the longhouse, then turns on the pier, using intents only', () => {
     const world = newWorld('kaue', CAPTURE_SEED);
     world.state.clock.hours = CAPTURE_HOUR;
     teleport(world.state, 'kaue', CAPTURE_START);
@@ -46,12 +46,19 @@ describe('capture route', () => {
     const house = findBuilding('maloca_2');
     if (!player || !house) throw new Error('setup');
     const capture = new Capture();
-    const top = { walk: 0, sprint: 0, enter: 0 };
-    const travelled = { walk: 0, sprint: 0, enter: 0 };
+    const top = { walk: 0, sprint: 0, enter: 0, pier: 0 };
+    const travelled = { walk: 0, sprint: 0, enter: 0, pier: 0 };
+    let wentInside = false;
     let last = { x: player.body.x, z: player.body.z };
     for (let ms = 0; capture.segmentAt(ms); ms += 1000 / 60) {
       const segment = capture.segmentAt(ms);
       if (!segment) break;
+      const jump = capture.jump(ms);
+      if (jump) {
+        wentInside = buildingAt(player.body.x, player.body.z)?.id === house.id;
+        teleport(world.state, 'kaue', jump);
+        last = { x: player.body.x, z: player.body.z };
+      }
       submitIntent(world, capture.intent(world.state, ms, 1 / 60));
       stepWorld(world, 1 / 60);
       top[segment.id] = Math.max(top[segment.id], Math.hypot(player.body.vx, player.body.vz));
@@ -62,7 +69,9 @@ describe('capture route', () => {
     expect(top.walk).toBeLessThan(MOTOR.runSpeed);
     expect(top.sprint).toBeGreaterThan(MOTOR.runSpeed);
     expect(travelled.sprint).toBeGreaterThan(travelled.walk * 1.8);
-    expect(buildingAt(player.body.x, player.body.z)?.id).toBe(house.id);
+    expect(wentInside).toBe(true);
+    expect(travelled.pier).toBeLessThan(1);
+    expect(player.body.y).toBeGreaterThan(3);
   });
 });
 
@@ -84,13 +93,13 @@ describe('perf window', () => {
     expect(perf.snapshot()).toEqual({ p50: 0, p95: 0, calls: 0, tris: 0, actors: 0 });
   });
 
-  it('splits a sixty-second capture into its three segments', () => {
-    expect(SEGMENTS.reduce((sum, segment) => sum + segment.seconds, 0)).toBe(60);
+  it('splits a capture into its four legs', () => {
+    expect(SEGMENTS.reduce((sum, segment) => sum + segment.seconds, 0)).toBe(80);
     const capture = new Capture();
-    for (let t = 0; t < 60000; t += 20) capture.record(sample(t, 20));
-    const result = capture.result({ browser: 'test', gpu: 'none', screen: '1x1', cores: 1 }, null);
-    expect(result.segments.map((segment) => segment.frames)).toEqual([1000, 1000, 1000]);
+    for (let t = 0; t < 80000; t += 20) capture.record(sample(t, 20));
+    const result = capture.result({ browser: 'test', gpu: 'none', screen: '1x1', cores: 1 }, null, true);
+    expect(result.segments.map((segment) => segment.frames)).toEqual([1000, 1000, 1000, 1000]);
     expect(result.total.p95).toBe(20);
-    expect(capture.segmentAt(60001)).toBeNull();
+    expect(capture.segmentAt(80001)).toBeNull();
   });
 });

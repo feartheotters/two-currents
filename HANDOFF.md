@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 75 unit tests (Vitest, headless, no browser needed)
+npm test             # 84 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + single-file build at dist/index.html
 npm run build:spike  # the same page with the test bodies embedded, at dist-spike/index.html
@@ -18,6 +18,7 @@ npm run build:spike  # the same page with the test bodies embedded, at dist-spik
 - It also runs in locked-down viewers (a sandboxed frame, or a content policy that allows only inline script and data: images). Embedded models are decoded from their data: URLs in code, never fetched, and nothing uses WebAssembly. Keep it that way: `fetch()` on a data: URL is blocked in those viewers.
 - If the world cannot start (for example, the viewer has no WebGL), the page says so and shows the reason.
 - `npm run assets -- /path/to/raw` rebuilds the GLB and WebP files from the raw CC0 downloads (see CREDITS.md). You only need this to change models or textures.
+- `npm run bodies` packs the realistic body from `build/bodies/` into the game. See tools/README.md.
 - `npm run placeholders` rewrites the placeholder image for every slot in the image manifest.
 
 Controls
@@ -164,7 +165,8 @@ Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'`. `c
 ## Appearance contract
 
 - `createCharacter(variant, opts)` (`src/view/character.ts`) builds any character. `variant` is `'masc' | 'fem'`. `opts` is `{ id, appearance, metrics? }`.
-- Two rigged CC0 bases share one skeleton and one animation set. Variation is proportions, skin tone, hair, scale and garments.
+- `opts.body` picks the base mesh. It defaults to the variant's mannequin. The world asks `bodyFor(personId, variant)`.
+- The two mannequins share one skeleton and one animation set. Kauê has a realistic body with its own set (see below). Variation is proportions, skin tone, hair, scale and garments.
 - Garments are separate meshes in six slots: `head`, `face`, `torso`, `legs`, `feet`, `adornment`. Each slot clears on its own. Definitions are data in `src/data/garments.ts`.
 - The character record carries `appearance.layers` and `appearance.undressed`.
 - `resolveAppearance(charId, { layers, undressed })` (`src/sim/appearance.ts`) returns `{ variant, skin, hair, hairStyle, scale, undressed, pieces, hidden }`.
@@ -172,7 +174,33 @@ Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'`. `c
   - `undressed` hides `torso`, `legs`, `feet`. `head`, `face` and `adornment` stay. Layer ids are kept, so dressing again restores them.
 - `character.applyAppearance(record)` rebuilds only the garment meshes.
 - To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`) and a `fitProfile`. No code changes.
-- The base bodies are featureless mannequins. There are no sculpted faces; eyes and brows are simple meshes on the head bone.
+- Everyone but Kauê is a featureless mannequin. Eyes and brows are simple meshes on the head bone.
+- `shell` garments are cut from the wearer's own surface, straight along the edges of their bands. The mesh does not need edge loops there.
+
+## Realistic bodies
+
+One so far: Kauê. Yara and the residents are still mannequins.
+
+- Who has one: `REALISTIC` in `src/data/bodies.ts`, a map from person id to body id. It is not in the save, so old saves pick it up.
+- Files: `src/assets/models/real_masc.glb` (skeleton, near and far meshes, all 22 clips) and four textures in `src/assets/bodies/`. 1.89 MB inside the page.
+- Two materials: a solid sheet (skin, underlayer, eyes) and a cut-out sheet (hair, brows, lashes). So two draws, plus one for the shadow.
+- `src/view/realistic.ts` holds the materials. A mask in the packed map says which texels are skin, so a person's tone never stains the eyes or cloth.
+- `character.setNear(false)` shows the far version. The world does this past 16 m and goes back at 14 m.
+- Every realistic body has a cotton underlayer built into both meshes. There is no unclothed version and no switch for one. `undressed` cannot remove it. A test checks this. Keep it for any body added later.
+- A close-fitting leg garment lends the underlayer its colour, so the two read as one piece.
+- Positions are stored in 16 bits. `unpackBody` puts them back into metres before anything else reads them.
+- Compare: Dev panel, Body tab, "Realistic Kauê: On / Off".
+
+| | Mannequin | Kauê near | Kauê far |
+|---|---|---|---|
+| Triangles, body and hair | 14k | 30,832 | 9,246 |
+| Draws, before garments, without shadows | 2 | 2 | 2 |
+
+To add another body
+
+1. Add a variant to `tools/gen_bodies.py`, then follow "Make a body for the game" in tools/README.md.
+2. Add its id to `BodyId` and its measurements to `BODIES`. The tests print the measured values if they are wrong.
+3. Load it in `loadAssets`, and list the people who use it in `REALISTIC`.
 
 ## Body metrics contract
 
@@ -184,8 +212,8 @@ interface BodyMetrics { height; shoulderWidth; chestDepth; waistWidth; hipWidth;
 
 - All in metres except `headScale`. At 1, the head's mean diameter is 11% of the height.
 - How each one is measured is written beside it in the file. Heights are found from the hip joints, shoulder joints and head, never from the spine joints. Rigs disagree on where spine joints go.
-- `BODIES[variant].metrics` is the default set. The shipped values are the base meshes' own measurements, so by default a body is not reshaped at all.
-- `createCharacter(variant, { metrics })` overrides it for one person. A person's `appearance.scale` still multiplies the result.
+- `BODIES[body].metrics` is the default set. The shipped values are the base meshes' own measurements, so by default a body is not reshaped at all.
+- `createCharacter(variant, { body, metrics })` overrides it for one person. A person's `appearance.scale` still multiplies the result.
 - `reshapeBody` (`src/view/bodyShape.ts`) stretches the mesh and moves the joints together, then measures and corrects until it matches. Tests hold it to 2%.
 - Joint rotations never change, so every clip still plays. Only the hips' travel is scaled.
 - Metrics are not in the save. The save format is still v2.
@@ -215,6 +243,7 @@ fitProfile: { anchors: BoneName[], scales: Partial<BodyMetrics> }
 |---|---|---|
 | masc | 0, 0.1764, 0.1019 | -0.0163, 0, 0, 0.9999 |
 | fem | 0, 0.1714, 0.1125 | -0.0163, 0, 0, 0.9999 |
+| real_masc | 0, 0.0506, 0.1111 | 0.0336, 0, 0, 0.9994 |
 
 - It is worked out from the mesh, so it moves with `metrics`. `eyeLine` in `bodies.ts` sets its height for each base mesh.
 
@@ -242,7 +271,7 @@ Mixamo to ours. The full table, with fingers, is `tools/bone_map.json`. Prefixes
 
 ## Realism spike
 
-One generated body beside the current mannequin. A test stage, not part of the game. Nothing in the world uses it.
+The first test of a generated body, beside the mannequin. A test stage, not part of the game. Its findings led to realistic Kauê, above.
 
 - Open it: Dev panel, World tab, "Realism spike". The button shows only when the body files are available: under `npm run dev`, or in the page from `npm run build:spike`.
 - Code: `src/view/spike.ts` (stage and materials), `src/ui/SpikePanel.tsx` (buttons).
@@ -260,10 +289,10 @@ The walk clip is 0.07 MB.
 
 Rig mismatches, and what they mean
 
-- Existing clips do not play on this rig. Bone names match but resting angles do not: about 90 degrees at the collarbones, 45 to 90 in the arms, 30 to 40 at the hips. All 22 clips would need `tools/retarget.py`.
+- The mannequin's clips do not play on this rig. Bone names match but resting angles do not: about 90 degrees at the collarbones, 45 to 90 in the arms, 30 to 40 at the hips. All 22 have since been converted with `tools/retarget.py`.
 - MPFB fits the skeleton to each body, so a second body will rest at slightly different angles. Expect one clip set per body.
 - Spine joints sit lower and the head joint sits higher than on the mannequins. The retargeter and the garments both allow for this now.
-- Six materials means six draw calls a body. At 400 people that is about 6,400 calls with shadows, over the 4,000 limit. Skin, eyes, brows, lashes and hair would have to share one texture before a crowd could use it.
+- Six materials means six draw calls a body, too many for a crowd. `scripts/packBody.mjs` now merges them into two.
 
 ## Image manifest
 
@@ -305,21 +334,22 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## Budgets, as measured
 
-- Shipped build: 5.97 MB single file (limit 10 MB). The realism spike is not in it.
+- Shipped build: 7.87 MB single file (limit 10 MB). Realistic Kauê is 1.89 MB of it. The realism spike is not in it.
 - Draw calls: 25 to 149 in the views tested (limit 400). PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate: 59.4 fps over the 60-second capture on an iPhone, with the current mannequins. Not measured on a desktop graphics card. See PERF.md.
+- Frame rate: 59.4 fps over a 60-second capture on an iPhone, plaza only, before realistic Kauê. Not yet measured with him, on the pier, or on a desktop graphics card. See PERF.md.
 
 ## What was checked, and how
 
-- 75 unit tests pass. They cover body metrics, garment fit, the draw-call budget, the capture route, the generated body files, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 84 unit tests pass. They cover body metrics, garment fit, the realistic body and its clips, the draw-call budget, the capture route, the generated body files, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
 - Not checked: frame rate on a desktop graphics card, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
 
 ## Known gaps
 
-- No sculpted faces or facial animation.
+- Only Kauê has a sculpted face. Nobody has facial animation: his eyes do not blink and his mouth does not move.
+- Kauê's hair is one shell and looks like a cap up close.
 - Flora and buildings are procedural low-poly, not scanned assets. Only ground, thatch, bark and planks use PBR scans.
 - Residents do not use canoes.
 - Audio is synthesised; there is no music.

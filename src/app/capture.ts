@@ -1,11 +1,13 @@
 /* ================================================================== */
-/*  The 60-second performance capture. An autopilot plays a fixed      */
-/*  route through the busiest place in the world, using the same       */
-/*  InputIntents a player sends: walk, sprint, then enter a longhouse  */
-/*  and look around. Same seed, same hour, same route every time.      */
+/*  The performance capture. An autopilot plays a fixed route, using   */
+/*  the same InputIntents a player sends: walk the plaza, sprint it,   */
+/*  enter a longhouse, then turn on the spot in the middle of the      */
+/*  pier, the heaviest view in the world. Same seed, hour and route    */
+/*  every time. The first three legs have not changed since the first  */
+/*  phone capture, so results can be compared.                         */
 /* ================================================================== */
 
-import { BLUFF } from '../data/places';
+import { BLUFF, PORT } from '../data/places';
 import { angleDelta } from '../sim/math';
 import { findPath } from '../sim/nav';
 import { playerAgent } from '../sim/state';
@@ -21,17 +23,23 @@ const DOOR = 'maloca_2_door';
 /** Stick held about a third of the way: a stroll rather than a run. */
 const WALK_STICK = 0.42;
 
-export type SegmentId = 'walk' | 'sprint' | 'enter';
+export type SegmentId = 'walk' | 'sprint' | 'enter' | 'pier';
 
 export const SEGMENTS: ReadonlyArray<{ id: SegmentId; name: string; seconds: number }> = [
   { id: 'walk', name: 'Walk the plaza of Itá-Mirim', seconds: 20 },
   { id: 'sprint', name: 'Sprint the same loop', seconds: 20 },
   { id: 'enter', name: 'Enter a longhouse and look around', seconds: 20 },
+  { id: 'pier', name: 'Turn on the spot in the middle of the pier', seconds: 20 },
 ];
+
+/** Jumps the autopilot makes between legs. */
+const JUMPS: Partial<Record<SegmentId, { x: number; z: number }>> = { pier: { x: PORT.pierX, z: 187 } };
 
 export interface CaptureResult {
   kind: 'two-currents-perf-capture';
-  version: 1;
+  version: 2;
+  /** Whether people who have realistic bodies were shown with them. */
+  realistic: boolean;
   seed: number;
   device: DeviceInfo;
   heapMb: number | null;
@@ -49,6 +57,7 @@ export class Capture {
   private nextLoop = 1;
   private yaw = 0;
   private doorAsked = false;
+  private leg: SegmentId | null = null;
 
   /** Seconds since the first frame. */
   private elapsed(now: number): number {
@@ -65,6 +74,14 @@ export class Capture {
     return null;
   }
 
+  /** Where to put the player as a new leg begins, if that leg starts somewhere else. Answers once per leg. */
+  jump(now: number): { x: number; z: number } | null {
+    const next = this.segmentAt(now)?.id ?? null;
+    if (next === this.leg) return null;
+    this.leg = next;
+    return (next && JUMPS[next]) ?? null;
+  }
+
   record(sample: FrameSample): void {
     const segment = this.segmentAt(sample.at);
     if (segment) this.samples.get(segment.id)?.push(sample);
@@ -76,9 +93,9 @@ export class Capture {
     const player = playerAgent(state);
     if (!segment || !player) return IDLE_INTENT;
     const look = (): InputIntent['look'] => ({ yaw: this.yaw, pitch: 0.28 });
-    if (segment.id === 'enter') {
+    if (segment.id === 'enter' || segment.id === 'pier') {
       this.yaw += dt * 0.45;
-      if (this.doorAsked) return { ...IDLE_INTENT, look: look() };
+      if (this.doorAsked || segment.id === 'pier') return { ...IDLE_INTENT, look: look() };
       this.doorAsked = true;
       return { ...IDLE_INTENT, look: look(), affordance: { targetId: DOOR, affordanceId: 'enter' } };
     }
@@ -100,9 +117,9 @@ export class Capture {
     for (let i = 0; i + 1 < path.length; i += 2) this.waypoints.push({ x: path[i], z: path[i + 1] });
   }
 
-  result(device: DeviceInfo, heap: number | null): CaptureResult {
+  result(device: DeviceInfo, heap: number | null, realistic: boolean): CaptureResult {
     const segments = SEGMENTS.map((segment) => summarise(segment.name, this.samples.get(segment.id) ?? []));
     const all = SEGMENTS.flatMap((segment) => this.samples.get(segment.id) ?? []);
-    return { kind: 'two-currents-perf-capture', version: 1, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
+    return { kind: 'two-currents-perf-capture', version: 2, realistic, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
   }
 }

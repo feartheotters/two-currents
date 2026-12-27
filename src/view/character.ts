@@ -1,21 +1,23 @@
 /* ================================================================== */
 /*  Character factory. Every person in the world comes from            */
-/*  createCharacter(variant, opts): one of two rigged CC0 bases, a     */
-/*  skin tone, hair, a scale, and garments built as separate meshes    */
-/*  on their own layers. Proportions come from BodyMetrics.            */
+/*  createCharacter(variant, opts): a rigged CC0 base, a skin tone,    */
+/*  hair, a scale, and garments built as separate meshes on their own  */
+/*  layers. The base is a mannequin or a realistic body; the wardrobe, */
+/*  the animation states and the proportions work the same on both.    */
 /* ================================================================== */
 
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ANIMATIONS, DEFAULT_FADE } from '../data/animations';
-import { BODIES, headDiameter, METRIC_KEYS, type BodyMetrics } from '../data/bodies';
+import { BODIES, headDiameter, METRIC_KEYS, type BodyId, type BodyMetrics } from '../data/bodies';
 import type { BodyBand, GarmentDef } from '../data/garments';
 import { resolveAppearance } from '../sim/appearance';
 import type { AnimKey, AppearanceRecord, LayerId, Variant } from '../sim/types';
-import type { Assets } from './assets';
-import { jointNamed, measureBody, readJoints, reshapeBody, sliceAt, type Joint } from './bodyShape';
+import type { Assets, RealisticParts } from './assets';
+import { jointNamed, measureBody, readJoints, reshapeBody, sliceAt, type Joint, type Slice } from './bodyShape';
 import { merge, tint } from './geo';
+import { realisticLook } from './realistic';
 
 /* ----------------------------- Templates --------------------------- */
 
@@ -32,6 +34,8 @@ export interface BodyTemplate {
   /** Where the face looks out: the point `anchor_face` sits on. */
   face: THREE.Vector3;
   shared: Map<string, THREE.BufferGeometry>;
+  /** Realistic bodies only: their own hair, and the lighter pair drawn from a distance. */
+  realistic: { hair: THREE.BufferGeometry; crowdBody: THREE.BufferGeometry; crowdHair: THREE.BufferGeometry } | null;
 }
 
 const MAX_TEMPLATES = 12;
@@ -73,33 +77,48 @@ function headBounds(geometry: THREE.BufferGeometry, metrics: BodyMetrics, eyeY: 
  */
 export function buildTemplate(root: THREE.Object3D, asked: BodyMetrics | null, eyeLine: number, isBody: (mesh: THREE.SkinnedMesh) => boolean = () => true): BodyTemplate {
   root.updateMatrixWorld(true);
-  const meshes = skinnedMeshes(root).filter(isBody);
-  const base = BufferGeometryUtils.mergeVertices(BufferGeometryUtils.mergeGeometries(meshes.map((mesh) => mesh.geometry)), 1e-4);
-  base.computeVertexNormals();
+  const all = skinnedMeshes(root);
+  const packed = PACKED_PARTS.map((name) => all.find((mesh) => mesh.name === name)?.geometry).filter((part) => part !== undefined);
+  const realistic = packed.length === PACKED_PARTS.length;
+  const meshes = all.filter(isBody);
+  const base = realistic ? packed[0] : weld(meshes);
   const bind = readJoints(meshes[0].skeleton.bones);
   const metrics = asked ?? measureBody(base, bind);
-  const { geometry, joints, heightRatio } = reshapeBody(base, bind, metrics);
+  const { geometry, alongside, joints, heightRatio } = reshapeBody(base, bind, metrics, packed.slice(1));
   geometry.boundingSphere = bodySphere(metrics);
   const headJoint = jointNamed(joints, 'Head').position;
   const eyeY = THREE.MathUtils.lerp(headJoint.y, metrics.height, eyeLine);
   const face = new THREE.Vector3(0, eyeY, sliceAt(geometry, eyeY)?.maxZ ?? headJoint.z);
-  return { geometry, metrics, joints, heightRatio, head: headBounds(geometry, metrics, eyeY), face, shared: new Map() };
+  const [hair, crowdBody, crowdHair] = alongside;
+  alongside.forEach((part) => (part.boundingSphere = bodySphere(metrics)));
+  return { geometry, metrics, joints, heightRatio, head: headBounds(geometry, metrics, eyeY), face, shared: new Map(), realistic: realistic ? { hair, crowdBody, crowdHair } : null };
+}
+
+/** Mesh names in a file from scripts/packBody.mjs. */
+const PACKED_PARTS = ['full_body', 'full_hair', 'crowd_body', 'crowd_hair'];
+
+/** Joins a mannequin's pieces into one smooth surface. */
+function weld(meshes: THREE.SkinnedMesh[]): THREE.BufferGeometry {
+  const welded = BufferGeometryUtils.mergeVertices(BufferGeometryUtils.mergeGeometries(meshes.map((mesh) => mesh.geometry)), 1e-4);
+  welded.computeVertexNormals();
+  return welded;
 }
 
 function bodySphere(metrics: BodyMetrics): THREE.Sphere {
   return new THREE.Sphere(new THREE.Vector3(0, metrics.height * 0.52, 0), metrics.height * 0.74);
 }
 
-function templateFor(variant: Variant, metrics: BodyMetrics): BodyTemplate {
+function templateFor(body: BodyId, metrics: BodyMetrics): BodyTemplate {
   if (!assets) throw new Error('initCharacterFactory must be called before createCharacter');
-  const key = `${variant}|${METRIC_KEYS.map((name) => metrics[name].toFixed(4)).join('|')}`;
+  const key = `${body}|${METRIC_KEYS.map((name) => metrics[name].toFixed(4)).join('|')}`;
   let template = templates.get(key);
   if (!template) {
-    template = buildTemplate(assets.bodies[variant].scene, metrics, BODIES[variant].eyeLine);
+    template = buildTemplate(assets.bodies[body].scene, metrics, BODIES[body].eyeLine);
     // Dragging a slider makes many short-lived bodies. Keep the recent ones only.
     if (templates.size >= MAX_TEMPLATES) {
       const [oldest, stale] = templates.entries().next().value as [string, BodyTemplate];
       stale.geometry.dispose();
+      if (stale.realistic) Object.values(stale.realistic).forEach((geometry) => geometry.dispose());
       stale.shared.forEach((geometry) => geometry.dispose());
       templates.delete(oldest);
     }
@@ -124,15 +143,18 @@ function sharedGeometry(template: BodyTemplate, key: string, build: () => THREE.
 
 const NEXT_JOINT: Record<string, string> = { upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' };
 
-/** Is this bind-pose point of the body inside a garment's band? */
-function bandTest(band: BodyBand, garment: GarmentDef, template: BodyTemplate): (point: THREE.Vector3) => boolean {
+/**
+ * How far a bind-pose point is inside a garment's band, in metres. Negative is outside.
+ * Zero is the band's edge, which is where the cloth is cut.
+ */
+function bandDepth(band: BodyBand, garment: GarmentDef, template: BodyTemplate): (point: THREE.Vector3) => number {
   const { metrics, joints } = template;
   if (!('bone' in band)) {
     const origin = jointNamed(joints, garment.fitProfile.anchors[0]).position.y;
     const low = origin + band.from * metrics.height;
     const high = origin + band.to * metrics.height;
     const outer = band.outer * metrics.shoulderWidth;
-    return (point) => point.y >= low && point.y <= high && Math.abs(point.x) <= outer;
+    return (point) => Math.min(point.y - low, high - point.y, outer - Math.abs(point.x));
   }
   const start = jointNamed(joints, band.bone).position;
   const side = band.bone.slice(-2);
@@ -142,14 +164,15 @@ function bandTest(band: BodyBand, garment: GarmentDef, template: BodyTemplate): 
   const reach = metrics.limbGirth * 0.24;
   const offset = new THREE.Vector3();
   return (point) => {
-    if (point.x * start.x <= 0) return false;
+    if (point.x * start.x <= 0) return -1;
     offset.copy(point).sub(start);
     const along = offset.dot(axis);
-    return along >= band.from * length && along <= band.to * length && offset.addScaledVector(axis, -along).length() <= reach;
+    if (offset.addScaledVector(axis, -along).length() > reach) return -1;
+    return Math.min(along - band.from * length, band.to * length - along);
   };
 }
 
-/** A second skin: the body triangles inside the garment's bands, pushed out along their normals. */
+/** A second skin: the body's surface inside the garment's bands, cut cleanly at their edges and pushed out along its normals. */
 function shellGeometry(garment: GarmentDef, bands: BodyBand[], template: BodyTemplate): THREE.BufferGeometry {
   const body = template.geometry;
   const position = body.attributes.position as THREE.BufferAttribute;
@@ -158,34 +181,46 @@ function shellGeometry(garment: GarmentDef, bands: BodyBand[], template: BodyTem
   const skinWeight = body.attributes.skinWeight as THREE.BufferAttribute;
   const index = body.index as THREE.BufferAttribute;
   const thickness = (garment.fitProfile.scales.height ?? 0) * template.metrics.height;
-  const tests = bands.map((band) => bandTest(band, garment, template));
+  const tests = bands.map((band) => bandDepth(band, garment, template));
   const point = new THREE.Vector3();
-  const inside = new Uint8Array(position.count);
+  const depth = new Float32Array(position.count);
   for (let i = 0; i < position.count; i += 1) {
     point.fromBufferAttribute(position, i);
-    inside[i] = tests.some((test) => test(point)) ? 1 : 0;
+    depth[i] = Math.max(...tests.map((test) => test(point)));
   }
-  const remap = new Map<number, number>();
   const positions: number[] = [];
   const joints: number[] = [];
   const weights: number[] = [];
   const indices: number[] = [];
-  const mapped = (i: number): number => {
-    let at = remap.get(i);
+  const made = new Map<string, number>();
+  const mix = (attribute: THREE.BufferAttribute, i: number, j: number, k: number, t: number) => attribute.getComponent(i, k) * (1 - t) + attribute.getComponent(j, k) * t;
+  /** A point `t` of the way from vertex i to vertex j. It follows the bones of i, the one inside. */
+  const place = (i: number, j: number, t: number): number => {
+    const key = t === 0 ? `${i}` : `${i}>${j}`;
+    let at = made.get(key);
     if (at === undefined) {
-      at = remap.size;
-      remap.set(i, at);
-      positions.push(position.getX(i) + normal.getX(i) * thickness, position.getY(i) + normal.getY(i) * thickness, position.getZ(i) + normal.getZ(i) * thickness);
-      joints.push(skinIndex.getX(i), skinIndex.getY(i), skinIndex.getZ(i), skinIndex.getW(i));
-      weights.push(skinWeight.getX(i), skinWeight.getY(i), skinWeight.getZ(i), skinWeight.getW(i));
+      at = positions.length / 3;
+      made.set(key, at);
+      for (let k = 0; k < 3; k += 1) positions.push(mix(position, i, j, k, t) + mix(normal, i, j, k, t) * thickness);
+      for (let k = 0; k < 4; k += 1) {
+        joints.push(skinIndex.getComponent(i, k));
+        weights.push(skinWeight.getComponent(i, k));
+      }
     }
     return at;
   };
   for (let t = 0; t < index.count; t += 3) {
-    const a = index.getX(t);
-    const b = index.getX(t + 1);
-    const c = index.getX(t + 2);
-    if (inside[a] && inside[b] && inside[c]) indices.push(mapped(a), mapped(b), mapped(c));
+    const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+    const outline: number[] = [];
+    corners.forEach((from, c) => {
+      const to = corners[(c + 1) % 3];
+      const crosses = depth[from] >= 0 !== depth[to] >= 0;
+      // The far side of a limb band is marked -1: a wall, not an edge to cut along.
+      const cut = crosses ? THREE.MathUtils.clamp(depth[from] / (depth[from] - depth[to]), 0, 1) : 0;
+      if (depth[from] >= 0) outline.push(place(from, from, 0));
+      if (crosses) outline.push(depth[from] >= 0 ? place(from, to, cut) : place(to, from, 1 - cut));
+    });
+    for (let k = 1; k + 1 < outline.length; k += 1) indices.push(outline[0], outline[k], outline[k + 1]);
   }
   return skinnedGeometry(positions, joints, weights, indices, template.metrics);
 }
@@ -285,6 +320,13 @@ function ringGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], {
   return merge(parts);
 }
 
+function headOutline(template: BodyTemplate, y: number): Slice | null {
+  const head = sliceAt(template.geometry, y);
+  const hair = template.realistic ? sliceAt(template.realistic.hair, y) : null;
+  if (!head || !hair) return head;
+  return { minX: Math.min(head.minX, hair.minX), maxX: Math.max(head.maxX, hair.maxX), minZ: Math.min(head.minZ, hair.minZ), maxZ: Math.max(head.maxZ, hair.maxZ) };
+}
+
 /** Rings round bones: headbands and armbands. A ring's axis runs along the bone. */
 function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'rings' }>, template: BodyTemplate, find: BoneLookup): THREE.Object3D[] {
   const { scales, anchors } = garment.fitProfile;
@@ -300,12 +342,11 @@ function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { k
     const axis = next ? jointNamed(joints, next + name.slice(-2)).position.clone().sub(start) : new THREE.Vector3(0, metrics.height - template.face.y, 0);
     const ring = new THREE.Mesh(geometry, TRIM_MATERIAL);
     const at = start.clone().addScaledVector(axis, shape.lift);
-    // Heads are longer than they are wide, so a headband takes the outline of the head at its height.
-    const outline = next ? null : sliceAt(template.geometry, at.y);
+    // A headband takes the outline of the head, and of any hair, at its own height.
+    const outline = next ? null : headOutline(template, at.y);
     if (outline) {
-      const wide = outline.maxX - outline.minX;
-      const deep = outline.maxZ - outline.minZ;
-      ring.scale.set((2 * wide) / (wide + deep), 1, (2 * deep) / (wide + deep));
+      const ease = (2 * (scales.headScale ?? 0.5)) / (2 * radius);
+      ring.scale.set((outline.maxX - outline.minX) * ease, 1, (outline.maxZ - outline.minZ) * ease);
       at.z = (outline.minZ + outline.maxZ) / 2;
     }
     attachToBone(bone, ring, at, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize()));
@@ -314,22 +355,57 @@ function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { k
   return made;
 }
 
+/** How far the body's surface is from a point inside it, in one level direction. */
+function surfaceDistance(body: THREE.BufferGeometry, from: THREE.Vector3, direction: THREE.Vector3, limit: number): number {
+  const position = body.attributes.position as THREE.BufferAttribute;
+  const index = body.index as THREE.BufferAttribute;
+  const ray = new THREE.Ray(from, direction);
+  const [a, b, c, hit] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  let nearest = limit;
+  for (let t = 0; t < index.count; t += 3) {
+    a.fromBufferAttribute(position, index.getX(t));
+    if (Math.abs(a.y - from.y) > limit) continue;
+    b.fromBufferAttribute(position, index.getX(t + 1));
+    c.fromBufferAttribute(position, index.getX(t + 2));
+    if (ray.intersectTriangle(a, b, c, false, hit)) nearest = Math.min(nearest, hit.distanceTo(from));
+  }
+  return nearest;
+}
+
+/** A cord that lies on the skin: high at the nape, low at the throat. Points are relative to `centre`. */
+function drapedCord(template: BodyTemplate, centre: THREE.Vector3, radius: number): THREE.Vector3[] {
+  const points: THREE.Vector3[] = [];
+  const direction = new THREE.Vector3();
+  const from = new THREE.Vector3();
+  for (let i = 0; i < 28; i += 1) {
+    const angle = (i / 28) * Math.PI * 2; // 0 is the front
+    const rise = ((1 - Math.cos(angle)) / 2) ** 0.55;
+    from.set(centre.x, centre.y + radius * (-0.5 + 1.15 * rise), centre.z);
+    direction.set(Math.sin(angle), 0, Math.cos(angle));
+    const out = surfaceDistance(template.geometry, from, direction, radius * 1.5) + radius * 0.04;
+    points.push(direction.clone().multiplyScalar(out).add(from).sub(centre));
+  }
+  return points;
+}
+
 function buildPendant(garment: GarmentDef, stone: string, template: BodyTemplate, find: BoneLookup): THREE.Object3D[] {
   const [shoulder, chestName] = garment.fitProfile.anchors;
   const chest = find(chestName);
   if (!chest) return [];
   const { metrics, joints } = template;
   const radius = (garment.fitProfile.scales.height ?? 0) * metrics.height;
-  const throat = new THREE.Vector3(0, jointNamed(joints, shoulder).position.y + radius * 1.27, radius * 0.37);
-  const front = sliceAt(template.geometry, throat.y - radius * 0.7, (x) => Math.abs(x) < radius * 0.5)?.maxZ ?? radius;
-  const geometry = sharedGeometry(template, garment.id, () =>
-    merge([
-      tint(new THREE.TorusGeometry(radius, radius * 0.055, 5, 22).rotateX(Math.PI / 2 - 0.55).translate(0, radius * 0.24, radius * -0.43), garment.color),
-      tint(new THREE.DodecahedronGeometry(radius * 0.256, 0).scale(1, 1.25, 0.6).translate(0, radius * -0.55, front - throat.z + radius * 0.1), stone),
-    ]),
-  );
+  const y = jointNamed(joints, shoulder).position.y + radius * 1.27;
+  const neck = sliceAt(template.geometry, y + radius * 0.6, (x) => Math.abs(x) < radius);
+  const centre = new THREE.Vector3(0, y, neck ? (neck.minZ + neck.maxZ) / 2 : 0);
+  const geometry = sharedGeometry(template, garment.id, () => {
+    const cord = drapedCord(template, centre, radius);
+    return merge([
+      tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cord, true), 56, radius * 0.045, 5, true), garment.color),
+      tint(new THREE.DodecahedronGeometry(radius * 0.23, 0).scale(1, 1.25, 0.6).translate(cord[0].x, cord[0].y - radius * 0.2, cord[0].z + radius * 0.1), stone),
+    ]);
+  });
   const pendant = new THREE.Mesh(geometry, TRIM_MATERIAL);
-  attachToBone(chest, pendant, throat);
+  attachToBone(chest, pendant, centre);
   return [pendant];
 }
 
@@ -341,8 +417,11 @@ function buildSoles(garment: GarmentDef, template: BodyTemplate, find: BoneLooku
     const foot = find(name);
     if (!foot) continue;
     const at = jointNamed(template.joints, name).position;
+    // Along the foot, which may point outward in the bind pose.
+    const along = jointNamed(template.joints, `ball${name.slice(-2)}`).position.clone().sub(at).setY(0).normalize();
     const sole = new THREE.Mesh(geometry, garmentMaterial(garment));
-    attachToBone(foot, sole, new THREE.Vector3(at.x, length * 0.03, at.z + length * 0.315));
+    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), along);
+    attachToBone(foot, sole, new THREE.Vector3(at.x, length * 0.03, at.z).addScaledVector(along, length * 0.315), turn);
     made.push(sole);
   }
   return made;
@@ -433,7 +512,7 @@ const resizedClips = new Map<string, THREE.AnimationClip>();
 /** Clips only move the hips; every other track is a rotation. So a taller body needs just that one track scaled. */
 function clipForHeight(clip: THREE.AnimationClip, ratio: number): THREE.AnimationClip {
   if (Math.abs(ratio - 1) < 1e-4) return clip;
-  const key = `${clip.name}|${ratio.toFixed(3)}`;
+  const key = `${clip.uuid}|${ratio.toFixed(3)}`;
   let resized = resizedClips.get(key);
   if (!resized) {
     resized = clip.clone();
@@ -488,19 +567,51 @@ class Animator {
   }
 }
 
+/* -------------------------------- Skin ----------------------------- */
+
+interface Skin {
+  setColours(skin: string, hair: string, underlayer: string | null): void;
+  setNear(near: boolean): void;
+  dispose(): void;
+}
+
+function mannequinSkin(template: BodyTemplate, addSkinned: Wearer['addSkinned']): Skin {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0 });
+  addSkinned(template.geometry, material, true);
+  return { setColours: (skin) => void material.color.set(skin), setNear: () => undefined, dispose: () => material.dispose() };
+}
+
+function realisticSkin(parts: RealisticParts, template: BodyTemplate, addSkinned: Wearer['addSkinned']): Skin {
+  const { realistic, geometry } = template;
+  if (!realistic) throw new Error('Not a realistic body');
+  const look = realisticLook(parts);
+  // Hair is cut-out cards. The head under it already casts the shadow.
+  const near = [addSkinned(geometry, look.body, true), addSkinned(realistic.hair, look.hair, false)];
+  const far = [addSkinned(realistic.crowdBody, look.body, true), addSkinned(realistic.crowdHair, look.hair, false)];
+  const setNear = (isNear: boolean): void => {
+    near.forEach((mesh) => (mesh.visible = isNear));
+    far.forEach((mesh) => (mesh.visible = !isNear));
+  };
+  setNear(true);
+  return { setColours: look.setColours, setNear, dispose: look.dispose };
+}
+
 /* ------------------------------ Factory ---------------------------- */
 
 export interface CharacterOptions {
   /** Agent id. Body traits (skin, hair, scale) are looked up from it. */
   id: string;
   appearance: AppearanceRecord;
-  /** Body proportions. Defaults to the variant's set in data/bodies.ts. */
+  /** Which base mesh to use. Defaults to the variant's mannequin; the world asks bodyFor(). */
+  body?: BodyId;
+  /** Body proportions. Defaults to the body's set in data/bodies.ts. */
   metrics?: BodyMetrics;
 }
 
 export interface Character {
   root: THREE.Group;
   variant: Variant;
+  body: BodyId;
   /** The head bone, for speech bubbles and camera framing. */
   head: THREE.Object3D;
   /** `anchor_face`: a bone on the front of the face for face pieces to hang from. */
@@ -512,23 +623,26 @@ export interface Character {
   update(dt: number): void;
   /** Rebuilds garments to match an appearance record. */
   applyAppearance(appearance: AppearanceRecord): void;
+  /** Realistic bodies: full detail up close, the crowd version from afar. Mannequins ignore it. */
+  setNear(near: boolean): void;
   dispose(): void;
 }
 
-/** Builds a character from one of the two bases. Every person in the world comes from here. */
+/** Builds a character. Every person in the world comes from here. */
 export function createCharacter(variant: Variant, opts: CharacterOptions): Character {
   if (!assets) throw new Error('initCharacterFactory must be called before createCharacter');
-  const metrics = opts.metrics ?? BODIES[variant].metrics;
-  const template = templateFor(variant, metrics);
+  const body = opts.body ?? variant;
+  const base = assets.bodies[body];
+  const metrics = opts.metrics ?? BODIES[body].metrics;
+  const template = templateFor(body, metrics);
   const root = new THREE.Group();
-  const rig = SkeletonUtils.clone(assets.bodies[variant].scene);
+  const rig = SkeletonUtils.clone(base.scene);
   root.add(rig);
   const originals = skinnedMeshes(rig);
   const bindMatrix = originals[0].bindMatrix.clone();
   const holder = originals[0].parent ?? rig;
   originals.forEach((mesh) => mesh.removeFromParent());
   const skeleton = fitSkeleton(originals[0].skeleton.bones, template);
-  const skinMaterial = new THREE.MeshStandardMaterial({ color: opts.appearance.skin, roughness: 0.68, metalness: 0 });
 
   const addSkinned = (geometry: THREE.BufferGeometry, material: THREE.Material, castShadow: boolean): THREE.SkinnedMesh => {
     const mesh = new THREE.SkinnedMesh(geometry, material);
@@ -539,7 +653,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     holder.add(mesh);
     return mesh;
   };
-  addSkinned(template.geometry, skinMaterial, true);
+  const skin = base.realistic && template.realistic ? realisticSkin(base.realistic, template, addSkinned) : mannequinSkin(template, addSkinned);
 
   const find = (name: string) => skeleton.bones.find((bone) => bone.name === name);
   const head = find('Head') ?? rig;
@@ -553,8 +667,10 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     hair?.removeFromParent();
     const resolved = resolveAppearance(opts.id, { layers: appearance.layers, undressed: appearance.undressed });
     for (const garment of resolved.pieces) garments.set(garment.layer, dressIn(garment, { template, find, addSkinned }));
-    hair = buildHair(appearance.hairStyle, appearance.hair, template, head);
-    skinMaterial.color.set(appearance.skin);
+    hair = template.realistic ? null : buildHair(appearance.hairStyle, appearance.hair, template, head);
+    // A close-fitting leg garment takes over the underlayer's colour, so the two read as one piece.
+    const fitted = resolved.pieces.find((piece) => piece.layer === 'legs' && piece.shape.kind === 'shell');
+    skin.setColours(appearance.skin, appearance.hair, fitted?.color ?? null);
   };
 
   const applyAppearance = (appearance: AppearanceRecord): void => {
@@ -575,11 +691,12 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
   };
   applyAppearance(opts.appearance);
 
-  const animator = new Animator(rig, assets.clips, template.heightRatio);
+  const animator = new Animator(rig, base.clips, template.heightRatio);
   animator.set('idle');
   return {
     root,
     variant,
+    body,
     head,
     faceAnchor,
     metrics,
@@ -587,9 +704,10 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     setAnim: (key, speed) => animator.set(key, speed),
     update: (dt) => animator.update(dt),
     applyAppearance,
+    setNear: skin.setNear,
     dispose: () => {
       root.removeFromParent();
-      skinMaterial.dispose();
+      skin.dispose();
     },
   };
 }

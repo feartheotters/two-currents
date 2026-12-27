@@ -7,7 +7,8 @@
 - Device: iPhone. The browser reports only "Apple GPU" and 4 cores, so the exact model is not known.
 - Browser: the Claude app's built-in viewer (WebKit)
 - Screen: 440 x 806 at 3x. The game draws at 1.5x on phones, by design.
-- Bodies: the current mannequins, not the realism spike
+- Bodies: mannequins only. Realistic Kauê was not in the game yet.
+- Capture version 1: 60 seconds, plaza only
 
 | Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
 |---|---|---|---|---|---|---|
@@ -24,6 +25,20 @@ What this does not show
 - At most 6 people were in view, all of them mannequins.
 - The route is the plaza. The middle of the pier is heavier: up to 149 draw calls and 911k triangles. It has not been measured on a phone.
 
+### Phone, with realistic Kauê and the pier: UNMEASURED
+
+Waiting for a capture on the same phone. The first three legs are the same route as above, so they can be compared line by line.
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Sprint the same loop | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Enter a longhouse and look around | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Turn on the spot in the middle of the pier | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Whole capture | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+
+The gate for the next step: 60 fps held on all four legs. If it is not held, no more bodies are converted.
+
 ### Desktop: UNMEASURED
 
 Device and browser: UNMEASURED
@@ -39,8 +54,10 @@ Device and browser: UNMEASURED
 
 1. Open the game and start a journey.
 2. Menu, then Dev, then the Performance tab.
-3. Press "Run 60-second capture". It plays by itself for one minute, then puts you back. Your save is not touched.
-4. Press Copy. The text has every number above, plus the browser and graphics chip.
+3. Press "Run 80-second capture". It plays by itself for 80 seconds, then puts you back. Your save is not touched.
+4. Press Copy. The text has every number above, plus the browser, the graphics chip, and whether Kauê was realistic.
+
+To compare with the mannequin, turn off "Realistic Kauê" in the Body tab and run it again.
 
 On a computer: `npm run perf` opens the dev server with the overlay on. The console has `await window.__PERF__.capture()`.
 
@@ -70,6 +87,20 @@ These frame times say nothing about a real phone or PC. They are here to compare
 | Enter a longhouse and look around | 350 | 467 | 3.8 / 5.6 | 39 (86) | 436k (595k) | 17 (1) |
 | Whole capture | 367 | 467 | 3.8 / 6.9 | 54 (86) | 496k (595k) | 17 (3) |
 
+### Realistic Kauê against the mannequin, 390 x 844
+
+Same build, same four-leg route, run back to back.
+
+| Scene | Frame p50 ms, realistic / mannequin | Draw calls, median (max), realistic | Draw calls, mannequin | Triangles, median, realistic | Triangles, mannequin |
+|---|---|---|---|---|---|
+| Walk the plaza | 417 / 417 | 66 (75) | 66 (74) | 550k | 533k |
+| Sprint the same loop | 317 / 317 | 49 (64) | 50 (64) | 514k | 497k |
+| Enter a longhouse | 367 / 350 | 42 (75) | 44 (75) | 462k | 449k |
+| Turn on the pier | 400 / 433 | 59 (76) | 60 (78) | 425k | 408k |
+| Whole capture | 417 / 400 | 60 (76) | 61 (78) | 514k | 497k |
+
+He costs about 17k triangles more and the same number of draw calls. The frame times differ by less than the run-to-run noise.
+
 ### Realism spike stage, 1280 x 720
 
 | Scene | Frame p50 ms | Frame p95 ms | Draw calls with shadows | Triangles with shadows |
@@ -79,10 +110,10 @@ These frame times say nothing about a real phone or PC. They are here to compare
 
 ## What the numbers say
 
-- The current game holds 60 fps on the phone tested, on the plaza route.
+- The game with mannequins holds 60 fps on the phone tested, on the plaza route. With realistic Kauê it is not measured there yet.
 - Our own code takes about 4 ms of the 16.7 ms a frame allows on that phone, and about 5 ms on the 2-core test machine. If a device struggles, look at the drawing first.
 - The heaviest views found are from the middle of the pier: up to 149 draw calls looking one way, and 911k triangles looking another. That came from a sweep of ten places in six directions.
-- The scripted capture uses the plaza of Itá-Mirim. The brief asked for the densest "downtown" view and a building to enter. The plaza is the closest match with both.
+- The scripted capture uses the plaza of Itá-Mirim. The brief asked for the densest "downtown" view and a building to enter. The plaza is the closest match with both. A fourth leg turns on the spot in the middle of the pier, the heaviest place found.
 
 ## Correction
 

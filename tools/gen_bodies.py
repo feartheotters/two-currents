@@ -19,20 +19,25 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 from blender_common import BODIES_DIR, MPFB_VERSION, RENAME, check_blender, empty_scene, export_glb, parse, select_only, triangles  # noqa: E402
 
+YOUNG_MAN = {
+    "height_m": 1.75,
+    # MPFB macro sliders, 0 to 1. Age 0.5 is a 25-year-old adult.
+    "macro": {"gender": 1.0, "age": 0.5, "muscle": 0.78, "weight": 0.42, "proportions": 0.72, "height": 0.5, "cupsize": 0.5, "firmness": 0.5,
+              "race": {"asian": 0.6, "caucasian": 0.1, "african": 0.3}},
+    "skin": "skins/young_asian_male/young_asian_male.mhmat",
+    "parts": [
+        ("Eyes", "eyes/low-poly/low-poly.mhclo"),
+        ("Eyebrows", "eyebrows/eyebrow001/eyebrow001.mhclo"),
+        ("Eyelashes", "eyelashes/eyelashes02/eyelashes02.mhclo"),
+        ("Hair", "hair/short02/short02.mhclo"),
+    ],
+}
+
 VARIANTS = {
-    "spike_male": {
-        "height_m": 1.75,
-        # MPFB macro sliders, 0 to 1. Age 0.5 is a 25-year-old adult.
-        "macro": {"gender": 1.0, "age": 0.5, "muscle": 0.78, "weight": 0.42, "proportions": 0.72, "height": 0.5, "cupsize": 0.5, "firmness": 0.5,
-                  "race": {"asian": 0.6, "caucasian": 0.1, "african": 0.3}},
-        "skin": "skins/young_asian_male/young_asian_male.mhmat",
-        "parts": [
-            ("Eyes", "eyes/low-poly/low-poly.mhclo"),
-            ("Eyebrows", "eyebrows/eyebrow001/eyebrow001.mhclo"),
-            ("Eyelashes", "eyelashes/eyelashes02/eyelashes02.mhclo"),
-            ("Hair", "hair/short02/short02.mhclo"),
-        ],
-    },
+    # The comparison stage's body.
+    "spike_male": YOUNG_MAN,
+    # The game's realistic masculine body. Kaue uses it.
+    "real_masc": YOUNG_MAN,
 }
 
 SKIN_SIZE = 2048

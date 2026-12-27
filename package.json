@@ -7,6 +7,7 @@
     "dev": "vite",
     "perf": "vite --open \"/?perf=1\"",
     "assets": "node scripts/buildAssets.mjs",
+    "bodies": "node scripts/packBody.mjs real_masc",
     "placeholders": "vite-node scripts/generatePlaceholders.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

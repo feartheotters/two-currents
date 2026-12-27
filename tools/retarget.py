@@ -3,6 +3,10 @@ Retargets one animation clip onto a generated body and writes it as a clip-only 
 
     blender --background --python tools/retarget.py -- --source walk.fbx --body spike_male --name walk
 
+Several clips from one library at once, into one file:
+
+    ... -- --source library.glb --clips Idle_Loop,Walk_Loop --body real_masc --dir build/bodies --name clips_a --keep-travel
+
 --source takes a Mixamo FBX (download it "With Skin", 30 fps: without the skin the file may not
 hold a true rest pose, and this script will refuse it), or a GLB whose bones are in
 tools/bone_map.json. --clip picks one clip when the file has several.
@@ -37,10 +41,11 @@ SPINE = ["pelvis", "spine_01", "spine_02", "spine_03"]
 
 def arguments(parser):
     parser.add_argument("--source", required=True)
-    parser.add_argument("--clip", default=None)
+    parser.add_argument("--clip", default=None, help="one clip by name; the output clip is called --name")
+    parser.add_argument("--clips", default=None, help="comma-separated clips; each keeps its own name")
     parser.add_argument("--body", default="spike_male")
     parser.add_argument("--name", default="walk")
-    parser.add_argument("--out", default=BODIES_DIR)
+    parser.add_argument("--dir", default=BODIES_DIR, help="folder with the body, and where the result goes")
     parser.add_argument("--keep-travel", action="store_true", help="keep forward travel instead of walking on the spot")
 
 
@@ -166,7 +171,7 @@ def blend(turns):
 
 def pick_action(source, wanted):
     if wanted:
-        action = next((a for a in bpy.data.actions if a.name == wanted or a.name.startswith(wanted)), None)
+        action = next((a for a in bpy.data.actions if a.name == wanted), None) or next((a for a in bpy.data.actions if a.name.startswith(wanted)), None)
         if not action:
             raise SystemExit(f"No clip called {wanted}. Found: {', '.join(a.name for a in bpy.data.actions)}")
         source.animation_data_create()
@@ -180,79 +185,104 @@ def pick_action(source, wanted):
     return source.animation_data.action
 
 
-def main():
-    args = parse(arguments)
-    check_blender()
-    empty_scene()
-    scene = bpy.context.scene
-    scene.render.fps = FPS
-
-    source, _ = import_armature(os.path.abspath(args.source))
-    action = pick_action(source, args.clip)
+def read_frames(source, pairs, action):
+    """World rotation of every mapped bone, and hip travel from rest, for each frame."""
     first, last = (int(round(edge)) for edge in action.frame_range)
-    target, parts = import_armature(os.path.join(BODIES_DIR, f"{args.body}.glb"))
-    pairs = bone_pairs(source)
-    check_rest_pose(source, pairs)
-
-    source_rest = {name: rotation_of(rest(source, source_name)) for name, source_name in pairs.items()}
-    target_rest = {bone.name: rotation_of(target.matrix_world @ bone.matrix_local) for bone in target.data.bones}
-
-    align = align_rests(source, target, pairs)
-    spine_shares = share_spine(source, target, pairs)
-
-    hips_ratio = joint(target, "thigh_l").z / joint(source, pairs["thigh_l"]).z
-    source_hips_rest = joint(source, pairs["pelvis"])
-
-    # Read the whole source clip before writing anything.
+    hips_rest = joint(source, pairs["pelvis"])
     frames = []
     for frame in range(first, last + 1):
-        scene.frame_set(frame)
+        bpy.context.scene.frame_set(frame)
         world = {name: source.matrix_world @ source.pose.bones[source_name].matrix for name, source_name in pairs.items()}
-        frames.append(({name: rotation_of(matrix) for name, matrix in world.items()}, world["pelvis"].translation - source_hips_rest))
-    drift = Vector((frames[-1][1].x - frames[0][1].x, frames[-1][1].y - frames[0][1].y, 0))
-    if args.keep_travel:
-        drift = Vector((0, 0, 0))
+        frames.append(({name: rotation_of(matrix) for name, matrix in world.items()}, world["pelvis"].translation - hips_rest))
+    return frames
 
-    clip = bpy.data.actions.new(args.name)
-    target.animation_data_create()
-    target.animation_data.action = clip
-    for bone in target.pose.bones:
-        bone.rotation_mode = "QUATERNION"
-    order = [bone.name for bone in target.data.bones]  # parents come first
-    previous = {}
-    for index, (turned, hips) in enumerate(frames):
+
+class Retargeter:
+    def __init__(self, source, target, pairs):
+        self.target = target
+        self.pairs = pairs
+        self.source_rest = {name: rotation_of(rest(source, source_name)) for name, source_name in pairs.items()}
+        self.target_rest = {bone.name: rotation_of(target.matrix_world @ bone.matrix_local) for bone in target.data.bones}
+        self.align = align_rests(source, target, pairs)
+        self.spine_shares = share_spine(source, target, pairs)
+        self.hips_ratio = joint(target, "thigh_l").z / joint(source, pairs["thigh_l"]).z
+        for bone in target.pose.bones:
+            bone.rotation_mode = "QUATERNION"
+
+    def write(self, name, frames, keep_travel):
+        """Keys one clip onto the target. Returns the action."""
+        drift = Vector((frames[-1][1].x - frames[0][1].x, frames[-1][1].y - frames[0][1].y, 0))
+        if keep_travel:
+            drift = Vector((0, 0, 0))
+        clip = bpy.data.actions.new(name)
+        clip.use_fake_user = True
+        self.target.animation_data_create()
+        self.target.animation_data.action = clip
+        previous = {}
+        for index, (turned, hips) in enumerate(frames):
+            self.pose(turned, previous, index)
+            travel = (hips - drift * (index / max(1, len(frames) - 1))) * self.hips_ratio
+            pelvis = self.target.pose.bones["pelvis"]
+            pelvis.location = self.target_rest["pelvis"].inverted() @ travel
+            pelvis.keyframe_insert("location", frame=index)
+        print(f"[tools] {name}: {len(frames)} frames at {FPS} fps, removed drift {drift.length:.2f} m")
+        return clip
+
+    def pose(self, turned, previous, frame):
         posed = {}
-        for name in order:
-            bone = target.data.bones[name]
+        for bone in self.target.data.bones:  # parents come first
+            name = bone.name
             parent = bone.parent.name if bone.parent else None
-            inherited = target_rest[name] if not parent else posed[parent] @ target_rest[parent].inverted() @ target_rest[name]
+            inherited = self.target_rest[name] if not parent else posed[parent] @ self.target_rest[parent].inverted() @ self.target_rest[name]
             posed[name] = inherited
-            if name not in pairs:
+            if name not in self.pairs:
                 continue
-            shares = spine_shares.get(name, {name: 1.0})
-            turn = blend([(turned[other] @ source_rest[other].inverted(), weight) for other, weight in shares.items()])
-            posed[name] = (turn @ align[name] @ target_rest[name]).normalized()
+            shares = self.spine_shares.get(name, {name: 1.0})
+            turn = blend([(turned[other] @ self.source_rest[other].inverted(), weight) for other, weight in shares.items()])
+            posed[name] = (turn @ self.align[name] @ self.target_rest[name]).normalized()
             local = (inherited.inverted() @ posed[name]).normalized()
             if name in previous:
                 local.make_compatible(previous[name])
             previous[name] = local
-            pose_bone = target.pose.bones[name]
+            pose_bone = self.target.pose.bones[name]
             pose_bone.rotation_quaternion = local
-            pose_bone.keyframe_insert("rotation_quaternion", frame=index)
-        travel = (hips - drift * (index / max(1, len(frames) - 1))) * hips_ratio
-        pelvis = target.pose.bones["pelvis"]
-        pelvis.location = target_rest["pelvis"].inverted() @ travel
-        pelvis.keyframe_insert("location", frame=index)
+            pose_bone.keyframe_insert("rotation_quaternion", frame=frame)
 
-    scene.frame_start, scene.frame_end = 0, len(frames) - 1
+
+def main():
+    args = parse(arguments)
+    check_blender()
+    empty_scene()
+    bpy.context.scene.render.fps = FPS  # before importing: keys are placed by the scene's frame rate
+
+    source, _ = import_armature(os.path.abspath(args.source))
+    target, parts = import_armature(os.path.join(args.dir, f"{args.body}.glb"))
+    pairs = bone_pairs(source)
+    check_rest_pose(source, pairs)
+    retargeter = Retargeter(source, target, pairs)
+    print(f"[tools] hip height ratio {retargeter.hips_ratio:.3f}")
+
+    wanted = args.clips.split(",") if args.clips else [args.clip]
+    made = []
+    for clip in wanted:
+        frames = read_frames(source, pairs, pick_action(source, clip))
+        name = clip if args.clips else args.name
+        made.append((name, retargeter.write(name, frames, args.keep_travel), len(frames)))
+
     for obj in parts:
         if obj.type != "ARMATURE":
             bpy.data.objects.remove(obj, do_unlink=True)
-    for other in [a for a in bpy.data.actions if a != clip]:
-        bpy.data.actions.remove(other)
     bpy.data.objects.remove(source, do_unlink=True)
-    print(f"[tools] {len(frames)} frames at {FPS} fps, hip height ratio {hips_ratio:.3f}, removed drift {drift.length:.2f} m")
-    export_glb(os.path.join(args.out, f"{args.body}_{args.name}.glb"), [target], animations=True)
+    for other in [a for a in bpy.data.actions if a not in [action for _, action, _ in made]]:
+        bpy.data.actions.remove(other)
+    # Each finished clip gets its own track, which is how the exporter keeps them apart.
+    target.animation_data.action = None
+    for name, action, _ in made:
+        track = target.animation_data.nla_tracks.new()
+        track.name = name
+        track.strips.new(name, 0, action)
+    bpy.context.scene.frame_start, bpy.context.scene.frame_end = 0, max(length for _, _, length in made) - 1
+    export_glb(os.path.join(args.dir, f"{args.body}_{args.name}.glb"), [target], animations=True)
 
 
 main()

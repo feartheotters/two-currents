@@ -8,6 +8,9 @@
 
 import type { Variant } from '../sim/types';
 
+/** Every base mesh. The two mannequins are named after their variant; realistic bodies have names of their own. */
+export type BodyId = Variant | 'real_masc';
+
 export interface BodyMetrics {
   /** Sole to crown. A person's own `look.scale` multiplies this. */
   height: number;
@@ -48,7 +51,17 @@ export interface BodyDef {
   eyeLine: number;
 }
 
-export const BODIES: Record<Variant, BodyDef> = {
+export const BODIES: Record<BodyId, BodyDef> = {
   masc: { metrics: { height: 1.8292, shoulderWidth: 0.3838, chestDepth: 0.2646, waistWidth: 0.2356, hipWidth: 0.3274, limbGirth: 0.4898, headScale: 0.9872 }, eyeLine: 0.664 },
   fem: { metrics: { height: 1.8082, shoulderWidth: 0.303, chestDepth: 0.2337, waistWidth: 0.1971, hipWidth: 0.3659, limbGirth: 0.5078, headScale: 0.9516 }, eyeLine: 0.7 },
+  real_masc: { metrics: { height: 1.8292, shoulderWidth: 0.4143, chestDepth: 0.2342, waistWidth: 0.2729, hipWidth: 0.3469, limbGirth: 0.5372, headScale: 0.9701 }, eyeLine: 0.36 },
 };
+
+/** Who has a realistic body. Everyone else is a mannequin. Not in the save: change this and old saves follow. */
+const REALISTIC: Readonly<Record<string, BodyId>> = {
+  kaue: 'real_masc',
+};
+
+export function bodyFor(personId: string, variant: Variant): BodyId {
+  return REALISTIC[personId] ?? variant;
+}

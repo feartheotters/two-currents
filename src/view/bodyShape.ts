@@ -210,10 +210,39 @@ function applyStretch(source: THREE.BufferGeometry, joints: readonly Joint[], st
   return { geometry, joints: moved };
 }
 
+/** Fresh normals, smooth across texture seams, where one point of the surface is stored more than once. */
+function smoothNormals(geometry: THREE.BufferGeometry): void {
+  geometry.computeVertexNormals();
+  const position = geometry.attributes.position as THREE.BufferAttribute;
+  const normal = geometry.attributes.normal as THREE.BufferAttribute;
+  const sums = new Map<string, THREE.Vector3>();
+  const keyOf = (i: number) => `${Math.round(position.getX(i) * 1e4)},${Math.round(position.getY(i) * 1e4)},${Math.round(position.getZ(i) * 1e4)}`;
+  const one = new THREE.Vector3();
+  for (let i = 0; i < position.count; i += 1) {
+    const key = keyOf(i);
+    const sum = sums.get(key);
+    one.fromBufferAttribute(normal, i);
+    if (sum) sum.add(one);
+    else sums.set(key, one.clone());
+  }
+  for (let i = 0; i < position.count; i += 1) {
+    const sum = sums.get(keyOf(i));
+    if (sum) normal.setXYZ(i, ...one.copy(sum).normalize().toArray());
+  }
+}
+
+export interface Reshaped {
+  geometry: THREE.BufferGeometry;
+  /** The other meshes on the same skeleton (hair, a crowd version), stretched the same way. */
+  alongside: THREE.BufferGeometry[];
+  joints: Joint[];
+  heightRatio: number;
+}
+
 /** Reshapes a body so that measuring it again gives `target`. */
-export function reshapeBody(source: THREE.BufferGeometry, joints: readonly Joint[], target: BodyMetrics): { geometry: THREE.BufferGeometry; joints: Joint[]; heightRatio: number } {
+export function reshapeBody(source: THREE.BufferGeometry, joints: readonly Joint[], target: BodyMetrics, alongside: THREE.BufferGeometry[] = []): Reshaped {
   const own = measureBody(source, joints);
-  if (sameMetrics(own, target)) return { geometry: source, joints: [...joints], heightRatio: 1 };
+  if (sameMetrics(own, target)) return { geometry: source, alongside, joints: [...joints], heightRatio: 1 };
   // The head grows as one piece, so what it adds above the head joint is taken off the rest.
   const crown = own.height - jointNamed(joints, 'Head').position.y;
   const longFor = (head: number): number => (target.height - crown * head) / (own.height - crown);
@@ -241,6 +270,11 @@ export function reshapeBody(source: THREE.BufferGeometry, joints: readonly Joint
     result.geometry.dispose();
     result = applyStretch(source, joints, stretch);
   }
-  result.geometry.computeVertexNormals();
-  return { ...result, heightRatio: stretch.long };
+  smoothNormals(result.geometry);
+  const others = alongside.map((other) => {
+    const { geometry } = applyStretch(other, joints, stretch);
+    smoothNormals(geometry);
+    return geometry;
+  });
+  return { ...result, alongside: others, heightRatio: stretch.long };
 }

@@ -26,8 +26,8 @@ import { companionAgent, createInitialState, playerAgent, startGame } from '../s
 import { flagKey, partnerOf } from '../sim/stats';
 import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
 import { createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World } from '../sim/world';
-import type { BodyMetrics } from '../data/bodies';
-import type { CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
+import type { BodyId, BodyMetrics } from '../data/bodies';
+import type { CharId, GameState, Heat, LayerId, WorldEvent } from '../sim/types';
 import { createView, type View } from '../view/engine';
 import { createSpikeStage, type SpikeStage } from '../view/spike';
 import { SoundScape } from './audio';
@@ -196,7 +196,7 @@ export interface PerfHandle {
   /** Rolling five-second figures. */
   snapshot(): PerfSnapshot;
   reset(): void;
-  /** Plays the scripted 60-second route and resolves with its figures. */
+  /** Plays the scripted route and resolves with its figures. */
   capture(): Promise<CaptureResult>;
   readonly lastCapture: CaptureResult | null;
 }
@@ -236,7 +236,7 @@ function finishCapture(live: Game): void {
   if (!capture) return;
   const { run, before, resolve } = capture;
   capture = null;
-  lastCapture = run.result(describeDevice(live.view.renderer.getContext()), heapMb());
+  lastCapture = run.result(describeDevice(live.view.renderer.getContext()), heapMb(), live.view.characters.isRealistic);
   adoptWorld(before);
   useUi.setState({ captureText: JSON.stringify(lastCapture, null, 1), panel: 'dev' });
   console.info(`[perf capture] ${JSON.stringify(lastCapture)}`);
@@ -452,9 +452,14 @@ export const actions = {
     setUndressed(current, current.playerChar, undressed);
     bumpRevision();
   },
-  /** Tries body proportions on everyone of a variant. Null restores data/bodies.ts. */
-  devSetMetrics(variant: Variant, metrics: BodyMetrics | null): void {
-    game?.view.characters.setMetrics(variant, metrics);
+  /** Tries proportions on everyone with this body. Null restores data/bodies.ts. */
+  devSetMetrics(body: BodyId, metrics: BodyMetrics | null): void {
+    game?.view.characters.setMetrics(body, metrics);
+  },
+  devToggleRealistic(): void {
+    if (!game) return;
+    game.view.characters.setRealistic(!game.view.characters.isRealistic);
+    bumpRevision();
   },
   togglePerf(): void {
     setPerfHud(!useUi.getState().perfOn);
@@ -625,6 +630,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     input.enabled = playing && runner === null;
     let intent = input.buildIntent(focus?.id ?? null, frameDt);
     if (capture) {
+      const jump = capture.run.jump(now);
+      if (jump) teleport(live.world.state, 'kaue', jump);
       intent = capture.run.intent(live.world.state, now, frameDt);
       input.yaw = intent.look.yaw;
       input.pitch = intent.look.pitch;

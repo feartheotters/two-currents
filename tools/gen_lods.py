@@ -22,7 +22,7 @@ DROP = {"eyelashes"}
 def arguments(parser):
     parser.add_argument("--body", default="spike_male")
     parser.add_argument("--ratio", type=float, default=0.3)
-    parser.add_argument("--out", default=BODIES_DIR)
+    parser.add_argument("--dir", default=BODIES_DIR, help="folder with the body, and where the result goes")
 
 
 def material_name(obj):
@@ -42,7 +42,7 @@ def main():
     args = parse(arguments)
     check_blender()
     empty_scene()
-    bpy.ops.import_scene.gltf(filepath=os.path.join(BODIES_DIR, f"{args.body}.glb"), bone_heuristic="BLENDER", merge_vertices=True)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(args.dir, f"{args.body}.glb"), bone_heuristic="BLENDER", merge_vertices=True)
     armature = next(obj for obj in bpy.data.objects if obj.type == "ARMATURE")
     mesh = next(obj for obj in bpy.data.objects if obj.type == "MESH" and obj.find_armature() == armature)
     full = triangles(mesh)
@@ -83,7 +83,7 @@ def main():
     body.name = body.data.name = f"{args.body}_lod1"
     count = triangles(body)
     print(f"[tools] {full} -> {count} triangles ({count / full:.0%})")
-    export_glb(os.path.join(args.out, f"{args.body}_lod1.glb"), [armature, body])
+    export_glb(os.path.join(args.dir, f"{args.body}_lod1.glb"), [armature, body])
 
 
 main()

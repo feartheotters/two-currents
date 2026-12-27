@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { actions, getGame, spikeActions } from '../app/game';
 import { useUi } from '../app/store';
-import { BODIES, METRIC_KEYS, type BodyMetrics } from '../data/bodies';
+import { BODIES, bodyFor, METRIC_KEYS, type BodyId, type BodyMetrics } from '../data/bodies';
 import { findGarment, garmentsFor } from '../data/garments';
 import { findItem } from '../data/items';
 import { LANDMARKS } from '../data/places';
@@ -14,7 +14,7 @@ import { listGallery } from '../sim/gallery';
 import { listScenes } from '../sim/scenes';
 import { playerAgent } from '../sim/state';
 import { readStat } from '../sim/stats';
-import { LAYER_IDS, type GameState, type Variant } from '../sim/types';
+import { LAYER_IDS, type GameState } from '../sim/types';
 import { spikeAvailable } from '../view/spike';
 import { CoopStub, Settings } from './Menu';
 import { BUTTON, GHOST, HEADING, LABEL, PANEL } from './styles';
@@ -178,30 +178,32 @@ function CopyBox({ text }: { text: string }) {
 }
 
 /** Edits survive closing the panel, because the world keeps showing them. */
-const drafts: Partial<Record<Variant, BodyMetrics>> = {};
+const drafts: Partial<Record<BodyId, BodyMetrics>> = {};
 
-function BodyTab({ initial }: { initial: Variant }) {
-  const [variant, setVariant] = useState<Variant>(initial);
+function BodyTab({ initial }: { initial: BodyId }) {
+  const [body, setBody] = useState<BodyId>(initial);
   const [json, setJson] = useState<string | null>(null);
   const [, redraw] = useState(0);
-  const base = BODIES[variant].metrics;
-  const metrics = drafts[variant] ?? base;
+  const realistic = getGame()?.view.characters.isRealistic ?? true;
+  const base = BODIES[body].metrics;
+  const metrics = drafts[body] ?? base;
   const change = (next: BodyMetrics | undefined): void => {
-    drafts[variant] = next;
+    drafts[body] = next;
     setJson(null);
-    actions.devSetMetrics(variant, next ?? null);
+    actions.devSetMetrics(body, next ?? null);
     redraw((n) => n + 1);
   };
   const log = (): void => {
     const text = JSON.stringify(metrics);
-    console.info(`[body metrics] ${variant} ${text}`);
+    console.info(`[body metrics] ${body} ${text}`);
     setJson(text);
   };
   return (
     <>
-      <div className="flex gap-1.5">
-        {(['masc', 'fem'] as const).map((id) => (
-          <button key={id} aria-pressed={variant === id} onClick={() => { setVariant(id); setJson(null); }} className={`${GHOST} ${variant === id ? 'border-terracotta-light' : ''}`}>{UI.variants[id]}</button>
+      <button onClick={() => actions.devToggleRealistic()} aria-pressed={realistic} className={`${GHOST} mb-3`}>{UI.realistic}: {realistic ? UI.on : UI.off}</button>
+      <div className="flex flex-wrap gap-1.5">
+        {(Object.keys(UI.bodies) as BodyId[]).map((id) => (
+          <button key={id} aria-pressed={body === id} onClick={() => { setBody(id); setJson(null); }} className={`${GHOST} ${body === id ? 'border-terracotta-light' : ''}`}>{UI.bodies[id]}</button>
         ))}
       </div>
       <p className="mt-2 font-ui text-xs text-parchment-dark/80">{UI.metricsHelp}</p>
@@ -258,7 +260,7 @@ function Dev({ state }: { state: GameState }) {
         ))}
       </div>
       {tab === 'world' && <WorldTab state={state} />}
-      {tab === 'body' && <BodyTab initial={playerAgent(state)?.variant ?? 'masc'} />}
+      {tab === 'body' && <BodyTab initial={bodyFor(state.playerChar ?? '', playerAgent(state)?.variant ?? 'masc')} />}
       {tab === 'perf' && <PerfTab />}
     </Sheet>
   );
