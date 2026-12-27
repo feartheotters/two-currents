@@ -10,6 +10,7 @@ import { BLUFF, PORT, nearestLandmark } from '../data/places';
 import { LOVERS } from '../data/residents';
 import { CLOCK, MOTOR, RULES } from '../data/rules';
 import { registerInteraction, type InteractionContext } from './affordances';
+import { takeHold, trunkAt } from './climb';
 import { placeClue, unreadClueAt } from './clues';
 import { findBuilding, findObject } from './layout';
 import { clamp } from './math';
@@ -288,6 +289,16 @@ export function registerBuiltInInteractions(): void {
   registerInteraction('rest', rest);
   registerInteraction('eat', eat);
   registerInteraction('forage', forage);
+  registerInteraction('climb', ({ actor, target, state, emit }) => {
+    const trunk = trunkAt(target.x, target.z);
+    if (!trunk || actor.body.mode === 'canoe') return;
+    takeHold(actor.body, trunk);
+    actor.task = idleTask(actor.body.x, actor.body.z);
+    if (once(state, 'world.climbed')) emit({ type: 'climb', proseId: 'hint_climb' });
+  });
+  registerInteraction('climb_down', ({ actor }) => {
+    if (actor.body.climb) actor.body.climb.sliding = true;
+  });
   registerInteraction('enter', enter);
   registerInteraction('board', board);
   registerInteraction('land', land);

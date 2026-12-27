@@ -11,6 +11,7 @@ import { angleDelta } from '../sim/math';
 import type { BodyMetrics } from '../data/bodies';
 import type { BodyPart, Hold } from '../sim/scenes';
 import type { AgentState, CharId, GameState, Variant } from '../sim/types';
+import { poseClimber } from './climbPose';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
 
@@ -21,6 +22,8 @@ interface Avatar {
   sinceUpdate: number;
   near: boolean;
   face: FaceMotion;
+  /** How far the hands and feet have gone to the bark of a tree, 0 to 1. */
+  holding: number;
 }
 
 const SEATED_DROP: Partial<Record<AgentState['anim'], number>> = { paddle: 0.2 };
@@ -109,7 +112,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), holding: 0 };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -158,6 +161,12 @@ export class CharacterLayer {
         // A second is enough for the last animation to have faded out.
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (staged) character.root.updateMatrixWorld(true);
+        const climbing = body.mode === 'climb' && !staged;
+        avatar.holding = climbing ? Math.min(1, avatar.holding + avatar.sinceUpdate / 0.25) : 0;
+        if (climbing) {
+          character.root.updateMatrixWorld(true);
+          poseClimber(character.poser, body, agent.appearance.scale, avatar.holding);
+        }
         avatar.sinceUpdate = 0;
       }
       if (visible && near) {

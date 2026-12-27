@@ -308,7 +308,7 @@ function addIsland(layout: Layout): void {
 
 /* ------------------------------- Flora ----------------------------- */
 
-const TRUNK_RADIUS: Record<Species, number> = { great_samauma: 3.1, samauma: 1.5, canopy: 0.5, igapo_tree: 0.32, acai: 0.16, peach_palm: 0.2, cacao: 0.18, copaiba: 0.45, manioc: 0 };
+export const TRUNK_RADIUS: Record<Species, number> = { great_samauma: 3.1, samauma: 1.5, canopy: 0.5, igapo_tree: 0.32, acai: 0.16, peach_palm: 0.2, cacao: 0.18, copaiba: 0.45, manioc: 0 };
 
 function nearTrail(x: number, z: number, margin: number): boolean {
   return Object.values(ROUTES).some((points) => polylineDistance(x, z, points) < margin);

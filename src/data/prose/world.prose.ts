@@ -30,6 +30,11 @@ const entries: ProseEntry[] = [
   note('flood_marks_dry', 'calm', 'The water is below the first red band. The causeway is dry.'),
   note('flood_marks_wading', 'tense', 'The water is past the causeway stones. It can still be waded, slowly.'),
   note('flood_marks_cut', 'ominous', 'The water is over the third band. The causeway is cut. Canoe or ridge now.'),
+  note('hint_climb', 'calm', 'Forward climbs, back comes down, left and right go round. Jump to leap clear. A long drop hurts, unless there is deep water under you.'),
+  note('toast_up_a_tree', 'calm', 'Not from up here. Climb down first.'),
+  note('toast_fall_hurt', 'tense', 'You land badly.'),
+  note('toast_fall_hard', 'tense', 'You hit the ground hard. That was too far to drop.'),
+  note('toast_fall_out', 'ominous', 'You hit the ground and everything goes dark for a while.'),
   note('hint_move', 'calm', 'Move with WASD or the left stick. Drag to look. Tap or click a person or object to act.'),
 ];
 

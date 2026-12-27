@@ -112,3 +112,9 @@ function valueNoise(x: number, z: number): number {
 export function fbm(x: number, z: number): number {
   return valueNoise(x, z) * 0.57 + valueNoise(x * 2.03 + 17.1, z * 2.03 - 9.4) * 0.29 + valueNoise(x * 4.01 - 31.7, z * 4.01 + 5.3) * 0.14;
 }
+
+/** The same number every time for the same input, 0 to 1. For variety that must not change between runs. */
+export function chance(seed: number): number {
+  const wave = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return wave - Math.floor(wave);
+}

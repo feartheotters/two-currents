@@ -8,12 +8,15 @@
 
 import { ISLAND } from '../data/places';
 import { CLOCK, MOTOR, RULES } from '../data/rules';
+import { FALL } from '../data/trunks';
 import { USES } from '../data/uses';
 import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, SELF, selfTarget, type Target } from './affordances';
-import { fightCommand, hampered, playerFight, stepCombat } from './combat';
+import { climbCommand, fallHarm, letGo, takeHold, trunkAhead, trunkAt } from './climb';
+import { fightCommand, hampered, hurtPerson, playerFight, stepCombat } from './combat';
 import { updateCompanion } from './companion';
 import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller';
 import { dueEnding } from './endings';
+import { isDown } from './fighters';
 import { getLayout } from './layout';
 import { stepFishing } from './fishing';
 import { followPartner, stepStory } from './story';
@@ -26,7 +29,7 @@ import { idleTask, playerAgent, standingHeight } from './state';
 import { surfaceHeight, groundHeight } from './terrain';
 import { LocalTransport, type Msg, type Transport } from './transport';
 import { waterLevelAt } from './water';
-import type { AgentState, AnimKey, CharId, GameState, InputIntent, JournalKind, MoveCommand, Task, WorldEvent } from './types';
+import type { AgentState, AnimKey, CharId, GameState, InputIntent, JournalKind, Landing, MoveCommand, Task, WorldEvent } from './types';
 
 /* ------------------------------ World ------------------------------ */
 
@@ -142,10 +145,15 @@ export function requestAffordance(world: World, actor: AgentState, targetId: str
   const affordance = getAffordance(affordanceId);
   if (!target || !affordance || !actor.charId) return false;
   if (!affordancesFor(world.state, actor, target).includes(affordance)) return false;
+  const climbing = actor.body.mode === 'climb';
+  if (climbing && target.type !== 'self' && trunkAt(target.x, target.z)?.index !== actor.body.climb?.tree) {
+    emit(world, { type: 'toast', proseId: 'toast_up_a_tree' });
+    return false;
+  }
   actor.pending = { affordanceId, targetId };
   world.pendingArgs.set(actor.id, arg);
   stopResting(world, actor);
-  if (distanceTo(actor, target.standX, target.standZ) > reachOf(affordance) && actor.body.mode !== 'canoe') {
+  if (distanceTo(actor, target.standX, target.standZ) > reachOf(affordance) && actor.body.mode !== 'canoe' && !climbing) {
     const stand = target.agent ? approachPoint(actor, target) : { x: target.standX, z: target.standZ };
     if (!walkTo(actor, stand.x, stand.z, world.state.world.waterLevel)) {
       actor.pending = null;
@@ -195,7 +203,7 @@ function performPending(world: World, actor: AgentState): void {
   actor.pending = null;
   clearPath(actor);
   if (!affordancesFor(world.state, actor, target).includes(affordance)) return;
-  if (target.type !== 'self') actor.body.yaw = Math.atan2(target.x - actor.body.x, target.z - actor.body.z);
+  if (target.type !== 'self' && actor.body.mode !== 'climb') actor.body.yaw = Math.atan2(target.x - actor.body.x, target.z - actor.body.z);
   const handler = getInteraction(affordance.interaction);
   handler?.({ state: world.state, actor, charId: actor.charId, target, arg: world.pendingArgs.get(actor.id) ?? null, emit: (event) => emit(world, event) });
 }
@@ -236,16 +244,46 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
   const steering = Math.hypot(intent.move.x, intent.move.y) > 0.15 || intent.jump;
   const fighting = playerFight(world, player, intent, steering, dt);
   if (fighting) return fighting;
+  if (player.body.mode === 'climb') return { ...NO_MOVE, climb: climbCommand(player.body, intent) };
   if (steering) {
     clearPath(player);
     player.pending = null;
     stopResting(world, player);
     if (player.task.kind === 'wait') player.task = idleTask(player.body.x, player.body.z);
     const command = intentToCommand(intent);
+    // A jump against a trunk takes hold of it.
+    const trunk = intent.jump && player.body.grounded && player.body.mode === 'foot' ? trunkAhead(player.body, command.dirX, command.dirZ) : null;
+    if (trunk) {
+      takeHold(player.body, trunk);
+      hintClimb(world);
+      // The key is still down, and this press is spent.
+      return { ...NO_MOVE, climb: { up: 0, around: 0, leap: true, yaw: 0 } };
+    }
     return world.state.characters[player.charId as CharId].tools.includes('paddle') ? { ...command, boost: USES.paddleBoost } : command;
   }
   if (hasPath(player)) return steerAlongPath(player, MOTOR.runSpeed, dt);
   return NO_MOVE;
+}
+
+/** Says how climbing works, the first time only. */
+function hintClimb(world: World): void {
+  if (once(world.state, 'world.climbed')) emit(world, { type: 'climb', proseId: 'hint_climb' });
+}
+
+/** What coming down costs the player: nothing from a jump or into deep water, and more with every metre beyond that. */
+function stepLanding(world: World, player: AgentState, { drop, depth }: Landing): void {
+  if (depth > 0.5 && drop > 0.6) emit(world, { type: 'plunge', agentId: player.id, value: drop });
+  else if (drop > FALL.crouch) emit(world, { type: 'landing', agentId: player.id, value: drop });
+  if (drop > FALL.crouch && player.body.mode === 'foot') {
+    Object.assign(player.body, { vx: player.body.vx * 0.2, vz: player.body.vz * 0.2 });
+    holdPose(world, player, 'land', 0.6);
+  }
+  const harm = fallHarm(drop, depth);
+  if (harm < 1) return;
+  hurtPerson(world, player, harm, '', drop > FALL.stagger);
+  const beaten = world.events.find((event) => event.proseId === 'toast_fight_beaten');
+  if (beaten) beaten.proseId = 'toast_fall_out';
+  else emit(world, { type: 'toast', proseId: harm > 30 ? 'toast_fall_hard' : 'toast_fall_hurt' });
 }
 
 /* ------------------------ Endurance and water ---------------------- */
@@ -290,6 +328,7 @@ function locomotionAnim(agent: AgentState): AnimKey | null {
   const body = agent.body;
   const speed = horizontalSpeed(body);
   if (body.mode === 'canoe') return 'paddle';
+  if (body.mode === 'climb') return 'climb';
   if (body.mode === 'swim') return speed > 0.35 ? 'swim' : 'swimIdle';
   if (!body.grounded && body.airTime > 0.1) return body.vy > 0.5 ? 'jump' : 'fall';
   if (speed > 4.7) return 'sprint';
@@ -312,7 +351,7 @@ function separate(agents: AgentState[]): void {
     for (let j = i + 1; j < agents.length; j += 1) {
       const a = agents[i].body;
       const b = agents[j].body;
-      if (a.mode === 'canoe' || b.mode === 'canoe' || Math.abs(a.y - b.y) > 1.5) continue;
+      if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || Math.abs(a.y - b.y) > 1.5) continue;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const gap = Math.hypot(dx, dz);
@@ -354,7 +393,9 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>): voi
     } else {
       cmd = fightCommand(world, agent, dt) ?? updateResident(world, agent, dt);
     }
-    stepMotor(agent.body, hampered(state, agent, cmd), world.env, dt);
+    if (agent.body.mode === 'climb' && isDown(state, agent.id)) letGo(agent.body);
+    const landing = stepMotor(agent.body, hampered(state, agent, cmd), world.env, dt);
+    if (landing && agent === player) stepLanding(world, agent, landing);
     if (agent.speech && agent.speech.until <= state.clock.seconds) agent.speech = null;
   }
   separate(agents);

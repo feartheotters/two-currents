@@ -32,6 +32,8 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'cut_fibre', label: 'Cut fibre', glyph: '≋', targets: ['acai', 'peach_palm'], interaction: 'cut_fibre' },
   { id: 'tap_copaiba', label: 'Tap for oil', glyph: '◊', targets: ['copaiba'], interaction: 'tap_copaiba' },
   { id: 'drum', label: 'Drum on the root', glyph: '♪', targets: ['drum_root'], interaction: 'drum' },
+  { id: 'climb', label: 'Climb', glyph: '↥', targets: ['tree', 'acai', 'copaiba'], rule: { climbing: false }, interaction: 'climb', range: 2.4 },
+  { id: 'climb_down', label: 'Climb down', glyph: '↧', targets: ['tree', 'acai', 'copaiba'], rule: { climbing: true }, interaction: 'climb_down', range: 99 },
   /* House and yard. */
   { id: 'cook', label: 'Cook', glyph: '♨', targets: ['hearth', 'cook_set'], interaction: 'cook', ask: 'item' },
   { id: 'feed_fire', label: 'Feed the fire', glyph: '✹', targets: ['hearth'], rule: { hasItem: 'firewood' }, interaction: 'feed_fire' },
