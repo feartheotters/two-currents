@@ -18,6 +18,7 @@ import { getLayout } from './layout';
 import { stepFishing } from './fishing';
 import { followPartner, stepStory } from './story';
 import { stepSurprises } from './surprises';
+import { stepHearsay } from './dealings';
 import { reveal, sightFrom } from './mapping';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { updateResident } from './npc';
@@ -425,6 +426,7 @@ export function stepWorld(world: World, dt: number, options: StepOptions = {}): 
   if (!options.cinematic) stepTriggers(world);
   if (state.meta.tick % 20 === 0) stepMap(world);
   if (state.meta.tick % 30 === 0 && !options.cinematic) stepSurprises(state, (event) => emit(world, event));
+  if (state.meta.tick % 30 === 10 && !options.cinematic) stepHearsay(state, (event) => emit(world, event));
   if (state.meta.tick % 15 === 0 && !options.cinematic) stepStory(state, (event) => emit(world, event));
   if (state.fishing && !options.cinematic) stepFishing(state, (event) => emit(world, event));
   const ending = options.cinematic ? null : dueEnding(state);

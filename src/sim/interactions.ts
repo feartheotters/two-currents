@@ -6,9 +6,10 @@
 
 import { clueProseIdFor, clueSceneIdFor } from '../data/clues';
 import { findItem } from '../data/items';
-import { BLUFF, PORT, nearestLandmark } from '../data/places';
+import { BLUFF, PORT } from '../data/places';
 import { LOVERS } from '../data/residents';
 import { CLOCK, MOTOR, RULES } from '../data/rules';
+import { DEALINGS } from '../data/temperaments';
 import { registerInteraction, type InteractionContext } from './affordances';
 import { placeClue, unreadClueAt } from './clues';
 import { findBuilding, findObject } from './layout';
@@ -17,9 +18,11 @@ import { MAP_TOOL } from './mapping';
 import { clearPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
 import { packRoom } from './pack';
-import { bumpStat, flagKey, markTaken } from './stats';
+import { bumpStat, flagKey, markTaken, partnerOf } from './stats';
+import { answer, ownUp, refuse } from './dealings';
 import { noteGift } from './story';
 import { idleTask, standingHeight } from './state';
+import { felt, feelingToward, giftWorth, greetingOf, temperamentOf } from './temperament';
 import { routeStatus } from './water';
 import type { AgentState, AnimKey, ClueMeaning, GameState, Settlement } from './types';
 
@@ -34,13 +37,14 @@ export function pose(state: GameState, agent: AgentState, anim: AnimKey, seconds
   agent.task = { ...idleTask(agent.body.x, agent.body.z), kind: 'wait', anim, until: state.clock.seconds + seconds, targetId };
 }
 
-function speak(context: InteractionContext, speaker: AgentState, proseId: string, vars: Record<string, string> = {}, seconds = 5): void {
+export function speak(context: InteractionContext, speaker: AgentState, proseId: string, vars: Record<string, string> = {}, seconds = 5): void {
   speaker.speech = { proseId, vars, until: context.state.clock.seconds + seconds };
   context.emit({ type: 'speech', agentId: speaker.id, proseId, vars });
 }
 
-function warm(npc: AgentState, towardId: string, amount: number): void {
-  npc.relationships[towardId] = clamp((npc.relationships[towardId] ?? 0) + amount, -100, 100);
+/** Moves a feeling. How far depends on who is feeling it. */
+export function warm(npc: AgentState, towardId: string, amount: number): void {
+  npc.relationships[towardId] = clamp((npc.relationships[towardId] ?? 0) + felt(npc, amount), -100, 100);
 }
 
 export function once(state: GameState, key: string): boolean {
@@ -71,11 +75,12 @@ function greet(context: InteractionContext): void {
   const npc = context.target.agent;
   if (!npc) return;
   if (npc.kind === 'companion') return meetCompanion(context, npc);
-  const feeling = npc.relationships[context.actor.id] ?? 0;
+  if (ownUp(context, npc)) return;
+  const lineId = greetingOf(npc, context.charId);
   if (once(context.state, flagKey(context.charId, `greeted_${npc.id}_${Math.floor(context.state.clock.hours / 6)}`))) warm(npc, context.actor.id, 3);
   pose(context.state, context.actor, 'gesture', 1.8, npc.id);
   pose(context.state, npc, 'gesture', 2.4, context.actor.id);
-  speak(context, npc, feeling >= 10 ? 'greet_warm_1' : 'greet_cool_1', { name: context.actor.name }, 3.5);
+  speak(context, npc, lineId, { name: context.actor.name }, 3.5);
 }
 
 function meetCompanion(context: InteractionContext, companion: AgentState): void {
@@ -88,35 +93,29 @@ function chat(context: InteractionContext): void {
   const npc = context.target.agent;
   if (!npc) return;
   if (npc.kind === 'companion') return meetCompanion(context, npc);
+  if (ownUp(context, npc)) return;
+  const feeling = feelingToward(npc, context.charId);
+  if (feeling < temperamentOf(npc.id).talks) return refuse(context, npc);
   const key = flagKey(context.charId, `chats_${npc.id}`);
   const count = context.state.flags[key] ?? 0;
+  // The third thing they have to say is for people they trust.
+  const lines = feeling >= DEALINGS.confides ? 3 : 2;
   context.state.flags[key] = count + 1;
   warm(npc, context.actor.id, 5);
   npc.needs.social = clamp(npc.needs.social + 0.3, 0, 1);
   pose(context.state, context.actor, 'talk', RULES.chatSeconds, npc.id);
   pose(context.state, npc, 'talk', RULES.chatSeconds, context.actor.id);
-  speak(context, npc, `chat_${npc.id}_${(count % 2) + 1}`, { name: context.actor.name }, RULES.chatSeconds);
+  speak(context, npc, `chat_${npc.id}_${(count % lines) + 1}`, { name: context.actor.name, partner: LOVERS[partnerOf(context.charId)].name }, RULES.chatSeconds);
   context.emit({ type: 'social', agentId: npc.id, value: npc.relationships[context.actor.id] });
 }
 
-/** Asks after the other lover. The answer is whatever this resident actually saw. */
+/** Asks after the other lover. Whether the answer is true depends on who is asked, and how they feel about it. */
 function ask(context: InteractionContext): void {
   const npc = context.target.agent;
   if (!npc) return;
   if (npc.kind === 'companion') return meetCompanion(context, npc);
-  const partner = LOVERS[context.charId === 'yara' ? 'kaue' : 'yara'].name;
-  pose(context.state, context.actor, 'talk', 3, npc.id);
-  pose(context.state, npc, 'talk', 4.5, context.actor.id);
-  if (!npc.sighting) {
-    speak(context, npc, 'ask_not_seen', { partner }, 5);
-    return;
-  }
-  const ago = Math.max(1, Math.round(context.state.clock.hours - npc.sighting.hours));
-  const where = nearestLandmark(npc.sighting.x, npc.sighting.z).name;
-  const proseId = ago <= 2 ? 'ask_seen_recent' : 'ask_seen_earlier';
-  speak(context, npc, proseId, { partner, where, ago: String(ago) }, 6);
-  addJournal(context.state, 'rumor', proseId, { partner, where, ago: String(ago), teller: npc.name });
-  context.state.map.rumour = { x: npc.sighting.x, z: npc.sighting.z, hours: npc.sighting.hours };
+  if (ownUp(context, npc)) return;
+  answer(context, npc);
 }
 
 /** A gift. The first gift to each person in the other town raises communityTrust. */
@@ -127,7 +126,8 @@ function give(context: InteractionContext): void {
   if (!npc || !item || !record.inventory.includes(item.id)) return;
   record.inventory.splice(record.inventory.indexOf(item.id), 1);
   noteGift(context.state, item.id, npc.id);
-  warm(npc, context.actor.id, item.gift);
+  const { worth, prized } = giftWorth(npc.id, item);
+  warm(npc, context.actor.id, worth);
   if (item.food > 0) npc.needs.hunger = clamp(npc.needs.hunger + 0.5, 0, 1);
   const acrossTheWater = npc.kind === 'resident' && npc.settlement !== homeOf(context);
   if (acrossTheWater && once(context.state, flagKey(context.charId, `gift_${npc.id}`))) {
@@ -136,7 +136,7 @@ function give(context: InteractionContext): void {
   }
   pose(context.state, context.actor, 'interact', 1.6, npc.id);
   pose(context.state, npc, 'gesture', 3, context.actor.id);
-  speak(context, npc, item.food > 0 ? 'give_thanks_food' : 'give_thanks_gift', { name: context.actor.name, item: item.name }, 4.5);
+  speak(context, npc, prized ? 'give_loved' : item.food > 0 ? 'give_thanks_food' : 'give_thanks_gift', { name: context.actor.name, item: item.name }, 4.5);
 }
 
 /* ------------------------------- Signs ----------------------------- */

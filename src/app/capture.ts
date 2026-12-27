@@ -13,6 +13,7 @@ import { findPath } from '../sim/nav';
 import { playerAgent } from '../sim/state';
 import { IDLE_INTENT } from '../sim/world';
 import type { GameState, InputIntent } from '../sim/types';
+import type { QualityLevel } from '../view/quality';
 import { summarise, type DeviceInfo, type FrameSample, type PerfSummary } from './perf';
 
 export const CAPTURE_SEED = 1300;
@@ -43,8 +44,9 @@ const JUMPS: Partial<Record<SegmentId, { x: number; z: number }>> = { pier: { x:
 
 export interface CaptureResult {
   kind: 'two-currents-perf-capture';
-  /** 1: mannequins, three legs. 2: realistic Kauê, pier leg added. 3: everyone realistic. 4: faces blink and talk. 5: forest leg added. */
-  version: 5;
+  /** 1: mannequins, three legs. 2: realistic Kauê, pier leg added. 3: everyone realistic. 4: faces blink and talk. 5: forest leg added. 6: says which graphics setting was on. */
+  version: 6;
+  graphics: QualityLevel;
   /** False if the crowd version was used for everyone, even up close. */
   fullDetail: boolean;
   seed: number;
@@ -128,9 +130,9 @@ export class Capture {
     for (let i = 0; i + 1 < path.length; i += 2) this.waypoints.push({ x: path[i], z: path[i + 1] });
   }
 
-  result(device: DeviceInfo, heap: number | null, fullDetail: boolean): CaptureResult {
+  result(device: DeviceInfo, heap: number | null, graphics: QualityLevel, fullDetail: boolean): CaptureResult {
     const segments = SEGMENTS.map((segment) => summarise(segment.name, this.samples.get(segment.id) ?? []));
     const all = SEGMENTS.flatMap((segment) => this.samples.get(segment.id) ?? []);
-    return { kind: 'two-currents-perf-capture', version: 5, fullDetail, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
+    return { kind: 'two-currents-perf-capture', version: 6, graphics, fullDetail, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
   }
 }

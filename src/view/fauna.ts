@@ -22,6 +22,7 @@ import { animalMaterial, reach, Rig, tip, type AnimalModel, type Side } from './
 import type { Assets } from './assets';
 import type { Forest } from './forest';
 import { chance } from './geo';
+import { QUALITY, type Quality } from './quality';
 import { Ripples } from './ripples';
 import { HOUSE, MALOCA } from './roofShape';
 import { airRoute, landRoute, waterRoute, type Route } from './routes';
@@ -35,6 +36,7 @@ export interface Fauna {
   /** The living, calm animals close enough to the player to be hunted, and where they are. */
   sightings(state: GameState): Sighting[];
   update(state: GameState, time: number, hour: number, eye: THREE.Vector3): void;
+  setQuality(quality: Quality): void;
 }
 
 /** What an animal knows each frame. */
@@ -66,8 +68,6 @@ interface Animal {
 
 /** Beyond this the haze hides them, so they are neither moved nor drawn. */
 const SEEN = 150;
-/** Close enough for their shadow to matter. */
-const SHADED = 42;
 /** Close enough to the player to be shot at. */
 const HUNTED = 48;
 
@@ -127,7 +127,9 @@ function lifeless(model: AnimalModel, rig: Rig, animal: AnimalRecord, seconds: n
   const over = smooth(0, 0.7, seconds - animal.since);
   rig.root.position.set(animal.x, animal.y + lift * over, animal.z);
   rig.root.rotation.set(0, animal.yaw, roll * over);
-  const limp = (name: string, x: number, y = 0, z = 0) => rig.turn(name, x * over, y * over, z * over);
+  // Wings on some, legs on others, neither on a dolphin.
+  const bones = new Set(rig.boneNames());
+  const limp = (name: string, x: number, y = 0, z = 0) => bones.has(name) && rig.turn(name, x * over, y * over, z * over);
   // Heads hang toward the ground, whichever way up the body is.
   const hang = cos(roll);
   limp('neck', 0.3 * hang, 0.2);
@@ -691,8 +693,12 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
     if (calls.length < 32) calls.push({ voice, x, y, z });
   };
 
+  let shaded = QUALITY.low.animalShadows;
   return {
     rigs: animals,
+    setQuality(quality) {
+      shaded = quality.animalShadows;
+    },
     calls,
     ripples,
     sightings(state) {
@@ -728,7 +734,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
         // Dolphins that have been called come from wherever they are.
         const near = away < SEEN || root.position.lengthSq() === 0 || (escort !== null && model === 'boto');
         root.visible = (near || carries) && live(now) && near;
-        rig.shadow = root.visible && away < SHADED;
+        rig.shadow = root.visible && away < shaded;
       }
       morphos(time, hour, eye);
       ripples.update(time, now.level);

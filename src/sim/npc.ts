@@ -14,12 +14,11 @@ import { clamp } from './math';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkSpeedFor, walkTo } from './mover';
 import { chance, draw, drawRange, pick } from './rng';
 import { idleTask, playerAgent, standingHeight } from './state';
+import { greetingOf, temperamentOf, voiceOf } from './temperament';
 import { hourOfDay, say, type World } from './world';
 import type { AgentState, AnimKey, MoveCommand, Task, WorldObject } from './types';
 
 const WORK_ANIM: Record<string, AnimKey> = { work: 'work', harvest: 'harvest', sit: 'sit', foldArms: 'foldArms' };
-const GREET_LINES = ['greet_warm_1', 'greet_warm_2', 'greet_warm_3'];
-const GREET_COOL_LINES = ['greet_cool_1', 'greet_cool_2'];
 const AMBIENT_LINES = ['ambient_1', 'ambient_2', 'ambient_3', 'ambient_4', 'ambient_5', 'ambient_6'];
 
 /* ------------------------------ Needs ------------------------------ */
@@ -128,7 +127,7 @@ function wanderTask(world: World, agent: AgentState): Task {
     x: centre.x * (1 - pull) + (friend?.body.x ?? centre.x) * pull + drawRange(world.state.meta, -radius, radius),
     z: centre.z * (1 - pull) + (friend?.body.z ?? centre.z) * pull + drawRange(world.state.meta, -radius, radius),
   };
-  const pose: AnimKey = chance(world.state.meta, 0.4) ? 'foldArms' : 'idle';
+  const pose: AnimKey = chance(world.state.meta, 0.75 - 0.6 * temperamentOf(agent.id).outgoing) ? 'foldArms' : 'idle';
   return task('wander', world, at, pose, 10 + draw(world.state.meta) * 12);
 }
 
@@ -164,7 +163,7 @@ function chooseTask(world: World, agent: AgentState): void {
   if (activity === 'sleep') return begin(world, agent, sleepTask(world, agent));
   if (agent.needs.hunger < NEEDS.low || (activity === 'eat' && agent.needs.hunger < 0.85)) return begin(world, agent, eatTask(world, agent));
   const lonely = agent.needs.social < NEEDS.low;
-  if ((lonely || activity === 'gather' || chance(world.state.meta, 0.18)) && chance(world.state.meta, lonely ? 0.9 : 0.5) && tryChat(world, agent)) return;
+  if ((lonely || activity === 'gather' || chance(world.state.meta, 0.18)) && chance(world.state.meta, lonely ? 0.9 : 0.2 + 0.6 * temperamentOf(agent.id).outgoing) && tryChat(world, agent)) return;
   if (activity === 'gather' || (activity === 'eat' && chance(world.state.meta, 0.5))) return begin(world, agent, wanderTask(world, agent));
   if (agent.task.kind === 'work' && chance(world.state.meta, 0.35)) return begin(world, agent, wanderTask(world, agent));
   begin(world, agent, workTask(world, agent));
@@ -192,7 +191,7 @@ function stepChat(world: World, agent: AgentState): void {
     partner.task = { ...partner.task, arrived: true, anim: 'gesture', until };
     agent.relationships[partner.id] = clamp((agent.relationships[partner.id] ?? 0) + 3, -100, 100);
     partner.relationships[agent.id] = clamp((partner.relationships[agent.id] ?? 0) + 3, -100, 100);
-    say(world, agent, pick(world.state.meta, AMBIENT_LINES), {}, 4);
+    say(world, agent, chance(world.state.meta, 0.5) ? voiceOf(agent.id, 'mutter_*', 'ambient_1') : pick(world.state.meta, AMBIENT_LINES), {}, 4);
   }
   if (gap < 2.4) {
     face(agent, partner.body.x, partner.body.z);
@@ -201,19 +200,23 @@ function stepChat(world: World, agent: AgentState): void {
 
 /* ---------------------------- Reactions ---------------------------- */
 
-/** Stops, turns and greets when the player comes close. Warmth depends on the relationship. */
+/**
+ * Stops, turns and greets when the player comes close. Warmth depends on the relationship.
+ * Outgoing people call out from further off and more often. Reserved ones say nothing to someone they hardly know.
+ */
 function maybeGreet(world: World, agent: AgentState): void {
   const player = playerAgent(world.state);
   const now = world.state.clock.seconds;
   if (!player || now < agent.greetReadyAt || agent.task.kind === 'sleep' || agent.task.kind === 'chat' || agent.task.kind === 'wait') return;
-  if (distanceTo(agent, player.body.x, player.body.z) > RULES.greetRange || Math.abs(player.body.y - agent.body.y) > 1.6) return;
-  agent.greetReadyAt = now + RULES.greetCooldownSec;
+  const { outgoing } = temperamentOf(agent.id);
+  if (distanceTo(agent, player.body.x, player.body.z) > RULES.greetRange * (0.6 + 0.7 * outgoing) || Math.abs(player.body.y - agent.body.y) > 1.6) return;
+  agent.greetReadyAt = now + RULES.greetCooldownSec * (1.7 - outgoing);
   const feeling = agent.relationships[player.id] ?? 0;
-  if (feeling < -40) return;
+  if (!player.charId || feeling < -40 || (outgoing < 0.35 && feeling < 10)) return;
   if (!world.interrupted.has(agent.id)) world.interrupted.set(agent.id, agent.task);
   clearPath(agent);
   agent.task = { kind: 'greet', until: now + 2.4, anim: 'gesture', targetId: player.id, x: agent.body.x, z: agent.body.z, arrived: true };
-  say(world, agent, pick(world.state.meta, feeling >= 10 ? GREET_LINES : GREET_COOL_LINES), { name: player.name }, 3.2);
+  say(world, agent, greetingOf(agent, player.charId), { name: player.name }, 3.2);
 }
 
 /** Remembers where the travelling lover was last seen, for rumours. */

@@ -12,6 +12,7 @@ import { QUARRY, type Quarry } from '../data/weapons';
 import { canPlaceClue, unreadClueAt } from './clues';
 import { canBeFought, inFight } from './fighters';
 import { findObject } from './layout';
+import { introduce, willTrade } from './temperament';
 import { canFloat } from './water';
 import type { AgentState, CharId, GameState, ObjectType, WorldEvent } from './types';
 
@@ -34,7 +35,7 @@ export interface Target {
 export function describeTarget(state: GameState, id: string, heightAt: (x: number, z: number) => number): Target | null {
   const agent = state.agents[id];
   if (agent) {
-    return { id, type: 'npc', label: agent.name, sublabel: agent.role, x: agent.body.x, y: agent.body.y + 1.5, z: agent.body.z, standX: agent.body.x, standZ: agent.body.z, agent };
+    return { id, type: 'npc', label: agent.name, sublabel: introduce(state, agent), x: agent.body.x, y: agent.body.y + 1.5, z: agent.body.z, standX: agent.body.x, standZ: agent.body.z, agent };
   }
   const animal = state.combat.animals[id];
   if (animal && animal.mode !== 'gone') {
@@ -64,6 +65,10 @@ export interface AffordanceRule {
   afloat?: boolean;
   /** Target NPC's feeling toward the actor is at least this. */
   relationshipMin?: number;
+  /** Whether the target is a resident who will trade with the actor, or one who will not yet. */
+  trades?: boolean;
+  /** The target is a resident, not the other lover. */
+  resident?: boolean;
   /** Actor's endurance is below its maximum. */
   tired?: boolean;
   /** The actor has, or does not yet have, this tool. */
@@ -164,6 +169,8 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.aboard !== undefined && (actor.body.canoeId === target.id) !== rule.aboard) return false;
   if (rule.afloat && !canFloat(target.x, target.z, state.world.waterLevel)) return false;
   if (rule.relationshipMin !== undefined && (target.agent?.relationships[actor.id] ?? 0) < rule.relationshipMin) return false;
+  if ((rule.resident || rule.trades !== undefined) && target.agent?.kind !== 'resident') return false;
+  if (rule.trades !== undefined && target.agent && willTrade(target.agent, charId) !== rule.trades) return false;
   if (rule.tired && record.stats.endurance >= 10) return false;
   if (rule.hasTool && !record.tools.includes(rule.hasTool)) return false;
   if (rule.lacksTool && record.tools.includes(rule.lacksTool)) return false;
