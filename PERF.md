@@ -243,6 +243,17 @@ About a quarter fewer triangles, because far trees are now pictures. Frame times
 
 The old fps figure could never read below 10, because it was worked out from a clamped time step. Earlier notes that quoted 10 to 65 fps in software rendering were wrong. The counter now uses the real gap between frames.
 
+## Build size
+
+Measured 27 December 2026 with `npm run check`. 1 MB is 1,000,000 bytes.
+
+| Build | Ceiling | Measured | Headroom | If it goes over |
+|---|---|---|---|---|
+| Web build, the one people play | 25 MB | 11.14 MB in 72 files | 13.86 MB | The check fails |
+| Single file, not shipped | 14 MB (was 10 MB until 27 December 2026) | 14.45 MB | None: over by 0.45 MB | The check warns and still passes |
+
+The single file is bigger than the web build because everything in it is stored as text, which takes a third more room.
+
 ## Draw-call budget
 
 `tests/perf.test.ts` builds 400 dressed people from the real models and counts calls, with every one in view and casting a shadow. The limit is 4,000.
