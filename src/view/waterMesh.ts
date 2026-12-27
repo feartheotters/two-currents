@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { BASIN, ISLAND, WORLD_HALF } from '../data/places';
 import { getLayout } from '../sim/layout';
 import { groundHeight } from '../sim/terrain';
+import { QUALITY, type Quality } from './quality';
 import { SKY_GLSL, type Sky } from './sky';
 
 const VERTEX = /* glsl */ `
@@ -80,7 +81,7 @@ const FRAGMENT = /* glsl */ `
     vec3 mirrored = skyAt(normalize(bounce), 0.9);
     // Each point starts at a slightly different distance, so the steps do not show as rings or blobs.
     float reach = 3.2 * (0.8 + 0.9 * texture2D(waves, p * 0.17 - time * 0.004).b);
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < MIRROR_STEPS; i++) {
       vec3 at = vWorld + bounce * reach;
       vec4 met = land(at.xz);
       float top = max(met.g, met.r);
@@ -95,7 +96,7 @@ const FRAGMENT = /* glsl */ `
         mirrored = mix(mirrored, mix(lit, horizon, 1.0 - exp(-reach * reach * 0.00003)), inside);
         break;
       }
-      reach *= 1.55;
+      reach *= MIRROR_GROWTH;
     }
 
     float facing = max(dot(view, normal), 0.0);
@@ -237,6 +238,7 @@ export interface Water {
   update(level: number, time: number): void;
   /** A fire on the bank for the river to mirror, or null. Its glow is for after dark. */
   mirrorFire(at: THREE.Vector3 | null, glow: number): void;
+  setQuality(quality: Quality): void;
 }
 
 export function createWater(sky: Sky): Water {
@@ -263,7 +265,7 @@ export function createWater(sky: Sky): Water {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF * 6, WORLD_HALF * 6, 1, 1).rotateX(-Math.PI / 2), material);
   mesh.renderOrder = 2;
   mesh.name = 'water';
-  return {
+  const water: Water = {
     mesh,
     update(level, time) {
       mesh.position.y = level;
@@ -274,5 +276,11 @@ export function createWater(sky: Sky): Water {
       if (at) material.uniforms.fireAt.value.copy(at);
       material.uniforms.fireGlow.value = at ? glow : 0;
     },
+    setQuality({ mirror }) {
+      material.defines = { MIRROR_STEPS: mirror.steps, MIRROR_GROWTH: mirror.growth.toFixed(3) };
+      material.needsUpdate = true;
+    },
   };
+  water.setQuality(QUALITY.low);
+  return water;
 }

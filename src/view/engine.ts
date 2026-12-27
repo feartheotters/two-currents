@@ -7,10 +7,11 @@
 import * as THREE from 'three';
 import { standingHeight } from '../sim/state';
 import type { GameState } from '../sim/types';
-import { loadAssets, type Assets } from './assets';
+import { loadAssets, setAnisotropy, type Assets } from './assets';
 import { CameraRig } from './cameraRig';
 import { initCharacterFactory } from './character';
 import { CharacterLayer } from './characters';
+import { dotsPerPixel, QUALITY, type Quality, type QualityLevel } from './quality';
 import { createSky, type Sky } from './sky';
 import { createTerrain } from './terrainMesh';
 import { createWater, type Water } from './waterMesh';
@@ -20,20 +21,10 @@ import { createFauna, type Fauna } from './fauna';
 import { createFinds } from './finds';
 import { createFish, type Fish } from './fish';
 import { createWonders } from './wonders';
+import { gpuName } from './gpu';
 
 /** How much light the camera lets in. Eyes adjust when you step under a roof. */
 const EXPOSURE = { outdoors: 0.92, night: 1.5, indoors: 1.45, rate: 2.2 };
-
-export interface Quality {
-  pixelRatio: number;
-  shadowSize: number;
-  anisotropy: number;
-}
-
-export function pickQuality(): Quality {
-  const coarse = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 700;
-  return coarse ? { pixelRatio: Math.min(window.devicePixelRatio, 1.5), shadowSize: 1024, anisotropy: 2 } : { pixelRatio: Math.min(window.devicePixelRatio, 2), shadowSize: 2048, anisotropy: 8 };
-}
 
 export interface View {
   renderer: THREE.WebGLRenderer;
@@ -47,6 +38,9 @@ export interface View {
   fauna: Fauna;
   fish: Fish;
   assets: Assets;
+  readonly quality: QualityLevel;
+  /** Changes the graphics setting at once, in the running world. */
+  setQuality(level: QualityLevel): void;
   /** Draws one frame of the given state. The caller has already placed the camera. */
   render(state: GameState, dt: number, time: number): void;
   /** A camp fire for a staged scene, and its light on the water. Null puts it out. */
@@ -56,10 +50,8 @@ export interface View {
   resize(): void;
 }
 
-function createRenderer(canvas: HTMLCanvasElement, quality: Quality): THREE.WebGLRenderer {
+function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(quality.pixelRatio);
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = EXPOSURE.outdoors;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -68,15 +60,16 @@ function createRenderer(canvas: HTMLCanvasElement, quality: Quality): THREE.WebG
   return renderer;
 }
 
-export async function createView(canvas: HTMLCanvasElement, onProgress?: (share: number) => void): Promise<View> {
-  const quality = pickQuality();
-  const renderer = createRenderer(canvas, quality);
-  const assets = await loadAssets(Math.min(quality.anisotropy, renderer.capabilities.getMaxAnisotropy()), onProgress);
+export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) => QualityLevel, onProgress?: (share: number) => void): Promise<View> {
+  const renderer = createRenderer(canvas);
+  let quality: Quality = QUALITY[pick(gpuName(renderer.getContext()))];
+  const anisotropy = () => Math.min(quality.anisotropy, renderer.capabilities.getMaxAnisotropy());
+  const assets = await loadAssets(anisotropy(), onProgress);
   initCharacterFactory(assets);
 
   const scene = new THREE.Scene();
   const rig = new CameraRig(window.innerWidth / window.innerHeight);
-  const sky = createSky(scene, quality.shadowSize, assets.clouds);
+  const sky = createSky(scene, assets.clouds);
   const water = createWater(sky);
   scene.add(createTerrain(assets), water.mesh);
   const settlements = createSettlements(scene, assets);
@@ -87,7 +80,12 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
   });
   const finds = createFinds(scene, settlements.materials);
   const wonders = createWonders(scene);
-  const characters = new CharacterLayer(scene);
+  /** The water and the time as this frame draws them, for the rings a swimmer leaves. */
+  let [level, now] = [0, 0];
+  const characters = new CharacterLayer(scene, (moment, x, z) => {
+    fauna.ripples.add(x, z, now, moment === 'surface' ? 0.8 : 1.3, 2.2);
+    if (moment === 'kick' && fauna.calls.length < 32) fauna.calls.push({ voice: 'paddle', x, y: level, z });
+  });
 
   let jump = false;
   let fire: { spot: THREE.Vector3; power: number } | null = null;
@@ -103,6 +101,15 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
     fauna,
     fish,
     assets,
+    get quality() {
+      return quality.level;
+    },
+    setQuality(level) {
+      quality = QUALITY[level];
+      setAnisotropy(assets, anisotropy());
+      for (const part of [sky, water, settlements, flora, fauna, characters]) part.setQuality(quality);
+      view.resize();
+    },
     render(state, dt, time) {
       const hour = state.clock.hours % 24;
       sky.update(state.clock.hours, rig.focus, renderer.toneMappingExposure);
@@ -117,6 +124,7 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
       flora.update(rig.camera, rig.focus, state.world.waterLevel, time);
       fish.update(state, time, dt, rig.camera.position);
       fauna.update(state, time, hour, rig.camera.position);
+      [level, now] = [state.world.waterLevel, time];
       characters.update(state, rig.camera, dt);
       renderer.render(scene, rig.camera);
     },
@@ -128,10 +136,11 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
       jump = true;
     },
     resize() {
+      renderer.setPixelRatio(dotsPerPixel(quality, { width: window.innerWidth, height: window.innerHeight, ratio: window.devicePixelRatio }));
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       rig.resize(window.innerWidth / window.innerHeight);
     },
   };
-  view.resize();
+  view.setQuality(quality.level);
   return view;
 }

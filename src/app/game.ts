@@ -38,9 +38,12 @@ import type { BodyMetrics } from '../data/bodies';
 import type { AgentState, CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
 import { createView, type View } from '../view/engine';
 import { TravelMark } from '../view/travelMark';
+import { gpuName } from '../view/gpu';
+import { SlowWatch, type Device, type GraphicsChoice } from '../view/quality';
 import { SoundScape } from './audio';
 import { Capture, CAPTURE_HOUR, CAPTURE_SEED, CAPTURE_START, type CaptureResult } from './capture';
 import { Cinema, MENU_SHOT_SECONDS, MENU_TOUR } from './cinema';
+import { keepChoice, markSlow, readChoice, resolveLevel } from './graphics';
 import { Input } from './input';
 import { WorldOverlay } from './overlay';
 import { describeDevice, heapMb, PerfHud, PerfWindow, type PerfSnapshot } from './perf';
@@ -75,6 +78,7 @@ let cinema: Cinema | null = null;
 const talkCamera = new TalkCamera();
 const stage = new Stage();
 const perf = new PerfWindow();
+const slowWatch = new SlowWatch();
 let perfHud: PerfHud | null = null;
 let capture: { run: Capture; before: GameState; resolve: (result: CaptureResult) => void } | null = null;
 let lastCapture: CaptureResult | null = null;
@@ -300,11 +304,36 @@ function finishCapture(live: Game): void {
   if (!capture) return;
   const { run, before, resolve } = capture;
   capture = null;
-  lastCapture = run.result(describeDevice(live.view.renderer.getContext()), heapMb(), live.view.characters.isFullDetail);
+  lastCapture = run.result(describeDevice(live.view.renderer.getContext()), heapMb(), live.view.quality, live.view.characters.isFullDetail);
   adoptWorld(before);
   useUi.setState({ captureText: JSON.stringify(lastCapture, null, 1), panel: 'dev' });
   console.info(`[perf capture] ${JSON.stringify(lastCapture)}`);
   resolve(lastCapture);
+}
+
+/* ----------------------------- Graphics ---------------------------- */
+
+function thisDevice(gpu: string): Device {
+  return { gpu, touch: window.matchMedia('(pointer: coarse)').matches };
+}
+
+function applyGraphics(choice: GraphicsChoice): void {
+  if (!game) return;
+  const { view } = game;
+  const level = resolveLevel(storage, choice, thisDevice(gpuName(view.renderer.getContext())));
+  if (level !== view.quality) view.setQuality(level);
+  slowWatch.reset();
+  perf.reset();
+  useUi.setState({ graphics: { choice, level } });
+}
+
+/** If Auto picked High and this device cannot keep up, go down to Low and say so. A player's own choice is left alone. */
+function watchGraphics(live: Game, dt: number): void {
+  const { choice, level } = useUi.getState().graphics;
+  if (choice !== 'auto' || level !== 'high' || capture || !slowWatch.tooSlow(dt, () => perf.snapshot().p50)) return;
+  markSlow(storage, gpuName(live.view.renderer.getContext()));
+  applyGraphics('auto');
+  pushToast(narrate('toast_graphics_low'), 9);
 }
 
 /* ------------------------------- Wheel ----------------------------- */
@@ -400,6 +429,10 @@ export const actions = {
     useUi.setState({ heat });
     if (runner) useUi.setState({ scene: sceneView(current, runner) });
     bumpRevision();
+  },
+  setGraphics(choice: GraphicsChoice): void {
+    keepChoice(storage, choice);
+    applyGraphics(choice);
   },
   toggleMute(): void {
     sound.start();
@@ -660,13 +693,14 @@ function onKey(event: KeyboardEvent): void {
 }
 
 export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
-  const view = await createView(canvas, (loaded) => useUi.setState({ loaded }));
+  const view = await createView(canvas, (gpu) => resolveLevel(storage, readChoice(storage), thisDevice(gpu)), (loaded) => useUi.setState({ loaded }));
   const input = new Input(canvas);
   const live: Game = { world: createWorld(createInitialState(randomSeed())), view, input, fps: 60 };
   game = live;
   cinema = new Cinema(view.rig);
   const overlay = new WorldOverlay();
   const mark = new TravelMark(view.scene);
+  useUi.setState({ graphics: { choice: readChoice(storage), level: view.quality } });
   adoptWorld(live.world.state);
 
   input.onInteractKey = () => actions.interact();
@@ -733,6 +767,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const sample = { at: now, frameMs, cpuMs: performance.now() - workStart, calls: view.renderer.info.render.calls, tris: view.renderer.info.render.triangles, actors: Object.keys(current.agents).length, drawn: view.characters.visibleCount };
     perf.record(sample);
     capture?.run.record(sample);
+    // In real time, or a computer that draws one frame a second would wait minutes for help. A hidden tab is one long gap.
+    watchGraphics(live, Math.min(frameMs / 1000, 1));
     perfHud?.update(perf, now, capture ? `capture: ${capture.run.segmentAt(now)?.name ?? 'finishing'}` : '');
 
     timers.hud += frameDt;
