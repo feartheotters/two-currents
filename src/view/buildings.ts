@@ -21,6 +21,7 @@ import { buildDecor } from './furnish';
 import { Batch, Surface3, chance, instanced, lashing, log, mergeIndexed, placement, rgb, tint, tube, turned, v3, type Rgb } from './geo';
 import { HOUSE_BEAMS, MALOCA_BEAMS, kitFor } from './houses';
 import { createMaterials, type Materials, type Stuff } from './materials';
+import type { Quality } from './quality';
 import { underRoof } from './roofShape';
 
 /** Full detail up to here, then leaves and walls only, then a plain shape. */
@@ -35,6 +36,7 @@ export interface Settlements {
   camp: Fires['camp'];
   /** The materials everything here is made of, for other things that stand in the world. */
   materials: Materials;
+  setQuality(quality: Quality): void;
 }
 
 /* ------------------------------ Houses ----------------------------- */
@@ -347,6 +349,11 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
   const fires = buildFires(scene, m);
   const canoes = buildCanoes(scene, m);
   const clues = new ClueLayer(scene);
+  /** Everything that loses detail with distance, and the distances for Low. */
+  const fading: Array<{ lod: THREE.LOD; distances: number[] }> = [];
+  scene.traverse((node) => {
+    if (node instanceof THREE.LOD) fading.push({ lod: node, distances: node.levels.map((level) => level.distance) });
+  });
   let indoors = false;
   return {
     get indoors() {
@@ -354,6 +361,9 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
     },
     camp: fires.camp,
     materials: m,
+    setQuality({ houses: further }) {
+      for (const { lod, distances } of fading) lod.levels.forEach((level, i) => (level.distance = distances[i] * further));
+    },
     update(state, camera, daylight, time) {
       const player = state.playerChar ? state.agents[state.playerChar] : null;
       const inside = player ? buildingAt(player.body.x, player.body.z) : null;

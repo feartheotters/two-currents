@@ -217,6 +217,18 @@ export function clipsFor(body: UnpackedBody, owner: UnpackedBody): Map<string, T
 
 /* ------------------------------- Load ------------------------------ */
 
+/** How sharp every picture stays at a slant. A picture already on the graphics card is sent to it again. */
+export function setAnisotropy(assets: Assets, value: number): void {
+  const walk = (part: unknown): void => {
+    if (part instanceof THREE.Texture) {
+      if (part.anisotropy === value) return;
+      part.anisotropy = value;
+      part.needsUpdate = true;
+    } else if (typeof part === 'object' && part !== null && !(part instanceof THREE.Object3D) && !(part instanceof Map)) Object.values(part).forEach(walk);
+  };
+  walk(assets);
+}
+
 /** Loads everything. `onProgress` hears the share done so far, 0 to 1. */
 export async function loadAssets(anisotropy: number, onProgress: (share: number) => void = () => undefined): Promise<Assets> {
   let done = 0;

@@ -1,0 +1,120 @@
+/* ================================================================== */
+/*  The two graphics settings. Low is for phones and for computers     */
+/*  whose graphics are part of the processor. High is for a computer   */
+/*  with a graphics card. This table is the only place they differ: a  */
+/*  new effect for High gets a row here, and its part of the view      */
+/*  reads it in setQuality, so it can be switched while playing.       */
+/* ================================================================== */
+
+export type QualityLevel = 'low' | 'high';
+/** What the player picked. `auto` goes by the device. */
+export type GraphicsChoice = 'auto' | QualityLevel;
+
+export const GRAPHICS_CHOICES: readonly GraphicsChoice[] = ['auto', 'low', 'high'];
+
+export interface Quality {
+  level: QualityLevel;
+  /** Dots drawn for each CSS pixel: at least `min`, at most `max`, and never more than `most` dots in all. */
+  dots: { min: number; max: number; most: number };
+  /** The sun's shadows: dots across the picture, and metres from the player that it reaches. */
+  shadow: { size: number; range: number };
+  /** How sharp textures stay when seen at a slant. */
+  anisotropy: number;
+  /** How far away full trees, and lighter trees, give way to the next version. Multiplies `TREES`. */
+  trees: { near: number; middle: number };
+  /** Lighter trees throw shadows, and the shadows of leaves move with the wind. */
+  leafShadows: boolean;
+  /** Small plants: metres around the camera, and how thickly they grow. */
+  undergrowth: { reach: number; density: number };
+  /** Multiplies the distances at which houses and household things lose detail. */
+  houses: number;
+  /** People in full detail: within this many metres, and at most this many. */
+  people: { near: number; most: number };
+  /** Metres within which animals throw a shadow. */
+  animalShadows: number;
+  /** How many steps the river takes to find what it mirrors, and how much longer each is than the last. */
+  mirror: { steps: number; growth: number };
+}
+
+export const QUALITY: Record<QualityLevel, Quality> = {
+  // What the game drew on a phone before there was a choice. It held 60 fps on an iPhone (PERF.md), so change it with care.
+  low: {
+    level: 'low',
+    dots: { min: 0, max: 1.5, most: Infinity },
+    shadow: { size: 1024, range: 46 },
+    anisotropy: 2,
+    trees: { near: 1, middle: 1 },
+    leafShadows: false,
+    undergrowth: { reach: 30, density: 1 },
+    houses: 1,
+    people: { near: 15, most: 5 },
+    animalShadows: 42,
+    mirror: { steps: 10, growth: 1.55 },
+  },
+  high: {
+    level: 'high',
+    dots: { min: 1.5, max: 2, most: 9e6 },
+    shadow: { size: 4096, range: 80 },
+    anisotropy: 16,
+    trees: { near: 2, middle: 1.8 },
+    leafShadows: true,
+    undergrowth: { reach: 60, density: 2 },
+    houses: 1.9,
+    people: { near: 30, most: 12 },
+    animalShadows: 80,
+    mirror: { steps: 22, growth: 1.22 },
+  },
+};
+
+/** The furthest any setting grows small plants. */
+export const MOST_UNDERGROWTH = Math.max(...Object.values(QUALITY).map(({ undergrowth }) => undergrowth.reach));
+
+export function dotsPerPixel({ dots }: Quality, screen: { width: number; height: number; ratio: number }): number {
+  const wanted = Math.min(dots.max, Math.max(dots.min, screen.ratio));
+  return Math.min(wanted, Math.sqrt(dots.most / Math.max(1, screen.width * screen.height)));
+}
+
+/* ------------------------------ Choosing --------------------------- */
+
+/** Graphics cards that can carry High, as browsers name them. */
+const CARDS = /\bRTX\b|GTX (9[5-9]0|1\d{3})|Radeon(\(TM\))? (RX|Pro)\b|\bArc(\(TM\))? [AB]\d{3}\b|Apple M\d+ (Pro|Max|Ultra)/i;
+/** Graphics inside a processor whose names look like a card's. */
+const BUILT_IN = /Vega \d+ Graphics|Radeon(\(TM\))? \d{3}M\b/i;
+
+export interface Device {
+  /** The graphics chip, as the browser names it. */
+  gpu: string;
+  /** Its main pointer is a finger. */
+  touch: boolean;
+}
+
+/** The setting for a device nobody has chosen for. A chip we do not know gets Low, which runs everywhere. */
+export function levelFor({ gpu, touch }: Device): QualityLevel {
+  return !touch && CARDS.test(gpu) && !BUILT_IN.test(gpu) ? 'high' : 'low';
+}
+
+/** Slower than this, as the middle frame of five seconds, and Auto goes down to Low. Above 33 ms, so a browser that holds itself to 30 fps to save power is left alone. */
+const TOO_SLOW_MS = 36;
+const WATCH_SECONDS = 5;
+/** Slow stretches in a row before it does. One can be another program starting up. */
+const STRIKES = 2;
+
+/** Watches the frame times while Auto has High on. */
+export class SlowWatch {
+  private seconds = 0;
+  private strikes = 0;
+
+  /** Call every frame. True once High has proved too much. `p50` is read once every five seconds. */
+  tooSlow(dt: number, p50: () => number): boolean {
+    this.seconds += dt;
+    if (this.seconds < WATCH_SECONDS) return false;
+    this.seconds = 0;
+    this.strikes = p50() > TOO_SLOW_MS ? this.strikes + 1 : 0;
+    return this.strikes >= STRIKES;
+  }
+
+  reset(): void {
+    this.seconds = 0;
+    this.strikes = 0;
+  }
+}

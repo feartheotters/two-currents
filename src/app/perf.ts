@@ -4,6 +4,8 @@
 /*  ?perf=1 or it is switched on in the dev panel.                     */
 /* ================================================================== */
 
+import { gpuName } from '../view/gpu';
+
 export interface FrameSample {
   /** When the frame started, ms (performance.now clock). */
   at: number;
@@ -112,9 +114,7 @@ export interface DeviceInfo {
 }
 
 export function describeDevice(gl: WebGLRenderingContext | WebGL2RenderingContext): DeviceInfo {
-  const extension = gl.getExtension('WEBGL_debug_renderer_info');
-  const gpu = extension ? String(gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
-  return { browser: navigator.userAgent, gpu, screen: `${window.innerWidth}x${window.innerHeight} at ${window.devicePixelRatio}x`, cores: navigator.hardwareConcurrency ?? 0 };
+  return { browser: navigator.userAgent, gpu: gpuName(gl), screen: `${window.innerWidth}x${window.innerHeight} at ${window.devicePixelRatio}x`, cores: navigator.hardwareConcurrency ?? 0 };
 }
 
 /** JavaScript heap in MB. Only Chromium reports it. */

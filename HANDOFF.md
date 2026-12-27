@@ -343,6 +343,29 @@ The camera indoors (`src/view/cameraRig.ts`) stays below the roof and the beams,
 
 Tests in `tests/settlement.test.ts` hold these: no shape is inside out, every hearth and hammock can be reached, the camera stays indoors, and the settlements leave room in the draw-call limit.
 
+## Graphics settings: Low and High
+
+One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part of the view reads it in its own `setQuality`, so the setting can be changed while playing, with no reload.
+
+| | Low | High |
+| --- | --- | --- |
+| For | phones, and computers without a graphics card | computers with a graphics card |
+| Dots per CSS pixel | up to 1.5 | 1.5 to 2, at most 9 million in all |
+| Sun shadows | 1024, to 46 m | 4096, to 80 m |
+| Full trees, then lighter ones | to 44 m, 112 m | to 88 m, 202 m |
+| Leaf shadows | near trees, still | lighter trees and small plants too, moving with the wind |
+| Small plants | to 30 m | to 60 m, twice as thick |
+| Houses and household things | | keep their detail 1.9 times as far |
+| People in full detail | 5 within 15 m | 12 within 30 m |
+| River reflections | 10 steps | 22 steps |
+
+- Low is what phones drew before there was a choice, so the phone measurements in PERF.md are measurements of Low.
+- The player picks Auto, Low or High under Graphics, on the title screen and in the menu. It is kept in this browser (`src/app/graphics.ts`), not in the save.
+- Auto gives High to graphics cards it knows by name (`CARDS`) and Low to everything else, touch devices included.
+- If Auto picked High and the middle frame is over 36 ms for two stretches of five seconds, it goes down to Low, says so, and does not try High again on that graphics chip. A setting the player picked is never changed.
+- To add an effect for High only: a field in `Quality`, a value for each level, and a `setQuality` in the part that draws it. Add new parts to the list in `setQuality` in `engine.ts`.
+- `tests/quality.test.ts` holds which chips get which setting, and that going to High and back leaves Low exactly as it was.
+
 ## Forest, river and sky
 
 Trees stand where the sim puts them (`layout.ts`), because their trunks have colliders. Everything else here is view only.
@@ -570,7 +593,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings the new forest, river and sky, and the new animals. The new sounds came after that. No desktop graphics card has been measured. See PERF.md.
+- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings the new forest, river and sky, and the new animals. The new sounds came after that. High has not been measured on a graphics card yet. See PERF.md.
 
 ## What was checked, and how
 

@@ -7,6 +7,7 @@ import { LOVERS } from '../data/residents';
 import { UI } from '../data/ui';
 import { narrate, HEAT_LEVELS } from '../sim/config';
 import { CHAR_IDS } from '../sim/types';
+import { GRAPHICS_CHOICES } from '../view/quality';
 import { ImageSlot } from './ImageSlot';
 import { BUTTON, GHOST, LABEL, PANEL } from './styles';
 
@@ -28,6 +29,7 @@ export function CoopStub() {
 
 export function Settings() {
   const heat = useUi((ui) => ui.heat);
+  const graphics = useUi((ui) => ui.graphics);
   const muted = useUi((ui) => ui.muted);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -42,6 +44,15 @@ export function Settings() {
       <div className="flex items-center gap-2">
         <span className={LABEL}>{UI.sound}</span>
         <button onClick={() => actions.toggleMute()} className={GHOST}>{muted ? UI.off : UI.on}</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={LABEL}>{UI.graphics}</span>
+        {GRAPHICS_CHOICES.map((choice) => (
+          <button key={choice} onClick={() => actions.setGraphics(choice)} aria-pressed={graphics.choice === choice} className={`${GHOST} ${graphics.choice === choice ? 'border-terracotta-light text-terracotta-light' : ''}`}>
+            {UI.graphicsNames[choice]}
+          </button>
+        ))}
+        <span className="font-ui text-xs text-parchment-dark/80" role="status">{graphics.choice === 'auto' ? UI.graphicsAuto[graphics.level] : UI.graphicsHelp[graphics.level]}</span>
       </div>
     </div>
   );
