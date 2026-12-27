@@ -31,10 +31,12 @@ Controls
 
 ## Hosting
 
+- Live at https://two-currents.rcw24n6svr.workers.dev since 26 December 2026. Open link, no sign-in.
 - Code: the private GitHub repo `feartheotters/two-currents`, branch `main`.
 - Checks: `.github/workflows/check.yml` runs the tests, both builds and the size check on every push and pull request.
+- On 26 December 2026 GitHub would not start that check because of a billing problem on the account. Cloudflare's build does not run the tests, so run `npm test` before every push until the check works.
 - Web host: Cloudflare Workers, files only, no server code. `wrangler.jsonc` holds the settings. The Worker's name must stay `two-currents`, the same as in that file.
-- To connect it once: Cloudflare dashboard, Workers & Pages, Create application, GitHub, pick the repo. Build command `npm run build`, deploy command `npx wrangler deploy`. Every push to `main` then goes live by itself.
+- Already connected. If it ever has to be done again: Cloudflare dashboard, Workers & Pages, Create application, GitHub, pick the repo. Build command `npm run build`, deploy command `npx wrangler deploy`. Every push to `main` then goes live by itself.
 - `public/_headers` lets browsers keep hashed files for a year, and asks search engines to stay away. `public/robots.txt` says the same.
 - The code is private. The web address is not: anyone who has it can play. Cloudflare Access can put a sign-in in front of it.
 - Saves live in the browser, per address. A save made in the Claude app or on another address does not carry over.

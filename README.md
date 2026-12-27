@@ -21,7 +21,7 @@ npm run size           # checks both against the size limits
 
 1. Push to `main`.
 2. GitHub runs the tests and both builds (`.github/workflows/check.yml`). The single-file version can be downloaded from the run's page.
-3. Cloudflare builds and publishes the web version, once it is connected. The setup is in HANDOFF.md, "Hosting".
+3. Cloudflare builds and publishes the web version at https://two-currents.rcw24n6svr.workers.dev. The setup is in HANDOFF.md, "Hosting".
 
 ## Where things are
 
