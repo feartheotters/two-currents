@@ -1,7 +1,8 @@
 /* ================================================================== */
-/*  Sky, sun and fog, driven by the day clock. One shadow-casting sun  */
-/*  that follows the player, a hemisphere fill, and exponential fog    */
-/*  tinted to the hour.                                                */
+/*  Sky, sun and haze, driven by the day clock. A dome with real       */
+/*  clouds lit for the hour, one shadow-casting sun that follows the   */
+/*  player, light from the sky and the ground, and haze in the colour  */
+/*  of the horizon.                                                    */
 /* ================================================================== */
 
 import * as THREE from 'three';
@@ -9,42 +10,88 @@ import { CLOCK } from '../data/rules';
 
 interface SkyKey {
   hour: number;
-  sky: string;
-  fog: string;
+  /** Straight up, and at the horizon. The haze takes the horizon's colour. */
+  zenith: string;
+  horizon: string;
   sun: string;
   sunPower: number;
+  /** Light from the whole sky, and from the ground under it. */
   fill: number;
+  cloudLit: string;
+  cloudShade: string;
 }
 
 /** Colour keys through the day. Values between keys are blended. */
 const KEYS: SkyKey[] = [
-  { hour: 0, sky: '#0b1226', fog: '#101a2e', sun: '#6f86c4', sunPower: 0.55, fill: 0.62 },
-  { hour: 5, sky: '#101a30', fog: '#172238', sun: '#7890cc', sunPower: 0.6, fill: 0.66 },
-  { hour: 6, sky: '#e8a676', fog: '#cfa285', sun: '#ffb884', sunPower: 2.1, fill: 1.5 },
-  { hour: 8, sky: '#9cc6e6', fog: '#b9cfd6', sun: '#fff0d2', sunPower: 2.5, fill: 1.55 },
-  { hour: 12, sky: '#8fc0ea', fog: '#b4cdd8', sun: '#fffaf0', sunPower: 2.8, fill: 1.75 },
-  { hour: 16.5, sky: '#9cc2e0', fog: '#bccfd2', sun: '#ffe9c4', sunPower: 2.5, fill: 1.55 },
-  { hour: 18, sky: '#e58a57', fog: '#c48a6a', sun: '#ff9a5c', sunPower: 1.8, fill: 1.35 },
-  { hour: 19.2, sky: '#18223c', fog: '#1a2438', sun: '#7890cc', sunPower: 0.6, fill: 0.66 },
-  { hour: 24, sky: '#0b1226', fog: '#101a2e', sun: '#6f86c4', sunPower: 0.55, fill: 0.62 },
+  { hour: 0, zenith: '#070d1f', horizon: '#141f36', sun: '#7f97d6', sunPower: 1.15, fill: 1.3, cloudLit: '#28344f', cloudShade: '#0d1424' },
+  { hour: 5, zenith: '#0e1a34', horizon: '#2a3350', sun: '#8fa4da', sunPower: 1.15, fill: 1.35, cloudLit: '#3c4767', cloudShade: '#161f33' },
+  { hour: 6, zenith: '#4d6d9c', horizon: '#edb78a', sun: '#ffb886', sunPower: 2.6, fill: 2.0, cloudLit: '#ffd0a4', cloudShade: '#8f7b8c' },
+  { hour: 7.5, zenith: '#4a86c6', horizon: '#d3dbd8', sun: '#ffe2b8', sunPower: 3.7, fill: 2.5, cloudLit: '#fff3df', cloudShade: '#98a3b4' },
+  { hour: 12, zenith: '#3c7cc4', horizon: '#c6dae2', sun: '#fff8ea', sunPower: 4.3, fill: 2.8, cloudLit: '#ffffff', cloudShade: '#a3b0c0' },
+  { hour: 16.5, zenith: '#4682c2', horizon: '#d2d8cf', sun: '#ffe6bd', sunPower: 3.8, fill: 2.5, cloudLit: '#fff3dc', cloudShade: '#97a0ae' },
+  { hour: 18, zenith: '#4c5c8e', horizon: '#f0a067', sun: '#ffa868', sunPower: 2.5, fill: 2.0, cloudLit: '#ffb98a', cloudShade: '#84647a' },
+  { hour: 19.2, zenith: '#101a35', horizon: '#2b2f4c', sun: '#8fa4da', sunPower: 1.15, fill: 1.35, cloudLit: '#40446a', cloudShade: '#171d33' },
+  { hour: 24, zenith: '#070d1f', horizon: '#141f36', sun: '#7f97d6', sunPower: 1.15, fill: 1.3, cloudLit: '#28344f', cloudShade: '#0d1424' },
 ];
 
 const SHADOW_RANGE = 46;
+/** Share of a full turn the clouds drift in an hour. */
+const DRIFT = 0.011;
+
+/** Colour of the sky in a direction. The water uses it too, for what it mirrors. */
+export const SKY_GLSL = /* glsl */ `
+  uniform sampler2D clouds;
+  uniform vec3 zenith; uniform vec3 horizon; uniform vec3 cloudLit; uniform vec3 cloudShade;
+  uniform vec3 sunDir; uniform vec3 sunColor; uniform float night; uniform float cloudTurn;
+  vec3 skyAt(vec3 dir, float cloudiness) {
+    float up = clamp(dir.y, 0.0, 1.0);
+    // Haze is thick at the horizon and gone a third of the way up.
+    vec3 color = mix(horizon, zenith, 1.0 - pow(1.0 - up, 3.2));
+    float toSun = max(dot(dir, sunDir), 0.0);
+    color += sunColor * (pow(toSun, 9.0) * 0.16 + pow(toSun, 60.0) * 0.26) * (1.0 - night);
+    if (dir.y > 0.0) {
+      vec2 at = vec2(atan(dir.z, dir.x) * 0.15915494 + cloudTurn, asin(up) * 0.63661977);
+      vec2 cloud = texture2D(clouds, at).rg;
+      float cover = cloud.g * cloudiness * smoothstep(0.0, 0.05, dir.y);
+      vec3 lit = mix(cloudShade, cloudLit, smoothstep(0.22, 0.85, cloud.r));
+      // Thin edges glow when the sun is behind them.
+      lit += sunColor * pow(toSun, 14.0) * (1.0 - cloud.g * 0.7) * 0.8 * (1.0 - night);
+      lit = mix(horizon, lit, smoothstep(0.0, 0.3, dir.y) * 0.75 + 0.25);
+      color = mix(color, lit, cover);
+    }
+    return color;
+  }
+`;
 
 export interface Sky {
   sun: THREE.DirectionalLight;
   sunDir: THREE.Vector3;
   sunColor: THREE.Color;
-  skyColor: THREE.Color;
   /** 0 at night, 1 in full day. */
   daylight: number;
-  update(hourOfDay: number, focus: THREE.Vector3): void;
+  /** Everything SKY_GLSL reads. Shared, not copied, so the water always mirrors the sky overhead. */
+  uniforms: Record<'clouds' | 'zenith' | 'horizon' | 'cloudLit' | 'cloudShade' | 'sunDir' | 'sunColor' | 'night' | 'cloudTurn', THREE.IUniform>;
+  update(hours: number, focus: THREE.Vector3, exposure: number): void;
 }
 
-export function createSky(scene: THREE.Scene, shadowSize: number): Sky {
-  const fog = new THREE.FogExp2('#b4cdd8', 0.0058);
+/**
+ * The curve the renderer puts on every picture (ACES). three.js adds haze after that curve, so haze has to go
+ * through it here, or the far land and water end in a band of a different colour from the sky.
+ */
+function asOnFilm(color: THREE.Color, exposure: number): THREE.Color {
+  const [r, g, b] = [color.r, color.g, color.b].map((c) => (c * exposure) / 0.6);
+  const fit = (v: number) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+  const x = fit(0.59719 * r + 0.35458 * g + 0.04823 * b);
+  const y = fit(0.076 * r + 0.90834 * g + 0.01566 * b);
+  const z = fit(0.0284 * r + 0.13383 * g + 0.83777 * b);
+  const clamp = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
+  return color.setRGB(clamp(1.60475 * x - 0.53108 * y - 0.07367 * z), clamp(-0.10208 * x + 1.10813 * y - 0.00605 * z), clamp(-0.00327 * x - 0.07276 * y + 1.07602 * z));
+}
+
+export function createSky(scene: THREE.Scene, shadowSize: number, clouds: THREE.Texture): Sky {
+  const fog = new THREE.FogExp2('#c6dae2', 0.0056);
   scene.fog = fog;
-  scene.background = new THREE.Color('#8fc0ea');
+  scene.background = new THREE.Color('#c6dae2');
 
   const hemisphere = new THREE.HemisphereLight('#cfe3f2', '#7a6650', 1);
   scene.add(hemisphere);
@@ -63,25 +110,39 @@ export function createSky(scene: THREE.Scene, shadowSize: number): Sky {
   sun.shadow.radius = 3;
   scene.add(sun, sun.target);
 
-  // Sky dome: a gradient from horizon haze to zenith, with a soft glow toward the sun.
+  const sunDir = new THREE.Vector3(0.3, 0.8, 0.5);
+  const sunColor = new THREE.Color('#fffaf0');
+  const uniforms: Sky['uniforms'] = {
+    clouds: { value: clouds },
+    zenith: { value: new THREE.Color() },
+    horizon: { value: new THREE.Color() },
+    cloudLit: { value: new THREE.Color() },
+    cloudShade: { value: new THREE.Color() },
+    sunDir: { value: sunDir },
+    sunColor: { value: sunColor },
+    night: { value: 0 },
+    cloudTurn: { value: 0 },
+  };
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(700, 24, 12),
+    new THREE.SphereGeometry(700, 32, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunColor: { value: new THREE.Color() }, night: { value: 0 } },
-      vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform vec3 zenith; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunColor; uniform float night; varying vec3 vDir;
+      uniforms,
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        varying vec3 vDir;
+        ${SKY_GLSL}
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         void main() {
           vec3 dir = normalize(vDir);
-          float up = clamp(dir.y, 0.0, 1.0);
-          vec3 color = mix(horizon, zenith, pow(up, 0.55));
-          float glow = pow(max(dot(dir, sunDir), 0.0), 24.0) * 0.55 + pow(max(dot(dir, sunDir), 0.0), 900.0) * 3.0;
-          color += sunColor * glow * (1.0 - night);
+          vec3 color = skyAt(dir, 0.96);
+          float cover = dir.y > 0.0 ? texture2D(clouds, vec2(atan(dir.z, dir.x) * 0.15915494 + cloudTurn, asin(dir.y) * 0.63661977)).g : 0.0;
+          float toSun = max(dot(dir, sunDir), 0.0);
+          color += sunColor * smoothstep(0.99955, 0.9998, toSun) * 7.0 * (1.0 - night) * (1.0 - cover * 0.8);
           vec2 cell = floor(dir.xz / max(dir.y, 0.05) * 60.0);
-          float star = step(0.9965, hash(cell)) * night * smoothstep(0.05, 0.4, dir.y);
+          float star = step(0.9965, hash(cell)) * night * smoothstep(0.05, 0.4, dir.y) * (1.0 - cover);
           color += vec3(star) * (0.5 + 0.5 * hash(cell + 7.0));
           gl_FragColor = vec4(color, 1.0);
           #include <tonemapping_fragment>
@@ -92,44 +153,47 @@ export function createSky(scene: THREE.Scene, shadowSize: number): Sky {
   dome.renderOrder = -10;
   dome.frustumCulled = false;
   scene.add(dome);
-  const domeUniforms = (dome.material as THREE.ShaderMaterial).uniforms;
 
-  const a = new THREE.Color();
-  const b = new THREE.Color();
+  const other = new THREE.Color();
+  const blend = (into: THREE.Color, from: string, to: string, t: number) => into.set(from).lerp(other.set(to), t);
+  const ground = new THREE.Color('#8a6f55');
   const sky: Sky = {
     sun,
-    sunDir: new THREE.Vector3(0.3, 0.8, 0.5),
-    sunColor: new THREE.Color('#fffaf0'),
-    skyColor: new THREE.Color('#8fc0ea'),
+    sunDir,
+    sunColor,
     daylight: 1,
-    update(hourOfDay, focus) {
-      const next = KEYS.findIndex((key) => key.hour > hourOfDay);
-      const k1 = KEYS[Math.max(1, next)];
-      const k0 = KEYS[Math.max(1, next) - 1];
+    uniforms,
+    update(hours, focus, exposure) {
+      const hourOfDay = hours % 24;
+      const next = Math.max(1, KEYS.findIndex((key) => key.hour > hourOfDay));
+      const [k0, k1] = [KEYS[next - 1], KEYS[next]];
       const t = (hourOfDay - k0.hour) / Math.max(0.001, k1.hour - k0.hour);
-      sky.skyColor.copy(a.set(k0.sky)).lerp(b.set(k1.sky), t);
-      (scene.background as THREE.Color).copy(sky.skyColor);
-      fog.color.copy(a.set(k0.fog)).lerp(b.set(k1.fog), t);
-      sky.sunColor.copy(a.set(k0.sun)).lerp(b.set(k1.sun), t);
-      sun.color.copy(sky.sunColor);
+      const [zenith, horizon] = [uniforms.zenith.value as THREE.Color, uniforms.horizon.value as THREE.Color];
+      blend(zenith, k0.zenith, k1.zenith, t);
+      blend(horizon, k0.horizon, k1.horizon, t);
+      blend(uniforms.cloudLit.value, k0.cloudLit, k1.cloudLit, t);
+      blend(uniforms.cloudShade.value, k0.cloudShade, k1.cloudShade, t);
+      blend(sunColor, k0.sun, k1.sun, t);
+      asOnFilm(fog.color.copy(horizon), exposure);
+      (scene.background as THREE.Color).copy(horizon);
+      sun.color.copy(sunColor);
       sun.intensity = k0.sunPower + (k1.sunPower - k0.sunPower) * t;
       hemisphere.intensity = k0.fill + (k1.fill - k0.fill) * t;
-      hemisphere.color.copy(sky.skyColor).lerp(a.set('#ffffff'), 0.35);
-      sky.daylight = THREE.MathUtils.clamp((hemisphere.intensity - 0.66) / 0.8, 0, 1);
+      // Shade is lit by blue sky and white cloud from above, and by warm earth from below.
+      hemisphere.color.copy(zenith).lerp(horizon, 0.5).lerp(other.set('#ffffff'), 0.3);
+      hemisphere.groundColor.copy(ground).lerp(horizon, 0.25);
+      sky.daylight = THREE.MathUtils.clamp((hemisphere.intensity - 1.35) / 0.65, 0, 1);
 
       // The sun rises in the east (+x), crosses toward the north, sets in the west. At night the light is a dim sky glow.
       const day = THREE.MathUtils.clamp((hourOfDay - CLOCK.sunrise) / (CLOCK.sunset - CLOCK.sunrise), 0, 1);
       const isDay = hourOfDay > CLOCK.sunrise && hourOfDay < CLOCK.sunset;
       const arc = isDay ? day * Math.PI : Math.PI * 0.35;
-      sky.sunDir.set(Math.cos(arc), Math.max(0.16, Math.sin(arc)) * 0.95, -0.38).normalize();
+      sunDir.set(Math.cos(arc), Math.max(0.16, Math.sin(arc)) * 0.95, -0.38).normalize();
+      uniforms.night.value = 1 - sky.daylight;
+      uniforms.cloudTurn.value = (hours * DRIFT) % 1;
       dome.position.copy(focus);
-      domeUniforms.horizon.value.copy(fog.color);
-      domeUniforms.zenith.value.copy(sky.skyColor).multiplyScalar(isDay ? 0.72 : 0.55);
-      domeUniforms.sunDir.value.copy(sky.sunDir);
-      domeUniforms.sunColor.value.copy(sky.sunColor);
-      domeUniforms.night.value = 1 - sky.daylight;
       sun.target.position.copy(focus);
-      sun.position.copy(focus).addScaledVector(sky.sunDir, 120);
+      sun.position.copy(focus).addScaledVector(sunDir, 120);
     },
   };
   return sky;

@@ -1,0 +1,124 @@
+/* ================================================================== */
+/*  Small plants on the forest floor, only where you are. The ground   */
+/*  is a grid; each square always grows the same plant, so walking     */
+/*  back finds the same fern. Plants shrink away at the edge of the    */
+/*  circle, which hides that there is one.                             */
+/* ================================================================== */
+
+import * as THREE from 'three';
+import { getLayout } from '../sim/layout';
+import { deckAt, groundBlend, groundHeight } from '../sim/terrain';
+import type { Assets } from './assets';
+import { Surface3, chance, v3 } from './geo';
+import { leafMaterial } from './leafMaterial';
+import { LEAF, blade, card } from './trees';
+
+const SQUARE = 1.35;
+const REACH = 30;
+const MOVED = 2;
+
+type Plant = 'fern' | 'heart' | 'grass' | 'seedling';
+const PLANTS: readonly Plant[] = ['fern', 'heart', 'grass', 'seedling'];
+
+function build(plant: Plant): THREE.BufferGeometry {
+  const surface = new Surface3();
+  if (plant === 'fern') {
+    for (let i = 0; i < 8; i += 1) {
+      const light = 0.62 + chance(i) * 0.3;
+      blade(surface, v3(0, 0.02, 0), i * 2.4, 0.62 + chance(i * 3) * 0.3, 0.27, 1.05, 1.0, LEAF.fern, [light * 0.85, light, light], 4, false, 0.2);
+    }
+    return surface.build();
+  }
+  const [cell, half, tall] = plant === 'heart' ? ([LEAF.heart, 0.42, 0.36] as const) : plant === 'grass' ? ([LEAF.grass, 0.42, 0.34] as const) : ([LEAF.broad, 0.34, 0.3] as const);
+  for (let i = 0; i < 3; i += 1) {
+    const a = (i / 3) * Math.PI + 0.3;
+    const right = v3(Math.cos(a) * half, 0, Math.sin(a) * half);
+    if (plant === 'seedling') {
+      // A young tree: a few flat leaves on a thin stem.
+      const turn = i * 2.1;
+      card(surface, { centre: v3(Math.cos(turn) * 0.12, 0.26 + i * 0.13, Math.sin(turn) * 0.12), right, up: v3(-Math.sin(a) * half, 0.1, Math.cos(a) * half), cell, tone: [1.8, 1.8, 1.7], normal: v3(0, 1, 0) });
+    } else card(surface, { centre: v3(0, tall - 0.03, 0), right, up: v3(0, tall, 0), cell, tone: plant === 'grass' ? [0.8, 0.86, 0.85] : [1.15, 1.2, 1.15], normal: v3(-Math.sin(a) * 0.3, 1, Math.cos(a) * 0.3).normalize(), fold: 0.1 });
+  }
+  return surface.build();
+}
+
+interface Square {
+  plant: number;
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  turn: number;
+}
+
+export class Undergrowth {
+  private readonly meshes: THREE.InstancedMesh[];
+  private readonly squares = new Map<number, Square | null>();
+  private readonly last = new THREE.Vector3(Infinity, 0, 0);
+  private lastLevel = Number.NaN;
+  private readonly matrix = new THREE.Matrix4();
+  private readonly spin = new THREE.Quaternion();
+  private readonly up = new THREE.Vector3(0, 1, 0);
+
+  constructor(scene: THREE.Scene, assets: Assets) {
+    const material = leafMaterial(assets, { sway: 0.035, tall: 0.8, fade: [REACH - 8, REACH - 1], light: new THREE.Color(0.95, 1.02, 1.05) });
+    const most = Math.ceil((Math.PI * REACH * REACH) / (SQUARE * SQUARE));
+    this.meshes = PLANTS.map((plant) => {
+      const mesh = new THREE.InstancedMesh(build(plant), material, most);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      mesh.name = `undergrowth_${plant}`;
+      mesh.count = 0;
+      scene.add(mesh);
+      return mesh;
+    });
+  }
+
+  /** What grows in a square. Worked out once: paths, houses and water edges do not move. */
+  private square(i: number, j: number): Square | null {
+    const key = (i + 4096) * 8192 + (j + 4096);
+    const known = this.squares.get(key);
+    if (known !== undefined) return known;
+    const seed = i * 57.3 + j * 131.7;
+    const x = (i + chance(seed)) * SQUARE;
+    const z = (j + chance(seed + 1)) * SQUARE;
+    const { earth, mud } = groundBlend(x, z);
+    // Thickets and bare patches, not an even lawn.
+    const thick = 0.5 + 0.5 * Math.sin(x * 0.17 + Math.sin(z * 0.11) * 2) * Math.cos(z * 0.14 - x * 0.05);
+    const grows = chance(seed + 2) < (0.2 + 0.6 * thick) * (1 - earth * 1.6) && deckAt(x, z) === null && getLayout().colliders.clearance(x, z) > 0.05;
+    let found: Square | null = null;
+    if (grows) {
+      const roll = chance(seed + 3);
+      const plant = mud > 0.5 ? (roll < 0.6 ? 2 : roll < 0.85 ? 1 : 0) : roll < 0.36 ? 0 : roll < 0.58 ? 1 : roll < 0.7 ? 2 : 3;
+      found = { plant, x, y: groundHeight(x, z), z, scale: 0.65 + chance(seed + 4) * 0.8, turn: chance(seed + 5) * 6.28 };
+    }
+    this.squares.set(key, found);
+    return found;
+  }
+
+  update(camera: THREE.Camera, waterLevel: number): void {
+    const { x, z } = camera.position;
+    if (Math.hypot(x - this.last.x, z - this.last.z) < MOVED && Math.abs(waterLevel - this.lastLevel) < 0.05) return;
+    this.last.copy(camera.position);
+    this.lastLevel = waterLevel;
+    const counts = PLANTS.map(() => 0);
+    const span = Math.ceil(REACH / SQUARE);
+    const [ci, cj] = [Math.floor(x / SQUARE), Math.floor(z / SQUARE)];
+    for (let i = ci - span; i <= ci + span; i += 1) {
+      for (let j = cj - span; j <= cj + span; j += 1) {
+        if ((i - ci) ** 2 + (j - cj) ** 2 > span * span) continue;
+        const grown = this.square(i, j);
+        if (!grown || grown.y < waterLevel - 0.12) continue;
+        this.matrix.compose(new THREE.Vector3(grown.x, grown.y - 0.03, grown.z), this.spin.setFromAxisAngle(this.up, grown.turn), new THREE.Vector3(grown.scale, grown.scale, grown.scale));
+        this.matrix.toArray(this.meshes[grown.plant].instanceMatrix.array, counts[grown.plant] * 16);
+        counts[grown.plant] += 1;
+      }
+    }
+    this.meshes.forEach((mesh, plant) => {
+      mesh.count = counts[plant];
+      mesh.visible = counts[plant] > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+  }
+}

@@ -18,7 +18,7 @@ import { createFlora, type Flora } from './flora';
 import { createFauna, type Fauna } from './fauna';
 
 /** How much light the camera lets in. Eyes adjust when you step under a roof. */
-const EXPOSURE = { outdoors: 0.92, indoors: 1.45, rate: 2.2 };
+const EXPOSURE = { outdoors: 0.92, night: 1.5, indoors: 1.45, rate: 2.2 };
 
 export interface Quality {
   pixelRatio: number;
@@ -67,11 +67,11 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
 
   const scene = new THREE.Scene();
   const rig = new CameraRig(window.innerWidth / window.innerHeight);
-  const sky = createSky(scene, quality.shadowSize);
-  const water = createWater();
+  const sky = createSky(scene, quality.shadowSize, assets.clouds);
+  const water = createWater(sky);
   scene.add(createTerrain(assets), water.mesh);
   const settlements = createSettlements(scene, assets);
-  const flora = createFlora(scene, assets);
+  const flora = createFlora(scene, assets, renderer);
   const fauna = createFauna(scene);
   const characters = new CharacterLayer(scene);
 
@@ -88,12 +88,12 @@ export async function createView(canvas: HTMLCanvasElement, onProgress?: (share:
     assets,
     render(state, dt, time) {
       const hour = state.clock.hours % 24;
-      sky.update(hour, rig.focus);
-      water.update(state.world.waterLevel, time, sky.sunDir, sky.sunColor, sky.skyColor);
+      sky.update(state.clock.hours, rig.focus, renderer.toneMappingExposure);
+      water.update(state.world.waterLevel, time);
       settlements.update(state, rig.camera, sky.daylight, time);
-      const exposure = settlements.indoors ? EXPOSURE.indoors : EXPOSURE.outdoors;
+      const exposure = settlements.indoors ? EXPOSURE.indoors : THREE.MathUtils.lerp(EXPOSURE.night, EXPOSURE.outdoors, sky.daylight);
       renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (1 - Math.exp(-EXPOSURE.rate * dt));
-      flora.update(state.world.waterLevel);
+      flora.update(rig.camera, rig.focus, state.world.waterLevel, time);
       fauna.update(state, time, dt, hour);
       characters.update(state, rig.camera, dt);
       renderer.render(scene, rig.camera);

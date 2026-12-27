@@ -24,7 +24,7 @@ export interface Surface {
 }
 
 /** Smaller things: colour and normal only. `fringe` also has a cut-out, as the net does. */
-export type PlainName = 'weave' | 'cloth' | 'clay' | 'floor' | 'ash' | 'rock' | 'rope' | 'fringe';
+export type PlainName = 'weave' | 'cloth' | 'clay' | 'floor' | 'ash' | 'rock' | 'rope' | 'fringe' | 'trunk' | 'palm';
 
 export interface PlainSurface {
   map: THREE.Texture;
@@ -59,6 +59,10 @@ export interface Assets {
   netAlpha: THREE.Texture;
   /** Painted skins for pots, one per row, rim at the top. */
   pottery: THREE.Texture;
+  /** Leaves, fronds and plants in 4 x 4 cells. `data` is R = normal x, G = cut-out, B = normal y. */
+  foliage: { map: THREE.Texture; data: THREE.Texture };
+  /** The upper half of a sky. R = brightness, G = cover. */
+  clouds: THREE.Texture;
 }
 
 /* ------------------------------ Models ----------------------------- */
@@ -224,7 +228,7 @@ export async function loadAssets(anisotropy: number, onProgress: (share: number)
   const gltf = new GLTFLoader();
   const textures = new THREE.TextureLoader();
   const names: SurfaceName[] = ['earth', 'forest', 'mud', 'thatch', 'bark', 'cane', 'mat', 'timber'];
-  const plainNames: PlainName[] = ['weave', 'cloth', 'clay', 'floor', 'ash', 'rock', 'rope', 'fringe'];
+  const plainNames: PlainName[] = ['weave', 'cloth', 'clay', 'floor', 'ash', 'rock', 'rope', 'fringe', 'trunk', 'palm'];
   const picture = (name: string, colour: boolean) => counted(loadTexture(textures, name, colour, anisotropy));
   const flat = async (name: string, colour: boolean): Promise<THREE.Texture> => {
     const texture = await counted(loadTexture(textures, name, colour, anisotropy));
@@ -246,6 +250,9 @@ export async function loadAssets(anisotropy: number, onProgress: (share: number)
     picture('fringe_alpha', false),
     picture('net_alpha', false),
     picture('pottery_albedo', true),
+    picture('foliage_albedo', true),
+    picture('foliage_data', false),
+    picture('clouds', false),
   ]);
   const [masc, fem, mascSkins, femSkins, hair, ...surfaces] = await Promise.all([
     counted(loadGlb(gltf, mascUrl)).then(unpackBody),
@@ -262,7 +269,12 @@ export async function loadAssets(anisotropy: number, onProgress: (share: number)
     old: { ...old, tone: body.oldTone },
   });
   const bySurface = Object.fromEntries(names.map((name, index) => [name, surfaces[index]])) as Record<SurfaceName, Surface>;
-  const [plain, fringeAlpha, netAlpha, pottery] = await small;
+  const [plain, fringeAlpha, netAlpha, pottery, leaves, leafData, clouds] = await small;
+  // It wraps round the horizon, where shrunken copies would leave a seam.
+  clouds.generateMipmaps = false;
+  clouds.minFilter = THREE.LinearFilter;
+  clouds.wrapT = THREE.ClampToEdgeWrapping;
+  clouds.needsUpdate = true;
   return {
     bodies: { masc: asset(masc, mascSkins), fem: asset(fem, femSkins) },
     hair,
@@ -271,5 +283,7 @@ export async function loadAssets(anisotropy: number, onProgress: (share: number)
     fringeAlpha,
     netAlpha,
     pottery,
+    foliage: { map: leaves, data: leafData },
+    clouds,
   };
 }

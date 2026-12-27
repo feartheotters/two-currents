@@ -31,9 +31,12 @@ function buildGeometry(): THREE.BufferGeometry {
     blend[i * 2 + 1] = weights.mud;
     // Slow colour drift hides texture repetition and bakes a little occlusion into hollows.
     const drift = 0.86 + 0.16 * fbm(x * 0.021 + 9, z * 0.021 - 4) + 0.06 * fbm(x * 0.11, z * 0.11);
-    tint[i * 3] = drift;
-    tint[i * 3 + 1] = drift * (0.98 + 0.04 * fbm(x * 0.05, z * 0.05 + 30));
-    tint[i * 3 + 2] = drift * 0.97;
+    // Moss and seedlings green the forest floor in patches. Trodden earth is paler than the photograph of it.
+    const green = Math.max(0, fbm(x * 0.045 - 7, z * 0.045 + 12) * 1.5 - 0.35) * (1 - weights.earth);
+    const pale = 1 + weights.earth * 0.32;
+    tint[i * 3] = drift * pale * (1.12 - green * 0.42);
+    tint[i * 3 + 1] = drift * pale * (1.1 + green * 0.12 + weights.earth * 0.05);
+    tint[i * 3 + 2] = drift * pale * (1.06 - green * 0.4 + weights.earth * 0.04);
     uv.setXY(i, x / TILE, z / TILE);
   }
   geometry.setAttribute('blend', new THREE.BufferAttribute(blend, 2));
@@ -70,22 +73,4 @@ export function createTerrain(assets: Assets): THREE.Mesh {
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
   return mesh;
-}
-
-/** Ground heights as a texture, so the water shader can tell deep from shallow. */
-export function createHeightTexture(resolution = 256): THREE.DataTexture {
-  // Half floats: phones cannot smooth full-float textures, and would read this one as empty.
-  const data = new Uint16Array(resolution * resolution);
-  for (let j = 0; j < resolution; j += 1) {
-    for (let i = 0; i < resolution; i += 1) {
-      const x = ((i + 0.5) / resolution) * WORLD_HALF * 2 - WORLD_HALF;
-      const z = ((j + 0.5) / resolution) * WORLD_HALF * 2 - WORLD_HALF;
-      data[j * resolution + i] = THREE.DataUtils.toHalfFloat(groundHeight(x, z));
-    }
-  }
-  const texture = new THREE.DataTexture(data, resolution, resolution, THREE.RedFormat, THREE.HalfFloatType);
-  texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
 }

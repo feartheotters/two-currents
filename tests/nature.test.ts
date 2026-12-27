@@ -1,0 +1,149 @@
+import * as THREE from 'three';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { BLUFF, ISLAND, ROUTES, TRAILS, WORLD_HALF } from '../src/data/places';
+import { polylineDistance } from '../src/sim/math';
+import { getLayout } from '../src/sim/layout';
+import { deckAt, groundHeight } from '../src/sim/terrain';
+import type { Assets } from '../src/view/assets';
+import { createFlora, type Flora } from '../src/view/flora';
+import { createSky } from '../src/view/sky';
+import { TREES, type TreeKind } from '../src/view/trees';
+import { createLandMap } from '../src/view/waterMesh';
+import { blankSurfaces } from './viewHelpers';
+
+const EYE = 1.75;
+/** Places where the most forest is in view. */
+const SPOTS: Array<readonly [number, number]> = [[-60, -20], [-20, -120], [-150, -60], [-118, -100], [-124, 40], [150, 140], [0, 60]];
+
+function look(camera: THREE.PerspectiveCamera, x: number, z: number, turn: number): void {
+  const y = groundHeight(x, z) + EYE;
+  camera.position.set(x, y, z);
+  camera.lookAt(x + Math.sin(turn), y, z + Math.cos(turn));
+  camera.updateMatrixWorld();
+}
+
+describe('forest', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(68, 0.55, 0.15, 900);
+  let flora: Flora;
+  beforeAll(() => {
+    flora = createFlora(scene, blankSurfaces() as unknown as Assets, null);
+  });
+  const instanced = () => scene.children.filter((node): node is THREE.InstancedMesh => (node as THREE.InstancedMesh).isInstancedMesh);
+
+  it('stays inside its share of the frame from the thickest spots', () => {
+    let most = { calls: 0, tris: 0 };
+    for (const [x, z] of SPOTS) {
+      for (let turn = 0; turn < 8; turn += 1) {
+        look(camera, x, z, (turn / 8) * Math.PI * 2);
+        flora.update(camera, camera.position, 0, 0);
+        let calls = 0;
+        let tris = 0;
+        for (const node of scene.children) {
+          const mesh = node as THREE.InstancedMesh;
+          const count = mesh.isInstancedMesh ? mesh.count : 1;
+          if (!mesh.visible || count === 0) continue;
+          const passes = mesh.castShadow ? 2 : 1;
+          const { index, attributes } = mesh.geometry;
+          calls += passes;
+          tris += passes * count * ((index ? index.count : attributes.position.count) / 3);
+        }
+        most = { calls: Math.max(most.calls, calls), tris: Math.max(most.tris, tris) };
+      }
+    }
+    expect(most.calls, JSON.stringify(most)).toBeLessThanOrEqual(80);
+    expect(most.tris, JSON.stringify(most)).toBeLessThanOrEqual(420000);
+  });
+
+  it('draws every tree that stands near you in full, whichever way you face', () => {
+    for (const [x, z] of SPOTS) {
+      const close = getLayout().trees.filter((tree) => tree.species !== 'great_samauma' && Math.hypot(tree.x - x, tree.z - z) < 14);
+      for (const turn of [0, Math.PI]) {
+        look(camera, x, z, turn);
+        flora.update(camera, camera.position, 0, 0);
+        const drawn = new Set<string>();
+        const matrix = new THREE.Matrix4();
+        for (const mesh of instanced()) {
+          if (!mesh.castShadow) continue;
+          for (let i = 0; i < mesh.count; i += 1) {
+            mesh.getMatrixAt(i, matrix);
+            drawn.add(`${matrix.elements[12].toFixed(1)},${matrix.elements[14].toFixed(1)}`);
+          }
+        }
+        for (const tree of close) expect(drawn.has(`${tree.x.toFixed(1)},${tree.z.toFixed(1)}`), `${tree.species} at ${tree.x},${tree.z}`).toBe(true);
+      }
+    }
+  });
+
+  it('keeps small plants off the trails, the decks and out of the houses', () => {
+    const matrix = new THREE.Matrix4();
+    const seen = { plants: 0, onTrail: 0 };
+    for (const [x, z] of [[BLUFF.x, BLUFF.z], [-150, -80], [-140, 140], [-165, 200], [-60, -20]]) {
+      look(camera, x, z, 0);
+      flora.update(camera, camera.position, 0, 0);
+      for (const mesh of instanced()) {
+        if (mesh.castShadow || mesh.count < 1 || !mesh.name.startsWith('undergrowth')) continue;
+        for (let i = 0; i < mesh.count; i += 1) {
+          mesh.getMatrixAt(i, matrix);
+          const [px, pz] = [matrix.elements[12], matrix.elements[14]];
+          seen.plants += 1;
+          expect(deckAt(px, pz)).toBeNull();
+          expect(getLayout().colliders.clearance(px, pz)).toBeGreaterThan(0);
+          if (TRAILS.some((name) => polylineDistance(px, pz, ROUTES[name]) < 0.8)) seen.onTrail += 1;
+        }
+      }
+    }
+    expect(seen.plants).toBeGreaterThan(300);
+    expect(seen.onTrail).toBe(0);
+  });
+
+  it('gives every kind of tree sound shapes at both levels of detail', () => {
+    for (const kind of Object.keys(TREES) as TreeKind[]) {
+      const triangles = [true, false].map((close) => {
+        const parts = TREES[kind].build(close);
+        let total = 0;
+        for (const geometry of [parts.wood, parts.leaves]) {
+          const { position, normal, uv } = geometry.attributes;
+          for (const attribute of [position, normal, uv]) for (const value of attribute.array) if (!Number.isFinite(value)) throw new Error(`${kind} has a broken number`);
+          total += (geometry.index ? geometry.index.count : position.count) / 3;
+        }
+        for (const value of parts.leaves.attributes.uv.array) expect(value >= 0 && value <= 1).toBe(true);
+        return total;
+      });
+      expect(triangles[1], kind).toBeLessThan(triangles[0]);
+    }
+  });
+});
+
+describe('river', () => {
+  it('knows the land it mirrors', () => {
+    const map = createLandMap(300);
+    const data = map.image.data as unknown as Uint16Array;
+    const read = (x: number, z: number, channel: number) => {
+      const cell = (v: number) => Math.min(299, Math.floor(((v + WORLD_HALF) / (WORLD_HALF * 2)) * 300));
+      return THREE.DataUtils.fromHalfFloat(data[(cell(z) * 300 + cell(x)) * 4 + channel]);
+    };
+    expect(Math.abs(read(BLUFF.x, BLUFF.z, 0) - groundHeight(BLUFF.x, BLUFF.z))).toBeLessThan(0.6);
+    expect(read(ISLAND.x, ISLAND.z, 1)).toBeGreaterThan(30);
+    const house = getLayout().buildings[0];
+    expect(read(house.x, house.z, 1)).toBeGreaterThan(groundHeight(house.x, house.z) + 2);
+    expect(read(house.x, house.z, 2)).toBe(1);
+  });
+});
+
+describe('daylight', () => {
+  it('is full at midday, gone at night, and never leaves the night black', () => {
+    const scene = new THREE.Scene();
+    const sky = createSky(scene, 512, new THREE.Texture());
+    const hemisphere = scene.children.find((node): node is THREE.HemisphereLight => (node as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight;
+    const at = (hour: number) => {
+      sky.update(hour, new THREE.Vector3(), 1);
+      return { day: sky.daylight, fill: hemisphere.intensity };
+    };
+    expect(at(12).day).toBe(1);
+    expect(at(23).day).toBe(0);
+    expect(at(3).day).toBe(0);
+    expect(at(3).fill).toBeGreaterThan(1);
+    for (let hour = 0; hour < 24; hour += 0.25) expect(at(hour).day).toBeGreaterThanOrEqual(0);
+  });
+});

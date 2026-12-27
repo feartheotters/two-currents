@@ -72,7 +72,7 @@ export const UI = {
   copied: 'Copied',
   reset: 'Reset',
   perfOverlay: 'Frame-time overlay',
-  runCapture: 'Run 80-second capture',
-  captureHelp: 'Plays a fixed route by itself for 80 seconds in a throwaway world, then puts you back. Your save is not touched.',
+  runCapture: 'Run 100-second capture',
+  captureHelp: 'Plays a fixed route by itself for 100 seconds in a throwaway world, then puts you back. Your save is not touched.',
   lastCapture: 'Last capture',
 } as const;

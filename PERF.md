@@ -75,9 +75,33 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 
 4,766 frames in 80 seconds, which is 59.6 fps. The plaza walk and the longhouse ran at 59.3, the other two at 59.9. That is about 14 frames missed in each of those two legs. The build before missed 4 in the whole run. Typical and slow frames are unchanged, so these are a few single hitches, not a slower game.
 
-### Phone, with detailed buildings and objects: UNMEASURED
+### Phone, with detailed buildings and objects: measured 27 December 2026
 
-Waiting for a capture on the same phone. Counts from the same route in the test browser, before the last round of trimming: 112 draw calls in the middle and 151 at most, 681k triangles in the middle and 817k at most.
+- Same phone, in Safari at the web address
+- Capture version 4: 80 seconds, pier included
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | 17 | 17 | 5 / 7 | 134 (163) | 655k (745k) | 17 (3) |
+| Sprint the same loop | 17 | 17 | 5 / 7 | 68 (165) | 549k (899k) | 17 (3) |
+| Enter a longhouse and look around | 17 | 17 | 6 / 7 | 88 (167) | 659k (834k) | 17 (5) |
+| Turn on the spot in the middle of the pier | 17 | 17 | 5 / 7 | 99 (193) | 465k (1,007k) | 17 (7) |
+| Whole capture | 17 | 17 | 5 / 7 | 86 (193) | 586k (1,007k) | 17 (7) |
+
+4,793 frames in 80 seconds, which is 59.9 fps. Our own code takes about 1 to 2 ms more per frame than before the detailed buildings, because there are more pieces to hand to the graphics chip.
+
+### Phone, with the new forest, river and sky: UNMEASURED
+
+Capture version 5 adds a fifth leg, a run through the forest, so it takes 100 seconds. The first four legs are the same as before.
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Sprint the same loop | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Enter a longhouse and look around | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Turn on the spot in the middle of the pier | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Run the ridge trail through the forest | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
+| Whole capture | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED | UNMEASURED |
 
 ### Desktop: UNMEASURED
 
@@ -94,7 +118,7 @@ Device and browser: UNMEASURED
 
 1. Open the game and start a journey.
 2. Menu, then Dev, then the Performance tab.
-3. Press "Run 80-second capture". It plays by itself for 80 seconds, then puts you back. Your save is not touched.
+3. Press "Run 100-second capture". It plays by itself for 100 seconds, then puts you back. Your save is not touched.
 4. Press Copy. The text has every number above, plus the browser, the graphics chip, and whether full detail was on.
 
 To see what the close-up bodies cost, turn off "Full detail up close" in the Body tab and run it again.
@@ -168,6 +192,20 @@ Same build, same four-leg route, run back to back.
 
 He costs about 17k triangles more and the same number of draw calls. The frame times differ by less than the run-to-run noise.
 
+### New forest, river and sky against the build before, 390 x 844
+
+Same machine, same route, run back to back on 27 December 2026.
+
+| Scene | Frame p50 ms, new / before | Draw calls, median (max), new | Draw calls, before | Triangles, median (max), new | Triangles, before |
+|---|---|---|---|---|---|
+| Walk the plaza | 433 / 467 | 122 (138) | 129 (146) | 483k (494k) | 668k (685k) |
+| Sprint the same loop | 433 / 383 | 80 (118) | 75 (125) | 458k (473k) | 599k (660k) |
+| Enter a longhouse | 550 / 517 | 82 (132) | 104 (145) | 451k (511k) | 672k (773k) |
+| Turn on the pier | 483 / 483 | 88 (117) | 98 (111) | 428k (490k) | 504k (737k) |
+| Run through the forest | 483 / not in the old route | 64 (64) | | 449k (453k) | |
+
+About a quarter fewer triangles, because far trees are now pictures. Frame times are the same within the noise. Leaves and water ask more of the graphics chip for each dot on the screen, and only a real phone can say what that costs.
+
 ### Realism spike stage, 1280 x 720
 
 | Scene | Frame p50 ms | Frame p95 ms | Draw calls with shadows | Triangles with shadows |
@@ -177,9 +215,9 @@ He costs about 17k triangles more and the same number of draw calls. The frame t
 
 ## What the numbers say
 
-- With everyone realistic and faces moving, the game holds 60 fps on the phone tested, pier included. With detailed buildings it is not measured there yet.
+- With everyone realistic, faces moving and detailed buildings, the game holds 60 fps on the phone tested, pier included. The new forest, river and sky still need a phone run.
 - Our own code takes about 4 ms of the 16.7 ms a frame allows on that phone, and about 5 ms on the 2-core test machine. If a device struggles, look at the drawing first.
-- The heaviest view found is from the end of the pier, looking back along it: 239 draw calls and 951k triangles. That came from a sweep of ten places in six directions with the detailed buildings. Half of those views cost 76 calls or fewer. Before the detailed buildings, the heaviest were 149 calls and 911k triangles.
+- The most draw calls found are 208, from the end of the pier looking back along it. The most triangles are 601k, from the shore at Igapó-Açu. That came from a sweep of ten places in six directions with the new forest and river. Half of those views cost 83 calls or fewer. Before the new forest, the heaviest view was 239 calls and 951k triangles.
 - The scripted capture uses the plaza of Itá-Mirim. The brief asked for the densest "downtown" view and a building to enter. The plaza is the closest match with both. A fourth leg turns on the spot in the middle of the pier, the heaviest place found.
 
 ## Correction

@@ -1,6 +1,7 @@
 /* ================================================================== */
 /*  Texture pipeline. Turns the raw CC0 downloads, and the pictures    */
-/*  tools/draw_textures.py draws, into the small files the game loads. */
+/*  tools/draw_textures.py and tools/draw_foliage.py draw, into the    */
+/*  small files the game loads.                                        */
 /*  Run: node scripts/buildAssets.mjs <rawDir> [name name ...]         */
 /*  <rawDir>/tex holds the downloads, <rawDir>/drawn the drawings.     */
 /*  Sources and licences are listed in CREDITS.md. People come from    */
@@ -30,6 +31,8 @@ const TEXTURES = [
   { out: 'mud', src: 'brown_mud_leaves_01', size: [1024, 1024], arm: 1024 },
   { out: 'thatch', src: 'thatch_roof_angled', size: [1024, 1024], arm: 1024, brightness: 1.35, tint: { r: 176, g: 140, b: 88 } },
   { out: 'bark', src: 'bark_brown_02', size: [1024, 1024], arm: 1024 },
+  { out: 'trunk', src: 'chinese_hackberry_bark', size: [1024, 1024], brightness: 1.5, saturation: 0.8 },
+  { out: 'palm', src: 'palm_tree_bark', size: [512, 512], saturation: 0.7 },
   { out: 'cane', src: 'bamboo_wall', size: [1024, 1024], arm: 512, brightness: 1.12 },
   { out: 'mat', src: 'bamboo_wall_02', size: [1024, 1024], arm: 512 },
   { out: 'timber', src: 'rough_wood', size: [1024, 1024], arm: 512, brightness: 1.55, saturation: 0.8 },
@@ -74,6 +77,11 @@ async function buildSmallParts() {
     await save(sharp(join(RAW, 'drawn', 'fringe_normal.png')), 'fringe_normal', 58);
     await save(sharp(join(RAW, 'drawn', 'fringe_alpha.png')).greyscale(), 'fringe_alpha', 85);
   }
+  if (wants('foliage')) {
+    await save(sharp(join(RAW, 'drawn', 'foliage_albedo.png')), 'foliage_albedo', 84);
+    await save(sharp(join(RAW, 'drawn', 'foliage_data.png')), 'foliage_data', 74);
+  }
+  if (wants('clouds')) await save(sharp(join(RAW, 'drawn', 'clouds.png')), 'clouds', 72);
   if (wants('pottery')) await save(sharp(join(RAW, 'drawn', 'pottery.png')), 'pottery_albedo', 76);
 }
 

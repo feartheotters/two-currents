@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 109 unit tests (Vitest, headless, no browser needed)
+npm test             # 115 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -273,6 +273,25 @@ The camera indoors (`src/view/cameraRig.ts`) stays below the roof and the beams,
 
 Tests in `tests/settlement.test.ts` hold these: no shape is inside out, every hearth and hammock can be reached, the camera stays indoors, and the settlements leave room in the draw-call limit.
 
+## Forest, river and sky
+
+Trees stand where the sim puts them (`layout.ts`), because their trunks have colliders. Everything else here is view only.
+
+- `src/view/trees.ts`: the shape of each kind of tree. `TREES` lists the kinds, with how far away each level of detail reaches. Leaves are flat cards that show cells of one leaf sheet (`LEAF`).
+- `src/view/leafMaterial.ts`: how leaves take light, glow with the sun behind them and move in the wind. Leaves between the camera and the player dissolve.
+- `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/impostors.ts` takes the far pictures once, at start-up.
+- `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses.
+- `src/view/flora.ts`: puts it all together, with the bushes, the Great Samaúma and the lilies.
+- `src/view/sky.ts`: the colours for each hour (`KEYS`), the clouds, the sun and the haze. `SKY_GLSL` is the sky as a function, so the river mirrors the same sky.
+- `src/view/waterMesh.ts`: the river. It reads a map of the land from above (ground, tree tops, roofs) to know its own depth and what to mirror.
+- `tools/draw_foliage.py`: makes the leaf sheet and the cloud map from the CC0 photographs in CREDITS.md.
+
+To add a kind of tree: add it to `TreeKind` and `TREES`, and map its species in `kindOf` in `flora.ts`. If it is tall, add its crown to `CROWNS` in `waterMesh.ts` so the river mirrors it.
+
+Night is brighter than a real one, on purpose, so the game can be played on a phone outdoors. The numbers are `EXPOSURE.night` in `engine.ts` and the night rows of `KEYS`.
+
+Tests in `tests/nature.test.ts` hold these: the forest stays inside its share of draw calls and triangles, near trees are always drawn, small plants keep off trails, and night is never black.
+
 ## Body metrics contract
 
 `src/data/bodies.ts`
@@ -378,19 +397,19 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## Budgets, as measured
 
-- Web build: 8.59 MB in 62 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). `scripts/checkSize.mjs` fails the check over either.
+- Web build: 9.44 MB in 68 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). `scripts/checkSize.mjs` fails the check over either.
 - Single file: 11.08 MB. That is over its 10 MB limit, so it is no longer shipped. It still builds and only warns. The web build is the game.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
-- Draw calls: 29 to 239 in 60 views, 76 in the middle one (limit 400). PERF.md has the detail.
+- Draw calls: 31 to 208 in 60 views, 83 in the middle one (limit 400). At most 601k triangles. PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate: 59.6 fps over the 80-second capture on an iPhone, with everyone realistic and faces moving. Not yet measured with the detailed buildings, or on a desktop graphics card. See PERF.md.
+- Frame rate: 59.9 fps over the 80-second capture on an iPhone, with everyone realistic, faces moving and detailed buildings. The new forest, river and sky have not been measured on a phone yet. No desktop graphics card has been measured. See PERF.md.
 
 ## What was checked, and how
 
-- 109 unit tests pass. They cover loading and retries, buildings and objects, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 115 unit tests pass. They cover loading and retries, buildings and objects, the forest, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, scene sequencing, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
-- The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places.
+- The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
 - Before the detailed buildings, the single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
 - Not checked: frame rate on a desktop graphics card, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
 
@@ -400,7 +419,9 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 - The player's own lips stay shut in a conversation: they have no lines.
 - Men share one build and women share another. They differ in face, hair, skin and height only.
 - Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
-- Trees, plants and animals are still simple shapes in flat colours. They now look plainer than the people and houses beside them.
+- Animals are still simple shapes in flat colours. They now look plainer than everything around them.
+- Trees change to a lighter version, then to a picture, as you walk away. The change can be seen if you look for it.
+- The river mirrors the banks, trees, houses and sky, but not people, canoes or fires.
 - Hammock cords can cross the view for a moment indoors.
 - Thatch, pots and tools follow the general forms of Amazonian building and craft. The pottery patterns are invented for the game, not copied from a people or a museum piece.
 - Residents do not use canoes.
