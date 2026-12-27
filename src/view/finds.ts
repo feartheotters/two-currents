@@ -10,6 +10,7 @@ import { isTaken } from '../sim/stats';
 import { waterOf } from '../sim/useObjects';
 import type { GameState, ObjectType, WorldObject } from '../sim/types';
 import { Batch, chance, log, tint, v3 } from './geo';
+import { thatchCourses, thatchSkin, type Slope } from './houses';
 import type { Materials, Stuff } from './materials';
 
 export interface Finds {
@@ -111,8 +112,17 @@ type Parts = Array<[Stuff, THREE.BufferGeometry]>;
 const WOOD = '#8a6d50';
 const pole = (from: THREE.Vector3, to: THREE.Vector3, radius = 0.035, seed = 0): [Stuff, THREE.BufferGeometry] => ['timber', log(from, to, radius, { sides: 6, bend: 0.015, seed, color: WOOD })];
 
+/** The lean-to's roof: low at the back, high at the open side, resting on its rafters and a hand wider than they are. */
+const LEAN_TO: Slope = {
+  closed: false,
+  at: (s, t) => {
+    const z = -1.4 + t * 2.7;
+    return { x: -1.62 + s * 3.24, y: 1.08 + (z + 1.25) * 0.4, z };
+  },
+};
+
 /** A lean-to: two tall posts in front, two short behind, rafters between, palm thatch over. */
-const SHELTER: Parts[] = [
+export const SHELTER: Parts[] = [
   [
     ...[-1.3, 1.3].flatMap((x): Parts => [pole(v3(x, -0.3, 0.95), v3(x, 1.95, 0.95), 0.05, x), pole(v3(x, -0.3, -0.95), v3(x, 1.15, -0.95), 0.045, x + 1)]),
     pole(v3(-1.55, 1.9, 0.95), v3(1.55, 1.92, 0.95), 0.04, 3),
@@ -123,8 +133,8 @@ const SHELTER: Parts[] = [
     ...[0.35, -0.4].map((z, i): [Stuff, THREE.BufferGeometry] => ['rope', log(v3(-1.5, 1.6 - i * 0.33, z), v3(1.5, 1.6 - i * 0.33, z), 0.012, { sides: 5, color: '#b79a6c' })]),
   ],
   [
-    ['thatch', tint(new THREE.BoxGeometry(3.3, 0.14, 2.9).rotateX(0.385).translate(0, 1.6, -0.02), '#b39a62', 0.8)],
-    ['fringe', tint(new THREE.BoxGeometry(3.3, 0.3, 0.04).translate(0, 0.96, -1.38), '#a68d57', 0.7)],
+    ['thatch', thatchSkin(LEAN_TO, 6, 4, 2.2, 1.8)],
+    ['fringe', thatchCourses(LEAN_TO, { segments: 12, spacing: 0.36, slopeLength: 2.9, eaveLength: 3.24, seed: 31 })],
     ['mat', tint(new THREE.BoxGeometry(1.9, 0.03, 0.9).translate(0, 0.02, -0.2), '#c2a878')],
   ],
 ];
