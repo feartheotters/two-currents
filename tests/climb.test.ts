@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CLIMB, FALL, TRUNKS } from '../src/data/trunks';
 import { affordancesFor } from '../src/sim/affordances';
-import { barkAt, fallHarm, targetIdOf, trunkOf, trunkReach, trunksNear, type Trunk } from '../src/sim/climb';
+import { barkAt, fallHarm, stretchOf, targetIdOf, trunkOf, trunkReach, trunksNear, type Trunk } from '../src/sim/climb';
 import { getLayout } from '../src/sim/layout';
 import { deserialize, serialize } from '../src/sim/save';
 import { playerAgent } from '../src/sim/state';
@@ -68,7 +68,7 @@ describe('trunks', () => {
       const position = TREES[kind as TreeKind].build(true).wood.attributes.position as THREE.BufferAttribute;
       const point = new THREE.Vector3();
       const points = Array.from({ length: position.count }, (_, i) => point.fromBufferAttribute(position, i).clone());
-      const fake: Trunk = { index: 0, x: 0, z: 0, y: 0, scale: 1, yaw: 0, form, climb: { crown: 1, below: 0 }, girth: 0, top: 0 };
+      const fake: Trunk = { index: 0, x: 0, z: 0, y: 0, size: [1, 1, 1], yaw: 0, form, climb: { crown: 1, below: 0 }, girth: 0, top: 0 };
       // Every ring of the drawn trunk has corners exactly on the climber's bark.
       const rings = kind === 'acai' ? 7 : 9;
       const y = Math.pow(4 / rings, 1.7) * form.height;
@@ -80,6 +80,28 @@ describe('trunks', () => {
       }
     }
     expect(trunkReach(TRUNKS.canopy_round, 0, 0)).toBeGreaterThan(trunkReach(TRUNKS.canopy_round, 0, 0.5));
+  });
+});
+
+describe('the drawn forest', () => {
+  it('stands each trunk exactly where the climber finds it', async () => {
+    const { standingPlants } = await import('../src/view/flora');
+    const standing = standingPlants();
+    const kinds = new Map<string, number>();
+    const byPlace = new Map(everyTrunk().map((trunk) => [`${trunk.x},${trunk.z}`, trunk]));
+    let seen = 0;
+    for (const plant of standing) {
+      const nth = kinds.get(plant.kind) ?? 0;
+      kinds.set(plant.kind, nth + 1);
+      const trunk = plant.kind in TRUNKS ? byPlace.get(`${plant.x},${plant.z}`) : undefined;
+      if (!trunk) continue;
+      seen += 1;
+      expect(trunk.form).toBe(TRUNKS[plant.kind as keyof typeof TRUNKS]);
+      expect(trunk.y).toBeCloseTo(plant.y, 6);
+      expect(trunk.yaw).toBe(plant.yaw);
+      stretchOf(nth).forEach((share, axis) => expect(trunk.size[axis]).toBeCloseTo(share * plant.scale, 6));
+    }
+    expect(seen).toBe(everyTrunk().length);
   });
 });
 

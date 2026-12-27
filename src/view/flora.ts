@@ -38,7 +38,7 @@ function polylineNear(x: number, z: number): boolean {
   return TRAILS.some((name) => polylineDistance(x, z, ROUTES[name]) < 2.6) || distance(x, z, BLUFF.x, BLUFF.z) < BLUFF.ditchRadius + 2 || distance(x, z, PORT.x, PORT.z) < 20;
 }
 
-function standingPlants(): Standing[] {
+export function standingPlants(): Standing[] {
   const plants: Standing[] = [];
   getLayout().trees.forEach((tree, index) => {
     const kind = kindOf(tree, index);

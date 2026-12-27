@@ -6,8 +6,8 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { stretchOf } from '../sim/climb';
 import type { Assets } from './assets';
-import { chance } from './geo';
 import { impostorMaterial, photograph } from './impostors';
 import { leafMaterial } from './leafMaterial';
 import { seats, TREES, type Bark, type TreeKind, type TreeParts } from './trees';
@@ -88,7 +88,7 @@ export class Forest {
       });
       const box = new THREE.Box3().setFromBufferAttribute(parts.leaves.attributes.position as THREE.BufferAttribute);
       const matrices = new Float32Array(trees.length * 16);
-      trees.forEach((tree, i) => matrix.compose(new THREE.Vector3(tree.x, tree.y, tree.z), turn.setFromAxisAngle(up, tree.yaw), new THREE.Vector3(tree.scale * (0.88 + chance(i * 3.3) * 0.28), tree.scale * (0.86 + chance(i * 5.1) * 0.3), tree.scale * (0.88 + chance(i * 7.9) * 0.28))).toArray(matrices, i * 16));
+      trees.forEach((tree, i) => matrix.compose(new THREE.Vector3(tree.x, tree.y, tree.z), turn.setFromAxisAngle(up, tree.yaw), new THREE.Vector3(...stretchOf(i)).multiplyScalar(tree.scale)).toArray(matrices, i * 16));
       this.stands.push({ kind, trees, matrices, height: box.max.y, reach: Math.max(box.max.y / 2, box.max.x, -box.min.x) * 1.1, near: level(parts, true), middle: level(spec.build(false), false) });
     }
     // Pictures of the kinds that are still worth seeing far away.

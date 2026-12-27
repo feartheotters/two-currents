@@ -20,6 +20,11 @@ export function canopyKind(index: number): ClimbKind {
   return CANOPY[Math.floor(chance(index * 1.7) * 3)];
 }
 
+/** No two trees of a kind are quite alike: how the `nth` one is stretched along its own x, y and z. */
+export function stretchOf(nth: number): readonly [number, number, number] {
+  return [0.88 + chance(nth * 3.3) * 0.28, 0.86 + chance(nth * 5.1) * 0.3, 0.88 + chance(nth * 7.9) * 0.28];
+}
+
 export interface Trunk {
   /** Its place in the layout's list of trees. */
   index: number;
@@ -27,7 +32,8 @@ export interface Trunk {
   z: number;
   /** Where the trunk meets the ground. */
   y: number;
-  scale: number;
+  /** Size along its own x, y and z. */
+  size: readonly [number, number, number];
   yaw: number;
   form: TrunkForm;
   climb: ClimbForm;
@@ -51,12 +57,17 @@ const cells = new Map<string, Trunk[]>();
 function allTrunks(): Map<number, Trunk> {
   if (trunks) return trunks;
   trunks = new Map();
+  const counts = new Map<ClimbKind, number>();
   for (const [index, tree] of getLayout().trees.entries()) {
     const kind = climbKind(tree, index);
     if (!kind) continue;
+    const nth = counts.get(kind) ?? 0;
+    counts.set(kind, nth + 1);
+    const [sx, sy, sz] = stretchOf(nth);
+    const size = [sx * tree.scale, sy * tree.scale, sz * tree.scale] as const;
     const climb = CLIMB_FORMS[kind];
     const form = TRUNKS[kind];
-    const trunk: Trunk = { index, x: tree.x, z: tree.z, y: groundHeight(tree.x, tree.z) - 0.05, scale: tree.scale, yaw: tree.yaw, form, climb, girth: TRUNK_RADIUS[tree.species] * tree.scale, top: climb.crown * form.height * tree.scale - climb.below };
+    const trunk: Trunk = { index, x: tree.x, z: tree.z, y: groundHeight(tree.x, tree.z) - 0.05, size, yaw: tree.yaw, form, climb, girth: TRUNK_RADIUS[tree.species] * tree.scale, top: climb.crown * form.height * size[1] - climb.below };
     trunks.set(index, trunk);
     const key = cellOf(tree.x, tree.z);
     cells.set(key, [...(cells.get(key) ?? []), trunk]);
@@ -103,13 +114,17 @@ export function trunkReach(form: TrunkForm, angle: number, t: number): number {
 
 /** A point on the bark in the world, `height` metres up, on the side that faces along `angle` (0 is +x, turning toward +z). */
 export function barkAt(trunk: Trunk, angle: number, height: number): { x: number; y: number; z: number; reach: number } {
-  const { form, climb, scale, yaw } = trunk;
-  const t = clamp(height / (form.height * scale), 0, 1);
+  const { form, climb, size: [sx, sy, sz], yaw } = trunk;
+  const t = clamp(height / (form.height * sy), 0, 1);
   const middle = trunkMiddle(form, t);
-  const stilts = climb.stilts ? climb.stilts[0] * Math.max(0, 1 - height / (climb.stilts[1] * scale)) : 0;
-  const reach = (trunkReach(form, angle + yaw, t) + stilts) * scale;
+  const stilts = climb.stilts ? climb.stilts[0] * Math.max(0, 1 - height / (climb.stilts[1] * sy)) : 0;
+  // The way out, before the tree was stretched and turned.
+  const [lx, lz] = [Math.cos(angle + yaw), Math.sin(angle + yaw)];
+  const own = Math.atan2(lz / sz, lx / sx);
+  const reach = (trunkReach(form, own, t) + stilts) * Math.hypot(Math.cos(own) * sx, Math.sin(own) * sz);
+  const [mx, mz] = [middle.x * sx, middle.z * sz];
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-  return { x: trunk.x + (middle.x * cos + middle.z * sin) * scale + Math.cos(angle) * reach, y: trunk.y + height, z: trunk.z + (middle.z * cos - middle.x * sin) * scale + Math.sin(angle) * reach, reach };
+  return { x: trunk.x + mx * cos + mz * sin + Math.cos(angle) * reach, y: trunk.y + height, z: trunk.z + mz * cos - mx * sin + Math.sin(angle) * reach, reach };
 }
 
 /** Where a climber's body is when it holds the trunk with its feet this high. */

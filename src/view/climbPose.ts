@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { CLIMB } from '../data/trunks';
 import { barkAt, trunkOf } from '../sim/climb';
 import { lerp, smoothstep } from '../sim/math';
 import type { Body } from '../sim/types';
@@ -26,7 +27,7 @@ interface Limb {
   wide: number;
 }
 
-const HANDS: readonly Limb[] = [{ side: 'l', beat: 0, height: 1.6, wide: 0.25 }, { side: 'r', beat: 0.5, height: 1.6, wide: 0.25 }];
+const HANDS: readonly Limb[] = [{ side: 'l', beat: 0, height: 1.8, wide: 0.22 }, { side: 'r', beat: 0.5, height: 1.8, wide: 0.22 }];
 const FEET: readonly Limb[] = [{ side: 'l', beat: 0.5, height: 0.34, wide: 0.17 }, { side: 'r', beat: 0, height: 0.34, wide: 0.17 }];
 
 /** Where a limb is against the middle of its travel, in metres, and how far off the bark, 0 to 1. */
@@ -43,7 +44,7 @@ export function poseClimber(poser: Holder, body: Body, size: number, share: numb
   const trunk = climb && trunkOf(climb.tree);
   if (!climb || !trunk) return;
   const girth = barkAt(trunk, climb.angle, climb.height + 0.9).reach;
-  const round = (climb.height + climb.angle * (girth + 0.27)) / STRIDE;
+  const round = (climb.height + climb.angle * (girth + CLIMB.standoff)) / STRIDE;
   const sway = Math.sin(round * Math.PI * 2);
   const [left, up, front] = [poser.direction(1, 0, 0), new THREE.Vector3(0, 1, 0), poser.direction(0, 0, 1)];
 

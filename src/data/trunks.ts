@@ -53,7 +53,7 @@ export const CLIMB = {
   around: 0.9,
   slide: 3.6,
   /** From the bark to the middle of the climber's body. */
-  standoff: 0.27,
+  standoff: 0.22,
   /** How near the trunk must be to take hold of it with a jump, and to be offered it by the Act key, in metres from the bark. */
   grab: 0.62,
   offer: 0.95,
