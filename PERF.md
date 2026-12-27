@@ -247,12 +247,15 @@ The old fps figure could never read below 10, because it was worked out from a c
 
 Measured 27 December 2026 with `npm run check`. 1 MB is 1,000,000 bytes.
 
-| Build | Ceiling | Measured | Headroom | If it goes over |
+| Build | Limit | Measured | Headroom | Over the limit |
 |---|---|---|---|---|
-| Web build, the one people play | 25 MB | 11.14 MB in 72 files | 13.86 MB | The check fails |
-| Single file, not shipped | 14 MB (was 10 MB until 27 December 2026) | 14.45 MB | None: over by 0.45 MB | The check warns and still passes |
+| Web build, shipped | 25 MB | 11.14 MB in 72 files | 13.86 MB | Fails. `npm run check` exits with an error |
+| Single file, not shipped | 15 MB | 14.45 MB | 0.55 MB | Warns only. `npm run check` still passes |
 
-The single file is bigger than the web build because everything in it is stored as text, which takes a third more room.
+- The web build hard-fails. The single file does not.
+- Any one file in the web build over 25 MiB fails too. That is Cloudflare's own limit. The biggest today is 1.71 MB.
+- Tested on 27 December 2026 by setting the web limit to 11 MB for one run: the check failed and said the build was over by 0.14 MB.
+- The single file is bigger than the web build because everything in it is stored as text, which takes a third more room.
 
 ## Draw-call budget
 

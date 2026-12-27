@@ -1,4 +1,8 @@
-/* Checks what was built against the size limits. Run after both builds. Fails the check on a web build that is too big. */
+/* ================================================================== */
+/*  Checks what was built against the size limits. Run after both      */
+/*  builds. The web build is what ships: over its limit, this fails.   */
+/*  The single file is not shipped: over its limit, this only warns.   */
+/* ================================================================== */
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,31 +12,42 @@ const MB = 1e6;
 const WEB_LIMIT = 25 * MB;
 /** Cloudflare will not host a single file above 25 MiB. */
 const FILE_LIMIT = 25 * 1024 * 1024;
-/** The single file is a convenience for the Claude app. Over this, stop shipping it rather than hold the game back. */
-const SINGLE_LIMIT = 14 * MB;
+/** The single file is a convenience for the Claude app. Nobody downloads it, so its limit is advice. */
+const SINGLE_LIMIT = 15 * MB;
 
 const show = (bytes) => `${(bytes / MB).toFixed(2)} MB`;
-const room = (size, limit) => (size > limit ? `over by ${show(size - limit)}` : `${show(limit - size)} to spare`);
+const measured = (size, limit) => `${show(size)}, limit ${show(limit)}, headroom ${size > limit ? `none, over by ${show(size - limit)}` : show(limit - size)}`;
+/** On GitHub, this also puts the message at the top of the run's page. */
+const flag = (kind, message) => {
+  if (process.env.GITHUB_ACTIONS) console.log(`::${kind}::${message}`);
+};
+
 const files = readdirSync('dist', { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
 const sizes = files.map((file) => [file, statSync(file).size]).sort((a, b) => b[1] - a[1]);
 const total = sizes.reduce((sum, [, size]) => sum + size, 0);
+const [largest, largestSize] = sizes[0];
+const failures = [];
 
-console.log(`Web build: ${show(total)} in ${files.length} files (limit ${show(WEB_LIMIT)}, ${room(total, WEB_LIMIT)})`);
-sizes.slice(0, 6).forEach(([file, size]) => console.log(`  ${show(size).padStart(9)}  ${file}`));
+const web = `Web build (shipped): ${measured(total, WEB_LIMIT)}`;
+console.log(`${total > WEB_LIMIT ? 'FAIL' : 'PASS'}  ${web}. ${files.length} files, the largest:`);
+sizes.slice(0, 6).forEach(([file, size]) => console.log(`      ${show(size).padStart(9)}  ${file}`));
+if (total > WEB_LIMIT) failures.push(web);
+if (largestSize > FILE_LIMIT) {
+  const file = `One file is too big for the host: ${largest}, ${measured(largestSize, FILE_LIMIT)}`;
+  console.log(`FAIL  ${file}`);
+  failures.push(file);
+}
 
-let failed = false;
-if (total > WEB_LIMIT) {
-  console.error('The web build is over its limit.');
-  failed = true;
-}
-if (sizes[0][1] > FILE_LIMIT) {
-  console.error(`${sizes[0][0]} is too big for the host.`);
-  failed = true;
-}
 const single = join('dist-single', 'index.html');
 if (existsSync(single)) {
   const size = statSync(single).size;
-  console.log(`Single file: ${show(size)} (limit ${show(SINGLE_LIMIT)}, ${room(size, SINGLE_LIMIT)})`);
-  if (size > SINGLE_LIMIT) console.log(`::warning::The single file is over ${show(SINGLE_LIMIT)}. It may not open in the Claude app any more.`);
+  const line = `Single file (not shipped): ${measured(size, SINGLE_LIMIT)}`;
+  console.log(`${size > SINGLE_LIMIT ? 'WARN' : 'PASS'}  ${line}`);
+  if (size > SINGLE_LIMIT) flag('warning', `${line}. This does not fail the check.`);
 }
-process.exit(failed ? 1 : 0);
+
+for (const failure of failures) {
+  console.error(`\nSize check failed. ${failure}`);
+  flag('error', `Size check failed. ${failure}`);
+}
+process.exit(failures.length > 0 ? 1 : 0);

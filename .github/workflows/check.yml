@@ -23,10 +23,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - run: npm run build:single
-      - run: npm run size
+      # The same command to run before a push: tests, both builds, then the size limits. Any of them failing turns this red.
+      - run: npm run check
       # Download this from the run's page to play the build in the Claude app or from disk.
       - uses: actions/upload-artifact@v4
         with:

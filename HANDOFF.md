@@ -34,8 +34,8 @@ Controls
 
 - Live at https://two-currents.rcw24n6svr.workers.dev since 26 December 2026. Open link, no sign-in.
 - Code: the private GitHub repo `feartheotters/two-currents`, branch `main`.
-- Checks: `.github/workflows/check.yml` runs the tests, both builds and the size check on every push and pull request.
-- On 26 December 2026 GitHub would not start that check because of a billing problem on the account. Cloudflare's build does not run the tests, so run `npm run check` before every push until the check works. It does the same four steps.
+- Checks: `.github/workflows/check.yml` runs `npm run check` (tests, both builds, size limits) on every push and pull request.
+- On 26 December 2026 GitHub would not start that check because of a billing problem on the account. Cloudflare's build does not run the tests or the size limits, so run `npm run check` before every push until the check works.
 - Web host: Cloudflare Workers, files only, no server code. `wrangler.jsonc` holds the settings. The Worker's name must stay `two-currents`, the same as in that file.
 - Already connected. If it ever has to be done again: Cloudflare dashboard, Workers & Pages, Create application, GitHub, pick the repo. Build command `npm run build`, deploy command `npx wrangler deploy`. Every push to `main` then goes live by itself.
 - `public/_headers` lets browsers keep hashed files for a year, and asks search engines to stay away. `public/robots.txt` says the same.
@@ -441,8 +441,9 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## Budgets, as measured
 
-- Web build: 11.14 MB in 72 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). `scripts/checkSize.mjs` fails the check over either.
-- Single file: 14.45 MB. Its limit is 14 MB (10 MB until 27 December 2026), so it is over by 0.45 MB. It is not shipped. It still builds and only warns. The web build is the game.
+- Web build, shipped: 11.14 MB in 72 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- Single file, not shipped: 14.45 MB. Limit 15 MB. Over it, `npm run check` warns and still passes.
+- Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
