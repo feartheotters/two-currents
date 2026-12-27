@@ -5,6 +5,7 @@
 /*  handler, registered by id.                                         */
 /* ================================================================== */
 
+import { CHAPTERS } from '../data/chapters';
 import { RULES } from '../data/rules';
 import { canPlaceClue, unreadClueAt } from './clues';
 import { findObject } from './layout';
@@ -67,6 +68,12 @@ export interface AffordanceRule {
   noTargetFlag?: string;
   /** Whether the actor has a line in the water at this target. */
   fishingHere?: boolean;
+  /** The story is, or is not, waiting on this step (data/chapters.ts). */
+  story?: string;
+  notStory?: string;
+  /** A counter in `state.flags` is at least, or at most, this. */
+  flagMin?: readonly [string, number];
+  flagMax?: readonly [string, number];
 }
 
 export interface AffordanceDef {
@@ -125,6 +132,15 @@ export function getInteraction(id: string): InteractionHandler | undefined {
 
 /* ---------------------------- Availability ------------------------- */
 
+/** 'chapter.index' for a step id, so a rule can ask whether the story is waiting on it. */
+function storyStepKey(stepId: string): string {
+  for (const chapter of CHAPTERS) {
+    const index = chapter.steps.findIndex((step) => step.id === stepId);
+    if (index >= 0) return `${chapter.id}.${index}`;
+  }
+  return 'none';
+}
+
 function rulePasses(state: GameState, actor: AgentState, charId: CharId, target: Target, rule?: AffordanceRule): boolean {
   if (!rule) return true;
   const record = state.characters[charId];
@@ -140,6 +156,11 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.hasItem && !record.inventory.includes(rule.hasItem)) return false;
   if (rule.targetFlag && (state.flags[`${rule.targetFlag}_${target.id}`] ?? 0) <= 0) return false;
   if (rule.noTargetFlag && (state.flags[`${rule.noTargetFlag}_${target.id}`] ?? 0) > 0) return false;
+  const step = state.story ? `${state.story.chapter}.${state.story.step}` : '';
+  if (rule.story && step !== storyStepKey(rule.story)) return false;
+  if (rule.notStory && step === storyStepKey(rule.notStory)) return false;
+  if (rule.flagMin && (state.flags[rule.flagMin[0]] ?? 0) < rule.flagMin[1]) return false;
+  if (rule.flagMax && (state.flags[rule.flagMax[0]] ?? 0) > rule.flagMax[1]) return false;
   if (rule.fishingHere !== undefined && (state.fishing?.charId === charId && state.fishing.spotId === target.id) !== rule.fishingHere) return false;
   return true;
 }

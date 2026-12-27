@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 212 unit tests (Vitest, headless, no browser needed)
+npm test             # 224 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -418,6 +418,29 @@ Things that happen once, when the player is in the right place at the right hour
 - What it looks like: `src/view/wonders.ts` (glow flecks, eyes, rain; three draw calls at most). What it sounds like: `wonder()` in `src/app/game.ts`.
 - To add one: a row in `SURPRISES`, its lines in `src/data/prose/surprises.prose.ts`, and a scene in `src/data/scenes/surprises.scene.ts` if it has a choice.
 
+## The story after the flood
+
+Each of the three endings leads on. The ending card's first button is "Go on with their story" (`actions.keepWalking` calls `beginStory`). A save made at an ending is taken up from there when loaded.
+
+| chapter | follows | what it asks |
+| --- | --- | --- |
+| `other_tide` The Other Tide | C only | reach the island, feed the fire, drum on the root, keep watch till dawn. The other lover arrives. |
+| `roof` A Roof of Our Own | B, C | gather fibre and wood, raise the shelter in three stages, seed a mussel pen, cook a meal |
+| `fever` The Fever | all | gather herbs and copaíba oil, pound two doses, give them to Ubirajara and Yacy. Swift (30 hours) earns more trust. |
+| `quiet` A Night of Your Own | all | rest by the island fire. Closes with the staged scene `river_night`. |
+| `weir` The Shared Weir | all | wait for the river to fall, gather, build the weir at the ford in three stages, empty it, give a fish to Tainá and Yacy |
+| `joining` The Joining | all | bring a grilled fish, steamed mussels and something from the gardens; lay the feast. Closing card. |
+
+- Data: `src/data/chapters.ts`. A chapter is a run of steps. A step is done when all its `Goal`s hold (`carry`, `flag`, `fed`, `stamp`, `anyFlag`, `dawn`, `resting`, `waterBelow`, `gave`, `at`). Text is by convention: `chapter_<id>_title`, `chapter_<id>`, `chapter_<id>_done`, `step_<id>` in `src/data/prose/chapters.prose.ts`. Scenes: `src/data/scenes/chapters.scene.ts`.
+- Rules: `src/sim/story.ts`. `stepStory` runs twice a second. `state.story` (`StoryRecord`: path, chapter, step, since, began) is null until an ending has been gone on from; old saves load with null. Save format is still v2.
+- `stamp(state, name)` marks a deed for a `stamp` goal (drum, cook, weir_catch). `noteGift` records `gave.<item>.<resident>` and `gave.fish.<resident>`.
+- Affordance rules added: `story`, `notStory` (the step the story is waiting on), `flagMin`, `flagMax`.
+- The other lover: once `state.story` is set, `followPartner` replaces `updateCompanion`. On foot they keep a few steps behind; in a canoe they sit behind the paddler; left 44 m behind they catch up. On the C path `story.apart` keeps them away until the reunion.
+- The river: `waterLevelAt` now stands 12 hours at the crest, then falls 0.04 m an hour to 1.2 m (`WATER` in `src/data/rules.ts`). Riderless canoes follow the water down (`floatCanoes`).
+- New places (`src/sim/useObjects.ts`): `island_driftwood`, `island_shelter`, `island_feast`, `shell_pen_island`, `ford_weir`. Drawn in stages by `BUILT` in `src/view/finds.ts`, from `story.roof`, `story.weir`, `story.feast`.
+- On screen: the chapter and step sit under the clock (`hud.objective`); a ring on the map shows where to go (`storyObjective(state).marks`).
+- To add a chapter: a row in `CHAPTERS`, its lines, and any scene it opens or closes with. `FINISH` in `story.ts` holds what finishing it changes.
+
 ## Sound
 
 There are no sound files. 34 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
@@ -550,7 +573,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 212 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 224 unit tests pass. They cover which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
@@ -574,4 +597,6 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 - Hammock cords can cross the view for a moment indoors.
 - Thatch, pots and tools follow the general forms of Amazonian building and craft. The pottery patterns are invented for the game, not copied from a people or a museum piece.
 - Residents do not use canoes.
+- The story after the flood: the councils are told of in the last scene but nobody walks to the island; the fever shows in words only, residents look as they always do; the weir's catch does not depend on the hour. The other lover carries nothing and does no work, only follows.
+- Surprises: the eyes in the dark can be hidden behind a trunk; rain does not wet the ground or put out fires.
 - Every sound is made from numbers, not recorded. They were checked by measuring and by looking at pictures of them. Nobody who worked on them could listen. There is no music.

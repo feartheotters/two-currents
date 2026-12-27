@@ -48,6 +48,13 @@ export function Hud() {
             <span key={route.id} className={`mr-2 ${ROUTE_TONE[route.status]}`}>{UI.routeNames[route.id]}</span>
           ))}
         </div>
+        {hud.objective && !covered && (
+          <div className="max-w-[17rem] rounded-xl border border-terracotta-light/50 bg-earth/85 px-2.5 py-1.5 shadow-lg backdrop-blur-sm">
+            <div className="font-ui text-[10px] uppercase tracking-widest text-terracotta-light">{hud.objective.title}</div>
+            <div className="font-display text-[13px] leading-snug text-parchment">{hud.objective.text}</div>
+            {hud.objective.progress && <div className="mt-0.5 font-ui text-[11px] text-jade">{hud.objective.progress}</div>}
+          </div>
+        )}
         <div className="px-1 font-ui text-[11px] text-parchment/80 drop-shadow">{hud.place}{hud.mode !== 'foot' ? ` · ${hud.mode}` : ''}</div>
       </div>
 

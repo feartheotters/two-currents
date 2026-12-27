@@ -23,7 +23,9 @@ export function waterLevelAt(hours: number): number {
       level += WATER.dailyRise[d] * t;
     }
   }
-  return level;
+  // After the crest the river stands a while, then falls back slowly. It does not go all the way down in one season.
+  const falling = hours - (floodPeakHours() + WATER.standHours);
+  return falling > 0 ? Math.max(Math.min(level, WATER.restLevel), level - falling * WATER.fallPerHour) : level;
 }
 
 export function peakWaterLevel(): number {

@@ -34,6 +34,8 @@ export interface HudSnapshot {
   hasMap: boolean;
   /** Metres and compass bearing to the mark on the map. */
   pin: { distance: number; bearing: number } | null;
+  /** What the story after the flood is asking for, if it is asking. */
+  objective: { title: string; text: string; progress: string } | null;
 }
 
 export interface WheelOption {
@@ -86,7 +88,8 @@ export interface UiState {
   scene: SceneView | null;
   toasts: Array<{ id: number; text: string }>;
   panel: Panel;
-  ending: { id: EndingId; title: string; summary: string } | null;
+  /** The card shown when an ending is reached, and again when the story after it has been told (`id` 'joining'). */
+  ending: { id: EndingId | 'joining'; title: string; summary: string } | null;
   /** When the screen last flashed white (performance.now), for a shock. */
   flash: number;
   /** The performance read-out is on. */

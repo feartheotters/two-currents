@@ -82,11 +82,79 @@ const FIXED: Partial<Record<ObjectType, Maker>> = {
       ['bark', log(v3(ux * skin - uz * 0.12, 1.34, uz * skin + ux * 0.12), v3(ux * (skin + 0.02) + uz * 0.02, 1.12, uz * (skin + 0.02) - ux * 0.02), 0.014, { sides: 4, color: '#1f1712' })],
     ];
   },
+  /** Grey wood the flood left behind, in a heap above the water line. */
+  driftwood: (_, seed) =>
+    Array.from({ length: 7 }, (__, i): [Stuff, THREE.BufferGeometry] => {
+      const [turn, lift] = [chance(seed + i) * 3.1, 0.06 + (i > 3 ? 0.14 : 0)];
+      const [dx, dz] = [Math.cos(turn) * (0.5 + chance(seed + i * 3) * 0.3), Math.sin(turn) * (0.5 + chance(seed + i * 3) * 0.3)];
+      const off = (chance(seed + i * 5) - 0.5) * 0.5;
+      return ['timber', log(v3(-dx + off, lift, -dz), v3(dx + off, lift + 0.05, dz), 0.045 + chance(seed + i * 7) * 0.03, { sides: 6, bend: 0.04, seed: i, color: '#a39a8c' })];
+    }),
+  /** Broad leaves laid out by the fire, weighted with stones at the corners. */
+  feast_site: () => [
+    ...[-0.5, 0.1, 0.6].map((x, i): [Stuff, THREE.BufferGeometry] => ['leaf', tint(new THREE.SphereGeometry(0.5, 10, 4).scale(1, 0.03, 0.42).rotateY(0.3 - i * 0.35).translate(x, 0.03, i * 0.15 - 0.1), i === 1 ? '#4f7a33' : '#5f8a3a')]),
+    ...[[-0.9, -0.3], [0.95, 0.35], [-0.2, 0.5], [0.4, -0.45]].map(([x, z]): [Stuff, THREE.BufferGeometry] => ['rock', tint(new THREE.SphereGeometry(0.07, 6, 4).scale(1, 0.6, 1).translate(x, 0.04, z), '#77706a')]),
+  ],
   /** Two clubs left leaning on the root, for whoever needs to be heard. */
   drum_root: () => [
     ['timber', log(v3(0, 0, 0), v3(-0.12, 0.72, -0.1), 0.028, { sides: 6, color: '#6f573f' })],
     ['timber', log(v3(0.14, 0, 0.05), v3(-0.02, 0.7, -0.12), 0.028, { sides: 6, color: '#6f573f' })],
   ],
+};
+
+/* ------------------------- Things that get built -------------------- */
+/*  The story after the flood has you raise a shelter, build a weir     */
+/*  and lay a feast. Each is drawn in stages: a counter in the flags    */
+/*  says how many are showing.                                          */
+
+type Parts = Array<[Stuff, THREE.BufferGeometry]>;
+const WOOD = '#8a6d50';
+const pole = (from: THREE.Vector3, to: THREE.Vector3, radius = 0.035, seed = 0): [Stuff, THREE.BufferGeometry] => ['timber', log(from, to, radius, { sides: 6, bend: 0.015, seed, color: WOOD })];
+
+/** A lean-to: two tall posts in front, two short behind, rafters between, palm thatch over. */
+const SHELTER: Parts[] = [
+  [
+    ...[-1.3, 1.3].flatMap((x): Parts => [pole(v3(x, -0.3, 0.95), v3(x, 1.95, 0.95), 0.05, x), pole(v3(x, -0.3, -0.95), v3(x, 1.15, -0.95), 0.045, x + 1)]),
+    pole(v3(-1.55, 1.9, 0.95), v3(1.55, 1.92, 0.95), 0.04, 3),
+    pole(v3(-1.55, 1.1, -0.95), v3(1.55, 1.12, -0.95), 0.04, 4),
+  ],
+  [
+    ...Array.from({ length: 6 }, (_, i) => pole(v3(-1.4 + i * 0.56, 2.0, 1.2), v3(-1.4 + i * 0.56, 1.02, -1.25), 0.024, i)),
+    ...[0.35, -0.4].map((z, i): [Stuff, THREE.BufferGeometry] => ['rope', log(v3(-1.5, 1.6 - i * 0.33, z), v3(1.5, 1.6 - i * 0.33, z), 0.012, { sides: 5, color: '#b79a6c' })]),
+  ],
+  [
+    ['thatch', tint(new THREE.BoxGeometry(3.3, 0.14, 2.9).rotateX(0.385).translate(0, 1.6, -0.02), '#b39a62', 0.8)],
+    ['fringe', tint(new THREE.BoxGeometry(3.3, 0.3, 0.04).translate(0, 0.96, -1.38), '#a68d57', 0.7)],
+    ['mat', tint(new THREE.BoxGeometry(1.9, 0.03, 0.9).translate(0, 0.02, -0.2), '#c2a878')],
+  ],
+];
+
+/** Two fences of stakes closing to a gap, wattle woven between, and a cane basket in the gap. Built pointing down +z. */
+const WING = [-1, 1].flatMap((side) => Array.from({ length: 7 }, (_, i) => ({ x: side * (2.4 - i * 0.33), z: 0.3 + i * 0.5, i: i + (side + 1) * 4 })));
+const WEIR: Parts[] = [
+  WING.map(({ x, z, i }) => pole(v3(x, -1.5, z), v3(x + 0.03, 0.75 + chance(i) * 0.2, z - 0.08), 0.03, i)),
+  [-1, 1].flatMap((side): Parts => [0.15, 0.4, 0.62].map((y): [Stuff, THREE.BufferGeometry] => ['cane', log(v3(side * 2.45, y, 0.25), v3(side * 0.4, y - 0.02, 3.35), 0.016, { sides: 5, bend: 0.03, seed: y * 9, color: '#a8905e' })])),
+  [
+    ['cane', tint(new THREE.CylinderGeometry(0.34, 0.1, 1.5, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0.05, 4.1), '#b59b66')],
+    ['rope', new THREE.TorusGeometry(0.34, 0.02, 5, 14).translate(0, 0.05, 3.36)],
+  ],
+];
+
+/** Three dishes set down on the leaves. */
+const FEAST: Parts[] = [
+  [
+    ['pottery', tint(new THREE.SphereGeometry(0.2, 12, 6, 0, 6.283, 1.5, 1.7).translate(-0.45, 0.2, 0.1), '#a9643c')],
+    ['rock', tint(new THREE.SphereGeometry(0.15, 9, 5).scale(1, 0.4, 1).translate(-0.45, 0.13, 0.1), '#33302c')],
+    ['leaf', tint(new THREE.SphereGeometry(0.3, 10, 5).scale(1, 0.16, 0.34).rotateY(0.5).translate(0.1, 0.07, -0.1), '#8c5b3a')],
+    ['leaf', tint(new THREE.SphereGeometry(0.26, 10, 5).scale(1, 0.16, 0.32).rotateY(0.2).translate(0.16, 0.1, 0.06), '#96643f')],
+    ['clay', tint(new THREE.ConeGeometry(0.2, 0.2, 10).translate(0.55, 0.12, 0.3), '#e3d3a8')],
+  ],
+];
+
+const BUILT: Partial<Record<ObjectType, { flag: string; stages: Parts[] }>> = {
+  shelter_site: { flag: 'story.roof', stages: SHELTER },
+  weir_site: { flag: 'story.weir', stages: WEIR },
+  feast_site: { flag: 'story.feast', stages: FEAST },
 };
 
 /** Where a fixed thing's shapes are set down: at the thing, or where you stand to use it. */
@@ -113,6 +181,28 @@ export function createFinds(scene: THREE.Scene, materials: Materials): Finds {
     scene.add(holder);
     prizes.push({ object, group: prize });
   }
+  // What gets built, stage by stage. Each stage is hidden until the story has reached it.
+  const stages: Array<{ flag: string; step: number; group: THREE.Object3D }> = [];
+  for (const object of getLayout().objects) {
+    const built = BUILT[object.type];
+    if (!built) continue;
+    const holder = new THREE.Group();
+    holder.position.set(object.x, standingHeight(object.x, object.z), object.z);
+    // A weir points at the deep water it was built to fence. A shelter turns its open side to whoever walks up.
+    const toward = object.type === 'weir_site' ? waterOf(object) : { x: object.standX, z: object.standZ };
+    holder.rotation.y = Math.atan2(toward.x - object.x, toward.z - object.z);
+    // The weir stands out in the channel, a step off the bar.
+    if (object.type === 'weir_site') holder.position.add(v3(Math.sin(holder.rotation.y), 0, Math.cos(holder.rotation.y)).multiplyScalar(1.4));
+    built.stages.forEach((parts, index) => {
+      const batch = new Batch<Stuff>();
+      for (const [stuff, geometry] of parts) batch.add(stuff, geometry.clone());
+      const group = batch.build(materials, (stuff) => stuff === 'timber' || stuff === 'thatch');
+      group.visible = false;
+      holder.add(group);
+      stages.push({ flag: built.flag, step: index + 1, group });
+    });
+    scene.add(holder);
+  }
   // The float on the water while someone fishes. It bobs, and goes under at the bite.
   const float = new THREE.Mesh(tint(new THREE.SphereGeometry(0.09, 10, 8), '#d8b06a'), materials.pottery);
   float.visible = false;
@@ -120,6 +210,7 @@ export function createFinds(scene: THREE.Scene, materials: Materials): Finds {
   return {
     update(state, time) {
       for (const { object, group } of prizes) group.visible = !isTaken(state, object.id);
+      for (const { flag, step, group } of stages) group.visible = (state.flags[flag] ?? 0) >= step;
       const line = state.fishing;
       const spot = line ? findObject(line.spotId) : undefined;
       float.visible = spot !== undefined;

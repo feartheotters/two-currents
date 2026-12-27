@@ -119,6 +119,7 @@ export function createInitialState(seed: number): GameState {
     ending: null,
     map: emptyMap(),
     fishing: null,
+    story: null,
   };
 }
 

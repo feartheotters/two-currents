@@ -70,6 +70,10 @@ export const WATER = {
   riseEndHour: 18,
   /** The solstice flood crests at the end of this day. */
   peakDay: 3,
+  /** The water stands at its height this long, then falls this fast, down to this level. */
+  standHours: 12,
+  fallPerHour: 0.04,
+  restLevel: 1.2,
 } as const;
 
 export const RULES = {

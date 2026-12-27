@@ -23,6 +23,8 @@ import { spawnNpc, teleport } from '../sim/debug';
 import { unlockScene } from '../sim/gallery';
 import { hasMap, MAP_TOOL, setPin, toPin } from '../sim/mapping';
 import { randomSeed } from '../sim/rng';
+import { AFTER } from '../data/chapters';
+import { beginStory, storyObjective } from '../sim/story';
 import { isRaining } from '../sim/surprises';
 import { browserStorage, loadGame, saveGame, LATEST_KEY } from '../sim/save';
 import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isChoiceBeat, skipScene, type SceneRunner } from '../sim/scenes';
@@ -143,6 +145,10 @@ function finishScene(current: GameState, finished: SceneRunner): void {
   if (current.phase === 'ended' && current.ending?.id === finished.sceneId && !finished.replay) {
     useUi.setState({ ending: { id: current.ending.id, title: finished.title, summary: tell(current, `${finished.sceneId}_summary`) } });
   }
+  // The last scene of the story after the flood has its own card.
+  if (finished.sceneId === 'joining' && current.story && !finished.replay) {
+    useUi.setState({ ending: { id: 'joining', title: finished.title, summary: tell(current, `joining_summary_${current.story.path.slice(-1)}`) } });
+  }
   saveNow(false);
   bumpRevision();
 }
@@ -178,14 +184,16 @@ export function playScene(sceneId: string, options: { replay?: boolean } = {}): 
 
 /* ------------------------------ Events ----------------------------- */
 
-const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui' | 'drum' | 'chime'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', tool: 'gift', surprise: 'chime', bite: 'splash', catch: 'gift', drum: 'drum', canoe: 'splash', swept: 'splash', forage: 'ui' };
+const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui' | 'drum' | 'chime'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', tool: 'gift', surprise: 'chime', story: 'sign', bite: 'splash', catch: 'gift', drum: 'drum', canoe: 'splash', swept: 'splash', forage: 'ui' };
 
 function handleEvents(events: WorldEvent[]): void {
   const current = state();
   if (!current) return;
   for (const event of events) {
     if ((event.type === 'scene' || event.type === 'ending') && event.sceneId) playScene(event.sceneId);
-    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, event.vars), event.type === 'surprise' ? 11 : 4.5);
+    // What the story asks next is already on the screen, under the clock. Only its last word needs saying.
+    else if (event.type === 'story' && event.targetId !== AFTER) continue;
+    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, event.vars), event.type === 'surprise' || event.type === 'story' ? 11 : 4.5);
     if (event.type === 'surprise' && event.targetId) wonder(event.targetId);
     if (event.type === 'tool' && event.targetId === MAP_TOOL) window.setTimeout(() => useUi.setState({ panel: 'map', wheel: null }), 900);
     const cue = EVENT_CUES[event.type];
@@ -223,6 +231,8 @@ function adoptWorld(next: GameState): void {
   cinema?.stop();
   talkCamera.stop();
   menuShot = -1;
+  // A game saved at its ending is taken up again from there.
+  if (next.phase === 'ended') beginStory(next);
   const player = playerAgent(next);
   if (player) game.input.yaw = player.body.yaw;
   useUi.setState({ phase: next.phase, playerChar: next.playerChar, heat: next.config.content.heat, scene: null, wheel: null, panel: null, focus: null, ending: null });
@@ -343,8 +353,12 @@ export const actions = {
     fresh.gallery = [...current.gallery];
     adoptWorld(fresh);
   },
+  /** Closes the ending card. After one of the three endings, the story goes on from it. */
   keepWalking(): void {
-    useUi.setState({ ending: null });
+    const current = state();
+    if (current && beginStory(current)) saveNow(false);
+    useUi.setState({ ending: null, phase: current?.phase ?? 'playing' });
+    bumpRevision();
   },
   setHeat(heat: Heat): void {
     const current = state();
@@ -498,6 +512,12 @@ export const actions = {
 
 /* ------------------------------- HUD ------------------------------- */
 
+function objectiveText(current: GameState): HudSnapshot['objective'] {
+  const objective = storyObjective(current);
+  if (!objective) return null;
+  return { title: tell(current, `chapter_${objective.chapterId}_title`), text: tell(current, `step_${objective.stepId}`), progress: objective.progress };
+}
+
 function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
   const player = playerAgent(current);
   const companion = companionAgent(current);
@@ -530,6 +550,7 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     yaw: player.body.mode === 'canoe' ? player.body.yaw : live.input.yaw,
     hasMap: hasMap(current, current.playerChar),
     pin: toPin(current.map, player.body.x, player.body.z),
+    objective: objectiveText(current),
   };
 }
 

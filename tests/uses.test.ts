@@ -223,7 +223,8 @@ describe('the river', () => {
     const heights = ofType('shell_bed').map((bed) => groundHeight(bed.x, bed.z));
     expect(heights.length).toBeGreaterThanOrEqual(9);
     for (const level of [0, 1, 2, 3]) expect(heights.some((h) => level - h < 0.95 && level - h > -1.2), `nothing to gather at ${level}`).toBe(true);
-    expect(ofType('shell_pen')).toHaveLength(2);
+    // Two by the water each town uses, and one on the island's own shore for the story after the flood.
+    expect(ofType('shell_pen').map((pen) => pen.id)).toEqual(['shell_pen_12', 'shell_pen_13', 'shell_pen_island']);
     expect(ofType('clay_bank')).toHaveLength(2);
     expect(ofType('copaiba').length).toBeGreaterThanOrEqual(4);
   });

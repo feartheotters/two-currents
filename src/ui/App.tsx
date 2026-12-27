@@ -17,13 +17,13 @@ function EndCard() {
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/55 p-3">
       <div className={`${PANEL} w-full max-w-md p-4`}>
-        <div className="font-ui text-[11px] uppercase tracking-widest text-terracotta-light">{UI.endingReached}</div>
+        <div className="font-ui text-[11px] uppercase tracking-widest text-terracotta-light">{ending.id === 'joining' ? UI.storyTold : UI.endingReached}</div>
         <h2 className="font-display text-2xl">{ending.title}</h2>
-        <div className="mt-2 overflow-hidden rounded-xl"><ImageSlot slotId={`scene_${ending.id}`} /></div>
+        <div className="mt-2 overflow-hidden rounded-xl"><ImageSlot slotId={ending.id === 'joining' ? 'scene_island' : `scene_${ending.id}`} /></div>
         <p className="mt-2 font-display text-base leading-relaxed">{ending.summary}</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <button onClick={() => actions.toMenu()} className={BUTTON}>{UI.newJourney}</button>
-          <button onClick={() => actions.keepWalking()} className={GHOST}>{UI.keepWalking}</button>
+          <button onClick={() => actions.keepWalking()} className={BUTTON}>{ending.id === 'joining' ? UI.keepWalking : UI.goOn}</button>
+          <button onClick={() => actions.toMenu()} className={GHOST}>{UI.newJourney}</button>
         </div>
       </div>
     </div>

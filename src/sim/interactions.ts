@@ -18,6 +18,7 @@ import { clearPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
 import { packRoom } from './pack';
 import { bumpStat, flagKey, markTaken } from './stats';
+import { noteGift } from './story';
 import { idleTask, standingHeight } from './state';
 import { routeStatus } from './water';
 import type { AgentState, AnimKey, ClueMeaning, GameState, Settlement } from './types';
@@ -125,6 +126,7 @@ function give(context: InteractionContext): void {
   const item = findItem(context.arg ?? record.inventory[0] ?? '');
   if (!npc || !item || !record.inventory.includes(item.id)) return;
   record.inventory.splice(record.inventory.indexOf(item.id), 1);
+  noteGift(context.state, item.id, npc.id);
   warm(npc, context.actor.id, item.gift);
   if (item.food > 0) npc.needs.hunger = clamp(npc.needs.hunger + 0.5, 0, 1);
   const acrossTheWater = npc.kind === 'resident' && npc.settlement !== homeOf(context);

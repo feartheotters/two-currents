@@ -9,6 +9,7 @@ import '../data/scenes';
 import { registerAffordance } from './affordances';
 import { registerBuiltInInteractions } from './interactions';
 import { registerUses } from './uses';
+import { registerStory } from './story';
 
 let registered = false;
 
@@ -18,6 +19,7 @@ export function registerContent(): void {
   AFFORDANCE_TABLE.forEach(registerAffordance);
   registerBuiltInInteractions();
   registerUses();
+  registerStory();
 }
 
 registerContent();

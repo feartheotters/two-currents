@@ -61,6 +61,8 @@ export const UI = {
   whatMeaning: 'What should the sign say?',
   whichItem: 'Which item?',
   keepWalking: 'Keep walking the world',
+  goOn: 'Go on with their story',
+  storyTold: 'The story so far',
   endingReached: 'Ending',
   routes: 'Crossings',
   routeNames: { causeway: 'Causeway', ridge: 'Ridge trail', ford: 'Ford', igapo_channel: 'Flooded forest (canoe)' } as Record<string, string>,

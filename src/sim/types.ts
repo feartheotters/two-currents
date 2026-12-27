@@ -237,6 +237,20 @@ export interface GameState {
   map: MapRecord;
   /** A line in the water right now, if there is one. */
   fishing: Fishing | null;
+  /** Where the story after the flood has got to. Null until an ending has been reached and gone on from. */
+  story: StoryRecord | null;
+}
+
+export interface StoryRecord {
+  /** The ending the story goes on from. */
+  path: EndingId;
+  /** Chapter id from data/chapters.ts, or 'after' once it is all told. */
+  chapter: string;
+  /** Step within the chapter. -1 before the chapter has opened. */
+  step: number;
+  /** Clock hours when this step, and this chapter, began. */
+  since: number;
+  began: number;
 }
 
 /* ------------------------- Intents and events ---------------------- */
@@ -258,7 +272,7 @@ export interface InputIntent {
 }
 
 export interface WorldEvent {
-  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise';
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story';
   agentId?: string;
   targetId?: string;
   proseId?: string;
@@ -277,7 +291,9 @@ export type ObjectType =
   | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'drying' | 'mats' | 'paddles'
   | 'bow_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'
   /* Things of the river and the forest. */
-  | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root';
+  | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root'
+  /* Things the story after the flood has you use and build. */
+  | 'driftwood' | 'shelter_site' | 'weir_site' | 'feast_site';
 
 /** Something in the world that can be targeted. NPCs become targets through their agent. */
 export interface WorldObject {

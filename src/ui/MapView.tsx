@@ -14,6 +14,7 @@ import { LOVERS } from '../data/residents';
 import { UI } from '../data/ui';
 import { findObject, getLayout } from '../sim/layout';
 import { isSeen, MAP_CELL, MAP_CELLS, seenShare } from '../sim/mapping';
+import { storyObjective } from '../sim/story';
 import { partnerOf } from '../sim/stats';
 import { groundHeight } from '../sim/terrain';
 import { peakWaterLevel, routeStatus } from '../sim/water';
@@ -203,6 +204,22 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
     write('100 m', 10 * unit + 50 * k, size - 17 * unit, 8);
     write('N', size - 14 * unit, 12 * unit, 11);
     write('↑', size - 14 * unit, 23 * unit, 11);
+  }
+
+  // Where the story is asking you to go: a ring, on the rim of the small map if it is off the edge.
+  for (const mark of storyObjective(state)?.marks ?? []) {
+    const [dx, dz] = [mark.x - win.cx, mark.z - win.cz];
+    const out = Math.max(Math.abs(dx), Math.abs(dz)) / (win.span / 2 - 6 / k);
+    const [mx, mz] = out > 1 ? [win.cx + dx / out, win.cz + dz / out] : [mark.x, mark.z];
+    if (!mini && !onMap(mx, mz)) continue;
+    ctx.beginPath();
+    ctx.arc(sx(mx), sy(mz), (mini ? 4.5 : 6) * unit, 0, Math.PI * 2);
+    ctx.lineWidth = 2.2 * unit;
+    ctx.strokeStyle = '#f3e9d2';
+    ctx.stroke();
+    ctx.lineWidth = 1.2 * unit;
+    ctx.strokeStyle = '#c2571f';
+    ctx.stroke();
   }
 
   const { pin } = state.map;

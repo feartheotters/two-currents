@@ -44,6 +44,7 @@ export const MAP_LEGEND: ReadonlyArray<{ glyph: string; label: string }> = [
   { glyph: '⚑', label: 'Your mark. Tap the map to set it, tap it again to lift it' },
   { glyph: '◆', label: 'A sign left or read' },
   { glyph: '?', label: 'Where they were last seen' },
+  { glyph: '◯', label: 'Where the story asks you to go next' },
   ...MAP_MARKS.map(({ glyph, label }) => ({ glyph, label })),
   { glyph: '╌', label: 'Trail. Orange is wading, red is cut by water' },
   { glyph: '▒', label: 'Ground the flood will still take' },

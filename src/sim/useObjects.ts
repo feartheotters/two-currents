@@ -19,6 +19,8 @@ const PEAK = peakWaterLevel();
 const FLOOD_POOL = WATER.startLevel + 0.6;
 /** Ground this low is under water from the first morning. */
 const ALWAYS_WET = WATER.startLevel - 0.3;
+/** The weir stands on ground that comes out of the water once the flood has fallen a little over a metre. */
+const WEIR_BAR = 1.85;
 const level = (x: number, z: number): number => deckAt(x, z) ?? groundHeight(x, z);
 
 export function settlementAt(x: number, z: number): Settlement | null {
@@ -138,4 +140,20 @@ export function addUseObjects(layout: Layout): void {
     add(object(`copaiba_${index}`, 'copaiba', 'Copaíba tree', tree, { x: tree.x + Math.sin(tree.yaw) * reach, z: tree.z + Math.cos(tree.yaw) * reach }, 1.2));
   });
   add(object('drum_root', 'drum_root', 'Drumming root', { x: ISLAND.x + 3.4, z: ISLAND.z + 2.6 }, { x: ISLAND.x + 4.6, z: ISLAND.z + 3.5 }, 1.2));
+
+  // What the story after the flood needs: wood the river left on the island, a place for a roof, a place for a feast, and the gravel bar where a weir can stand.
+  const isle = (dx: number, dz: number) => ({ x: ISLAND.x + dx, z: ISLAND.z + dz });
+  add(object('island_driftwood', 'driftwood', 'Driftwood', isle(11.5, 1.5), isle(10.4, 1), 0.5));
+  add(object('island_shelter', 'shelter_site', 'Level ground between the roots', isle(-9, 4.5), isle(-7.4, 3.6), 1.1));
+  add(object('island_feast', 'feast_site', 'Leaves by the fire', isle(8.4, -8.8), isle(7.5, -7.7), 0.3));
+  // A pen on the island's own shore, where the flood at its height comes to the knee.
+  for (let r = 14; r < 40; r += 0.25) {
+    const spot = isle(Math.sin(0.35) * r, Math.cos(0.35) * r);
+    if (groundHeight(spot.x, spot.z) > PEAK - 0.5) continue;
+    add(object('shell_pen_island', 'shell_pen', 'Mussel pen', spot, isle(Math.sin(0.35) * (r - 0.9), Math.cos(0.35) * (r - 0.9)), 0.5));
+    break;
+  }
+  const bar = shoreNear(layout, 146, 134, WEIR_BAR, [...beds, ...stakes], (spot) => waterBelow(spot.x, spot.z, 12, WEIR_BAR - 1.1) !== null);
+  const pool = bar && waterBelow(bar.x, bar.z, 12, WEIR_BAR - 1.1);
+  if (bar && pool) add(object('ford_weir', 'weir_site', 'Gravel bar at the ford', bar, bar, 0.8, `${pool.x.toFixed(1)},${pool.z.toFixed(1)}`));
 }

@@ -14,6 +14,7 @@ import { findObject } from './layout';
 import { packRoom } from './pack';
 import { pick } from './rng';
 import { bumpStat, flagKey, partnerOf } from './stats';
+import { stamp } from './story';
 import { groundHeight } from './terrain';
 import type { AnimKey, GameState } from './types';
 
@@ -66,6 +67,8 @@ function gainTool(context: InteractionContext, toolId: string): void {
 /** Taking from the other town's houses without a friend there is remembered, once for each town. */
 function owe(context: InteractionContext): void {
   const town = findObject(context.target.id)?.settlement;
+  // Once the flood has crested the ban is over, one way or another. Nobody is counting baskets.
+  if (context.state.story) return;
   if (!town || town === homeOf(context) || welcomeIn(context, town)) return;
   if (!once(context.state, flagKey(context.charId, `trespass_${town}`))) return;
   bumpStat(context.state, context.charId, 'communityTrust', -1);
@@ -99,7 +102,9 @@ function cook(context: InteractionContext): void {
   const item = findItem(context.arg ?? '');
   if (!item?.cooksTo) return say(context, 'toast_nothing_to_cook');
   if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
-  if (turnInto(context, item.id, item.cooksTo, 'work', 'toast_cooked')) spend(context, 'firewood');
+  if (!turnInto(context, item.id, item.cooksTo, 'work', 'toast_cooked')) return;
+  spend(context, 'firewood');
+  stamp(context.state, 'cook');
 }
 
 function takeFirewood(context: InteractionContext): void {
@@ -277,6 +282,7 @@ function drum(context: InteractionContext): void {
   const { state, charId, actor } = context;
   pose(state, actor, 'work', 2.6);
   state.flags[flagKey(charId, 'drummed')] = 1;
+  stamp(state, 'drum');
   context.emit({ type: 'drum', agentId: actor.id, targetId: context.target.id });
   const other = state.agents[partnerOf(charId)];
   const heard = other !== undefined && Math.hypot(other.body.x - actor.body.x, other.body.z - actor.body.z) < USES.drumRange;
