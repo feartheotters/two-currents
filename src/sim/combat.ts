@@ -266,7 +266,7 @@ export function hurtPerson(world: World, victim: AgentState, amount: number, fro
     record.health = Math.max(0, record.health - amount);
     record.hurtAt = t;
     if (fromId === state.playerChar) rouse(world, victim, true);
-    emit(world, { type: 'hurt', agentId: victim.id, value: amount });
+    emit(world, { type: 'hurt', agentId: victim.id, byId: fromId, value: amount });
     if (record.health <= 0) return fall(world, victim);
   }
   sound(world, 'grunt', { ...victim.body, y: victim.body.y + 1.5 });
@@ -338,14 +338,15 @@ function fall(world: World, agent: AgentState): void {
     clearPath(agent);
     agent.pending = null;
     agent.task = idleTask(agent.body.x, agent.body.z);
-    emit(world, { type: 'fight', proseId: 'toast_fight_beaten' });
+    emit(world, { type: 'fight', agentId: agent.id, proseId: 'toast_fight_beaten' });
     return;
   }
   const record = foeRecord(state, agent.id);
+  const by = record.foe ?? undefined;
   record.poison = null;
   standDown(world, agent);
   if (state.combat.engage === agent.id) state.combat.engage = null;
-  emit(world, { type: 'fight', proseId: 'toast_fight_won', vars: { who: agent.name } });
+  emit(world, { type: 'fight', agentId: agent.id, byId: by, proseId: 'toast_fight_won', vars: { who: agent.name } });
 }
 
 /** Down, then getting up, then on their feet again. */
@@ -540,13 +541,13 @@ function hurtAnimal(world: World, id: string, animal: AnimalRecord, amount: numb
   animal.health = Math.max(0, animal.health - amount);
   animal.hurtAt = now(world);
   // Poison works without a word, many times a second.
-  if (by) emit(world, { type: 'hurt', targetId: id, value: amount });
+  if (by) emit(world, { type: 'hurt', targetId: id, byId: by.id, value: amount });
   if (animal.health <= 0) {
     animal.poison = null;
     setMode(world, animal, 'down', ANIMAL_HOURS.lies);
     if (state.combat.engage === id) state.combat.engage = null;
     sound(world, CRY[species], animal);
-    emit(world, { type: 'fight', proseId: species === 'boto' ? 'toast_hunt_boto' : 'toast_hunt_down', vars: { animal: (def.temper === 'fly' ? 'macaw' : species) } });
+    emit(world, { type: 'fight', targetId: id, byId: by?.id, proseId: species === 'boto' ? 'toast_hunt_boto' : 'toast_hunt_down', vars: { animal: (def.temper === 'fly' ? 'macaw' : species) } });
     return;
   }
   if (by) sound(world, CRY[species], animal);

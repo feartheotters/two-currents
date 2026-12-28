@@ -76,7 +76,7 @@ export function strike(context: InteractionContext): void {
   for (let i = 0; i < landed; i += 1) state.characters[charId].inventory.push(line.species);
   state.flags[`caught_${charId}`] = (state.flags[`caught_${charId}`] ?? 0) + landed;
   if (landed > 0 && line.species === 'pirarucu') state.flags[flagKey(charId, 'landed_pirarucu')] = 1;
-  context.emit({ type: 'catch', targetId: line.species, proseId: landed > 1 ? 'toast_fish_caught_many' : 'toast_fish_caught', vars: { item: findItem(line.species)?.name ?? line.species, count: String(landed) } });
+  context.emit({ type: 'catch', agentId: context.actor.id, targetId: line.species, proseId: landed > 1 ? 'toast_fish_caught_many' : 'toast_fish_caught', vars: { item: findItem(line.species)?.name ?? line.species, count: String(landed) } });
 }
 
 /** Runs while a line is out: tells of the bite, loses the fish that is left too long, and reels in if the fisher walks off. */

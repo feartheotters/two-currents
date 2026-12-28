@@ -19,6 +19,7 @@ import { FaceMotion } from './faceMotion';
 import { Fighting } from './fighting';
 import type { Materials } from './materials';
 import { QUALITY, type Quality } from './quality';
+import { ReactPose } from './reactPose';
 
 interface Avatar {
   character: Character;
@@ -28,6 +29,7 @@ interface Avatar {
   near: boolean;
   face: FaceMotion;
   fighting: Fighting | null;
+  reacting: ReactPose;
   /** How far the hands and feet have gone to the bark of a tree, 0 to 1. */
   holding: number;
   /** Metres this body is raised so that the water comes to the right place on it. Eases in and out of a swim. */
@@ -132,7 +134,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, reacting: new ReactPose(character.root, character.poser), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -176,7 +178,9 @@ export class CharacterLayer {
       avatar.buoyancy += (afloat - avatar.buoyancy) * (1 - Math.exp(-6 * dt));
       character.root.position.set(body.x, body.y - (SEATED_DROP[agent.anim] ?? 0) + avatar.buoyancy, body.z);
       character.root.rotation.y = avatar.yaw;
-      character.setAnim(agent.anim, horizontalSpeed(body));
+      // Stepping back from something, still facing it, is the walk played the other way.
+      const backward = body.mode === 'foot' && body.vx * Math.sin(body.yaw) + body.vz * Math.cos(body.yaw) < -0.2;
+      character.setAnim(agent.anim, horizontalSpeed(body) * (backward ? -1 : 1));
 
       this.sphere.center.set(body.x, body.y + 0.9, body.z);
       const distance = camera.position.distanceTo(this.sphere.center);
@@ -194,6 +198,7 @@ export class CharacterLayer {
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (staged) character.root.updateMatrixWorld(true);
         else avatar.fighting?.update(state, agent, avatar.sinceUpdate);
+        if (!staged && visible) avatar.reacting.update(state, agent, distance, avatar.sinceUpdate);
         const climbing = body.mode === 'climb' && !staged;
         avatar.holding = climbing ? Math.min(1, avatar.holding + avatar.sinceUpdate / 0.25) : 0;
         if (climbing) {
@@ -205,7 +210,8 @@ export class CharacterLayer {
       }
       if (visible && near) {
         const resting = avatar.face.update(agent, state, dt);
-        const face = character.stroke === null ? resting : { ...resting, open: Math.max(resting.open, breathAt(character.stroke)) };
+        const moved = staged ? resting : avatar.reacting.express(resting);
+        const face = character.stroke === null ? moved : { ...moved, open: Math.max(moved.open, breathAt(character.stroke)) };
         character.express(hold ? { ...face, blink: Math.max(face.blink, hold.eyes ?? 0), smile: Math.max(face.smile, hold.smile ?? 0) } : face);
       }
       if (visible) this.visibleCount += 1;

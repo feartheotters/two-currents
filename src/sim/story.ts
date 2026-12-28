@@ -299,7 +299,7 @@ function emptyWeir(context: InteractionContext): void {
   state.flags.ready_weir = state.clock.hours + WEIR.hours;
   stamp(state, 'weir_catch');
   pose(state, context.actor, 'harvest', 2.4);
-  context.emit({ type: 'catch', targetId: 'piaba', proseId: 'toast_weir_emptied', vars: { count: String(room) } });
+  context.emit({ type: 'catch', agentId: context.actor.id, targetId: 'piaba', proseId: 'toast_weir_emptied', vars: { count: String(room) } });
 }
 
 /** Three dishes on leaves by the fire: from the river, from the shore, from the gardens. */
