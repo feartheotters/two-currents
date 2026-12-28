@@ -65,6 +65,8 @@ export const SKY_GLSL = /* glsl */ `
 
 export interface Sky {
   sun: THREE.DirectionalLight;
+  /** The plain light of Low: one colour from above, one from below. */
+  fill: THREE.HemisphereLight;
   sunDir: THREE.Vector3;
   sunColor: THREE.Color;
   /** 0 at night, 1 in full day. */
@@ -157,6 +159,7 @@ export function createSky(scene: THREE.Scene, clouds: THREE.Texture): Sky {
   const ground = new THREE.Color('#8a6f55');
   const sky: Sky = {
     sun,
+    fill: hemisphere,
     sunDir,
     sunColor,
     daylight: 1,

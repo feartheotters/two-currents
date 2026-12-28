@@ -434,7 +434,12 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Houses and household things | | keep their detail 1.9 times as far |
 | People in full detail | 5 within 15 m | 12 within 30 m |
 | River reflections | 10 steps | 22 steps |
+| Light from the sky and ground | one colour above, one below | from every side, following the hour |
+| Sky mirrored on smooth things | | skin, wood, pots |
+| Contact shadows | | 16 looks round each dot, at half size |
 
+- `src/view/skyLight.ts` works out the light from all round from the same colours the sky is drawn with. Seen from above it is as bright as the plain light of Low, so set brightness in `KEYS` (sky.ts), for both. `MIRRORED` is how strongly smooth things mirror the sky; rough things mirror nothing.
+- `src/view/contact.ts` draws the world into a picture first, then lays the shade over it. Strength and reach are in `QUALITY`. The river has no depth there, so nothing under its level is shaded.
 - Low is what phones drew before there was a choice, so the phone measurements in PERF.md are measurements of Low.
 - The player picks Auto, Low or High under Graphics, on the title screen and in the menu. It is kept in this browser (`src/app/graphics.ts`), not in the save.
 - Auto gives High to graphics cards it knows by name (`CARDS`) and Low to everything else, touch devices included.

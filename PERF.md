@@ -139,7 +139,27 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 
 16,412 frames in 100 seconds, about 164 fps. The screen's refresh rate probably caps it.
 
-### High on a graphics card: UNMEASURED
+### High on a graphics card: measured 27 December 2026, before the lighting
+
+- The same laptop, browser and window as above (844 x 928 at 1.5x)
+- Capture version 6: 100 seconds, on the live game, High
+
+| Scene | Frame p50 ms | Frame p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | 6.1 | 6.2 | 2.9 / 4 | 180 (206) | 944k (971k) | 17 (3) |
+| Sprint the same loop | 6.1 | 6.2 | 2.8 / 4 | 116 (209) | 829k (953k) | 17 (3) |
+| Enter a longhouse and look around | 6.1 | 6.2 | 3 / 4.5 | 125 (198) | 861k (1,048k) | 17 (9) |
+| Turn on the spot in the middle of the pier | 6.1 | 6.2 | 3.1 / 4.4 | 128 (211) | 796k (951k) | 17 (7) |
+| Run the ridge trail through the forest | 6.1 | 6.2 | 2.5 / 3.6 | 70 (161) | 962k (1,064k) | 17 (4) |
+| Whole capture | 6.1 | 6.2 | 2.9 / 4.2 | 120 (211) | 879k (1,064k) | 17 (9) |
+
+16,466 frames in 100 seconds. The graphics card was about half busy, about 90% at its peak, and used 1.0 of 8 GB. Full screen has more than twice the dots and is not measured.
+
+### High with sky light and contact shadows: UNMEASURED
+
+They add 4 draw calls and no triangles in the world. The cost is per dot: the world is drawn into a picture first, then four passes over it. Run the capture again on a graphics card.
+
+### High before it was measured
 
 What it asks for is known from software rendering, at 1280 x 720 (Low) and the same window at 1.5x (High):
 
