@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 312 unit tests (Vitest, headless, no browser needed)
+npm test             # 332 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -369,6 +369,38 @@ False word cannot spoil the story. It is only about where the other lover was se
 
 To add a resident's temperament: a row, a block of lines, and nothing else. One without a row gets `PLAIN_FOLK`.
 
+## How people react
+
+People notice what a player does near them and react to it, each in their own way. It holds for whichever player does it.
+
+- `src/data/reactions.ts` is all the content. `MANNERS` gives each resident `nerve`, `mirth` and `care`, 0 to 1. `DEEDS` lists 29 things that can be noticed (a fall, a swing at the air, a visit after time away), from how far, and the rules for who does what. The first rule that fits is used. `RESPONSES` is what each of the 19 reactions is made of: feet, hands, face, seconds. `REACT` holds the numbers.
+- `src/sim/reactions.ts` runs once a tick after the fighting. It works out the deeds, asks who saw (in front of them, no wall between) or heard, and moves whoever stopped. A reaction starts 0.2 to 0.6 seconds after the deed.
+- `src/view/reactPose.ts` turns the head and moves the hands and face, on top of the animation. `src/data/prose/reactions.prose.ts` has the words: `re_<say>_<id>` is one person's own line, and `re_<say>_1`, `_2` are anybody's.
+- `state.reactions` holds who is reacting to what, and is saved. What people remember seeing (`world.notice`) is not.
+- A thing seen twice gets only a glance, and after four times nothing, for six hours. Only one or two speak about the same thing. Someone talking with a player ignores all but grave deeds. No one reacts during a scene.
+- Being helped up gives 15 health and 1 endurance. Work done for a town, a gift, a near miss, theft and killing a boto move feeling a little, once in six hours each. After blood is drawn, people of that town who are not friends turn their backs and do not call out for the 12 hours of the feud. They can still be spoken to.
+- To add a deed: a row in `DEEDS`, a line for each new `say`, and one `raise` or `notice.deeds.push(...)` in `sim/reactions.ts`.
+
+### What is documented and what is a guess
+
+Nothing written survives from the Amazon of 1300. The sources below are later: Europeans on the coast and the river in the 1500s, and people living with particular nations in the last century. Each speaks for its own people, not for "the Amazon". Using them for these two towns is itself a guess.
+
+| In the game | Recorded of | Source |
+| --- | --- | --- |
+| "You have come" to someone arriving | Tupinambá (1500s), Amahuaca, Yaminahua | [Tearful salutation](https://en.wikipedia.org/wiki/Tearful_salutation), [Erikson 2009](https://revistas.ufpr.br/campos/article/download/18577/13021/70573) |
+| Guests are waved in and offered food | Tupinambá; Chacobo offer beer first; Kalapalo prize generosity | [Léry](https://eada.lib.umd.edu/text-entries/history-of-a-voyage-to-the-land-of-brazil-also-called-america-abridged), Erikson 2009, [Kalapalo](https://pib.socioambiental.org/en/Povo:Kalapalo) |
+| "You bathed?" to someone wet, and remarks on food | Matis | Erikson 2009 |
+| Laughing at a stumble, little fuss over small hurts, help when it is plainly needed | Pirahã | [Everett](https://vishvasa.github.io/notes/sapiens/branches/americas/amazon/articles/everett_piraha/01_LIFE/06_Families_and_Community) |
+| Teasing instead of anger | Piaroa | [Overing, summarised](https://peacefulsocieties.uncg.edu/?p=58) |
+| Turning away from a violent person instead of striking back | Kalapalo ("denigrated and avoided"); exclusion among the Pirahã | [Kalapalo, Carib-speaking Indians](https://open.uapress.arizona.edu/read/carib-speaking-indians/section/9a1e10e5-0c4d-4568-be6c-e197aa6b6cb9), Everett |
+| Bystanders do not pull fighters apart; kin of the hurt person answer for them (this is in `sim/combat.ts`) | Tupinambá | Léry |
+| Watching a stranger from a guarded place, or leaving and coming back | Aparia's people on the river, 1540s | [First contacts, 1500 to 1562](https://www.scielo.br/j/tem/a/hvhyBxFfB9mHBgYBfCfGXFp/?lang=en) |
+| Horror at a killed river dolphin, which is a person | Andoque | [Aeon](https://aeon.co/essays/why-the-andoque-of-the-amazon-fear-the-seductive-dolphin) |
+
+Guesses, with no source found: every gesture (hand over the mouth, open palms, shading the eyes, the open hand held out, beckoning palm down), every face, all distances and times, reactions to hopping, running, climbing and standing too close, and who is brave or merry. These follow what people do in general, and each resident's temperament.
+
+Left out on purpose: the Tupinambá wept aloud over arrivals, and Karajá, Kayapó and Wayampi relatives met in silence without looking. Both are well recorded, but would read as a fault without a scene to explain them.
+
 ## Buildings and objects
 
 Everything here is built in code at start-up and skinned with photographed or drawn textures. There are no building or object model files.
@@ -531,7 +563,7 @@ Each of the three endings leads on. The ending card's first button is "Go on wit
 
 ## Sound
 
-There are no sound files. 41 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
+There are no sound files. 44 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
 
 - `src/data/sounds.ts`: every sound's name, loudness and how far it carries. Also the birds, frogs and insects you hear but never see (`UNSEEN`): their hours, how often, how far off.
 - `src/audio/synth.ts`: the kit. `throat` is a voice box, `whistle` a pure note, `band` a hollow space it rings in, `bubble` and `knock` what they say.
@@ -661,7 +693,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 312 unit tests pass. They cover what residents are like, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
+- 332 unit tests pass. They cover what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
@@ -673,7 +705,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 ## Known gaps
 
 - Kapoks and the Great Samaúma are too broad to climb, peach palms have spines and cacao is too small. Nobody can stand on a bough. Residents and the companion do not climb.
-- Eyes blink but do not look around. Faces do not show anger, fear or surprise.
+- Eyes blink but do not look around on their own; heads turn. Faces show fear, surprise and anger with the eyelids and mouth only, since the models have no moving brows. People react to players, not to each other's falls or to animals passing by.
 - The player's own lips stay shut in a conversation: they have no lines.
 - Men share one build and women share another. They differ in face, hair, skin and height only.
 - Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
