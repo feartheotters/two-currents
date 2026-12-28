@@ -50,7 +50,8 @@ const LOOK = /* glsl */ `
       float near = max(0.0, 1.0 - far2 / (reach * reach));
       // Thin things, such as an ankle, fill little of the view. Right beside them they still have to tell.
       float touching = 1.0 + 3.0 * max(0.0, 1.0 - sqrt(far2) * 3.5);
-      hidden += touching * near * near * max(0.0, dot(other, facing) - 0.008 + 0.002 * here.z) / (sqrt(far2) + 0.02);
+      // What hardly rises above the surface, such as the hollow of a back or a fold, takes no light to speak of.
+      hidden += touching * near * near * max(0.0, dot(other, facing) - 0.25 * sqrt(far2) - 0.008 + 0.002 * here.z) * 1.2 / (sqrt(far2) + 0.02);
     }
     gl_FragColor = vec4(vec3(clamp(1.0 - hidden * 9.0 / float(SAMPLES), 0.0, 1.0)), 1.0);
   }

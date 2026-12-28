@@ -38,6 +38,7 @@ export interface Settlements {
   update(state: GameState, camera: THREE.Camera, daylight: number, time: number): void;
   /** A camp fire for a staged scene. */
   camp: Fires['camp'];
+  firelight: Fires['light'];
   /** One canoe as it is drawn, for whoever sits in it. */
   boat: Canoes['get'];
   /** The materials everything here is made of, for other things that stand in the world. */
@@ -349,6 +350,7 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
       return indoors;
     },
     camp: fires.camp,
+    firelight: fires.light,
     boat: canoes.get,
     materials: m,
     pieces,

@@ -168,8 +168,8 @@ function malocaWall(into: Batch<Stuff>, b: BuildingDef, segments: number, detail
       // Splashed and dark at the foot, shaded under the eave.
       const now: [number, number, number] = [surface.vertex(p.x, -0.2, p.z, run / 1.7, -0.06, [0.42, 0.36, 0.32], out), surface.vertex(p.x, 0.42, p.z, run / 1.7, 0.31, [0.92, 0.88, 0.84], out), surface.vertex(p.x, top, p.z, run / 1.7, (top + 0.1) / 1.7, [0.62, 0.58, 0.54], out)];
       if (previous) {
-        surface.quad(previous[0], now[0], now[1], previous[1]);
-        surface.quad(previous[1], now[1], now[2], previous[2]);
+        surface.quad(previous[1], now[1], now[0], previous[0]);
+        surface.quad(previous[2], now[2], now[1], previous[1]);
       }
       previous = now;
     }
@@ -250,6 +250,8 @@ function houseSlope(b: BuildingDef, side: number): Slope {
 function matPanel(surface: Surface3, x0: number, z0: number, x1: number, z1: number, low: number, high: readonly number[], out: THREE.Vector3): void {
   const length = Math.hypot(x1 - x0, z1 - z0);
   const slide = chance(x0 * 3 + z0) * 3;
+  // Triangles must turn the way the panel faces, or its two sides swap their light.
+  const ahead = (x1 - x0) * out.z - (z1 - z0) * out.x > 0;
   let previous: [number, number] | null = null;
   high.forEach((top, i) => {
     const t = i / (high.length - 1);
@@ -257,7 +259,8 @@ function matPanel(surface: Surface3, x0: number, z0: number, x1: number, z1: num
     const z = z0 + (z1 - z0) * t;
     const u = slide + (length * t) / MAT_TILE;
     const now: [number, number] = [surface.vertex(x, low, z, u, low / MAT_TILE, low < 0.5 ? [0.72, 0.68, 0.64] : 0.86, out), surface.vertex(x, top, z, u, top / MAT_TILE, [0.96, 0.93, 0.9], out)];
-    if (previous) surface.quad(previous[0], now[0], now[1], previous[1]);
+    if (previous && ahead) surface.quad(previous[0], now[0], now[1], previous[1]);
+    else if (previous) surface.quad(previous[1], now[1], now[0], previous[0]);
     previous = now;
   });
 }

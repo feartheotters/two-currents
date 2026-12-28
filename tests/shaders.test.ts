@@ -5,6 +5,7 @@ import { createBodyLook } from '../src/view/bodyLook';
 import { impostorMaterial } from '../src/view/impostors';
 import { leafMaterial, leafShadowMaterial } from '../src/view/leafMaterial';
 import { swap } from '../src/view/shaderEdit';
+import '../src/view/roomLight';
 import '../src/view/skyLight';
 import { groundMaterial } from '../src/view/terrainMesh';
 import type { Assets } from '../src/view/assets';
@@ -40,6 +41,13 @@ describe('changes to the shaders of three.js', () => {
       [leafShadowMaterial(assets, leaf), 'depth'],
       [impostorMaterial({ texture: blank, sizes: [] }), 'lambert'],
     ] as const) expect(edited(material, kind)).not.toMatchObject({ vertexShader: ShaderLib[kind].vertexShader, fragmentShader: ShaderLib[kind].fragmentShader });
+  });
+
+  it('let a room take its share of the light, on every lit material, from one list', () => {
+    expect(ShaderChunk.lights_fragment_begin).toContain('irradiance = roomShade(');
+    expect(ShaderChunk.lights_fragment_begin).toContain('directLight.color *= roomSun(');
+    for (const kind of ['physical', 'lambert'] as const) expect(ShaderLib[kind].uniforms.room.value).toBe(ShaderLib.standard.uniforms.room.value);
+    expect(THREE.UniformsUtils.clone(ShaderLib.standard.uniforms).room.value).toBe(ShaderLib.standard.uniforms.room.value);
   });
 
   it('light every lit material from all round once, and share one list of colours', () => {
