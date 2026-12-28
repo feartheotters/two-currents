@@ -126,16 +126,20 @@ export function sameMetrics(a: BodyMetrics, b: BodyMetrics): boolean {
 
 /* ----------------------------- Reshaping --------------------------- */
 
-interface Stretch {
+export interface Stretch {
   /** Along the body's length: height. */
   long: number;
   shoulder: number;
   chest: number;
   waist: number;
+  /** Front to back at the waist. */
+  belly: number;
   hip: number;
   limb: number;
   head: number;
 }
+
+export const PLAIN_STRETCH: Stretch = { long: 1, shoulder: 1, chest: 1, waist: 1, belly: 1, hip: 1, limb: 1, head: 1 };
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -151,7 +155,7 @@ function boxMatrix(x: number, y: number, z: number): THREE.Matrix3 {
 }
 
 /** The stretch each bone applies. Bones the table does not know (fingers, helpers) follow their parent. */
-function boneMatrices(joints: readonly Joint[], s: Stretch): THREE.Matrix3[] {
+export function boneMatrices(joints: readonly Joint[], s: Stretch): THREE.Matrix3[] {
   const matrices: THREE.Matrix3[] = [];
   const toward = (index: number, childName: string): THREE.Vector3 => {
     const child = joints.find((joint) => joint.name === childName);
@@ -161,8 +165,8 @@ function boneMatrices(joints: readonly Joint[], s: Stretch): THREE.Matrix3[] {
     const side = joint.name.slice(-2);
     const known: Record<string, () => THREE.Matrix3> = {
       pelvis: () => boxMatrix(s.hip, s.long, s.hip),
-      spine_01: () => boxMatrix(s.waist, s.long, s.waist),
-      spine_02: () => boxMatrix(s.waist, s.long, s.waist),
+      spine_01: () => boxMatrix(s.waist, s.long, s.belly),
+      spine_02: () => boxMatrix(s.waist, s.long, s.belly),
       spine_03: () => boxMatrix(s.shoulder, s.long, s.chest),
       [`clavicle${side}`]: () => boxMatrix(s.shoulder, s.long, s.chest),
       neck_01: () => boxMatrix(s.long, s.long, s.long),
@@ -179,14 +183,20 @@ function boneMatrices(joints: readonly Joint[], s: Stretch): THREE.Matrix3[] {
   return matrices;
 }
 
-function applyStretch(source: THREE.BufferGeometry, joints: readonly Joint[], stretch: Stretch): { geometry: THREE.BufferGeometry; joints: Joint[] } {
-  const matrices = boneMatrices(joints, stretch);
+/** Where the joints go when the bones stretch. */
+export function movedJoints(joints: readonly Joint[], matrices: readonly THREE.Matrix3[], stretch: Stretch): Joint[] {
   const moved: Joint[] = [];
   joints.forEach((joint, index) => {
     const parent = joint.parent >= 0 ? joint.parent : null;
     const position = parent === null ? joint.position.clone().multiplyScalar(stretch.long) : joint.position.clone().sub(joints[parent].position).applyMatrix3(matrices[parent]).add(moved[parent].position);
     moved[index] = { ...joint, position };
   });
+  return moved;
+}
+
+function applyStretch(source: THREE.BufferGeometry, joints: readonly Joint[], stretch: Stretch): { geometry: THREE.BufferGeometry; joints: Joint[] } {
+  const matrices = boneMatrices(joints, stretch);
+  const moved = movedJoints(joints, matrices, stretch);
   const geometry = source.clone();
   const from = source.attributes.position as THREE.BufferAttribute;
   const to = geometry.attributes.position as THREE.BufferAttribute;
@@ -254,6 +264,7 @@ export function reshapeBody(source: THREE.BufferGeometry, joints: readonly Joint
     shoulder: target.shoulderWidth / own.shoulderWidth,
     chest: target.chestDepth / own.chestDepth,
     waist: target.waistWidth / own.waistWidth,
+    belly: target.waistWidth / own.waistWidth,
     hip: target.hipWidth / own.hipWidth,
     limb: target.limbGirth / own.limbGirth,
     head,
@@ -265,6 +276,7 @@ export function reshapeBody(source: THREE.BufferGeometry, joints: readonly Joint
     if (sameMetrics(got, target)) break;
     stretch.chest *= target.chestDepth / got.chestDepth;
     stretch.waist *= target.waistWidth / got.waistWidth;
+    stretch.belly = stretch.waist;
     stretch.hip *= target.hipWidth / got.hipWidth;
     stretch.limb *= target.limbGirth / got.limbGirth;
     stretch.head *= (target.headScale * target.height) / (got.headScale * got.height);

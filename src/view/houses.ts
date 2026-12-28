@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import type { BuildingDef } from '../sim/layout';
-import { Batch, Surface3, chance, lashing, log, tube, v3, type Rgb } from './geo';
+import { Batch, Surface3, chance, lashing, mergeIndexed, log, tube, v3, type Rgb } from './geo';
 import type { Stuff } from './materials';
 import { HOUSE, MALOCA, houseRoofPoint, malocaRoofPoint, roofHeight, type Point3 } from './roofShape';
 
@@ -336,10 +336,16 @@ function houseFrame(into: Batch<Stuff>, b: BuildingDef, doorSide: number, detail
 export interface HouseKit {
   /** Roof skin on its own, because it turns see-through when the camera is outside and the player is in. */
   skin: THREE.BufferGeometry;
-  near: Batch<Stuff>;
+  near: Batch<Stuff | 'skin'>;
   /** Roof leaves and walls only, with fewer pieces, for across the plaza. */
-  middle: Batch<Stuff>;
+  middle: Batch<Stuff | 'skin'>;
   far: Batch<Stuff>;
+}
+
+function withSkin(skin: THREE.BufferGeometry, near: HouseKit['near'], middle: HouseKit['middle'], far: Batch<Stuff>): HouseKit {
+  for (const batch of [near, middle]) batch.add('skin', skin);
+  middle.recast('rope', 'timber');
+  return { skin, near, middle, far };
 }
 
 function malocaKit(b: BuildingDef): HouseKit {
@@ -357,7 +363,7 @@ function malocaKit(b: BuildingDef): HouseKit {
   malocaDoors(middle, b);
   const far = new Batch<Stuff>().add('thatch', thatchSkin(slope, 20, 4, 14, 3.2, 0.72));
   malocaWall(far, b, 10, false);
-  return { skin: thatchSkin(slope, 64, 7, 14, 3.4), near, middle, far };
+  return withSkin(thatchSkin(slope, 64, 7, 14, 3.4), near, middle, far);
 }
 
 function houseKit(b: BuildingDef, doorSide: number): HouseKit {
@@ -378,7 +384,7 @@ function houseKit(b: BuildingDef, doorSide: number): HouseKit {
   for (const into of [near, middle, far]) houseWalls(into, b, doorSide);
   houseFrame(near, b, doorSide, true);
   houseFrame(middle, b, doorSide, false);
-  return { skin: new Batch<'thatch'>().add('thatch', ...skins).merged('thatch'), near, middle, far };
+  return withSkin(mergeIndexed(skins), near, middle, far);
 }
 
 const kits = new Map<string, HouseKit>();

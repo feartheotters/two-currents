@@ -268,6 +268,9 @@ interface Drawn {
   all: Swimmer[];
 }
 
+/** Farther off than this, in metres, a fish under water is too small to see. */
+const SEEN = 90;
+
 export function createFish(scene: THREE.Scene, sky: Sky, ripples: Ripples, splash: (x: number, y: number, z: number) => void): Fish {
   const river = new River();
   const level = { value: 0 };
@@ -316,14 +319,17 @@ export function createFish(scene: THREE.Scene, sky: Sky, ripples: Ripples, splas
       level.value = pond.level;
       clock.value = time;
       for (const { mesh, swim, all } of drawn) {
-        all.forEach((fish, i) => {
-          // Anything too far to see is folded away to nothing.
-          const far = Math.hypot(fish.x - eye.x, fish.z - eye.z) > 90;
+        let i = 0;
+        for (const fish of all) {
+          if (Math.hypot(fish.x - eye.x, fish.z - eye.z) > SEEN) continue;
           euler.set(-fish.pitch, fish.heading, 0);
-          matrix.compose(at.set(fish.x, fish.y, fish.z), turn.setFromEuler(euler), size.setScalar(far ? 0 : fish.size));
+          matrix.compose(at.set(fish.x, fish.y, fish.z), turn.setFromEuler(euler), size.setScalar(fish.size));
           mesh.setMatrixAt(i, matrix);
           swim.setXYZ(i, fish.phase, fish.beat, fish.bend);
-        });
+          i += 1;
+        }
+        mesh.count = i;
+        mesh.visible = i > 0;
         mesh.instanceMatrix.needsUpdate = true;
         swim.needsUpdate = true;
       }

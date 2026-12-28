@@ -18,9 +18,11 @@ import type { Assets } from '../src/view/assets';
 
 const SOLID = new Set(['timber', 'bark', 'rock', 'rope']);
 
-function triangles(mesh: THREE.Mesh): number {
-  const { index, attributes } = mesh.geometry;
-  return ((index ? index.count : attributes.position.count) / 3) * ((mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1);
+/** Merged parts share a buffer. Each draws its own stretch of it, and one of them draws it all into the shadow. */
+function triangles(mesh: THREE.Mesh, shadow = false): number {
+  const { index, attributes, drawRange } = mesh.geometry;
+  const all = index ? index.count : attributes.position.count;
+  return ((shadow ? all : Math.min(all, drawRange.count)) / 3) * ((mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1);
 }
 
 /** Share of triangles whose corners run the wrong way round for their normals. Those are invisible on one-sided materials. */
@@ -85,9 +87,10 @@ describe('settlement meshes', () => {
           const mesh = node as THREE.Mesh;
           if (!mesh.isMesh) return;
           // Shadow casters behind the camera still cost a call each.
-          const passes = (!mesh.frustumCulled || frustum.intersectsObject(mesh) ? 1 : 0) + (mesh.castShadow && mesh.getWorldPosition(new THREE.Vector3()).distanceTo(camera.position) < 80 ? 1 : 0);
-          seen.calls += passes;
-          seen.tris += passes * triangles(mesh);
+          const seenHere = !mesh.frustumCulled || frustum.intersectsObject(mesh);
+          const shades = mesh.castShadow && mesh.getWorldPosition(new THREE.Vector3()).distanceTo(camera.position) < 80;
+          seen.calls += Number(seenHere) + Number(shades);
+          seen.tris += (seenHere ? triangles(mesh) : 0) + (shades ? triangles(mesh, true) : 0);
         });
         most = { calls: Math.max(most.calls, seen.calls), tris: Math.max(most.tris, seen.tris) };
       }
