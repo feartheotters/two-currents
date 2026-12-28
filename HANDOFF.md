@@ -547,7 +547,7 @@ Things that happen once, when the player is in the right place at the right hour
 
 - A choice in a scene sets a flag; what the flag leads to is a row in `AFTERMATH` (same file). The urn (`struck_urn`, second dig at a clay bank), the drum answered at midnight and the first pirarucu landed are there too.
 - Memory is in `state.flags`: `wonder_<id>` (the hour it last happened) and `wonders_<id>` (how often). No new save fields.
-- What it looks like: `src/view/wonders.ts` (glow flecks, eyes, rain; three draw calls at most). Rain stops at the roofs of the houses: `src/view/rainCover.ts` hands their heights to the rain's shader. The lean-to on the island is not in there, because it is built long after the squall; add it if rain ever comes later in the story. What it sounds like: `wonder()` in `src/app/game.ts`.
+- What it looks like: `src/view/wonders.ts` (glow flecks, eyes, rain; three draw calls at most). Rain stops at every roof, the lean-to on the island included once it is up: `src/view/rainCover.ts` hands their heights to the rain's shader. A new kind of roof goes in `allRoofs` there. What it sounds like: `wonder()` in `src/app/game.ts`.
 - To add one: a row in `SURPRISES`, its lines in `src/data/prose/surprises.prose.ts`, and a scene in `src/data/scenes/surprises.scene.ts` if it has a choice.
 
 ## The story after the flood

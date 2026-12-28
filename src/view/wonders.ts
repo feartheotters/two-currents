@@ -5,11 +5,10 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { getLayout } from '../sim/layout';
 import { isRaining } from '../sim/surprises';
 import { standingHeight } from '../sim/state';
 import type { GameState } from '../sim/types';
-import { createRainCover } from './rainCover';
+import { allRoofs, createRainCover } from './rainCover';
 
 export interface Wonders {
   update(state: GameState, time: number, camera: THREE.Camera): void;
@@ -60,7 +59,7 @@ export function createWonders(scene: THREE.Scene): Wonders {
   const seeds = new Float32Array(DROPS * 3);
   for (let i = 0; i < DROPS; i += 1) seeds.set([hash(i * 1.3), hash(i * 2.7), hash(i * 4.1)], i * 3);
   streak.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 3));
-  const cover = createRainCover(getLayout().buildings);
+  const cover = createRainCover(allRoofs());
   const rainMaterial = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -129,6 +128,7 @@ export function createWonders(scene: THREE.Scene): Wonders {
 
       wet += ((isRaining(state) ? 1 : 0) - wet) * Math.min(1, dt * 0.8);
       rain.visible = wet > 0.02;
+      if (rain.visible) cover.update(state);
       rainMaterial.uniforms.time.value = time;
       rainMaterial.uniforms.strength.value = wet;
     },

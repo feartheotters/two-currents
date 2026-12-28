@@ -88,6 +88,15 @@ export function houseRoofPoint(b: BuildingDef, u: number, t: number, side: numbe
   return { x: u, y: mix(HOUSE.eave, HOUSE.ridge, t) - sag, z: side * (b.halfWidth + HOUSE.sideOverhang) * (1 - t) };
 }
 
+/* -------------------------------- Lean-to -------------------------- */
+
+/** The shelter raised on the island: low at the back, high at the open side (+z), a hand wider than its rafters. */
+export const LEAN_TO = { halfWidth: 1.62, back: -1.4, front: 1.3 } as const;
+
+export function leanToHeight(z: number): number {
+  return 1.08 + (z + 1.25) * 0.4;
+}
+
 /* -------------------------------- Both ----------------------------- */
 
 /** World to building space. */
