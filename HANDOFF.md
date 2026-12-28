@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 246 unit tests (Vitest, headless, no browser needed)
+npm test             # 297 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -27,8 +27,9 @@ npm run check        # single file, web build, tests, size limits, in that order
 
 Controls
 
-- Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, click a person or object for the wheel, J journal, I pack, Esc menu, backquote dev panel.
-- Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, Act / Jump / Run buttons.
+- Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, click a person or object for the wheel, J journal, I pack, Esc menu, backquote dev panel.
+- Trees: jump into a trunk, or use Act, to take hold. Forward climbs, back comes down, left and right go round, Jump leaps clear, Act slides down.
+- Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, Act / Jump / Run buttons. Attack and ⇄ (change weapon) appear once there is a weapon to use.
 
 ## Hosting
 
@@ -327,6 +328,14 @@ Swimming
 - Each stroke leaves two rings on the water, as the head comes up and as the legs kick. The splash is heard on the kick.
 - `tests/swim.test.ts` holds these.
 
+Climbing and falls
+
+- `src/data/trunks.ts` holds the shape of every trunk and all the numbers: how fast people climb, how far they leap, what a fall costs. `src/view/trees.ts` draws the trunks from the same shapes, so the climber and the picture agree.
+- `src/sim/climb.ts` finds the trunks, puts the body on the bark and moves it. `stretchOf` is how each tree differs from the next of its kind; the forest is drawn with it too. Change it there only.
+- `src/view/climbPose.ts` puts hands and feet on the bark after the animation has run.
+- A fall is measured from its highest point. The first 3 metres are free, then each metre costs 9 health. Deep water (1.6 metres or more) costs nothing. The cost goes through `hurtPerson` in `src/sim/combat.ts`, so falls and fights share one health value.
+- `tests/climb.test.ts` and `tests/climbPose.test.ts` hold these. `SHOW=1` prints how far each hand and foot is from the bark.
+
 To add another body
 
 1. Add a variant to `tools/gen_bodies.py` and a base height to `scripts/packBodies.mjs`, then follow tools/README.md.
@@ -436,6 +445,21 @@ What they do
 
 Tests in `tests/fauna.test.ts` hold these: every bone the code names exists, nothing swims aground, the jaguar's paws do not slide or sink and it never walks through a tree.
 
+## Weapons and fighting
+
+Six weapons besides bare hands: club, stone axe, spear, bow, spear-thrower with darts, blowgun with poisoned darts. Racks stand on the bluff plaza and at the landing. The bow is on the bow rack, as before.
+
+- All the balance is in `src/data/weapons.ts`: damage, reach, time to strike and recover, what each does to people, animals and armoured hides, who in the towns fights with what and how well, and how each animal takes being hurt. Health is a stat, 0 to 100 (`data/stats.ts`).
+- `src/sim/combat.ts` runs it inside `stepWorld`: blows, shots, people who hit back, friends who help, animals that charge or flee. `src/sim/fighters.ts` only answers questions. State is in `state.combat`.
+- To take health from the player for any reason, call `hurtPerson`. Never lower the stat directly: it also handles going down and getting up.
+- Rules that protect the story: nobody dies. Someone beaten lies where they fell for 40 seconds, then gets up hurt. The player gets up after 5. The other lover cannot be attacked. A scene starting ends every fight.
+- A first blow costs 35 regard with that person, 8 with anyone of their town who sees it, and 1 community trust, at most once in 12 hours for each town.
+- Animals that are killed can be dressed for meat, hide or feathers. Another of the kind comes after about 20 game hours. A boto gives nothing.
+- The view moves calm animals and tells the sim where they are (`fauna.sightings` to `noteAnimals`, every frame). Once one is hurt the sim moves it and the view follows.
+- `src/view/weaponModels.ts` builds the weapons. `src/view/fighting.ts` holds the poses: for each weapon a guard, a wind-up, a blow and a follow-through, given as where the hands go. The blow falls at `windup`, the same moment the sim counts it. `src/view/shots.ts` draws what is in the air.
+
+Tests in `tests/combat.test.ts` hold these.
+
 ## Life in the river
 
 About 460 animals: sixteen schools of small fish, tucunaré in threes, four pirarucu, a ray for every mussel bed and pen, and six turtles.
@@ -495,7 +519,7 @@ Each of the three endings leads on. The ending card's first button is "Go on wit
 
 ## Sound
 
-There are no sound files. 34 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
+There are no sound files. 41 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
 
 - `src/data/sounds.ts`: every sound's name, loudness and how far it carries. Also the birds, frogs and insects you hear but never see (`UNSEEN`): their hours, how often, how far off.
 - `src/audio/synth.ts`: the kit. `throat` is a voice box, `whistle` a pure note, `band` a hollow space it rings in, `bubble` and `knock` what they say.
@@ -625,7 +649,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 246 unit tests pass. They cover what residents are like, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
+- 297 unit tests pass. They cover what residents are like, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
@@ -636,12 +660,15 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## Known gaps
 
+- Kapoks and the Great Samaúma are too broad to climb, peach palms have spines and cacao is too small. Nobody can stand on a bough. Residents and the companion do not climb.
 - Eyes blink but do not look around. Faces do not show anger, fear or surprise.
 - The player's own lips stay shut in a conversation: they have no lines.
 - Men share one build and women share another. They differ in face, hair, skin and height only.
 - Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
 - The river's animals cannot be seen from under the water, and are not mirrored. A fish on the line is not shown coming up.
-- Animals are scenery. They look at the player and the caiman shuts its mouth, but nothing in the story knows they are there.
+- Animals can be hunted and some fight back, but nothing in the story knows they are there. Residents never hunt or fight each other.
+- Fighting: there is no blocking or dodging beyond moving away, no blood or wounds on the body, and arrows are not counted. A shaft that hits someone disappears. The blows are worked-out poses, not recorded movement.
+- Which weapons people used here around 1300 is from general knowledge, not checked against a source. The blowgun is the least certain.
 - Up close, fur is painted on. It has no loose hairs at the outline.
 - Trees change to a lighter version, then to a picture, as you walk away. The change can be seen if you look for it.
 - The river mirrors the banks, trees, houses and sky, but not people, animals, canoes or fires. The one exception is a staged scene's camp fire.

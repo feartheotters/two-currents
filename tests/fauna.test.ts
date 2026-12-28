@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { ROOF_MACAWS } from '../src/data/species';
 import { CLOCK } from '../src/data/rules';
 import { findBuilding, getLayout } from '../src/sim/layout';
+import { noteAnimals } from '../src/sim/combat';
 import { createInitialState, playerAgent, startGame } from '../src/sim/state';
 import { groundHeight } from '../src/sim/terrain';
 import type { GameState } from '../src/sim/types';
@@ -63,6 +64,32 @@ describe('animals', () => {
     for (let hour = 0; hour < 72; hour += 1.3) live(hour * 60, hour);
     expect([...asked]).toEqual([]);
     expect(fauna.rigs.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it('says where the calm ones are, and follows the sim once one is attacked', () => {
+    const own = startGame(createInitialState(7), 'yara', 7);
+    const player = own.agents.yara.body;
+    const jaguar = all('jaguar')[0].root;
+    live(600, 10, all('jaguar')[0]);
+    Object.assign(player, { x: jaguar.position.x + 6, z: jaguar.position.z });
+    const seen = fauna.sightings(own).find(({ species }) => species === 'jaguar');
+    expect(seen).toMatchObject({ x: jaguar.position.x, z: jaguar.position.z });
+    noteAnimals(own, fauna.sightings(own));
+    const record = own.combat.animals[(seen as { id: string }).id];
+    for (const mode of ['charge', 'flee', 'down'] as const) {
+      Object.assign(record, { mode, x: record.x + 1 });
+      fauna.update(own, 601, 10, jaguar.position.clone());
+      expect(jaguar.position.x).toBeCloseTo(record.x, 1);
+      expect(jaguar.visible).toBe(true);
+    }
+    expect(Math.abs(jaguar.rotation.z)).toBeLessThan(0.1);
+    own.clock.seconds += 2;
+    fauna.update(own, 603, 10, jaguar.position.clone());
+    expect(jaguar.rotation.z).toBeGreaterThan(1);
+    record.mode = 'gone';
+    fauna.update(own, 604, 10, jaguar.position.clone());
+    expect(jaguar.visible).toBe(false);
+    expect([...asked]).toEqual([]);
   });
 
   it('keeps dolphins and otters in the river, never aground', () => {

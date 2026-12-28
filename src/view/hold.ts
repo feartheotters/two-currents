@@ -15,13 +15,25 @@ const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'] as const;
 const UP = new THREE.Vector3(0, 1, 0);
 /** From the wrist to the middle of the palm, as a share of the way to the knuckles. */
 const PALM = 0.8;
+/** From the palm to the middle of a stick held in it. */
+const GRIP = 0.026;
 
 interface HandShape {
   /** Along the fingers and out of the palm, in the hand bone's own space. */
   fingers: THREE.Vector3;
   palm: THREE.Vector3;
+  /** Square to both, toward the thumb: the way a stick held in the fist points. */
+  thumb: THREE.Vector3;
   /** Wrist to middle knuckle, in metres at scale 1. */
   length: number;
+}
+
+interface FootShape {
+  /** Toward the toes and down out of the sole, in the foot bone's own space. */
+  toes: THREE.Vector3;
+  sole: THREE.Vector3;
+  /** From the sole to the ankle, in metres at scale 1. */
+  ankle: number;
 }
 
 /** Where a palm goes, and which way it lies, in the world. */
@@ -53,6 +65,7 @@ export class Holder {
   /** Open hands: every finger joint as it is in the bind pose. */
   private readonly open = new Map<string, THREE.Quaternion>();
   private readonly shapes: Record<Side, HandShape>;
+  private readonly feet: Record<Side, FootShape>;
   /** From left, up and front to the head bone's own space. */
   private readonly headSpace: THREE.Quaternion;
   /** The way the face points, in the head bone's own space. */
@@ -72,9 +85,18 @@ export class Holder {
       // Arms hang out and down in the bind pose, so palms face in and down.
       if (palm.dot(new THREE.Vector3(-Math.sign(wrist.x), -1, 0)) < 0) palm.negate();
       const own = turnOf(hand).invert();
-      return { length: fingers.length(), fingers: fingers.normalize().applyQuaternion(own), palm: palm.applyQuaternion(own) };
+      const length = fingers.length();
+      fingers.normalize();
+      const thumb = across.addScaledVector(fingers, -across.dot(fingers)).normalize();
+      return { length, fingers: fingers.applyQuaternion(own), palm: palm.applyQuaternion(own), thumb: thumb.applyQuaternion(own) };
     };
     this.shapes = { l: shape('l'), r: shape('r') };
+    const footShape = (side: Side): FootShape => {
+      const foot = this.bone(`foot_${side}`);
+      const own = turnOf(foot).invert();
+      return { toes: place(this.bone(`ball_${side}`)).sub(place(foot)).setY(0).normalize().applyQuaternion(own), sole: new THREE.Vector3(0, -1, 0).applyQuaternion(own), ankle: place(foot).y };
+    };
+    this.feet = { l: footShape('l'), r: footShape('r') };
     for (const side of SIDES) for (const finger of FINGERS) for (const joint of [1, 2, 3]) this.open.set(`${finger}_0${joint}_${side}`, this.bone(`${finger}_0${joint}_${side}`).quaternion.clone());
   }
 
@@ -167,6 +189,51 @@ export class Holder {
     }
   }
 
+  /* ----------------------- Things in the hand ---------------------- */
+
+  /** Where a joint is in the world right now. */
+  joint(name: string): THREE.Vector3 {
+    return place(this.bone(name));
+  }
+
+  /** A direction given as the body's own left, up and front. For poses worked out elsewhere. */
+  direction(left: number, up: number, front: number): THREE.Vector3 {
+    return this.own(left, up, front);
+  }
+
+  /** Turns a bone about one of the body's own axes, on top of the animation. */
+  bend(name: string, axis: THREE.Vector3, angle: number): void {
+    if (angle !== 0) this.rotate(this.bone(name), new THREE.Quaternion().setFromAxisAngle(axis.clone().normalize(), angle));
+  }
+
+  /** Puts a thing in the fist: its +y runs out past the thumb and its +z the way the fingers point. It stays there whatever the arm does. */
+  carry(side: Side, thing: THREE.Object3D): void {
+    const hand = this.bone(`hand_${side}`);
+    const { fingers, palm, thumb, length } = this.shapes[side];
+    const scale = this.size / hand.getWorldScale(new THREE.Vector3()).x;
+    thing.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(thumb.clone().cross(fingers), thumb, fingers));
+    thing.position.copy(fingers).multiplyScalar(length * PALM * scale).addScaledVector(palm, GRIP * scale);
+    thing.scale.setScalar(scale);
+    hand.add(thing);
+  }
+
+  /** Closes one hand on a stick at `at` that runs along `stick` past the thumb. `share` is how far the arm has gone there. */
+  grasp(side: Side, at: THREE.Vector3, stick: THREE.Vector3, fingers: THREE.Vector3, share: number): void {
+    const shape = this.shapes[side];
+    const along = stick.clone().normalize();
+    const lie = fingers.clone().addScaledVector(along, -fingers.dot(along)).normalize();
+    const turned = Math.sign(shape.palm.dot(shape.fingers.clone().cross(shape.thumb))) || 1;
+    const palm = lie.clone().cross(along).multiplyScalar(turned);
+    this.put(side, { at: at.clone().addScaledVector(palm, -GRIP * this.size), fingers: lie, palm, grip: 1.25 }, share);
+  }
+
+  /** Closes the fingers of one hand where it is. */
+  fist(side: Side): void {
+    const { fingers, palm } = this.shapes[side];
+    const curl = fingers.clone().cross(palm).applyQuaternion(turnOf(this.bone(`hand_${side}`)));
+    this.curl(side, curl, 1.25, 1);
+  }
+
   /** `late` hands lie on someone else's hand, so they wait for it. */
   reach(late: boolean): void {
     const { hands, reach = 0 } = this.hold ?? {};
@@ -211,6 +278,36 @@ export class Holder {
     return { at: shoulder.lerp(elbow, 0.55).add(other.own(mirror * 0.055, 0, 0.012)), fingers: other.own(0, 0.35, -0.95), palm: other.own(-mirror, 0, -0.1), grip: 0.42 };
   }
 
+  /** Bends a limb of two bones so that its end comes to `target`, by the law of cosines, with the joint toward `pole`. */
+  private fold(upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, pole: THREE.Vector3): void {
+    const root = place(upper);
+    const [a, b] = [root.distanceTo(place(lower)), place(lower).distanceTo(place(end))];
+    const along = target.clone().sub(root);
+    const reach = Math.min(along.length(), a + b - 0.002);
+    along.normalize();
+    pole.addScaledVector(along, -pole.dot(along)).normalize();
+    const cos = THREE.MathUtils.clamp((a * a + reach * reach - b * b) / (2 * a * reach), -1, 1);
+    const joint = root.clone().addScaledVector(along, a * cos).addScaledVector(pole, a * Math.sqrt(1 - cos * cos));
+    this.aim(upper, place(lower).sub(root), joint.sub(root));
+    this.aim(lower, place(end).sub(place(lower)), root.clone().addScaledVector(along, reach).sub(place(lower)));
+  }
+
+  /** Lays an open or half-closed hand on a surface. `palm` points into it. */
+  press(side: Side, at: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3, grip: number, share: number): void {
+    this.put(side, { at, fingers, palm, grip }, share);
+  }
+
+  /** Sets a sole against a surface. `at` is under the ankle, `sole` points into the surface, and the knee goes toward `knee`. */
+  tread(side: Side, at: THREE.Vector3, toes: THREE.Vector3, sole: THREE.Vector3, knee: THREE.Vector3, share: number): void {
+    const foot = this.bone(`foot_${side}`);
+    const { toes: ownToes, sole: ownSole, ankle } = this.feet[side];
+    const lie = basis(toes, sole).multiply(basis(ownToes, ownSole).invert());
+    const turned = turnOf(foot).slerp(lie, share);
+    const target = place(foot).lerp(at.clone().addScaledVector(sole.clone().normalize(), -ankle * this.size), share);
+    this.fold(this.bone(`thigh_${side}`), this.bone(`calf_${side}`), foot, target, knee.clone());
+    this.rotate(foot, turned.multiply(turnOf(foot).invert()));
+  }
+
   /** Bends one arm so the palm comes to rest there, by the law of cosines, with the elbow hanging. */
   private put(side: Side, rest: Rest, share: number): void {
     const [upper, lower, hand] = [this.bone(`upperarm_${side}`), this.bone(`lowerarm_${side}`), this.bone(`hand_${side}`)];
@@ -221,17 +318,7 @@ export class Holder {
     const wrist = rest.at.clone().sub(shape.fingers.clone().applyQuaternion(lie).multiplyScalar(shape.length * PALM * this.size));
     const target = place(hand).lerp(wrist, share);
 
-    const shoulder = place(upper);
-    const [a, b] = [shoulder.distanceTo(place(lower)), place(lower).distanceTo(place(hand))];
-    const along = target.clone().sub(shoulder);
-    const reach = Math.min(along.length(), a + b - 0.002);
-    along.normalize();
-    const pole = this.own(side === 'l' ? 0.45 : -0.45, -1, -0.25);
-    pole.addScaledVector(along, -pole.dot(along)).normalize();
-    const cos = THREE.MathUtils.clamp((a * a + reach * reach - b * b) / (2 * a * reach), -1, 1);
-    const elbow = shoulder.clone().addScaledVector(along, a * cos).addScaledVector(pole, a * Math.sqrt(1 - cos * cos));
-    this.aim(upper, place(lower).sub(shoulder), elbow.sub(shoulder));
-    this.aim(lower, place(hand).sub(place(lower)), shoulder.clone().addScaledVector(along, reach).sub(place(lower)));
+    this.fold(upper, lower, hand, target, this.own(side === 'l' ? 0.45 : -0.45, -1, -0.25));
 
     // Half of the wrist's twist goes into the forearm, as it does in a real arm.
     const axis = place(hand).sub(place(lower)).normalize();
@@ -241,15 +328,20 @@ export class Holder {
     this.rotate(hand, turned.clone().multiply(turnOf(hand).invert()));
 
     // Fingers open out flat, then close as much as the pose asks. The thumb only opens.
-    const curl = shape.fingers.clone().cross(shape.palm).applyQuaternion(turned);
+    this.curl(side, shape.fingers.clone().cross(shape.palm).applyQuaternion(turned), rest.grip, share);
+  }
+
+  private curl(side: Side, curl: THREE.Vector3, grip: number, share: number): void {
     for (const finger of FINGERS) {
+      // A closed fist keeps the thumb where the animation has it, folded in.
+      if (finger === 'thumb' && grip > 1) continue;
       for (const joint of [1, 2, 3]) {
         const name = `${finger}_0${joint}_${side}`;
         const bone = this.bone(name);
         this.rotate(bone, new THREE.Quaternion());
         bone.quaternion.slerp(this.open.get(name) ?? bone.quaternion, share);
         bone.updateMatrixWorld(true);
-        if (finger !== 'thumb') this.rotate(bone, new THREE.Quaternion().setFromAxisAngle(curl, rest.grip * share));
+        if (finger !== 'thumb') this.rotate(bone, new THREE.Quaternion().setFromAxisAngle(curl, grip * share));
       }
     }
   }

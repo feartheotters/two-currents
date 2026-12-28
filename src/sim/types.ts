@@ -2,6 +2,8 @@
 /*  Shared types for the simulation. No logic lives here.              */
 /* ================================================================== */
 
+import type { VoiceId } from '../data/sounds';
+
 /* ---------------------------- Identifiers -------------------------- */
 
 export type CharId = 'yara' | 'kaue';
@@ -9,7 +11,7 @@ export type Variant = 'masc' | 'fem';
 export type LayerId = 'head' | 'face' | 'torso' | 'legs' | 'feet' | 'adornment';
 export type Heat = 'plain' | 'warm' | 'explicit';
 export type Phase = 'menu' | 'playing' | 'ended';
-export type MoveMode = 'foot' | 'swim' | 'canoe';
+export type MoveMode = 'foot' | 'swim' | 'canoe' | 'climb';
 export type Settlement = 'ita_mirim' | 'igapo_acu';
 export type EndingId = 'ending_a' | 'ending_b' | 'ending_c';
 export type Coda = 'tender' | 'aching';
@@ -23,7 +25,7 @@ export const LAYER_IDS: readonly LayerId[] = ['head', 'face', 'torso', 'legs', '
 
 /** Animation states. The view maps each one to a clip and crossfades between them. */
 export type AnimKey =
-  | 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'fall' | 'swim' | 'swimIdle'
+  | 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'fall' | 'land' | 'climb' | 'swim' | 'swimIdle'
   | 'sit' | 'sitTalk' | 'talk' | 'gesture' | 'interact' | 'pickup' | 'work' | 'harvest'
   | 'foldArms' | 'carry' | 'eat' | 'paddle';
 
@@ -45,6 +47,29 @@ export interface Body {
   /** Seconds left in which a jump press still counts. */
   jumpBuffer: number;
   canoeId: string | null;
+  /** The trunk this body is holding on to, in mode 'climb'. */
+  climb?: Climb | null;
+  /** The highest it has been since it last stood on something. What a landing costs is counted from here. */
+  peak?: number;
+}
+
+export interface Climb {
+  /** Index in the layout's list of trees. */
+  tree: number;
+  /** The side of the trunk the climber is on: 0 is +x, turning toward +z. */
+  angle: number;
+  /** Metres from the foot of the trunk to the climber's feet. */
+  height: number;
+  /** The jump key has been let go since taking hold, so the next press is a leap. */
+  ready: boolean;
+  /** Letting themselves down to the ground. */
+  sliding: boolean;
+}
+
+/** How a body came down: from what height, and into how much water. */
+export interface Landing {
+  drop: number;
+  depth: number;
 }
 
 /** What a body is asked to do this tick. The motor turns it into movement. */
@@ -59,6 +84,8 @@ export interface MoveCommand {
   boost?: number;
   /** Top ground speed for this body at full stick. */
   speed: number;
+  /** For a body on a trunk: up, to its own right, and a leap toward `yaw`. */
+  climb?: { up: number; around: number; leap: boolean; yaw: number };
 }
 
 /* ----------------------------- Appearance -------------------------- */
@@ -195,6 +222,91 @@ export interface Fishing {
   told: boolean;
 }
 
+/** Something someone is in the middle of: a blow, a flinch, lying where they fell, getting up. Times are clock seconds. */
+export interface FightMove {
+  kind: 'strike' | 'hurt' | 'down' | 'rise';
+  weapon: string;
+  at: number;
+  until: number;
+  targetId: string | null;
+  yaw: number;
+  /** The blow has landed, or the shot has gone. */
+  done: boolean;
+  /** Which hand or side, so that blows alternate. */
+  side: 0 | 1;
+}
+
+export interface Poison {
+  perSecond: number;
+  until: number;
+}
+
+/** A resident who has been in a fight. */
+export interface FoeRecord {
+  health: number;
+  /** Who they are fighting now. */
+  foe: string | null;
+  /** They stop at this time if nobody has been hit by then. */
+  until: number;
+  nextStrike: number;
+  hurtAt: number;
+  poison: Poison | null;
+}
+
+/** An animal near the player, or one that has been hurt. The view says where the calm ones are. */
+export interface AnimalRecord {
+  species: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  health: number;
+  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone';
+  /** Clock seconds when the mode began. */
+  since: number;
+  /** Clock hours when a body or an absence ends. */
+  endsAt: number;
+  /** Where it was hurt. It does not go far from there. */
+  homeX: number;
+  homeZ: number;
+  nextBite: number;
+  biteAt: number;
+  hurtAt: number;
+  poison: Poison | null;
+}
+
+export interface Shot {
+  id: number;
+  kind: string;
+  weapon: string;
+  from: string;
+  /** What a resident's blow is worth, 1 for the player. */
+  share: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  flown: number;
+  stuck: boolean;
+  until: number;
+}
+
+export interface CombatRecord {
+  /** The weapon in each person's hand. Nobody listed has one out. */
+  wielding: Record<string, string>;
+  moves: Record<string, FightMove>;
+  people: Record<string, FoeRecord>;
+  animals: Record<string, AnimalRecord>;
+  shots: Shot[];
+  /** Who the player is walking up to, to hit. */
+  engage: string | null;
+  playerHurtAt: number;
+  playerPoison: Poison | null;
+  safeUntil: number;
+}
+
 export interface EndingResolution {
   id: EndingId;
   converged: boolean;
@@ -239,6 +351,8 @@ export interface GameState {
   fishing: Fishing | null;
   /** Where the story after the flood has got to. Null until an ending has been reached and gone on from. */
   story: StoryRecord | null;
+  /** Weapons in hand, blows, wounds and arrows. */
+  combat: CombatRecord;
 }
 
 export interface StoryRecord {
@@ -269,29 +383,35 @@ export interface InputIntent {
   focus: string | null;
   /** A specific affordance picked from the wheel. */
   affordance: { targetId: string; affordanceId: string; arg?: string } | null;
+  /** Pressed "attack" this tick. */
+  attack?: boolean;
+  /** Take this weapon in hand, or put it away with null. */
+  wield?: string | null;
 }
 
 export interface WorldEvent {
-  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story';
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'climb' | 'landing' | 'plunge' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'fight' | 'hurt';
   agentId?: string;
   targetId?: string;
   proseId?: string;
   sceneId?: string;
   vars?: Record<string, string>;
   value?: number;
+  /** A sound made at a place, by its name in data/sounds.ts. */
+  sound?: { voice: VoiceId; x: number; y: number; z: number };
 }
 
 /* --------------------------- World objects ------------------------- */
 
 export type ObjectType =
-  | 'npc' | 'post' | 'doorframe' | 'hearth' | 'hammock' | 'canoe' | 'clue'
+  | 'npc' | 'animal' | 'post' | 'doorframe' | 'hearth' | 'hammock' | 'canoe' | 'clue'
   | 'acai' | 'cacao' | 'peach_palm' | 'manioc' | 'workspot' | 'flood_marker'
   | 'map_roll' | 'self'
   /* Household things, from data/uses.ts. */
   | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'drying' | 'mats' | 'paddles'
-  | 'bow_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'
+  | 'bow_rack' | 'weapon_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'
   /* Things of the river and the forest. */
-  | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root'
+  | 'tree' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root'
   /* Things the story after the flood has you use and build. */
   | 'driftwood' | 'shelter_site' | 'weir_site' | 'feast_site';
 

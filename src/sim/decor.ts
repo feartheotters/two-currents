@@ -28,6 +28,7 @@ export type DecorKind =
   | 'rolled_mats'
   | 'paddles'
   | 'bow'
+  | 'weapon_rack'
   | 'hanging_gourds'
   | 'hanging_basket'
   | 'hanging_herbs'
@@ -69,6 +70,7 @@ const SOLID: Partial<Record<DecorKind, ReadonlyArray<readonly [number, number, n
   net_frame: [[-1.1, 0, 0.1], [1.1, 0, 0.1]],
   pots_drying: [[-0.5, 0, 0.35], [0.5, 0, 0.35]],
   loom: [[-0.75, 0, 0.09], [0, 0, 0.09], [0.75, 0, 0.09]],
+  weapon_rack: [[-0.8, 0, 0.1], [0, 0, 0.1], [0.8, 0, 0.1]],
   herb_rack: [[-0.85, 0, 0.09], [0.85, 0, 0.09]],
   stock_canoe: [[-2.0, 0, 0.32], [-1.0, 0, 0.42], [0, 0, 0.45], [1.0, 0, 0.42], [2.0, 0, 0.32]],
   maloca_post: [[0, 0, 0.17]],
@@ -172,6 +174,8 @@ export function buildDecor(buildings: readonly BuildingDef[]): DecorDef[] {
   put('dock', 'basket_stack', PORT.pierX + 10.6, PORT.pierEndZ + 1.6);
   put('dock', 'net_frame', PORT.pierX + 6.5, PORT.pierEndZ + 1.5, 0);
   put('dock', 'jar_trio', PORT.pierX - 10.8, PORT.pierEndZ + 1.6);
+  put('watch', 'weapon_rack', bx + 7.5, bz + 17, -0.5);
+  put('landing', 'weapon_rack', PORT.x + 5.5, PORT.z - 6, -0.4);
   return decor;
 }
 

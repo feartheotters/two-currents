@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { chance } from '../sim/math';
 
 export type Rgb = readonly [number, number, number];
 
@@ -87,12 +88,6 @@ export function pole(from: THREE.Vector3, to: THREE.Vector3, radius: number, sid
 
 export function v3(x: number, y: number, z: number): THREE.Vector3 {
   return new THREE.Vector3(x, y, z);
-}
-
-/** The same number every time for the same input, 0 to 1. For variety that must not change between runs. */
-export function chance(seed: number): number {
-  const wave = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-  return wave - Math.floor(wave);
 }
 
 export function rgb(color: THREE.ColorRepresentation, shade = 1): Rgb {
@@ -299,3 +294,5 @@ export function instanced(geometry: THREE.BufferGeometry, material: THREE.Materi
   mesh.computeBoundingSphere();
   return mesh;
 }
+
+export { chance };

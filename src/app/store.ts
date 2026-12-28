@@ -7,7 +7,7 @@
 import { create } from 'zustand';
 import type { ProseMood } from '../data/prose';
 import { DEFAULT_HEAT } from '../sim/config';
-import type { CharId, EndingId, Heat, Phase } from '../sim/types';
+import type { MoveMode, CharId, EndingId, Heat, Phase } from '../sim/types';
 import type { GraphicsChoice, QualityLevel } from '../view/quality';
 
 export interface HudSnapshot {
@@ -16,11 +16,18 @@ export interface HudSnapshot {
   waterLevel: number;
   waterPeak: number;
   endurance: number;
+  health: number;
+  /** The weapon in the player's hand, by its name. Null when nothing is out. */
+  weapon: string | null;
+  /** They have a weapon to change to. */
+  armed: boolean;
+  /** Who the player is fighting, and how much health they have left, 0 to 1. */
+  foes: Array<{ id: string; name: string; health: number }>;
   resonance: number;
   trust: number;
   longing: number;
   warmth: number;
-  mode: 'foot' | 'swim' | 'canoe';
+  mode: MoveMode;
   resting: boolean;
   place: string;
   companionPlace: string;
@@ -95,6 +102,8 @@ export interface UiState {
   ending: { id: EndingId | 'joining'; title: string; summary: string } | null;
   /** When the screen last flashed white (performance.now), for a shock. */
   flash: number;
+  /** When the player was last hurt (performance.now). */
+  hurt: number;
   /** The performance read-out is on. */
   perfOn: boolean;
   /** JSON of the last performance capture, for copying out. */
@@ -123,6 +132,7 @@ export const useUi = create<UiState>(() => ({
   panel: null,
   ending: null,
   flash: 0,
+  hurt: 0,
   perfOn: false,
   captureText: null,
   revision: 0,

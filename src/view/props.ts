@@ -11,6 +11,7 @@ import { hullGeometry, paddle } from './canoe';
 import { Batch, Surface3, chance, lashing, log, rgb, tint, tube, turned, v3, type Rgb } from './geo';
 import { WOOD } from './houses';
 import type { Stuff } from './materials';
+import { weaponRack } from './weaponModels';
 
 type Kit = Batch<Stuff>;
 type Profile = ReadonlyArray<readonly [number, number, number]>;
@@ -607,6 +608,7 @@ const BUILD: Record<Exclude<DecorKind, 'maloca_post'>, (kit: Kit, seed: number) 
   rolled_mats: rolledMats,
   paddles,
   bow,
+  weapon_rack: weaponRack,
   hanging_gourds: hangingGourds,
   hanging_basket: hangingBasket,
   hanging_herbs: hangingHerbs,

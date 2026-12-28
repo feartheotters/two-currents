@@ -21,6 +21,7 @@ import { createSettlements, type Settlements } from './buildings';
 import { createFlora, type Flora } from './flora';
 import { createFauna, type Fauna } from './fauna';
 import { createFinds } from './finds';
+import { Shots } from './shots';
 import { createFish, type Fish } from './fish';
 import { createWonders } from './wonders';
 import { gpuName } from './gpu';
@@ -89,7 +90,8 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const characters = new CharacterLayer(scene, (moment, x, z) => {
     fauna.ripples.add(x, z, now, moment === 'surface' ? 0.8 : 1.3, 2.2);
     if (moment === 'kick' && fauna.calls.length < 32) fauna.calls.push({ voice: 'paddle', x, y: level, z });
-  });
+  }, settlements.materials);
+  const shots = new Shots(scene);
 
   let jump = false;
   let fire: { spot: THREE.Vector3; power: number } | null = null;
@@ -132,6 +134,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       fauna.update(state, time, hour, rig.camera.position);
       [level, now] = [state.world.waterLevel, time];
       characters.update(state, rig.camera, dt);
+      shots.update(state);
       skyLight.update(state.clock.hours, time, dt, settlements.indoors);
       if (contact) contact.render(scene, rig.camera, state.world.waterLevel);
       else renderer.render(scene, rig.camera);
