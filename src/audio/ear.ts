@@ -7,6 +7,7 @@ import { SOUNDS, type VoiceId } from '../data/sounds';
 import { getLayout } from '../sim/layout';
 import { deckAt, groundBlend, groundHeight } from '../sim/terrain';
 import { depthAt } from '../sim/water';
+import type { WorldObject } from '../sim/types';
 
 export interface Ear {
   x: number;
@@ -60,7 +61,8 @@ export interface Place {
 
 const LOOK = [0, 4, 9, 16, 26, 40, 60];
 
-export function survey(x: number, z: number, waterLevel: number): Place {
+/** `burns` says which fires can be heard. */
+export function survey(x: number, z: number, waterLevel: number, burns: (fire: WorldObject) => boolean = () => true): Place {
   const layout = getLayout();
   let trees = 0;
   for (const tree of layout.trees) {
@@ -83,7 +85,7 @@ export function survey(x: number, z: number, waterLevel: number): Place {
   for (const object of layout.objects) {
     if (object.type !== 'hearth') continue;
     const away = Math.hypot(object.x - x, object.z - z);
-    if (away < best) {
+    if (away < best && burns(object)) {
       best = away;
       fire = { x: object.x, y: (deckAt(object.x, object.z) ?? groundHeight(object.x, object.z)) + 0.2, z: object.z };
     }

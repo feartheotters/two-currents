@@ -6,10 +6,12 @@
 /*  code path for local play.                                          */
 /* ================================================================== */
 
+import { FIRE, SOAKED } from '../data/afloat';
 import { ISLAND } from '../data/places';
 import { CLOCK, MOTOR, PAD, RULES } from '../data/rules';
 import { FALL } from '../data/trunks';
 import { USES } from '../data/uses';
+import { driftOf } from './afloat';
 import { stepAttention } from './attention';
 import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, SELF, selfTarget, type AffordanceDef, type Target } from './affordances';
 import { boardings, crewStepping } from './boating';
@@ -19,6 +21,7 @@ import { updateCompanion } from './companion';
 import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller';
 import { dueEnding } from './endings';
 import { isDown } from './fighters';
+import { firesDrowned } from './fires';
 import { getLayout } from './layout';
 import { stepFishing } from './fishing';
 import { followPartner, stepStory } from './story';
@@ -38,7 +41,7 @@ import { goAlone } from './together';
 import { surfaceHeight, groundHeight } from './terrain';
 import { travelCommand, travelTo, type Travel } from './travel';
 import { LocalTransport, type Msg, type Transport } from './transport';
-import { waterLevelAt } from './water';
+import { canWade, waterLevelAt } from './water';
 import type { AgentState, AnimKey, CharId, GameState, InputIntent, Landing, MoveCommand, Task, WorldEvent } from './types';
 
 /* ------------------------------ World ------------------------------ */
@@ -81,7 +84,7 @@ function createEnv(state: GameState): MotorEnv {
     },
     ground: groundHeight,
     surface: (x, z, bodyY) => surfaceHeight(x, z, bodyY, MOTOR.stepUp),
-    resolve: (x, z, radius) => colliders.resolve(x, z, radius),
+    resolve: (x, z, radius) => colliders.resolve(x, z, radius, state.world.waterLevel),
     pads: true,
   };
 }
@@ -143,6 +146,12 @@ function stepClock(world: World, dt: number): void {
   state.clock.hours += (dt * 24) / CLOCK.dayLengthSec;
   state.world.waterLevel = waterLevelAt(state.clock.hours);
   if (Math.floor(before * 2) !== Math.floor(state.world.waterLevel * 2)) emit(world, { type: 'flood', value: state.world.waterLevel });
+  if (state.phase !== 'playing') return;
+  for (const fire of firesDrowned(state, before)) {
+    for (const player of players(state)) {
+      if (player.charId && distanceTo(player, fire.x, fire.z) < FIRE.noticed) emit(world, { type: 'toast', targetId: fire.id, proseId: 'toast_fire_drowned', for: player.charId });
+    }
+  }
 }
 
 /* -------------------------- Player control ------------------------- */
@@ -189,7 +198,10 @@ export function requestAffordance(world: World, actor: AgentState, targetId: str
     }
   } else if (distanceTo(actor, target.standX, target.standZ) > reachOf(affordance) && !atHand(actor, target, affordance) && actor.body.mode !== 'canoe' && !climbing) {
     const stand = target.agent ? approachPoint(actor, target) : { x: target.standX, z: target.standZ };
-    if (!walkTo(actor, stand.x, stand.z, world.state.world.waterLevel)) {
+    const level = world.state.world.waterLevel;
+    // What the river has lifted can be swum to, once it is too deep there to wade.
+    const swims = driftOf(targetId, level) !== null && !canWade(stand.x, stand.z, level);
+    if (!walkTo(actor, stand.x, stand.z, level, swims ? 'swim' : 'foot')) {
       actor.pending = null;
       emit(world, { type: 'toast', proseId: 'toast_no_way' });
       return false;
@@ -414,6 +426,11 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
   if (player.body.mode === 'swim') bumpStat(world.state, charId, 'endurance', -dt / RULES.swimEnduranceSec);
   if (cmd.sprint && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5) bumpStat(world.state, charId, 'endurance', -dt / RULES.sprintEnduranceSec);
   if ((world.state.flags[flagKey(charId, 'resting')] ?? 0) > 0) {
+    if (world.state.world.waterLevel - player.body.y > SOAKED && !padUnder(player.body, world.state.world.waterLevel)) {
+      stopResting(world, player);
+      emit(world, { type: 'toast', proseId: 'toast_woken_by_water' });
+      return;
+    }
     // A fire someone has fed gives better rest.
     const fed = (world.state.flags[`fed_${player.task.targetId ?? ''}`] ?? 0) > world.state.clock.hours ? USES.fedFireRest : 1;
     bumpStat(world.state, charId, 'endurance', (fed * RULES.restEndurancePerHour * dt * 24) / CLOCK.dayLengthSec);
@@ -461,12 +478,16 @@ function locomotionAnim(agent: AgentState): AnimKey | null {
   return null;
 }
 
+const RESTING: ReadonlySet<AnimKey> = new Set<AnimKey>(['sit', 'sitTalk', 'sitGround', 'lie']);
+
 export function chooseAnim(state: GameState, agent: AgentState): AnimKey {
   const moving = locomotionAnim(agent);
   if (moving) return moving;
   const holding = agent.task.arrived && (agent.task.until > state.clock.seconds || agent.task.kind === 'idle');
   if (!holding) return 'idle';
   // Nobody sits on nothing.
+  // Nor in water, once it has come up round them. A lily pad or a deck is out of it.
+  if (RESTING.has(agent.task.anim) && state.world.waterLevel - agent.body.y > SOAKED) return 'idle';
   return agent.task.anim === 'sit' && !seatOf(agent) ? 'sitGround' : agent.task.anim;
 }
 

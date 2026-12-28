@@ -9,6 +9,7 @@ import { BLUFF, PORT } from '../data/places';
 import { activityAt, findPerson, type Activity } from '../data/residents';
 import { CLOCK, NEEDS, RULES } from '../data/rules';
 import { NO_MOVE } from './controller';
+import { isLit } from './fires';
 import { findObject, getLayout } from './layout';
 import { clamp } from './math';
 import { shuns } from './reactions';
@@ -57,7 +58,7 @@ function nearestHearth(world: World, agent: AgentState): WorldObject | null {
   let best: WorldObject | null = null;
   let bestDistance = Infinity;
   for (const object of getLayout().objects) {
-    if (object.type !== 'hearth' || object.settlement !== agent.settlement || !dry(world, object.standX, object.standZ)) continue;
+    if (object.type !== 'hearth' || object.settlement !== agent.settlement || !dry(world, object.standX, object.standZ) || !isLit(world.state, object)) continue;
     const d = distanceTo(agent, object.standX, object.standZ);
     if (d < bestDistance) {
       bestDistance = d;

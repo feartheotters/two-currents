@@ -258,6 +258,18 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - The drumming root on the island: if the other lover is within 330 m, trail resonance goes up, twice a day at most.
 - Feeding a fire with firewood doubles the rest it gives for six hours.
 
+## What the flood does to things
+
+- The landing at Igapó-Açu lies at 1.6 m. The river comes over it at noon on the second day and stands 1.4 m deep at the crest. Everything else people have put down stays dry.
+- `src/data/afloat.ts` says what floats (`FLOATS`), at what depth it comes loose, how deep it rides and how far it drifts. What is not named there stays on the bottom: clay, stone, and posts set in the earth.
+- Nothing about it is saved. `driftOf(id, level)` in `src/sim/afloat.ts` works out a thing's place from the water level alone, so saves and both players in a room agree. When the river falls, things settle where they came from.
+- `describeTarget` gives the place where a thing floats now, so tapping, the Act key and the walk or swim to it follow. Colliders of things that drift stop counting once they float (`floatsAt`).
+- `src/view/afloat.ts` moves their corners inside the merged meshes, so floating costs no draw calls. Parts are marked with a `FloatTag` through the last argument of `Batch.place`. Bobbing, and giving way to a swimmer, are only looks.
+- Fires: `flameOf(state, hearth)` in `src/sim/fires.ts`. Water 5 cm over the bed puts a fire out. It burns again six hours after the ground is bare, or at once if a player lights it with firewood. Use `isLit` before anything that needs a fire.
+- Affordance rules: `dry` (the target is out of the water) and `lit` (the fire burns).
+- Someone sitting or lying gets up when the water over their place is 10 cm deep.
+- `tests/afloat.test.ts` holds these.
+
 ## Handling things
 
 Whatever the player uses is moved by their hands: the person reaches, steps up, bends, takes hold, and the thing goes with the hands.

@@ -17,6 +17,7 @@ import { isSeen, MAP_CELL, MAP_CELLS, seenShare } from '../sim/mapping';
 import { storyObjective } from '../sim/story';
 import { partnerOf } from '../sim/stats';
 import { groundHeight } from '../sim/terrain';
+import { isLit } from '../sim/fires';
 import { peakWaterLevel, routeStatus } from '../sim/water';
 import type { GameState } from '../sim/types';
 import { GHOST, HEADING, PANEL } from './styles';
@@ -175,7 +176,7 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
   if (!mini || win.span < 260) {
     for (const mark of MAP_MARKS) {
       for (const object of getLayout().objects) {
-        if (object.type !== mark.type) continue;
+        if (object.type !== mark.type || (object.type === 'hearth' && !isLit(state, object))) continue;
         const canoe = state.canoes[object.id];
         const [x, z] = canoe ? [canoe.x, canoe.z] : [object.x, object.z];
         if (onMap(x, z) && isSeen(state.map, x, z)) write(mark.glyph, sx(x), sy(z), mark.glyph === '·' ? 14 : 9, mark.color);

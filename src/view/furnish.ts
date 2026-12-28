@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { DecorDef } from '../sim/decor';
 import { findBuilding, getLayout } from '../sim/layout';
 import { standingHeight } from '../sim/state';
+import { floatsOf, type Floats } from './afloat';
 import { Batch, placement } from './geo';
 import type { Materials, Stuff } from './materials';
 import type { Pieces } from './pieces';
@@ -22,7 +23,7 @@ function floorOf(item: DecorDef): number {
   return findBuilding(item.site)?.floorY ?? standingHeight(item.x, item.z);
 }
 
-export function buildDecor(scene: THREE.Scene, materials: Materials, pieces: Pieces): void {
+export function buildDecor(scene: THREE.Scene, materials: Materials, pieces: Pieces, floats: Floats): void {
   const layout = getLayout();
   const sites = new Map<string, DecorDef[]>();
   // The world object each thing is used through, named as in sim/useObjects.ts.
@@ -39,6 +40,7 @@ export function buildDecor(scene: THREE.Scene, materials: Materials, pieces: Pie
     lod.position.set(x, y, z);
     scene.add(lod);
     pieces.register(lod);
+    floats.register(lod);
   };
   sites.forEach((items) => {
     const middle = items.reduce((sum, item) => ({ x: sum.x + item.x / items.length, z: sum.z + item.z / items.length }), { x: 0, z: 0 });
@@ -48,7 +50,7 @@ export function buildDecor(scene: THREE.Scene, materials: Materials, pieces: Pie
       const kit = propKit(item.kind, item.seed);
       // Hung things hang from the frame, which is level. The rest stand on the ground, which is not.
       const y = item.lift > 0 ? floorOf(item) : standingHeight(item.x, item.z);
-      if (kit) batch.place(kit, placement(item.x - middle.x, y + item.lift - y0, item.z - middle.z, item.yaw), owners.get(item));
+      if (kit) batch.place(kit, placement(item.x - middle.x, y + item.lift - y0, item.z - middle.z, item.yaw), owners.get(item), undefined, item.lift > 0 ? undefined : floatsOf(item, owners.get(item) ?? ''));
     }
     drop(batch, middle.x, y0, middle.z, items[0].indoors);
   });

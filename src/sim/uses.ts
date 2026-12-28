@@ -11,6 +11,7 @@ import type { HandlingId } from '../data/handling';
 import { BASKET_YIELD, CARVINGS, TRADE_GOODS, USES } from '../data/uses';
 import { getInteraction, registerInteraction, type InteractionContext, type InteractionHandler } from './affordances';
 import { cast, strike } from './fishing';
+import { isLit } from './fires';
 import { handAt, handle } from './handling';
 import { addJournal, homeOf, once, welcomeIn } from './interactions';
 import { findObject } from './layout';
@@ -124,10 +125,11 @@ function takeFirewood(context: InteractionContext): void {
 
 function feedFire(context: InteractionContext): void {
   if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
+  const burning = isLit(context.state, context.target);
   spend(context, 'firewood');
   context.state.flags[`fed_${context.target.id}`] = context.state.clock.hours + USES.fedFireHours;
   doing(context, 'drop', 'firewood');
-  say(context, 'toast_fire_fed');
+  say(context, burning ? 'toast_fire_fed' : 'toast_fire_lit');
 }
 
 function pound(context: InteractionContext): void {
@@ -344,7 +346,7 @@ function look(context: InteractionContext): void {
 
 export function registerUses(): void {
   const handlers: Record<string, InteractionHandler> = {
-    drink, cook, take_firewood: takeFirewood, feed_fire: feedFire, pound, take_from_basket: takeFromBasket, take_bait: takeBait, take_herbs: takeHerbs,
+    drink, cook, take_firewood: takeFirewood, feed_fire: feedFire, light_fire: feedFire, pound, take_from_basket: takeFromBasket, take_bait: takeBait, take_herbs: takeHerbs,
     take_pot: takePot, hang_fish: hangFish, take_dried: takeDried, take_mat: takeTool('sleeping_mat'), take_paddle: takeTool('paddle'), take_bow: takeTool('bow'),
     ...Object.fromEntries(CARRIED.filter((id) => id !== 'bow').map((id) => [`take_${id}`, takeTool(id)])),
     take_gourd: takeTool('gourd'), take_net: takeTool('cast_net'), trade, weave, fire_pot: firePot, help_hull: helpHull, read_carving: readCarving,
