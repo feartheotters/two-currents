@@ -526,8 +526,9 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Dots per CSS pixel | up to 1.5 | 1.5 to 2, at most 9 million in all |
 | Sun shadows | 1024, to 46 m | 4096, to 80 m |
 | Full trees, then lighter ones | to 44 m, 112 m | to 88 m, 202 m |
-| Leaf shadows | near trees, still | lighter trees and small plants too, moving with the wind |
-| Small plants | to 30 m | to 60 m, twice as thick |
+| Leaf shadows | near trees | lighter trees and small plants too |
+| Small plants | to 30 m, half as thick again as at first | to 60 m, twice as thick as at first |
+| Shade under trees, haze and morning mist | yes | the same |
 | Houses and household things | | keep their detail 1.9 times as far |
 | People in full detail | 5 within 15 m | 12 within 30 m |
 | River reflections | 10 steps | 22 steps |
@@ -548,6 +549,15 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 - To add an effect for High only: a field in `Quality`, a value for each level, and a `setQuality` in the part that draws it. Add new parts to the list in `setQuality` in `engine.ts`.
 - `tests/quality.test.ts` holds which chips get which setting, and that going to High and back leaves Low exactly as it was.
 
+## Our own time on each frame
+
+A phone has graphics power to spare but not much time for code (PERF.md). `src/view/thrift.ts` has the ways to save it:
+
+- `settle(thing)` for what is placed once and never moved. three.js then stops working out where it is.
+- `restWhileHidden(root)` for people and animals. To read a bone of someone out of view, go through `partAt`, or call `updateMatrixWorld(true)` first.
+- The scene has `matrixAutoUpdate` off. If you set a `matrix` by hand, also set `matrixWorldNeedsUpdate`.
+- `forMany(material)` and `ownShadow(mesh)`: a material used by a plain mesh and by an `InstancedMesh` or `SkinnedMesh` makes three.js look its shader up again at every change between them. `instanced` in `geo.ts` does this for you.
+
 ## Automatic sharpness
 
 Both settings draw fewer dots when the graphics chip falls behind, and give them back when it has room. The target is 60 frames a second.
@@ -566,7 +576,11 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/trees.ts`: the shape of each kind of tree. `TREES` lists the kinds, with how far away each level of detail reaches. Leaves are flat cards that show cells of one leaf sheet (`LEAF`).
 - `src/view/leafMaterial.ts`: how leaves take light, glow with the sun behind them and move in the wind. Leaves between the camera and the player dissolve.
 - `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/impostors.ts` takes the far pictures once, at start-up.
-- `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses.
+- `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses. Beyond their reach the ground itself turns green where they would stand (`THICK`, in `terrainMesh.ts`).
+- `src/view/canopy.ts`: how much forest stands over each spot, drawn once from the crowns as a small picture. Every lit material reads it once for each dot: less and greener light from the sky, and no sun past the reach of the shadows. The camera opens in it (`SHADE` in `eye.ts`), or faces on a trail cannot be made out. It works through text put into three.js's own shaders, as `roomLight.ts` does.
+- `src/view/air.ts`: haze and mist, in place of three.js's fog, for every material. It glows toward the sun and is dark and green among trees. `MIST` and `MORNING` are how thick mist lies and when.
+- Far thickets (`farThickets` in `flora.ts`): pictures of bushes, 5 m or so tall, that close the gaps between far trunks. They are in the same draw as the far trees and shrink away between 66 and 40 m, so nobody meets one.
+- Each tree has its own green (`LEAF_TINT`) and its own shape (`loose` in `LeafOptions`), both worked out from where it stands. Its shadow and its far picture use the same sums.
 - `src/view/flora.ts`: puts it all together, with the bushes, the Great Samaúma and the lilies.
 - `src/view/sky.ts`: the colours for each hour (`KEYS`), the clouds, the sun and the haze. `SKY_GLSL` is the sky as a function, so the river mirrors the same sky.
 - `src/view/waterMesh.ts`: the river. It reads a map of the land from above (ground, tree tops, roofs) to know its own depth and what to mirror. Clouds are mirrored from a soft copy of their picture (`CLOUD_BLUR`), or their edges look torn in moving water.

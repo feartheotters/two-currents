@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { leaveOut } from './leaveOut';
 import { stretchOf } from '../sim/climb';
 import type { Assets } from './assets';
-import { impostorMaterial, photograph } from './impostors';
+import { impostorMaterial, photograph, THICKET } from './impostors';
 import { leafMaterial, leafShadowMaterial } from './leafMaterial';
 import { QUALITY, type Quality } from './quality';
 import { ownShadow } from './thrift';
@@ -42,8 +42,6 @@ interface Stand {
   middle: Level;
   /** For small plants: where they shrink away. */
   fade: { value: THREE.Vector2 };
-  /** Shadows of leaves that move with the leaves. */
-  leafShadow: THREE.MeshDepthMaterial;
 }
 
 /** Rebuild after the camera has gone this far, or turned this much (as the cosine of the angle). */
@@ -52,6 +50,9 @@ const TURNED = 0.9986;
 const SPARE = 5;
 /** Small plants shrink to nothing over the last of these metres. */
 const FADE = 8;
+
+/** What thickets are pictures of. */
+export const THICKET_KINDS: readonly TreeKind[] = ['bush', 'cacao'];
 
 export class Forest {
   private readonly stands: Stand[] = [];
@@ -65,7 +66,7 @@ export class Forest {
   private readonly facing = new THREE.Vector3();
   private reach = QUALITY.low.trees;
 
-  constructor(scene: THREE.Scene, assets: Assets, renderer: THREE.WebGLRenderer | null, standing: Standing[]) {
+  constructor(scene: THREE.Scene, assets: Assets, renderer: THREE.WebGLRenderer | null, standing: Standing[], private readonly thickets: readonly Standing[] = []) {
     const barks: Record<Bark, THREE.MeshLambertMaterial> = {
       trunk: new THREE.MeshLambertMaterial({ map: assets.plain.trunk.map, normalMap: assets.plain.trunk.normalMap, vertexColors: true, color: new THREE.Color(1.75, 1.64, 1.5) }),
       palm: new THREE.MeshLambertMaterial({ map: assets.plain.palm.map, normalMap: assets.plain.palm.normalMap, vertexColors: true, color: new THREE.Color(1.3, 1.24, 1.15) }),
@@ -82,12 +83,15 @@ export class Forest {
       const parts = spec.build(true);
       close.set(kind, parts);
       const fade = { value: new THREE.Vector2() };
-      const leafOptions = { sway: spec.sway, tall: spec.tall, fade: spec.tall < 2 ? fade : undefined };
+      const leafOptions = { sway: spec.sway, tall: spec.tall, loose: spec.tall > 5 && spec.bark === 'trunk' ? 0.95 : undefined, fade: spec.tall < 2 ? fade : undefined };
       const leaves = leafMaterial(assets, leafOptions);
+      const leafShadow = leafShadowMaterial(assets, leafOptions);
       const level = (built: TreeParts, casts: boolean): Level => ({
         count: 0,
         meshes: ([[built.wood, barks[spec.bark]], [built.leaves, leaves]] as const).map(([geometry, material]) => {
           const mesh = ownShadow(new THREE.InstancedMesh(geometry, material, trees.length));
+          // Shadows of leaves stay with the leaves.
+          if (material === leaves) mesh.customDepthMaterial = leafShadow;
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           mesh.frustumCulled = false;
           mesh.castShadow = casts;
@@ -102,14 +106,14 @@ export class Forest {
       const box = new THREE.Box3().setFromBufferAttribute(parts.leaves.attributes.position as THREE.BufferAttribute);
       const matrices = new Float32Array(trees.length * 16);
       trees.forEach((tree, i) => matrix.compose(new THREE.Vector3(tree.x, tree.y, tree.z), turn.setFromAxisAngle(up, tree.yaw), new THREE.Vector3(...stretchOf(i)).multiplyScalar(tree.scale)).toArray(matrices, i * 16));
-      this.stands.push({ kind, trees, matrices, height: box.max.y, reach: Math.max(box.max.y / 2, box.max.x, -box.min.x) * 1.1, near: level(parts, true), middle: level(spec.build(false), false), fade, leafShadow: leafShadowMaterial(assets, leafOptions) });
+      this.stands.push({ kind, trees, matrices, height: box.max.y, reach: Math.max(box.max.y / 2, box.max.x, -box.min.x) * 1.1, near: level(parts, true), middle: level(spec.build(false), false), fade });
     }
     // Pictures of the kinds that are still worth seeing far away.
-    const distant = kinds.filter((kind) => close.has(kind) && standing.some((tree) => tree.kind === kind && tree.far));
+    const distant = kinds.filter((kind) => close.has(kind) && (THICKET_KINDS.includes(kind) || standing.some((tree) => tree.kind === kind && tree.far)));
     const pictures = renderer
       ? photograph(renderer, distant.map((kind) => ({ parts: close.get(kind) as TreeParts, bark: { map: assets.plain[TREES[kind].bark].map, light: barks[TREES[kind].bark].color } })), assets.foliage)
       : { texture: new THREE.Texture(), sizes: distant.map(() => [1, 1] as const) };
-    const total = standing.filter((tree) => tree.far).length;
+    const total = standing.filter((tree) => tree.far).length + thickets.length;
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     this.picture = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, total) * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
     quad.setAttribute('picture', this.picture);
@@ -126,11 +130,10 @@ export class Forest {
 
   setQuality({ trees, leafShadows }: Quality): void {
     this.reach = trees;
-    for (const { kind, near, middle, fade, leafShadow } of this.stands) {
+    for (const { kind, middle, fade } of this.stands) {
       const end = TREES[kind].middle * trees.middle;
       fade.value.set(end - FADE, end);
       for (const mesh of middle.meshes) mesh.castShadow = leafShadows;
-      for (const [, leaves] of [near.meshes, middle.meshes]) leaves.customDepthMaterial = leafShadows ? leafShadow : undefined;
     }
     // Sorts the trees again on the next frame, even if the camera is still.
     this.lastPosition.set(Infinity, 0, 0);
@@ -147,6 +150,20 @@ export class Forest {
     const farMatrices = this.far.instanceMatrix.array as Float32Array;
     const farPictures = this.picture.array as Float32Array;
     let farCount = 0;
+    const place = ({ x, y, z, scale }: Standing, [cell, wide, high]: readonly [number, number, number], way: number) => {
+      const at = farCount * 16;
+      farMatrices.fill(0, at, at + 16);
+      farMatrices[at] = farMatrices[at + 5] = farMatrices[at + 10] = scale;
+      farMatrices[at + 12] = x;
+      farMatrices[at + 13] = y;
+      farMatrices[at + 14] = z;
+      farMatrices[at + 15] = 1;
+      farPictures[farCount * 4] = cell;
+      farPictures[farCount * 4 + 1] = wide;
+      farPictures[farCount * 4 + 2] = high;
+      farPictures[farCount * 4 + 3] = way;
+      farCount += 1;
+    };
     for (const stand of this.stands) {
       const near = TREES[stand.kind].near * this.reach.near;
       const middle = TREES[stand.kind].middle * this.reach.middle;
@@ -172,15 +189,7 @@ export class Forest {
           for (const array of middleArrays) for (let k = 0; k < 16; k += 1) array[m * 16 + k] = stand.matrices[from + k];
           m += 1;
         } else if (seat) {
-          const at = farCount * 16;
-          farMatrices.fill(0, at, at + 16);
-          farMatrices[at] = farMatrices[at + 5] = farMatrices[at + 10] = tree.scale;
-          farMatrices[at + 12] = tree.x;
-          farMatrices[at + 13] = tree.y;
-          farMatrices[at + 14] = tree.z;
-          farMatrices[at + 15] = 1;
-          farPictures.set([seat[0], seat[1], seat[2], i % 2 ? 1 : -1], farCount * 4);
-          farCount += 1;
+          place(tree, seat, i % 2 ? 1 : -1);
         }
       }
       for (const [level, count] of [[stand.near, n], [stand.middle, m]] as const) {
@@ -195,6 +204,15 @@ export class Forest {
         }
       }
     }
+    // Far off, the gaps between the trunks are closed by thickets. A picture each, in the same draw as the far trees.
+    this.thickets.forEach((plant, i) => {
+      const seat = this.seats.get(plant.kind);
+      if (!seat || Math.hypot(plant.x - ex, plant.z - ez) < THICKET.gone - MOVED) return;
+      this.ball.center.set(plant.x, plant.y + 3, plant.z);
+      this.ball.radius = 6 + SPARE;
+      if (!this.frustum.intersectsSphere(this.ball)) return;
+      place(plant, seat, i % 2 ? 2 : -2);
+    });
     this.far.count = farCount;
     this.far.visible = farCount > 0;
     this.far.instanceMatrix.clearUpdateRanges();

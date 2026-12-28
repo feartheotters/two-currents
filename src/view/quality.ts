@@ -54,7 +54,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     packed: true,
     trees: { near: 1, middle: 1 },
     leafShadows: false,
-    undergrowth: { reach: 30, density: 1 },
+    undergrowth: { reach: 30, density: 1.5 },
     houses: 1,
     people: { near: 15, most: 5 },
     animalShadows: 42,
