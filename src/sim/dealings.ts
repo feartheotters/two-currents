@@ -18,7 +18,7 @@ import { narrate } from './config';
 import { between, handle } from './handling';
 import { addJournal, pose, speak, warm } from './interactions';
 import { findPath } from './nav';
-import { packRoom } from './pack';
+import { whatFits } from './pack';
 import { drawRange } from './rng';
 import { bumpStat, flagKey, partnerOf } from './stats';
 import { standingHeight } from './state';
@@ -168,6 +168,7 @@ function barter(context: InteractionContext): void {
     pose(state, actor, 'talk', 2, npc.id);
     return speak(context, npc, 'barter_low', {}, 4);
   }
+  if (whatFits(state, charId, [got.id], [item.id]).length === 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
   pack.splice(pack.indexOf(item.id), 1, got.id);
   state.flags[`sold_${npc.id}_${got.id}`] = state.clock.hours + DEALINGS.restockHours;
   warm(npc, actor.id, DEALINGS.tradeWarmth);
@@ -210,7 +211,7 @@ function favour(context: InteractionContext): void {
   const { tools, inventory } = state.characters[charId];
   const tool = 'tool' in deed && !tools.includes(deed.tool) ? findTool(deed.tool) : undefined;
   const item = findItem('item' in deed ? deed.item : 'tool' in deed ? deed.otherwise : '');
-  if (!tool && item && packRoom(state, charId) <= 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
+  if (!tool && item && whatFits(state, charId, [item.id]).length === 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
 
   state.flags[readyKey] = state.clock.hours + deed.hours;
   attend(voiceOf(npc.id, 'favour_*', 'favour_anyone'));

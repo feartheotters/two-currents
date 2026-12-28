@@ -17,6 +17,7 @@ import { CLOCK, RULES } from '../data/rules';
 import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
 import { ASK_FILTER } from '../data/uses';
+import { stacksOf } from '../sim/pack';
 import { affordancesFor, getAffordance, SELF, type Target } from '../sim/affordances';
 import { canHail, stillWith } from '../sim/attention';
 import { watched } from '../sim/boating';
@@ -429,8 +430,10 @@ function openWheel(target: Target): void {
 function askChoices(current: GameState, affordanceId: string, kind: 'item' | 'meaning'): Array<{ id: string; label: string }> {
   if (kind === 'meaning') return CLUE_MEANINGS.map((meaning) => ({ id: meaning.id, label: tell(current, meaning.leaveLabelId) }));
   const pack = current.playerChar ? current.characters[current.playerChar].inventory : [];
-  const items = [...new Set(pack)].map(findItem).filter((item) => item !== undefined);
-  return items.filter(ASK_FILTER[affordanceId] ?? (() => true)).map((item) => ({ id: item.id, label: item.name }));
+  return stacksOf(pack).flatMap(({ itemId, count }) => {
+    const item = findItem(itemId);
+    return item && (ASK_FILTER[affordanceId] ?? (() => true))(item) ? [{ id: itemId, label: count > 1 ? `${item.name} × ${count}` : item.name }] : [];
+  });
 }
 
 /** The person being greeted, for as long as the wheel is open on them. */
@@ -645,6 +648,12 @@ export const actions = {
     if (!game || runner) return;
     game.input.chooseAffordance(SELF, affordanceId, arg);
     useUi.setState({ panel: null });
+  },
+  /** Puts one of a kind on the ground, or all of them. The pack stays open, so that more can follow. */
+  drop(itemId: string, all: boolean): void {
+    if (!game || runner) return;
+    game.input.chooseAffordance(SELF, all ? 'drop_all' : 'drop', itemId);
+    sound.cue('ui');
   },
   /** Puts the player's mark on the map, or lifts it with null. */
   setPin(at: { x: number; z: number } | null): void {

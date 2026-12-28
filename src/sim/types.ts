@@ -290,6 +290,7 @@ export interface JournalEntry {
 export interface CharacterRecord {
   stats: { endurance: number; [key: string]: number };
   personal: { longing: number; warmth: number; [key: string]: number };
+  /** One entry for each thing. Things of one kind share a place: see sim/pack.ts. */
   inventory: string[];
   /** Things kept for good: the map, a bow, a net. They take no room in the pack. */
   tools: string[];
@@ -442,6 +443,14 @@ export interface Reacting {
   arrived: boolean;
 }
 
+/** Some of one kind of thing, lying where someone put it down. */
+export interface Dropped {
+  item: string;
+  count: number;
+  x: number;
+  z: number;
+}
+
 export interface EndingResolution {
   id: EndingId;
   converged: boolean;
@@ -492,6 +501,8 @@ export interface GameState {
   other: OtherPlayer | null;
   /** Everyone reacting to something a player did, by their own id. */
   reactions: Record<string, Reacting>;
+  /** Things put down out of a pack, by the id they are picked up by. */
+  dropped: Record<string, Dropped>;
 }
 
 export interface StoryRecord {
@@ -555,7 +566,7 @@ export interface WorldEvent {
 export type ObjectType =
   | 'npc' | 'animal' | 'post' | 'doorframe' | 'hearth' | 'hammock' | 'canoe' | 'clue'
   | 'acai' | 'cacao' | 'peach_palm' | 'manioc' | 'workspot' | 'flood_marker'
-  | 'map_roll' | 'self'
+  | 'map_roll' | 'self' | 'dropped'
   /* Household things, from data/uses.ts. */
   | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'floor_mat' | 'drying' | 'mats' | 'paddles'
   | 'bow_rack' | 'weapon_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'

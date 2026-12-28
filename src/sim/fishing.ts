@@ -13,7 +13,7 @@ import { horizontalSpeed } from './controller';
 import { draw } from './rng';
 import { handle } from './handling';
 import { findObject } from './layout';
-import { packRoom } from './pack';
+import { whatFits } from './pack';
 import { flagKey } from './stats';
 import { groundHeight } from './terrain';
 import { waterOf } from './useObjects';
@@ -44,8 +44,13 @@ function onWater(state: GameState, spotId: string): { x: number; y: number; z: n
   return { ...(stake ? waterOf(stake) : { x: 0, z: 0 }), y: state.world.waterLevel };
 }
 
+/** What bites at this hour, with its share of the bites. */
+function biting(state: GameState, rule: FishingRule): FishingRule['day'] {
+  return isDaylight(state.clock.hours) || rule.night.length === 0 ? rule.day : rule.night;
+}
+
 function pickSpecies(state: GameState, rule: FishingRule): string {
-  const table = isDaylight(state.clock.hours) || rule.night.length === 0 ? rule.day : rule.night;
+  const table = biting(state, rule);
   let roll = draw(state.meta) * table.reduce((sum, [, share]) => sum + share, 0);
   for (const [species, share] of table) {
     roll -= share;
@@ -62,7 +67,8 @@ export function cast(context: InteractionContext): void {
   actor.body.yaw = Math.atan2(water.x - actor.body.x, water.z - actor.body.z);
   if (state.world.waterLevel - groundHeight(water.x, water.z) < MIN_DEPTH) return context.emit({ type: 'toast', proseId: 'toast_fish_no_water' });
   if (typeof rule === 'string') return context.emit({ type: 'toast', proseId: `toast_fish_${rule}` });
-  if (packRoom(state, charId) <= 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
+  // Which fish it will be nobody knows. There has to be a place for one of them.
+  if (whatFits(state, charId, biting(state, rule).map(([species]) => species), rule.bait ? ['bait'] : []).length === 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
   if (rule.bait) state.characters[charId].inventory.splice(state.characters[charId].inventory.indexOf('bait'), 1);
   const biteAt = state.clock.seconds + BITE_WAIT[0] + draw(state.meta) * BITE_WAIT[1];
   state.fishing = { charId, spotId: target.id, method: rule.tool, biteAt, goneAt: biteAt + rule.window, species: pickSpecies(state, rule), count: rule.count, told: false };
@@ -81,12 +87,14 @@ export function strike(context: InteractionContext): void {
   const spot = onWater(state, line.spotId);
   handle(state, actor, 'haul', null, spot, { other: line.method, targetId: line.spotId });
   if (now < line.biteAt) return context.emit({ type: 'toast', proseId: 'toast_fish_too_soon' });
-  const landed = Math.min(line.count, packRoom(state, charId));
+  const landed = whatFits(state, charId, new Array<string>(line.count).fill(line.species)).length;
+  const name = findItem(line.species)?.name ?? line.species;
+  if (landed === 0) return context.emit({ type: 'toast', proseId: 'toast_fish_no_room', vars: { item: name } });
   for (let i = 0; i < landed; i += 1) state.characters[charId].inventory.push(line.species);
-  if (landed > 0) handle(state, actor, 'haul', line.species, spot, { other: line.method, targetId: line.spotId });
+  handle(state, actor, 'haul', line.species, spot, { other: line.method, targetId: line.spotId });
   state.flags[`caught_${charId}`] = (state.flags[`caught_${charId}`] ?? 0) + landed;
-  if (landed > 0 && line.species === 'pirarucu') state.flags[flagKey(charId, 'landed_pirarucu')] = 1;
-  context.emit({ type: 'catch', agentId: context.actor.id, targetId: line.species, proseId: landed > 1 ? 'toast_fish_caught_many' : 'toast_fish_caught', vars: { item: findItem(line.species)?.name ?? line.species, count: String(landed) } });
+  if (line.species === 'pirarucu') state.flags[flagKey(charId, 'landed_pirarucu')] = 1;
+  context.emit({ type: 'catch', agentId: context.actor.id, targetId: line.species, proseId: landed > 1 ? 'toast_fish_caught_many' : 'toast_fish_caught', vars: { item: name, count: String(landed) } });
 }
 
 /** Runs while a line is out: tells of the bite, loses the fish that is left too long, and reels in if the fisher walks off. */

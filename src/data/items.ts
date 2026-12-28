@@ -61,7 +61,7 @@ export interface ToolDefinition {
 
 export const TOOLS: readonly ToolDefinition[] = [
   { id: 'bark_map', name: 'Bark-cloth map', use: 'Shows the land, the water and where you stand.' },
-  { id: 'carry_basket', name: 'Carrying basket', use: 'Four more things fit in your pack.' },
+  { id: 'carry_basket', name: 'Carrying basket', use: 'Four more kinds of thing fit in your pack.' },
   { id: 'bow', name: 'Bow and arrows', use: 'Shoots far and straight. Takes fish from a stake by daylight.' },
   { id: 'club', name: 'Hardwood club', use: 'Quick and wide. Knocks people back.' },
   { id: 'stone_axe', name: 'Stone axe', use: 'Slow, and the hardest blow close to. Bites through hide.' },

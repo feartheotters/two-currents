@@ -1,3 +1,4 @@
+import { ITEMS } from '../src/data/items';
 import { describe, expect, it } from 'vitest';
 import { ISLAND, ROUTES } from '../src/data/places';
 import { getProse } from '../src/data/prose';
@@ -100,7 +101,7 @@ describe('surprises', () => {
   it('drops a feather on the island at sunrise, if there is room for it', () => {
     const world = newWorld('yara');
     const { state } = world;
-    state.characters.yara.inventory = new Array<string>(8).fill('firewood');
+    state.characters.yara.inventory = ITEMS.slice(0, 8).map(({ id }) => id);
     expect(wonders(at(world, 6.5, { x: ISLAND.x - 8, z: ISLAND.z - 8 }))).toEqual([]);
     state.characters.yara.inventory = [];
     expect(wonders(run(world, 1.5))).toEqual(['macaw_feather']);

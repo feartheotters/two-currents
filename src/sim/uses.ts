@@ -14,7 +14,7 @@ import { cast, strike } from './fishing';
 import { handAt, handle } from './handling';
 import { addJournal, homeOf, once, welcomeIn } from './interactions';
 import { findObject } from './layout';
-import { packRoom } from './pack';
+import { whatFits } from './pack';
 import { pick } from './rng';
 import { bumpStat, flagKey, partnerOf } from './stats';
 import { stamp } from './story';
@@ -52,7 +52,7 @@ function spend(context: InteractionContext, itemId: string, count = 1): void {
 
 /** Puts things in the pack, as many as fit. Says so if none did. */
 function gain(context: InteractionContext, itemId: string, count = 1, proseId = 'toast_took', move: HandlingId = 'take', tool: string | null = null): number {
-  const fits = Math.min(count, packRoom(context.state, context.charId));
+  const fits = whatFits(context.state, context.charId, new Array<string>(count).fill(itemId)).length;
   if (fits <= 0) {
     say(context, 'toast_pack_full');
     return 0;
@@ -86,6 +86,13 @@ function owe(context: InteractionContext): void {
   context.emit({ type: 'stat', proseId: 'toast_trespass' });
 }
 
+/** Whether what is about to be made has a place, once what goes into it is out of the pack. Says so if it has none. */
+function hasPlace(context: InteractionContext, itemId: string, going: readonly string[]): boolean {
+  if (whatFits(context.state, context.charId, [itemId], going).length > 0) return true;
+  say(context, 'toast_pack_full');
+  return false;
+}
+
 /** Swaps one thing in the pack for what it turns into. */
 function turnInto(context: InteractionContext, from: string | null, to: string | undefined, move: HandlingId, proseId: string): boolean {
   if (!from || !to || !carries(context, from)) return false;
@@ -113,7 +120,8 @@ function cook(context: InteractionContext): void {
   const item = findItem(context.arg ?? '');
   if (!item?.cooksTo) return say(context, 'toast_nothing_to_cook');
   if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
-  if (!turnInto(context, item.id, item.cooksTo, 'cook', 'toast_cooked')) return;
+  if (!carries(context, item.id) || !hasPlace(context, item.cooksTo, [item.id, 'firewood'])) return;
+  turnInto(context, item.id, item.cooksTo, 'cook', 'toast_cooked');
   spend(context, 'firewood');
   stamp(context.state, 'cook');
 }
@@ -132,6 +140,7 @@ function feedFire(context: InteractionContext): void {
 
 function pound(context: InteractionContext): void {
   const item = findItem(context.arg ?? '');
+  if (item?.poundsTo && carries(context, item.id) && !hasPlace(context, item.poundsTo, [item.id])) return;
   if (!turnInto(context, item?.id ?? null, item?.poundsTo, 'pound', 'toast_made')) say(context, 'toast_nothing_to_pound');
 }
 
@@ -193,7 +202,8 @@ const takeTool = (toolId: string): InteractionHandler => (context) => {
 function trade(context: InteractionContext): void {
   const item = findItem(context.arg ?? '');
   if (!item || item.gift < USES.tradeMinGift || !carries(context, item.id)) return say(context, 'toast_nothing_to_trade');
-  const goods = TRADE_GOODS.filter((id) => id !== item.id && (findItem(id)?.gift ?? 0) <= item.gift + 4);
+  const goods = TRADE_GOODS.filter((id) => id !== item.id && (findItem(id)?.gift ?? 0) <= item.gift + 4 && whatFits(context.state, context.charId, [id], [item.id]).length > 0);
+  if (goods.length === 0) return say(context, 'toast_pack_full');
   const got = pick(context.state.meta, goods);
   spend(context, item.id);
   context.state.characters[context.charId].inventory.push(got);
@@ -204,6 +214,7 @@ function trade(context: InteractionContext): void {
 function weave(context: InteractionContext): void {
   if (!carries(context, 'palm_fibre', 2)) return need(context, `2 × ${nameOf('palm_fibre')}`);
   const first = !context.state.characters[context.charId].tools.includes('hand_line');
+  if (!first && !hasPlace(context, 'woven_band', ['palm_fibre', 'palm_fibre'])) return;
   spend(context, 'palm_fibre', 2);
   if (first) gainTool(context, 'hand_line');
   else gain(context, 'woven_band', 1, 'toast_made');
@@ -214,6 +225,7 @@ function firePot(context: InteractionContext): void {
   const raw = ['unfired_pot', 'clay'].find((id) => carries(context, id));
   if (!raw) return need(context, `${nameOf('clay')} / ${nameOf('unfired_pot')}`);
   if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
+  if (!hasPlace(context, 'painted_pot', [raw, 'firewood'])) return;
   if (turnInto(context, raw, 'painted_pot', 'cook', 'toast_made')) spend(context, 'firewood');
 }
 

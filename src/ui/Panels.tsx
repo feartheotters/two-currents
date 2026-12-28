@@ -17,7 +17,7 @@ import { listGallery } from '../sim/gallery';
 import { listScenes } from '../sim/scenes';
 import { playerAgent } from '../sim/state';
 import { flagKey, readStat } from '../sim/stats';
-import { packLimit } from '../sim/pack';
+import { packLimit, stacksOf } from '../sim/pack';
 import { LAYER_IDS, type GameState, Variant } from '../sim/types';
 import { MapPanel } from './MapView';
 import { RoomCard } from './Coop';
@@ -70,6 +70,9 @@ function Journal({ state }: { state: GameState }) {
   );
 }
 
+/** A small button on a thing in the pack. */
+const SMALL = `${GHOST} !px-2.5 !py-2 text-xs`;
+
 function Pack({ state }: { state: GameState }) {
   const player = playerAgent(state);
   if (!player || !state.playerChar) return null;
@@ -83,19 +86,28 @@ function Pack({ state }: { state: GameState }) {
     gourd: gourd > 0 ? { label: `${UI.drink} (${gourd})`, run: () => actions.useOnSelf('drink_gourd') } : undefined,
     sleeping_mat: { label: UI.restHere, run: () => actions.useOnSelf('make_camp') },
   };
+  const stacks = stacksOf(pack);
   return (
-    <Sheet title={`${UI.pack} · ${pack.length}/${packLimit(state, state.playerChar)}`}>
+    <Sheet title={`${UI.pack} · ${stacks.length}/${packLimit(state, state.playerChar)}`}>
       {pack.length === 0 && <p className="font-ui text-sm text-parchment-dark">{UI.emptyPack}</p>}
       <ul className="grid grid-cols-2 gap-1.5">
-        {pack.map((itemId, index) => {
+        {stacks.map(({ itemId, count }) => {
           const item = findItem(itemId);
           const uses = [item?.cooksTo && UI.cooks, item?.driesTo && UI.dries, item?.poundsTo && UI.pounds].filter(Boolean).join(' · ');
+          const name = item?.name ?? itemId;
           return (
-            <li key={`${itemId}_${index}`} className="flex flex-col rounded-lg bg-earth-soft/70 p-2">
-              <div className="font-display text-sm">{item?.name ?? itemId}</div>
+            <li key={itemId} className="flex flex-col rounded-lg bg-earth-soft/70 p-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-display text-sm">{name}</span>
+                {count > 1 && <span className="shrink-0 font-ui text-xs font-semibold text-parchment">× {count}</span>}
+              </div>
               <div className="font-ui text-[11px] leading-snug text-parchment-dark/80">{item && item.food > 0 ? `${UI.food} +${item.food}` : item && item.gift >= 6 ? UI.gift : UI.material}{uses && ` · ${uses}`}</div>
-              {item && item.food > 0 && <button onClick={() => actions.useOnSelf('eat_here', item.id)} className={`${GHOST} mt-1.5 self-start px-2 py-1 text-xs`}>{UI.eat}</button>}
-              {hurt && REMEDIES[itemId] && <button onClick={() => actions.useOnSelf('tend_wounds', itemId)} className={`${GHOST} mt-1.5 self-start px-2 py-1 text-xs`}>{UI.tendWounds}</button>}
+              <div className="mt-auto flex flex-wrap gap-1.5 pt-1.5">
+                {item && item.food > 0 && <button onClick={() => actions.useOnSelf('eat_here', item.id)} className={SMALL}>{UI.eat}</button>}
+                {hurt && REMEDIES[itemId] && <button onClick={() => actions.useOnSelf('tend_wounds', itemId)} className={SMALL}>{UI.tendWounds}</button>}
+                <button onClick={() => actions.drop(itemId, false)} aria-label={`${count > 1 ? UI.dropOne : UI.drop}: ${name}`} className={SMALL}>{count > 1 ? UI.dropOne : UI.drop}</button>
+                {count > 1 && <button onClick={() => actions.drop(itemId, true)} aria-label={`${UI.dropAll}: ${name}`} className={SMALL}>{UI.dropAll}</button>}
+              </div>
             </li>
           );
         })}

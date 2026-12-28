@@ -13,7 +13,7 @@ import { LOVERS } from '../data/residents';
 import { addJournal } from './interactions';
 import { buildingAt, getLayout } from './layout';
 import { polylineDistance } from './math';
-import { packRoom } from './pack';
+import { whatFits } from './pack';
 import { draw } from './rng';
 import { playerAgent } from './state';
 import { bumpStat, flagKey, partnerOf, setStat } from './stats';
@@ -126,7 +126,7 @@ export const SURPRISES: readonly Surprise[] = [
     id: 'macaw_feather',
     when: (now) => now.hour > 5.6 && now.hour < 8 && now.player.body.mode === 'foot' && Math.hypot(now.player.body.x - ISLAND.x, now.player.body.z - ISLAND.z) < 24,
     then: (now) => {
-      if (packRoom(now.state, now.charId) <= 0) return false;
+      if (whatFits(now.state, now.charId, ['macaw_feather']).length === 0) return false;
       now.state.characters[now.charId].inventory.push('macaw_feather');
       tell(now, 'macaw_feather', 'wonder_macaw_feather');
     },

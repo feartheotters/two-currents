@@ -18,7 +18,7 @@ import { findObject } from './layout';
 import { boardings, getIn, getOut } from './boating';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
-import { packRoom } from './pack';
+import { whatFits } from './pack';
 import { lieDown } from './repose';
 import { pick } from './rng';
 import { idleTask, playerAgent, standingHeight } from './state';
@@ -343,13 +343,13 @@ const build = (flag: string, prose: string) => (context: InteractionContext): vo
 function emptyWeir(context: InteractionContext): void {
   const { state, charId } = context;
   if ((state.flags.ready_weir ?? 0) > state.clock.hours) return say(context, 'toast_weir_filling');
-  const room = Math.min(WEIR.fish, packRoom(state, charId));
-  if (room <= 0) return say(context, 'toast_pack_full');
-  for (let i = 0; i < room; i += 1) state.characters[charId].inventory.push(pick<string>(state.meta, WEIR.catch));
+  const caught = whatFits(state, charId, Array.from({ length: WEIR.fish }, () => pick<string>(state.meta, WEIR.catch)));
+  if (caught.length === 0) return say(context, 'toast_pack_full');
+  state.characters[charId].inventory.push(...caught);
   state.flags.ready_weir = state.clock.hours + WEIR.hours;
   stamp(state, 'weir_catch');
   handle(state, context.actor, 'take', 'piaba', handAt(context.target, context.actor), { targetId: context.target.id });
-  context.emit({ type: 'catch', agentId: context.actor.id, targetId: 'piaba', proseId: 'toast_weir_emptied', vars: { count: String(room) } });
+  context.emit({ type: 'catch', agentId: context.actor.id, targetId: 'piaba', proseId: 'toast_weir_emptied', vars: { count: String(caught.length) } });
 }
 
 /** Three dishes on leaves by the fire: from the river, from the shore, from the gardens. */
