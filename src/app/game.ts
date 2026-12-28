@@ -18,6 +18,7 @@ import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
 import { ASK_FILTER } from '../data/uses';
 import { stacksOf } from '../sim/pack';
+import { writeDeal, type Deal } from '../sim/trading';
 import { affordancesFor, getAffordance, SELF, type Target } from '../sim/affordances';
 import { canHail, stillWith } from '../sim/attention';
 import { watched } from '../sim/boating';
@@ -37,7 +38,6 @@ import { browserStorage, loadGame, saveGame, LATEST_KEY } from '../sim/save';
 import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isChoiceBeat, skipScene, type SceneRunner } from '../sim/scenes';
 import { companionAgent, createInitialState, playerAgent, standingHeight, startGame } from '../sim/state';
 import { flagKey, partnerOf } from '../sim/stats';
-import { offerFor, waresOf } from '../sim/temperament';
 import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
 import { nearestPassable } from '../sim/nav';
 import { padIndex, padUnder } from '../sim/pads';
@@ -401,19 +401,6 @@ function watchGraphics(live: Game, dt: number): void {
 
 /* ------------------------------- Wheel ----------------------------- */
 
-/** What someone has to trade, and what they would give for each thing in the pack. */
-function barterSheet(current: GameState, npcId: string): { title: string; choices: Array<{ id: string; label: string }> } {
-  const name = current.agents[npcId]?.name ?? '';
-  const wares = waresOf(current, npcId).map((item) => item.name).join(', ');
-  const title = (wares ? UI.carriesNow : UI.carriesNothing).replace('{name}', name).replace('{wares}', wares);
-  const choices = askChoices(current, 'barter', 'item').map(({ id, label }) => {
-    const item = findItem(id);
-    const got = item && offerFor(current, npcId, item);
-    return { id, label: `${label} → ${got ? got.name : UI.tooLittle}` };
-  });
-  return { title, choices };
-}
-
 function openWheel(target: Target): void {
   const current = state();
   const player = current ? playerAgent(current) : null;
@@ -424,7 +411,7 @@ function openWheel(target: Target): void {
   const greeted = target.agent !== null && canHail(current, player, target.agent) && all.length > 1;
   const options = greeted ? all.filter((entry) => entry.id !== 'greet') : all;
   sound.cue('ui');
-  useUi.setState({ wheel: { targetId: target.id, label: target.label, sublabel: target.sublabel, greeted, options, ask: null, openedAt: performance.now() }, panel: null });
+  useUi.setState({ wheel: { targetId: target.id, label: target.label, sublabel: target.sublabel, greeted, options, ask: null, deal: null, openedAt: performance.now() }, panel: null });
 }
 
 function askChoices(current: GameState, affordanceId: string, kind: 'item' | 'meaning'): Array<{ id: string; label: string }> {
@@ -569,10 +556,13 @@ export const actions = {
     const definition = getAffordance(affordanceId);
     if (!current || !wheel || !definition || !game || performance.now() - wheel.openedAt < GHOST_CLICK_MS) return;
     sound.cue('ui');
+    if (definition.ask === 'deal') {
+      useUi.setState({ wheel: { ...wheel, deal: affordanceId } });
+      return;
+    }
     if (definition.ask) {
       const title = definition.ask === 'meaning' ? UI.whatMeaning : UI.whichItem;
-      const sheet = affordanceId === 'barter' ? barterSheet(current, wheel.targetId) : { title, choices: askChoices(current, affordanceId, definition.ask) };
-      useUi.setState({ wheel: { ...wheel, ask: { affordanceId, ...sheet } } });
+      useUi.setState({ wheel: { ...wheel, ask: { affordanceId, title, choices: askChoices(current, affordanceId, definition.ask) } } });
       return;
     }
     game.input.chooseAffordance(wheel.targetId, affordanceId);
@@ -583,6 +573,14 @@ export const actions = {
     if (!wheel?.ask || !game) return;
     sound.cue('ui');
     game.input.chooseAffordance(wheel.targetId, wheel.ask.affordanceId, choiceId);
+    useUi.setState({ wheel: null });
+  },
+  /** Strikes the bargain put together on the trade sheet. */
+  strikeDeal(deal: Deal): void {
+    const wheel = useUi.getState().wheel;
+    if (!wheel?.deal || !game) return;
+    sound.cue('ui');
+    game.input.chooseAffordance(wheel.targetId, wheel.deal, writeDeal(deal));
     useUi.setState({ wheel: null });
   },
   /** The Act key or button: do the one obvious thing, or open the wheel. */

@@ -6,6 +6,7 @@
 import { LAYER_IDS, type InputIntent, type LayerId, type WorldEvent } from '../sim/types';
 import type { Sighting } from '../sim/combat';
 import type { Quarry } from '../data/weapons';
+import { LONGEST_DEAL } from '../sim/trading';
 import type { Op } from './patch';
 
 declare const __BUILD__: string | undefined;
@@ -47,7 +48,8 @@ type Json = Record<string, unknown>;
 
 const isRecord = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 const number = (value: unknown, limit: number): number => (typeof value === 'number' && Number.isFinite(value) ? Math.min(limit, Math.max(-limit, value)) : 0);
-const name = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 && value.length <= 80 ? value : null);
+const word = (value: unknown, most: number): string | null => (typeof value === 'string' && value.length > 0 && value.length <= most ? value : null);
+const name = (value: unknown): string | null => word(value, 80);
 
 function parse(text: string): Json | null {
   try {
@@ -71,7 +73,7 @@ export function readIntent(raw: Json): InputIntent {
   if (!isRecord(raw.act)) return intent;
   const { act } = raw;
   const [targetId, affordanceId] = isRecord(act.affordance) ? [name(act.affordance.targetId), name(act.affordance.affordanceId)] : [null, null];
-  if (targetId && affordanceId) intent.affordance = { targetId, affordanceId, arg: name((act.affordance as Json).arg) ?? undefined };
+  if (targetId && affordanceId) intent.affordance = { targetId, affordanceId, arg: word((act.affordance as Json).arg, LONGEST_DEAL) ?? undefined };
   intent.interact = act.interact === true;
   intent.focus = name(act.focus);
   intent.travel = spot(act.travel);

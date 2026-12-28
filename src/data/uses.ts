@@ -75,7 +75,6 @@ export const USES = {
   paddleBoost: 1.25,
   drumHours: 12,
   drumRange: 330,
-  tradeMinGift: 6,
 } as const;
 
 /** What a basket gives, by its tag. One is drawn at random. */
@@ -85,8 +84,16 @@ export const BASKET_YIELD: Record<string, readonly string[]> = {
   hanging: ['palm_fibre', 'bait', 'herbs'],
 };
 
-/** What a trading mat may hand back. */
-export const TRADE_GOODS: readonly string[] = ['dried_fish', 'farinha', 'woven_band', 'painted_pot', 'firewood'];
+/** What lies on the trading mats at the port. There is always more of it. */
+export const TRADE_GOODS: readonly string[] = ['painted_pot', 'woven_band', 'copaiba_oil', 'dried_fish', 'farinha', 'cacao_pods', 'herbs', 'manioc_root', 'palm_fibre', 'firewood'];
+
+export const TRADE = {
+  /** Two sides of a trade are comparable when they differ by no more than this share of the larger, or by `slack`. */
+  within: 0.15,
+  slack: 1,
+  /** The most of one kind that changes hands at once. */
+  mostOfAKind: 4,
+} as const;
 
 /** Which things in the pack the wheel offers for each action that asks for one. */
 export const ASK_FILTER: Record<string, (item: ItemDefinition) => boolean> = {
@@ -96,7 +103,6 @@ export const ASK_FILTER: Record<string, (item: ItemDefinition) => boolean> = {
   pound: (item) => item.poundsTo !== undefined,
   hang_fish: (item) => item.driesTo !== undefined,
   tend_wounds: (item) => item.id in REMEDIES,
-  trade: (item) => item.gift >= USES.tradeMinGift,
 };
 
 /** What is cut into the house posts. Each post tells one of these. */

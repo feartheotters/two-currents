@@ -8,7 +8,7 @@ import { CARRIED } from '../data/weapons';
 import { findItem, findTool, ITEMS } from '../data/items';
 import { LOVERS } from '../data/residents';
 import type { HandlingId } from '../data/handling';
-import { BASKET_YIELD, CARVINGS, TRADE_GOODS, USES } from '../data/uses';
+import { BASKET_YIELD, CARVINGS, USES } from '../data/uses';
 import { getInteraction, registerInteraction, type InteractionContext, type InteractionHandler } from './affordances';
 import { cast, strike } from './fishing';
 import { handAt, handle } from './handling';
@@ -19,6 +19,7 @@ import { pick } from './rng';
 import { bumpStat, flagKey, partnerOf } from './stats';
 import { stamp } from './story';
 import { groundHeight } from './terrain';
+import { changeHands, judge, listed, readDeal } from './trading';
 import type { GameState } from './types';
 
 /* ----------------------------- Helpers ----------------------------- */
@@ -198,17 +199,16 @@ const takeTool = (toolId: string): InteractionHandler => (context) => {
   owe(context);
 };
 
-/** Barter: something worth giving for something the port has to spare. Never the same thing back. */
+/** Barter at the port: things from the pack for things on the mat, as the player chose them. */
 function trade(context: InteractionContext): void {
-  const item = findItem(context.arg ?? '');
-  if (!item || item.gift < USES.tradeMinGift || !carries(context, item.id)) return say(context, 'toast_nothing_to_trade');
-  const goods = TRADE_GOODS.filter((id) => id !== item.id && (findItem(id)?.gift ?? 0) <= item.gift + 4 && whatFits(context.state, context.charId, [id], [item.id]).length > 0);
-  if (goods.length === 0) return say(context, 'toast_pack_full');
-  const got = pick(context.state.meta, goods);
-  spend(context, item.id);
-  context.state.characters[context.charId].inventory.push(got);
-  doing(context, 'swap', item.id, got);
-  context.emit({ type: 'forage', proseId: 'toast_traded', vars: { gave: item.name, item: nameOf(got) } });
+  const { state, charId, target } = context;
+  const deal = readDeal(context.arg);
+  const verdict = deal ? judge(state, charId, target.id, deal) : 'short';
+  if (verdict === 'full') return say(context, 'toast_pack_full');
+  if (!deal || verdict !== 'fair') return say(context, 'toast_nothing_to_trade');
+  changeHands(state, charId, deal);
+  doing(context, 'swap', deal.give[0].itemId, deal.get[0].itemId);
+  context.emit({ type: 'forage', proseId: 'toast_traded', vars: { gave: listed(deal.give), item: listed(deal.get) } });
 }
 
 function weave(context: InteractionContext): void {
