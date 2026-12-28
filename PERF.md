@@ -122,6 +122,19 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 
 5,981 frames in 100 seconds, which is 59.8 fps. The plaza walk ran at 59.3 and missed about 14 frames in 20 seconds. The other four legs ran at 59.9 or better. That leg starts just after the game loads.
 
+### Phone, how much is left over on Low: measured 28 December 2026
+
+"Find the graphics limit" on the user's iPhone in Safari, 440x796 at 3x. The result does not say which build. It was run shortly after the preview of the three.js 0.188 change went up.
+
+| Place | Most dots that held 60 | At that load, frame p50 / p95 | At 3 times, p95 | Our code p95, over all loads |
+|---|---|---|---|---|
+| Pier, looking back at the town | 2.5 times | 17 / 18 ms | 20 ms | 4 to 5 ms |
+| Ridge trail | 2.5 times | 17 / 17 ms | 22 ms | 7 to 8 ms |
+
+- So there is room for richer materials on Low. New work must still hold at 1.5 times, which leaves a margin for heat and heavier views.
+- There is little room for more code on the ridge trail: its slow frames already use 7 to 8 ms of the 8 ms allowed.
+- Each step is short, so this does not show a phone that has warmed up.
+
 ### Desktop with a graphics card, before Low and High: measured 27 December 2026
 
 - Windows laptop, NVIDIA GeForce RTX 4060 Laptop GPU, Microsoft Edge 159
@@ -188,7 +201,6 @@ The capture cannot say how much power a phone has left, because its screen stops
 - `most` is the highest multiple that held. At 2, the graphics chip could do about twice the work at that place.
 - `most: 0` means even the normal picture did not hold 60. On an iPhone, check that Low Power Mode is off.
 - It measures work done for each dot, such as richer materials. It does not measure more objects or triangles.
-- No real device has been measured with it yet.
 
 On a computer: `npm run perf` opens the dev server with the overlay on. The console has `await window.__PERF__.capture()`.
 
