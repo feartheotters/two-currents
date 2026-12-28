@@ -54,14 +54,18 @@ export function ownUp(context: InteractionContext, npc: AgentState): boolean {
   return true;
 }
 
+/** Where this person last saw the lover that `charId` is looking for. */
+const seenBy = (state: GameState, npc: AgentState, charId: CharId): AgentState['sighting'] => (state.other ? npc.sightings?.[partnerOf(charId)] ?? null : npc.sighting);
+
 /* ------------------------- Where was she seen? --------------------- */
 
 /** A place to name instead of the true one: dry, a real walk away, and somewhere the other lover is not. Nearest first. */
 export function falsePlace(state: GameState, npc: AgentState, charId: CharId): { x: number; z: number; name: string } | null {
   const [asker, other] = [state.agents[charId].body, state.agents[partnerOf(charId)].body];
   const level = state.world.waterLevel;
+  const seen = seenBy(state, npc, charId);
   const places = LANDMARKS.filter((mark) => mark.id !== 'island' && mark.id !== 'river' && level < standingHeight(mark.x, mark.z))
-    .filter((mark) => apart(mark, asker) > DEALINGS.falseBy && apart(mark, other) > DEALINGS.falseBy && (!npc.sighting || apart(mark, npc.sighting) > DEALINGS.falseBy))
+    .filter((mark) => apart(mark, asker) > DEALINGS.falseBy && apart(mark, other) > DEALINGS.falseBy && (!seen || apart(mark, seen) > DEALINGS.falseBy))
     .sort((a, b) => apart(a, asker) - apart(b, asker));
   return places.find((mark) => findPath(npc.body, mark, { level }) !== null) ?? null;
 }
@@ -85,7 +89,7 @@ export function answer(context: InteractionContext, npc: AgentState): void {
   pose(state, npc, 'talk', 4.5, actor.id);
   const lineId = voiceOf(npc.id, 'tell_*', 'ask_seen_recent');
   if (manner === 'misleads' && mislead(context, npc, lineId)) return;
-  const seen = npc.sighting;
+  const seen = seenBy(state, npc, charId);
   if (!seen) return speak(context, npc, 'ask_not_seen', { partner: partnerName(charId) }, 5);
   if (manner !== 'muddled') return tell(context, npc, lineId, { x: seen.x, z: seen.z, hours: seen.hours });
   const off = (): number => drawRange(state.meta, -DEALINGS.muddle, DEALINGS.muddle);

@@ -29,6 +29,6 @@ npm run size           # checks both against the size limits
 
 - HANDOFF.md: how it is built and how to extend it
 - PERF.md: speed, measured on a phone
-- PHASE2.md: design for two-player co-op
+- PHASE2.md: the design that playing together was built from
 - CREDITS.md: where the models, textures and animations come from. All of it is CC0.
 - tools/README.md: how the people are made

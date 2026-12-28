@@ -17,6 +17,7 @@ import { angleDelta, clamp } from './math';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { packRoom } from './pack';
 import { draw, drawRange } from './rng';
+import { asPlayer, isPlayer, nearestPlayer, players } from './players';
 import { idleTask, playerAgent, standingHeight } from './state';
 import { bumpStat, setStat } from './stats';
 import { emit, say, stopResting, type World } from './world';
@@ -46,7 +47,7 @@ function foeRecord(state: GameState, id: string): FoeRecord {
 
 /** The people fighting the player right now. */
 export function foesOf(state: GameState): AgentState[] {
-  return Object.entries(state.combat.people).flatMap(([id, record]) => (record.foe && state.agents[id] ? [state.agents[id]] : []));
+  return Object.entries(state.combat.people).flatMap(([id, record]) => (record.foe && (!state.other || record.foe === state.playerChar) && state.agents[id] ? [state.agents[id]] : []));
 }
 
 function standDown(world: World, agent: AgentState): void {
@@ -62,7 +63,16 @@ function standDown(world: World, agent: AgentState): void {
 export function calmEveryone(world: World): void {
   foesOf(world.state).forEach((agent) => standDown(world, agent));
   world.state.combat.engage = null;
-  for (const animal of Object.values(world.state.combat.animals)) if (animal.mode === 'charge') turnTail(world, animal);
+  for (const animal of Object.values(world.state.combat.animals)) if (animal.mode === 'charge' && nearestPlayer(world.state, animal)?.id === world.state.playerChar) turnTail(world, animal);
+}
+
+/** Nobody touches the player for the moment: they are watching a scene, or are not there. */
+export function leaveAlone(world: World): void {
+  const { state } = world;
+  if (foesOf(state).length > 0) calmEveryone(world);
+  state.combat.engage = null;
+  state.combat.playerPoison = null;
+  state.combat.safeUntil = now(world) + 1;
 }
 
 /* ------------------------------- Blows ----------------------------- */
@@ -148,7 +158,7 @@ function land(world: World, attacker: AgentState, weapon: WeaponDef, targetId: s
   victim.body.vz += Math.cos(away) * weapon.push * 5;
   hurtPerson(world, victim, damageOf(weapon, 'person', share, luck), attacker.id, weapon.push > 0.3);
   if (!poison || isDown(state, victim.id)) return;
-  if (victim.kind === 'player') state.combat.playerPoison = poison;
+  if (victim.kind === 'player') asPlayer(world, victim.id, () => (state.combat.playerPoison = poison));
   else foeRecord(state, victim.id).poison = poison;
 }
 
@@ -195,11 +205,9 @@ function loose(world: World, actor: AgentState, move: FightMove, weapon: WeaponD
 
 /** Who a shot is inside of at this point. The two lovers never hit each other. */
 function struck(state: GameState, shot: Shot): string | null {
-  const byPlayer = shot.from === state.playerChar;
-  if (!byPlayer) {
-    const player = playerAgent(state);
-    const hit = player && !isDown(state, player.id) && flat(player.body, shot) < BODY.radius && shot.y > player.body.y && shot.y < player.body.y + BODY.height;
-    return hit ? player.id : null;
+  if (!isPlayer(state, shot.from)) {
+    const hit = players(state).find((player) => !isDown(state, player.id) && flat(player.body, shot) < BODY.radius && shot.y > player.body.y && shot.y < player.body.y + BODY.height);
+    return hit?.id ?? null;
   }
   for (const id of Object.keys(state.agents)) {
     const { body } = state.agents[id];
@@ -248,6 +256,8 @@ function stepShot(world: World, shot: Shot, dt: number): void {
 /** Someone takes a blow. A resident hit by the player turns on them, and so may a friend. */
 export function hurtPerson(world: World, victim: AgentState, amount: number, fromId: string, staggers: boolean): void {
   const { state } = world;
+  // The wounds of the second player are kept apart from the first one's.
+  if (state.other && isPlayer(state, victim.id) && !(state.other.acting && victim.id === state.playerChar)) return asPlayer(world, victim.id, () => hurtPerson(world, victim, amount, fromId, staggers));
   if (isDown(state, victim.id) || victim.kind === 'companion') return;
   const t = now(world);
   if (victim.kind === 'player') {
@@ -361,19 +371,20 @@ function stepFallen(world: World): void {
     }
     state.combat.moves[id] = { ...move, kind: 'rise', at: t, until: t + FIGHT.riseSeconds };
     if (agent.charId) {
+      const upAt = t + FIGHT.riseSeconds + FIGHT.graceSeconds;
       setStat(state, agent.charId, 'health', FIGHT.playerUpHealth);
       setStat(state, agent.charId, 'endurance', Math.min(3, state.characters[agent.charId].stats.endurance));
-      state.combat.safeUntil = t + FIGHT.riseSeconds + FIGHT.graceSeconds;
+      asPlayer(world, id, () => (state.combat.safeUntil = upAt));
     } else {
       foeRecord(state, id).health = FIGHT.upHealth;
-      const player = playerAgent(state);
+      const player = nearestPlayer(state, agent.body);
       if (player && distanceTo(agent, player.body.x, player.body.z) < 12) say(world, agent, draw(state.meta) < 0.5 ? 'fight_rose_1' : 'fight_rose_2', { name: player.name }, 4);
     }
   }
 }
 
-/** Poison works, and wounds close once a fight is over. */
-function stepWounds(world: World, dt: number): void {
+/** The player's own wounds: poison works, and the rest close once a fight is over. */
+function stepOwnWounds(world: World, dt: number): void {
   const { state } = world;
   const t = now(world);
   const player = playerAgent(state);
@@ -385,6 +396,12 @@ function stepWounds(world: World, dt: number): void {
       if (state.characters[player.charId].stats.health <= 0 && player.body.mode !== 'canoe') fall(world, player);
     } else if (t - combat.playerHurtAt > FIGHT.healAfter) bumpStat(state, player.charId, 'health', FIGHT.healPerSecond * dt);
   }
+}
+
+/** The same for the residents. */
+function stepWounds(world: World, dt: number): void {
+  const { state } = world;
+  const t = now(world);
   for (const [id, record] of Object.entries(state.combat.people)) {
     const agent = state.agents[id];
     if (!agent) delete state.combat.people[id];
@@ -526,7 +543,7 @@ function setMode(world: World, animal: AnimalRecord, mode: AnimalRecord['mode'],
 }
 
 function turnTail(world: World, animal: AnimalRecord): void {
-  const player = playerAgent(world.state);
+  const player = nearestPlayer(world.state, animal);
   if (player) animal.yaw = bearing(player.body, animal);
   setMode(world, animal, 'flee');
 }
@@ -575,7 +592,7 @@ function prowl(world: World, animal: AnimalRecord, yaw: number, speed: number, d
 
 function stepCharge(world: World, animal: AnimalRecord, dt: number): void {
   const def = QUARRY[animal.species as Quarry];
-  const player = playerAgent(world.state);
+  const player = nearestPlayer(world.state, animal);
   const t = now(world);
   if (!player || !def.bite || isDown(world.state, player.id) || player.body.mode === 'canoe' || Math.hypot(player.body.x - animal.homeX, player.body.z - animal.homeZ) > def.leash + 3 || t - Math.max(animal.hurtAt, animal.biteAt) > 14) return turnTail(world, animal);
   const gap = flat(animal, player.body);
@@ -606,7 +623,7 @@ function stepFlee(world: World, animal: AnimalRecord, dt: number): void {
     // Dolphins and otters go under.
     if (def.temper === 'dive') animal.y = Math.max(world.state.world.waterLevel - 1.7, animal.y - 1.4 * dt);
   }
-  const player = playerAgent(world.state);
+  const player = nearestPlayer(world.state, animal);
   const away = player ? flat(animal, player.body) : 99;
   if ((def.temper === 'dive' && fled > 2) || (fled > 4 && away > 26) || fled > 16) setMode(world, animal, 'gone', ANIMAL_HOURS.fled);
 }
@@ -633,6 +650,12 @@ function stepAnimals(world: World, dt: number): void {
 
 /* -------------------------------- Step ----------------------------- */
 
+/** What a player does counts for that player. What a resident does is told to whoever it happens to. */
+function forActor(world: World, id: string, run: () => void): void {
+  if (isPlayer(world.state, id)) asPlayer(world, id, run);
+  else run();
+}
+
 /** One tick of every fight. While a scene plays, fights stop and people only get to their feet. */
 export function stepCombat(world: World, dt: number, cinematic: boolean): void {
   const { state } = world;
@@ -653,11 +676,12 @@ export function stepCombat(world: World, dt: number, cinematic: boolean): void {
     if (mark) move.yaw = bearing(actor.body, mark);
     actor.body.yaw = move.yaw;
     if (actor.body.mode !== 'foot') delete combat.moves[id];
-    else if (!move.done && t >= move.at + WEAPONS[isWeapon(move.weapon) ? move.weapon : 'fists'].windup) impact(world, actor, move);
+    else if (!move.done && t >= move.at + WEAPONS[isWeapon(move.weapon) ? move.weapon : 'fists'].windup) forActor(world, id, () => impact(world, actor, move));
   }
-  for (const shot of combat.shots) if (!shot.stuck) stepShot(world, shot, dt);
+  for (const shot of combat.shots) if (!shot.stuck) forActor(world, shot.from, () => stepShot(world, shot, dt));
   if (combat.shots.some((shot) => shot.until <= t)) combat.shots = combat.shots.filter((shot) => shot.until > t);
   stepAnimals(world, dt);
+  for (const { id } of players(state)) asPlayer(world, id, () => stepOwnWounds(world, dt));
   stepWounds(world, dt);
   stepFallen(world);
 }

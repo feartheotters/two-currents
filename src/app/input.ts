@@ -62,6 +62,7 @@ export class Input {
   private pendingInteract = false;
   private pendingAttack = false;
   private pendingWield: string | null | undefined;
+  private pendingAgree = false;
 
   constructor(private readonly element: HTMLElement) {
     element.addEventListener('pointerdown', this.onDown);
@@ -181,6 +182,11 @@ export class Input {
     this.pendingWield = weaponId;
   }
 
+  /** Lets time pass while the other player rests. */
+  agree(): void {
+    this.pendingAgree = true;
+  }
+
   toggleSprint(): boolean {
     this.sprintLatch = !this.sprintLatch;
     return this.sprintLatch;
@@ -231,6 +237,8 @@ export class Input {
       attack: this.enabled && this.pendingAttack,
     };
     if (this.pendingWield !== undefined) intent.wield = this.pendingWield;
+    if (this.pendingAgree) intent.agree = true;
+    this.pendingAgree = false;
     this.pendingAttack = false;
     this.pendingWield = undefined;
     this.jumpQueued = false;

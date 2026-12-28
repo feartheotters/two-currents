@@ -627,14 +627,24 @@ Mixamo to ours. The full table, with fingers, is `tools/bone_map.json`. Prefixes
 
 Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock jumps, spawn, scene list, clothes on or off. Body tab: live proportions. Performance tab: overlay and capture.
 
-## Co-op seam (phase one)
+## Playing together
 
-- `Transport` in `src/sim/transport.ts`: `send`, `onMessage`, `close`. `LocalTransport` is a loopback and is in use every frame.
-- Player control is an `InputIntent` (`move`, `look`, `jump`, `sprint`, `interact`, `focus`, `affordance`, `travel`, `attend`). Input never touches the controller directly.
-- `stepWorld(world, dt)` is the only function that advances the sim. It drains queued intents and returns a `WorldEvent[]`. The same events go out over the transport, and the UI listens there.
-- Saves carry `sessionId` and are keyed by it.
-- The menu has a disabled Co-op entry with a room-code field.
-- No signalling, serialisation or interpolation exists. See PHASE2.md.
+Two players, one world: one is Yara, the other Kauê, each in their own browser. A game for one is untouched by it: no network, no PeerJS, its own save.
+
+- **Host.** The player who opens the room runs the only `stepWorld`. The guest has a copy of the world, seen from their side (`playerChar` is the guest's lover), and never steps it.
+- **Rules for two** (`src/sim/players.ts`). The rules are written for "the player". `state.other` holds the second player's share (map, fishing line, fight, wounds), and `asPlayer(world, id, fn)` swaps it into place while something of theirs is worked out. It is null in a game for one. A lover someone plays has `kind: 'player'`; loop over `players(state)`, never over `playerChar` alone.
+- **Who is told.** What is worked out inside `asPlayer` is private: `emit` puts `event.for` on it and `addJournal` puts `entry.for`. Sounds and speech are for anyone.
+- **`world.absent`**: players who are in a scene or have lost their line. They stand still and nothing hurts them.
+- **Over the line** (`src/net`). `patch.ts` compares the state with what was sent before and sends the differences ten times a second, so a new field in `GameState` is shared by itself. Keep it plain JSON, and do not put values in it that change every tick. `snapshot.ts` sends who stands where twenty times a second. `messages.ts` checks everything that comes in.
+- **Movement.** The guest's own steps are worked out at once with `steerCommand` and `stepMotor` and put right when the host's answer comes. Everyone else is drawn 105 ms in the past.
+- **Rooms** (`src/net/peer.ts`). PeerJS over WebRTC, with its free public meeting point and relays. It is loaded only when someone opens or joins a room. The two browsers then talk directly, so each can learn the other's network address. Nothing runs on our Cloudflare account. If the free service ever closes, run a PeerServer and put its address in `brokerOptions`.
+- **Both need the same build.** `__BUILD__` is the commit. A guest with another one is told to reload.
+- **Scenes** play for one player and the world goes on. A staged scene borrows both lovers, so the world waits. The guest sends its choices and the host works out what they change (`settleScene`).
+- **Rest** speeds the clock only when both rest, or one rests and the other presses Let time pass.
+- **When someone goes.** A guest who drops is waited for for 60 seconds, then their lover goes on as the companion. When the host goes, the guest's game takes the world and the room over (`src/app/coop.ts`). Either can come back with the code. Leaving with a message makes this happen at once; a crash takes about 25 seconds.
+- **Saves** are under `two-currents-3d/coop`, on both devices. They never touch the one-player save.
+- **Off in a room**: Save and Load, the dev panel, the performance capture.
+- To try it alone, open two windows side by side.
 
 ## World systems, briefly
 
@@ -656,17 +666,19 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 312 unit tests pass. They cover what residents are like, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
+- 336 unit tests pass. They cover two players in one world and the line between them (delay, loss, changes, endings, taking over), what residents are like, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
 - Before the detailed buildings, the single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
 - The sound was recorded from the running game in 13 places and times of day, and measured: loudness, balance, left and right, and which calls came when.
 - The night on the island was played in the web build at 390x844 and 1280x720, start to finish. It draws 25 to 41 calls. The world came back as it was.
+- Playing together was run in two browsers on one computer against a local meeting point: wrong codes, joining by code and by link, walking, clothes, rest, both kinds of scene, a reload, leaving, and a host that crashed. Not checked: the public meeting point, two real devices, phones, and different networks.
 - Not checked: frame rate on a desktop graphics card, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
 
 ## Known gaps
 
+- Playing together: no chat or voice. A phone that is locked or switches app stops its game; if it was the host, the other player is offered to go on. Some work and school networks block the connection.
 - Kapoks and the Great Samaúma are too broad to climb, peach palms have spines and cacao is too small. Nobody can stand on a bough. Residents and the companion do not climb.
 - Eyes blink but do not look around. Faces do not show anger, fear or surprise.
 - The player's own lips stay shut in a conversation: they have no lines.
