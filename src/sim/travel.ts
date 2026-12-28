@@ -11,7 +11,8 @@ import { isDown } from './fighters';
 import { clearPath, hasPath, steerAlongPath, walkTo } from './mover';
 import { isDeep, nearestPassable, pathLength } from './nav';
 import { idleTask } from './state';
-import { emit, stopResting, type World } from './world';
+import { padNear, padUnder } from './pads';
+import { emit, requestAffordance, stopResting, type World } from './world';
 import type { AgentState, MoveCommand } from './types';
 
 export interface Travel {
@@ -59,6 +60,12 @@ export function travelTo(world: World, player: AgentState, x: number, z: number)
     return false;
   }
   const level = state.world.waterLevel;
+  if (player.body.haul) return false;
+  const pad = player.body.mode === 'canoe' ? null : padNear(x, z, level);
+  if (pad && padUnder(player.body, level)?.index !== pad.index) {
+    state.combat.engage = null;
+    return requestAffordance(world, player, `pad_${pad.index}`, 'climb_pad');
+  }
   world.travel = null;
   state.combat.engage = null;
   player.pending = null;

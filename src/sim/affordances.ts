@@ -14,6 +14,7 @@ import { treeObject, trunkAt } from './climb';
 import { canPlaceClue, unreadClueAt } from './clues';
 import { canBeFought, inFight } from './fighters';
 import { findObject } from './layout';
+import { padIndex, padObject, padUnder } from './pads';
 import { introduce, willTrade } from './temperament';
 import { canFloat } from './water';
 import type { AgentState, CharId, GameState, ObjectType, WorldEvent } from './types';
@@ -44,6 +45,8 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
     const kind = animal.species as Quarry;
     return { id, type: 'animal', label: ANIMALS.find((entry) => entry.species === kind)?.name ?? kind, sublabel: '', x: animal.x, y: animal.y + QUARRY[kind].middle, z: animal.z, standX: animal.x, standZ: animal.z, agent: null };
   }
+  const pad = padObject(id, state.world.waterLevel);
+  if (pad) return { id, type: pad.type, label: pad.label, sublabel: '', x: pad.x, y: state.world.waterLevel + pad.lift, z: pad.z, standX: pad.standX, standZ: pad.standZ, agent: null };
   const object = findObject(id) ?? treeObject(id);
   if (!object) return null;
   const canoe = state.canoes[id];
@@ -97,6 +100,8 @@ export interface AffordanceRule {
   hurt?: boolean;
   /** Whether the actor is up this very tree. */
   climbing?: boolean;
+  /** Whether the actor is on this very lily pad. */
+  onPad?: boolean;
 }
 
 export interface AffordanceDef {
@@ -192,6 +197,7 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.fallen && state.combat.animals[target.id]?.mode !== 'down') return false;
   if (rule.hurt && record.stats.health >= 100) return false;
   if (rule.climbing !== undefined && (actor.body.mode === 'climb' && actor.body.climb?.tree === trunkAt(target.x, target.z)?.index) !== rule.climbing) return false;
+  if (rule.onPad !== undefined && (actor.body.mode === 'canoe' || Boolean(actor.body.haul) || (padUnder(actor.body, state.world.waterLevel)?.index === padIndex(target.id)) !== rule.onPad)) return false;
   if (rule.fishingHere !== undefined && (state.fishing?.charId === charId && state.fishing.spotId === target.id) !== rule.fishingHere) return false;
   return true;
 }

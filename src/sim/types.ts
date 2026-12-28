@@ -52,6 +52,8 @@ export interface Body {
   climb?: Climb | null;
   /** How this body sits in its canoe and what the paddle is doing, in mode 'canoe'. */
   boat?: Boating | null;
+  /** Climbing out of the water onto a lily pad, in mode 'foot'. */
+  haul?: Haul | null;
   /** The highest it has been since it last stood on something. What a landing costs is counted from here. */
   peak?: number;
 }
@@ -119,6 +121,20 @@ export interface Climb {
   ready: boolean;
   /** Letting themselves down to the ground. */
   sliding: boolean;
+}
+
+export interface Haul {
+  /** Index in the layout's list of lilies. */
+  pad: number;
+  /** How far through it is, 0 to 1. */
+  t: number;
+  /** The side of the pad they climb over: 0 is +z, turning toward +x. */
+  angle: number;
+  /** Where they were when they took hold, and the way they faced. */
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
 }
 
 /** How a body came down: from what height, and into how much water. */
@@ -544,7 +560,7 @@ export type ObjectType =
   | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'floor_mat' | 'drying' | 'mats' | 'paddles'
   | 'bow_rack' | 'weapon_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'
   /* Things of the river and the forest. */
-  | 'tree' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root'
+  | 'tree' | 'lily_pad' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root'
   /* Things the story after the flood has you use and build. */
   | 'driftwood' | 'shelter_site' | 'weir_site' | 'feast_site';
 

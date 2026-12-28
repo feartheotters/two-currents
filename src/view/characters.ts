@@ -13,9 +13,11 @@ import type { BodyMetrics } from '../data/bodies';
 import type { BodyPart, Hold } from '../sim/scenes';
 import type { AgentState, CharId, GameState, Variant } from '../sim/types';
 import { breathAt, KICKS, SURFACES } from './breaststroke';
+import { padUnder } from '../sim/pads';
 import { poseClimber } from './climbPose';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
+import { OUT_OF_WATER, poseHaul } from './haulPose';
 import { GazeMotion, turnTo, watched } from './gaze';
 import { FootingPose } from './footing';
 import { HairSway } from './hairSway';
@@ -51,6 +53,8 @@ interface Avatar {
   buoyancy: number;
   /** How far through a swimming stroke it was last frame, or null. */
   stroke: number | null;
+  /** In the water last frame, or half way up onto a lily pad: the splash of getting in or out is still to come. */
+  wet: boolean;
   /** Whether the paddle was in the water last frame, or null for someone without one. */
   dipped: boolean | null;
 }
@@ -158,7 +162,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, dipped: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, wet: agent.body.mode === 'swim', dipped: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -178,6 +182,13 @@ export class CharacterLayer {
     for (const [moment, when] of STROKE_MOMENTS) {
       if (before <= now ? before < when && when <= now : before < when || when <= now) this.onStroke?.(moment, body.x + Math.sin(avatar.yaw) * REACH[moment], body.z + Math.cos(avatar.yaw) * REACH[moment]);
     }
+  }
+
+  /** The water closes over someone who drops in, and lets go of someone who climbs out. */
+  private wade(avatar: Avatar, body: AgentState['body'], visible: boolean): void {
+    const wet = body.mode === 'swim' || (body.haul ? body.haul.t < OUT_OF_WATER : false);
+    if (wet !== avatar.wet && visible && (body.haul || (wet && !body.grounded))) this.onStroke?.('kick', body.x, body.z);
+    avatar.wet = wet;
   }
 
   /** Seats someone in their canoe with the paddle in hand, and tells of the blade going in and out. */
@@ -242,7 +253,7 @@ export class CharacterLayer {
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (visible && distance < SURE_FOOTED) {
           avatar.footing ??= new FootingPose(agent.id, character.root, character.poser);
-          avatar.footing.update(agent, character.stride, (avatar.fighting?.braced ?? false) || agent.id in state.combat.moves, avatar.sinceUpdate);
+          avatar.footing.update(agent, character.stride, (avatar.fighting?.braced ?? false) || agent.id in state.combat.moves, avatar.sinceUpdate, body.haul != null || padUnder(body, state.world.waterLevel) !== null);
         } else avatar.footing?.drop();
         if (staged) character.root.updateMatrixWorld(true);
         else avatar.fighting?.update(state, agent, avatar.sinceUpdate);
@@ -261,8 +272,11 @@ export class CharacterLayer {
           character.root.updateMatrixWorld(true);
           poseClimber(character.poser, body, agent.appearance.scale, avatar.holding);
         }
+        if (body.haul && !staged && visible) poseHaul(character.root, character.poser, body.haul, state.world.waterLevel, agent.appearance.scale);
+        else if (character.root.rotation.x !== 0 && body.mode !== 'canoe' && !avatar.repose.lying) character.root.rotation.x = 0;
         avatar.sinceUpdate = 0;
         if (visible) this.strokes(avatar, body);
+        this.wade(avatar, body, visible);
       }
       if (visible && near) {
         avatar.sway ??= new HairSway();
