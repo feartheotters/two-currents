@@ -94,7 +94,7 @@ export function addUseObjects(layout: Layout): void {
   layout.decor.forEach((prop, index) => {
     const use = PROP_USES[prop.kind];
     const home = layout.buildings.find((b) => b.id === prop.site) ?? null;
-    add({ ...object(`${use.type}_${index}`, use.type, use.label, prop, standBeside(layout, prop.x, prop.z, home), prop.lift + use.lift, use.tag ?? ''), settlement: home?.settlement ?? settlementAt(prop.x, prop.z) });
+    add({ ...object(`${use.type}_${index}`, use.type, use.label, prop, standBeside(layout, prop.x, prop.z, home), prop.lift + use.lift, use.tag ?? ''), yaw: prop.yaw, settlement: home?.settlement ?? settlementAt(prop.x, prop.z) });
   });
   layout.racks.forEach((rack, index) => add(object(`drying_rack_${index}`, 'drying', 'Fish-drying rack', rack, standBeside(layout, rack.x, rack.z - 1.2, null), 1.3)));
 

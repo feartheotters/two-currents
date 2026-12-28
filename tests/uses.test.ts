@@ -65,7 +65,7 @@ describe('everything in the world is for something', () => {
     state.world.waterLevel = 2;
     // With everything in hand, only the stake the map was taken from is bare.
     for (const object of objects()) if (object.type !== 'map_roll') expect(affordancesFor(state, state.agents.yara, target(state, object.id)).length, object.id).toBeGreaterThan(0);
-    expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here', 'drink_gourd', 'make_camp']);
+    expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here', 'drink_gourd', 'make_camp', 'sit_here']);
   });
 
   it('has somewhere to stand by every thing, close by and on the same footing', () => {
@@ -174,7 +174,7 @@ describe('house and yard', () => {
     state.characters.yara.stats.endurance = 4;
     act(world, SELF, 'eat_here', 'acai_berries', 2);
     expect([state.characters.yara.stats.endurance, has(state, 'acai_berries')]).toEqual([6, 0]);
-    expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here']);
+    expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here', 'sit_here']);
     state.characters.yara.tools.push('sleeping_mat');
     teleport(state, 'yara', 'island');
     act(world, SELF, 'make_camp', undefined, 0.5);

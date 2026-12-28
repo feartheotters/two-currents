@@ -126,8 +126,8 @@ export function murmurAt(id: string, partnerId: string, seconds: number): Mouth 
 
 const isTalking = (agent: AgentState, now: number) => agent.speech !== null && agent.speech.until > now;
 
-function isAsleep({ id, task, anim }: AgentState, state: GameState): boolean {
-  return anim === 'sit' && task.arrived && (task.kind === 'sleep' || (task.kind === 'rest' && id === state.playerChar));
+function isAsleep({ anim }: AgentState): boolean {
+  return anim === 'lie';
 }
 
 /** The clock can stand still for a frame or two on a fast screen. Longer than this, and the world is paused. */
@@ -171,7 +171,7 @@ export class FaceMotion {
     this.now.round += (mouth.round - this.now.round) * quick;
     const smile = Math.min(1, mouth.smile * 0.6 + warmth);
     this.now.smile += (smile - this.now.smile) * (smile > this.now.smile ? quick * 0.5 : slow);
-    if (isAsleep(agent, state)) this.now.blink += (1 - this.now.blink) * slow;
+    if (isAsleep(agent)) this.now.blink += (1 - this.now.blink) * slow;
     else this.now.blink = Math.max(blinkAt(this.seed, this.seconds), this.now.blink * (1 - quick));
     return this.now;
   }

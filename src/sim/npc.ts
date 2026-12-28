@@ -13,6 +13,7 @@ import { findObject, getLayout } from './layout';
 import { clamp } from './math';
 import { shuns } from './reactions';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkSpeedFor, walkTo } from './mover';
+import { bedTaken, freeBed, layOnGround } from './repose';
 import { chance, draw, drawRange, pick } from './rng';
 import { nearestPlayer } from './players';
 import { idleTask, standingHeight } from './state';
@@ -85,9 +86,17 @@ function begin(world: World, agent: AgentState, next: Task): void {
 }
 
 function sleepTask(world: World, agent: AgentState): Task {
-  const home = findObject(agent.homeId);
+  const bed = freeBed(world.state, agent);
+  const home = bed ?? findObject(agent.homeId);
   const at = home ? { x: home.standX, z: home.standZ } : { x: agent.body.x, z: agent.body.z };
-  return task('sleep', world, at, 'sit', 40 + draw(world.state.meta) * 20, agent.homeId);
+  return task('sleep', world, at, 'lie', 40 + draw(world.state.meta) * 20, bed?.id ?? null);
+}
+
+/** At the bedside. If someone has taken the bed since they set out, they look for another. */
+function settle(world: World, agent: AgentState): void {
+  const { targetId } = agent.task;
+  if (targetId && bedTaken(world.state, targetId, agent)) begin(world, agent, sleepTask(world, agent));
+  else if (!targetId) layOnGround(world.state, agent);
 }
 
 function eatTask(world: World, agent: AgentState): Task {
@@ -99,7 +108,8 @@ function eatTask(world: World, agent: AgentState): Task {
 function workTask(world: World, agent: AgentState): Task {
   const spot = findObject(agent.workId);
   if (!spot || !dry(world, spot.standX, spot.standZ)) return wanderTask(world, agent);
-  const jitter = spot.tag === 'harvest' ? 3.5 : 0.5;
+  // Close enough to a seat to sit on it.
+  const jitter = spot.tag === 'harvest' ? 3.5 : spot.tag === 'sit' ? 0.3 : 0.5;
   const at = { x: spot.standX + drawRange(world.state.meta, -jitter, jitter), z: spot.standZ + drawRange(world.state.meta, -jitter, jitter) };
   return task('work', world, at, WORK_ANIM[spot.tag] ?? 'work', 22 + draw(world.state.meta) * 30, spot.id);
 }
@@ -269,6 +279,7 @@ export function updateResident(world: World, agent: AgentState, dt: number): Mov
     agent.task.arrived = true;
     const object = agent.task.targetId ? findObject(agent.task.targetId) : undefined;
     if (object) face(agent, object.x, object.z);
+    if (agent.task.kind === 'sleep') settle(world, agent);
   }
   if (agent.task.arrived) satisfy(agent, dt);
   return NO_MOVE;

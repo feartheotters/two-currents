@@ -134,7 +134,7 @@ describe('interactions', () => {
     submitIntent(world, act(hearth.id, 'rest'));
     run(world, 2);
     expect(world.state.clock.speed).toBe(CLOCK.restSpeed);
-    expect(world.state.agents.kaue.anim).toBe('sit');
+    expect(world.state.agents.kaue.anim).toBe('lie');
     submitIntent(world, { ...IDLE_INTENT, move: { x: 0, y: 1 } });
     stepWorld(world, 1 / 60);
     expect(world.state.clock.speed).toBe(1);

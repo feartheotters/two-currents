@@ -786,9 +786,12 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     garments.clear();
     const resolved = resolveAppearance(opts.id, { layers: appearance.layers, nudity: appearance.nudity });
     for (const garment of resolved.pieces) garments.set(garment.layer, dressIn(garment, { template, find, hairStyle: appearance.hairStyle, addSkinned }));
+    // Under a skirt it is as dark as the inside of the skirt, so it does not catch the eye.
+    const skirt = resolved.pieces.find((piece) => piece.shape.kind === 'skirt');
+    const shaded = skirt ? `#${new THREE.Color(skirt.color).multiplyScalar(0.3).getHexString()}` : null;
     // A close-fitting garment lends its colour to the underlayer beneath it, so the two read as one piece.
     const fitted = (layer: LayerId) => resolved.pieces.find((piece) => piece.layer === layer && piece.shape.kind === 'shell')?.color ?? null;
-    person.dress(appearance, fitted('legs'), fitted('torso'));
+    person.dress(appearance, fitted('legs') ?? shaded, fitted('torso'));
   };
 
   const applyAppearance = (appearance: AppearanceRecord): void => {

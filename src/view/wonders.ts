@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { isRaining } from '../sim/surprises';
 import { standingHeight } from '../sim/state';
 import type { GameState } from '../sim/types';
+import { allRoofs, createRainCover } from './rainCover';
 
 export interface Wonders {
   update(state: GameState, time: number, camera: THREE.Camera): void;
@@ -53,17 +54,19 @@ export function createWonders(scene: THREE.Scene): Wonders {
   for (const side of [-1, 1]) eyes.add(new THREE.Mesh(eyeShape, eyeMaterial).translateX(side * 0.06));
   eyes.visible = false;
 
-  // Rain: streaks that fall round the camera and wrap, so there is always the same amount of it.
+  // Rain: streaks that fall round the camera and wrap, so there is always the same amount of it. None is drawn under a roof.
   const streak = new THREE.PlaneGeometry(0.012, 0.6);
   const seeds = new Float32Array(DROPS * 3);
   for (let i = 0; i < DROPS; i += 1) seeds.set([hash(i * 1.3), hash(i * 2.7), hash(i * 4.1)], i * 3);
   streak.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 3));
+  const cover = createRainCover(allRoofs());
   const rainMaterial = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { time: { value: 0 }, strength: { value: 0 } },
+    uniforms: { time: { value: 0 }, strength: { value: 0 }, ...cover.uniforms },
     vertexShader: /* glsl */ `
       attribute vec3 seed; uniform float time; varying float vFade;
+      ${cover.glsl}
       void main() {
         // A box 20 m across and 12 high, centred on the eye. Each streak keeps its place in it as the eye moves.
         vec3 cell = vec3(20.0, 12.0, 20.0);
@@ -71,9 +74,16 @@ export function createWonders(scene: THREE.Scene): Wonders {
         at.y -= time * (9.0 + seed.x * 4.0);
         at.x += time * 1.4;
         at = mod(at - cameraPosition, cell) - cell * 0.5 + cameraPosition;
+        vec3 slant = vec3(0.12, 1.0, 0.0);
+        // Neither end of a streak may poke through the thatch. A hidden one goes outside the picture.
+        if (sheltered(at - slant * 0.3) || sheltered(at + slant * 0.3)) {
+          vFade = 0.0;
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
         vec3 toEye = normalize(cameraPosition - at);
-        vec3 side = normalize(cross(vec3(0.12, 1.0, 0.0), toEye));
-        vec3 world = at + side * position.x + vec3(0.12, 1.0, 0.0) * position.y;
+        vec3 side = normalize(cross(slant, toEye));
+        vec3 world = at + side * position.x + slant * position.y;
         vFade = 1.0 - smoothstep(6.0, 10.0, distance(world, cameraPosition));
         gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
       }`,
@@ -118,6 +128,7 @@ export function createWonders(scene: THREE.Scene): Wonders {
 
       wet += ((isRaining(state) ? 1 : 0) - wet) * Math.min(1, dt * 0.8);
       rain.visible = wet > 0.02;
+      if (rain.visible) cover.update(state);
       rainMaterial.uniforms.time.value = time;
       rainMaterial.uniforms.strength.value = wet;
     },

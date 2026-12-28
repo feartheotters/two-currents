@@ -32,7 +32,7 @@ export const PROP_USES: Record<DecorKind, PropUse> = {
   hanging_basket: { type: 'basket', label: 'Hanging basket', lift: -0.35, tag: 'hanging' },
   fish_basket: { type: 'fish_basket', label: 'Fish basket', lift: 0.4 },
   stool: { type: 'seat', label: 'Carved stool', lift: 0.4 },
-  floor_mat: { type: 'seat', label: 'Floor mat', lift: 0.15 },
+  floor_mat: { type: 'floor_mat', label: 'Floor mat', lift: 0.15 },
   drying_mat: { type: 'drying', label: 'Drying mat', lift: 0.2 },
   rolled_mats: { type: 'mats', label: 'Rolled mats', lift: 0.6 },
   paddles: { type: 'paddles', label: 'Paddles', lift: 1.0 },

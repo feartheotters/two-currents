@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 374 unit tests (Vitest, headless, no browser needed)
+npm test             # 383 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -347,7 +347,7 @@ The underlayer
 
 - Every body has a fitted cotton underlayer built into both meshes: a brief, and a breast band on the woman's body. The skin under it does not exist.
 - There is no unclothed version and no switch for one. `under` shows the same body as `clad`, without the clothes. A test checks this, and that a made-up value in a save changes nothing. Keep it for any body added later.
-- A close-fitting garment lends its colour to the piece beneath it, so the two read as one.
+- A close-fitting garment lends its colour to the piece beneath it, so the two read as one. Under a skirt the underlayer is a dark shade of the skirt.
 
 Shared clips
 
@@ -438,6 +438,15 @@ Everything here is built in code at start-up and skinned with photographed or dr
 To add a thing: add its name to `DecorKind`, a builder to `BUILD` in `props.ts`, a collider to `SOLID` if people should not walk through it, and a place for it in `decor.ts`. Decor has its own random stream and is placed last, so it never moves a tree.
 
 The camera indoors (`src/view/cameraRig.ts`) stays below the roof and the beams, and may look in or out only through the door. If it cannot, the roof turns see-through, as before. The picture brightens under a roof, the way eyes adjust (`EXPOSURE` in `engine.ts`).
+
+### Sitting and lying down
+
+- `src/sim/repose.ts` says where a body is when it sits or lies. The sim keeps the person standing beside the bed; only the drawn body goes onto it, so nobody gets stuck in a collider.
+- **Rest** always lies down (`lie`): on a hammock, sleeping platform, floor mat or the shelter's mat, or else on the nearest clear, dry, level ground (`groundBed`).
+- **Sit** takes the log or stool someone is at. With no seat within reach, `chooseAnim` turns `sit` into `sitGround`, cross-legged. Ask for `sit` in new code and this is settled for you. Every seat is in `getSeats()`, which also draws the logs.
+- One person to a bed. A resident whose hammock is taken sleeps on the platform in the same house, then on the floor.
+- `src/view/reposePose.ts` lays hips, back, head, knees and heels on whatever surface is under them. A hammock's sag is `hammockSag`, used by the cloth and the body alike.
+- `tests/repose.test.ts` measures both bodies on each kind of bed and seat.
 
 Tests in `tests/settlement.test.ts` hold these: no shape is inside out, every hearth and hammock can be reached, the camera stays indoors, and the settlements leave room in the draw-call limit.
 
@@ -570,7 +579,7 @@ Things that happen once, when the player is in the right place at the right hour
 
 - A choice in a scene sets a flag; what the flag leads to is a row in `AFTERMATH` (same file). The urn (`struck_urn`, second dig at a clay bank), the drum answered at midnight and the first pirarucu landed are there too.
 - Memory is in `state.flags`: `wonder_<id>` (the hour it last happened) and `wonders_<id>` (how often). No new save fields.
-- What it looks like: `src/view/wonders.ts` (glow flecks, eyes, rain; three draw calls at most). What it sounds like: `wonder()` in `src/app/game.ts`.
+- What it looks like: `src/view/wonders.ts` (glow flecks, eyes, rain; three draw calls at most). Rain stops at every roof, the lean-to on the island included once it is up: `src/view/rainCover.ts` hands their heights to the rain's shader. A new kind of roof goes in `allRoofs` there. What it sounds like: `wonder()` in `src/app/game.ts`.
 - To add one: a row in `SURPRISES`, its lines in `src/data/prose/surprises.prose.ts`, and a scene in `src/data/scenes/surprises.scene.ts` if it has a choice.
 
 ## The story after the flood
@@ -729,8 +738,8 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Budgets, as measured
 
-- Web build, shipped: 20.22 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
-- Single file, not shipped: 14.96 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
+- Web build, shipped: 20.26 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- Single file, not shipped: 15.00 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
@@ -739,7 +748,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## What was checked, and how
 
-- 374 unit tests pass. They cover automatic sharpness, the graphics timer, the graphics-limit test, two players in one world and the line between them (delay, loss, changes, endings, taking over), what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
+- 383 unit tests pass. They cover automatic sharpness, the graphics timer, the graphics-limit test, two players in one world and the line between them (delay, loss, changes, endings, taking over), what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.

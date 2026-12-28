@@ -17,6 +17,7 @@ import { findObject } from './layout';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
 import { packRoom } from './pack';
+import { lieDown } from './repose';
 import { pick } from './rng';
 import { idleTask, playerAgent, standingHeight } from './state';
 import { bumpStat, flagKey, partnerOf } from './stats';
@@ -268,7 +269,11 @@ export function followPartner(state: GameState, agent: AgentState, dt: number): 
   if (away < FOLLOW.near) {
     clearPath(agent);
     const resting = player.task.kind === 'rest';
-    if ((agent.task.kind === 'rest') !== resting) agent.task = { ...idleTask(body.x, body.z), kind: resting ? 'rest' : 'idle', anim: resting ? 'sit' : 'idle', until: resting ? 1e12 : 0 };
+    const pose = resting ? player.task.anim : 'idle';
+    if ((agent.task.kind === 'rest') !== resting || (resting && agent.task.anim !== pose)) {
+      if (pose === 'lie') lieDown(state, agent, 'rest', 1e12);
+      else agent.task = { ...idleTask(body.x, body.z), kind: resting ? 'rest' : 'idle', anim: pose, until: resting ? 1e12 : 0 };
+    }
     if (!resting) body.yaw = Math.atan2(player.body.x - body.x, player.body.z - body.z);
     return NO_MOVE;
   }
