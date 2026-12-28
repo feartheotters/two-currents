@@ -105,7 +105,8 @@ export function createSky(scene: THREE.Scene, clouds: THREE.Texture): Sky {
   sun.shadow.camera.far = 260;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.05;
-  sun.shadow.radius = 3;
+  // In dots of the shadow picture. three.js scatters five samples over this, so a wide edge turns to grain on Low.
+  sun.shadow.radius = 1.25;
   scene.add(sun, sun.target);
 
   const sunDir = new THREE.Vector3(0.3, 0.8, 0.5);

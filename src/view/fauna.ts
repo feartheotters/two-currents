@@ -26,6 +26,7 @@ import { QUALITY, type Quality } from './quality';
 import { Ripples } from './ripples';
 import { HOUSE, MALOCA } from './roofShape';
 import { airRoute, landRoute, waterRoute, type Route } from './routes';
+import { swap } from './shaderEdit';
 
 export interface Fauna {
   rigs: ReadonlyArray<{ model: AnimalModel; rig: Rig }>;
@@ -601,15 +602,21 @@ function createMorphos(scene: THREE.Scene, assets: Assets): (time: number, hour:
   for (let k = 0; k < uv.count; k += 1) uv.setXY(k, MORPHO.x + uv.getX(k) * MORPHO.w, MORPHO.y + uv.getY(k) * MORPHO.h);
   const material = new THREE.MeshStandardMaterial({ map: assets.animals.map, roughness: 0.42, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      ['#include <map_fragment>',
       /* glsl */ `bool above = vMirror > 0.0 ? gl_FrontFacing : !gl_FrontFacing;
       vec4 scales = texture2D(map, vMapUv + vec2(above ? 0.0 : ${MORPHO.w.toFixed(5)}, 0.0));
       // The blue is not a dye. It flares and fades with the angle.
       float flash = above ? 0.75 + 1.5 * pow(abs(dot(normalize(vNormal), normalize(vViewPosition))), 1.5) : 1.0;
-      diffuseColor *= vec4(scales.rgb * flash, scales.a);`,
-    ).replace('#include <common>', '#include <common>\nvarying float vMirror;');
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vMirror;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMirror = determinant(mat3(instanceMatrix));');
+      diffuseColor *= vec4(scales.rgb * flash, scales.a);`],
+      ['#include <common>', '#include <common>\nvarying float vMirror;'],
+    );
+    shader.vertexShader = swap(
+      shader.vertexShader,
+      ['#include <common>', '#include <common>\nvarying float vMirror;'],
+      ['#include <begin_vertex>', '#include <begin_vertex>\nvMirror = determinant(mat3(instanceMatrix));'],
+    );
   };
   const mesh = new THREE.InstancedMesh(wing, material, all.length * 2);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

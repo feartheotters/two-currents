@@ -163,7 +163,7 @@ describe('on the model', () => {
       expect(moving).toHaveLength(2);
       for (const mesh of moving) {
         expect(mesh.morphTargetInfluences?.slice(3)).toEqual([1, 0.5, 0.2, 0.1]);
-        const blink = mesh.geometry.morphAttributes.position.find((face) => face.name === 'blink') as THREE.BufferAttribute;
+        const blink = mesh.geometry.morphAttributes.position!.find((face) => face.name === 'blink') as THREE.BufferAttribute;
         let furthest = 0;
         for (let i = 0; i < blink.count; i += 1) furthest = Math.max(furthest, -blink.getY(i));
         expect(furthest, `${id} ${mesh.name}`).toBeGreaterThan(0.005);

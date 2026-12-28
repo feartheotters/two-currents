@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import type { Quality } from './quality';
+import { swap } from './shaderEdit';
 import { SKY_GLSL, type Sky } from './sky';
 
 /** The mirrored sky, outdoors and under a roof, where little of it is in view. */
@@ -16,17 +17,53 @@ const MIRRORED = { outdoors: 0.35, indoors: 0.08, rate: 3 };
 const REFRESH = { hours: 0.12, seconds: 0.5 };
 const DIRECTIONS = 96;
 
-/** three.js would light everything a second time from the mirrored sky. `probe` already does that, for leaves and bark too. */
-THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '');
+const { ShaderChunk, ShaderLib } = THREE;
+
+/**
+ * The light from all round, as nine colours, for every lit material. three.js used to have this as LightProbe and took it
+ * out in 0.188. Being a plain list of numbers, it is shared by all materials and not copied for each.
+ */
+const around = { value: new Float32Array(27) };
+for (const kind of ['standard', 'physical', 'lambert'] as const) ShaderLib[kind].uniforms.skyAround = around;
+
+/** Low has a plain light from above and below, and High has none, so the count of those tells which one is on. */
+ShaderChunk.lights_pars_begin = `${ShaderChunk.lights_pars_begin}
+#if NUM_HEMI_LIGHTS == 0
+  uniform vec3 skyAround[9];
+  vec3 skyIrradiance(const in vec3 n) {
+    return skyAround[0] * 0.886227
+      + 1.023328 * (skyAround[1] * n.y + skyAround[2] * n.z + skyAround[3] * n.x)
+      + 0.858086 * (skyAround[4] * n.x * n.y + skyAround[5] * n.y * n.z + skyAround[7] * n.x * n.z)
+      + skyAround[6] * (0.743125 * n.z * n.z - 0.247708)
+      + skyAround[8] * 0.429043 * (n.x * n.x - n.y * n.y);
+  }
+#endif
+`;
+
+ShaderChunk.lights_fragment_begin = swap(
+  ShaderChunk.lights_fragment_begin,
+  [
+    'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );',
+    `vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );
+    #if NUM_HEMI_LIGHTS == 0
+      irradiance += skyIrradiance( transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ) );
+    #endif`,
+  ],
+  // Since 0.188 the plain light of Low is mirrored too, by everything. It lies over earth and thatch like a white film.
+  ['vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness );', 'vec3 radiance = vec3( 0.0 );'],
+);
+
+/** three.js would light everything a second time from the mirrored sky. `skyAround` already does that, for leaves and bark too. */
+ShaderChunk.lights_fragment_maps = swap(ShaderChunk.lights_fragment_maps, ['irradiance += getIBLIrradiance( geometryNormal );', '']);
 
 /**
  * Rough things mirror nothing here. In life they mirror a blur of everything round them, most of it as dark as they are;
  * here they would get the bare sky, which lies over earth and thatch like a white film.
  */
-THREE.ShaderChunk.envmap_physical_pars_fragment = THREE.ShaderChunk.envmap_physical_pars_fragment.replace(
-  'envMapRotation * reflectVec, roughness );',
-  'envMapRotation * reflectVec, roughness ) * ( 1.0 - smoothstep( 0.45, 0.85, roughness ) );',
-);
+ShaderChunk.envmap_physical_pars_fragment = swap(ShaderChunk.envmap_physical_pars_fragment, [
+  'envMapRotation * reflectVec, roughnessToMip( roughness ) );',
+  'envMapRotation * reflectVec, roughnessToMip( roughness ) ) * ( 1.0 - smoothstep( 0.45, 0.85, roughness ) );',
+]);
 
 const luminance = ({ r, g, b }: THREE.Color): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
@@ -85,9 +122,7 @@ export interface SkyLight {
 }
 
 export function createSkyLight(scene: THREE.Scene, renderer: THREE.WebGLRenderer, sky: Sky): SkyLight {
-  const probe = new THREE.LightProbe();
-  probe.visible = false;
-  scene.add(probe);
+  const gathered = new THREE.SphericalHarmonics3();
 
   // What gets mirrored: the sky overhead, and plain earth below.
   const surroundings = new THREE.Scene();
@@ -128,7 +163,8 @@ export function createSkyLight(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       if (!on) return;
       const target = indoors ? MIRRORED.indoors : MIRRORED.outdoors;
       scene.environmentIntensity += (target - scene.environmentIntensity) * (1 - Math.exp(-MIRRORED.rate * dt));
-      gatherSky(probe.sh, sky, sky.fill);
+      gatherSky(gathered, sky, sky.fill);
+      gathered.toArray(around.value as unknown as number[]);
       const moved = Math.abs(hours - taken.hours);
       // A jump of the clock is a cut to another hour, and cannot wait.
       if (moved < REFRESH.hours || (moved < 1 && time - taken.time < REFRESH.seconds)) return;
@@ -138,7 +174,6 @@ export function createSkyLight(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     },
     setQuality({ skyLight }) {
       on = skyLight;
-      probe.visible = on;
       sky.fill.visible = !on;
       taken = { hours: Infinity, time: -Infinity };
       scene.environmentIntensity = MIRRORED.indoors;

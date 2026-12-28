@@ -122,6 +122,19 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 
 5,981 frames in 100 seconds, which is 59.8 fps. The plaza walk ran at 59.3 and missed about 14 frames in 20 seconds. The other four legs ran at 59.9 or better. That leg starts just after the game loads.
 
+### Phone, how much is left over on Low: measured 28 December 2026
+
+"Find the graphics limit" on the user's iPhone in Safari, 440x796 at 3x. The result does not say which build. It was run shortly after the preview of the three.js 0.188 change went up.
+
+| Place | Most dots that held 60 | At that load, frame p50 / p95 | At 3 times, p95 | Our code p95, over all loads |
+|---|---|---|---|---|
+| Pier, looking back at the town | 2.5 times | 17 / 18 ms | 20 ms | 4 to 5 ms |
+| Ridge trail | 2.5 times | 17 / 17 ms | 22 ms | 7 to 8 ms |
+
+- So there is room for richer materials on Low. New work must still hold at 1.5 times, which leaves a margin for heat and heavier views.
+- There is little room for more code on the ridge trail: its slow frames already use 7 to 8 ms of the 8 ms allowed.
+- Each step is short, so this does not show a phone that has warmed up.
+
 ### Desktop with a graphics card, before Low and High: measured 27 December 2026
 
 - Windows laptop, NVIDIA GeForce RTX 4060 Laptop GPU, Microsoft Edge 159
@@ -153,11 +166,26 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 | Run the ridge trail through the forest | 6.1 | 6.2 | 2.5 / 3.6 | 70 (161) | 962k (1,064k) | 17 (4) |
 | Whole capture | 6.1 | 6.2 | 2.9 / 4.2 | 120 (211) | 879k (1,064k) | 17 (9) |
 
-16,466 frames in 100 seconds. The graphics card was about half busy, about 90% at its peak, and used 1.0 of 8 GB. Full screen has more than twice the dots and is not measured.
+16,466 frames in 100 seconds. The graphics card was about half busy, about 90% at its peak, and used 1.0 of 8 GB. Full screen is measured below.
 
-### High with sky light and contact shadows: UNMEASURED
+### High with sky light and contact shadows, full screen: measured 28 December 2026
 
-They add 4 draw calls and no triangles in the world. The cost is per dot: the world is drawn into a picture first, then four passes over it. Run the capture again on a graphics card.
+- The same laptop and browser, with the window at 1699 x 935 at 1.5x: 3.6 million dots, twice as many as above
+- Capture version 7: 100 seconds, High. The result does not say which build. It was run about 20 minutes after the preview of the three.js 0.188 change went up.
+
+| Scene | Frame p50 / p95 ms | Graphics p50 / p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | 6.1 / 6.2 | 5.3 / 5.7 | 2.9 / 3.7 | 349 (377) | 1,559k (1,652k) | 17 (4) |
+| Sprint the same loop | 6.1 / 6.2 | 5.4 / 5.7 | 2.8 / 3.8 | 269 (382) | 1,388k (1,562k) | 17 (5) |
+| Enter a longhouse and look around | 6.1 / 6.3 | 5.5 / 6.4 | 2.9 / 4.2 | 292 (381) | 1,450k (1,763k) | 17 (9) |
+| Turn on the spot in the middle of the pier | 6.1 / 12.1 | 6.3 / 6.9 | 3.5 / 5 | 326 (358) | 1,375k (1,463k) | 17 (7) |
+| Run the ridge trail through the forest | 6.3 / 12.2 | 8.4 / 8.9 | 3.4 / 4.5 | 146 (374) | 1,687k (1,954k) | 17 (9) |
+| Whole capture | 6.1 / 12.1 | 5.5 / 8.6 | 3 / 4.3 | 281 (382) | 1,452k (1,954k) | 17 (9) |
+
+- 14,892 frames in 100 seconds, about 149 fps. The slowest scene, the ridge trail, ran at about 111. The floor for High is 60.
+- Sharpness never dropped. A slow frame of 12 ms is one that missed a turn of the 165 Hz screen.
+- The limit for graphics time is 13 ms, so the ridge trail leaves about 4 ms for new effects.
+- Draw calls peak at 382 of the 400 allowed. New things on High must share meshes, not add them.
 
 ### High before it was measured
 
@@ -188,7 +216,6 @@ The capture cannot say how much power a phone has left, because its screen stops
 - `most` is the highest multiple that held. At 2, the graphics chip could do about twice the work at that place.
 - `most: 0` means even the normal picture did not hold 60. On an iPhone, check that Low Power Mode is off.
 - It measures work done for each dot, such as richer materials. It does not measure more objects or triangles.
-- No real device has been measured with it yet.
 
 On a computer: `npm run perf` opens the dev server with the overlay on. The console has `await window.__PERF__.capture()`.
 

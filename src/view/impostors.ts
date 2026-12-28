@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { LEAF_LIGHT } from './leafMaterial';
+import { swap } from './shaderEdit';
 import type { TreeParts } from './trees';
 
 const COLUMNS = 8;
@@ -87,29 +88,28 @@ export function photograph(renderer: THREE.WebGLRenderer, trees: Array<{ parts: 
 export function impostorMaterial(pictures: Pictures): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ map: pictures.texture, alphaTest: 0.4, alphaToCoverage: true });
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 picture;')
-      .replace(
-        '#include <uv_vertex>',
+    shader.vertexShader = swap(
+      shader.vertexShader,
+      ['#include <common>', '#include <common>\nattribute vec4 picture;'],
+      ['#include <uv_vertex>',
         /* glsl */ `vec2 seat = vec2(mod(picture.x, ${COLUMNS}.0), floor(picture.x / ${COLUMNS}.0));
-        vMapUv = (seat + vec2(picture.w > 0.0 ? uv.x : 1.0 - uv.x, uv.y)) / vec2(${COLUMNS}.0, ${ROWS}.0);`,
-      )
-      .replace(
-        '#include <defaultnormal_vertex>',
+        vMapUv = (seat + vec2(picture.w > 0.0 ? uv.x : 1.0 - uv.x, uv.y)) / vec2(${COLUMNS}.0, ${ROWS}.0);`],
+      ['#include <defaultnormal_vertex>',
         /* glsl */ `vec3 foot = instanceMatrix[3].xyz;
         vec2 toEye = normalize(cameraPosition.xz - foot.xz);
         // Round the card's shading a little from side to side, and turn it up to the sky.
         vec3 sideways = vec3(toEye.y, 0.0, -toEye.x);
-        vec3 transformedNormal = normalize((viewMatrix * vec4(vec3(toEye.x, 0.0, toEye.y) * 0.45 + sideways * (uv.x - 0.5) * 1.1 + vec3(0.0, 0.35 + 0.6 * uv.y, 0.0), 0.0)).xyz);`,
-      )
-      .replace(
-        '#include <project_vertex>',
+        vec3 transformedNormal = normalize((viewMatrix * vec4(vec3(toEye.x, 0.0, toEye.y) * 0.45 + sideways * (uv.x - 0.5) * 1.1 + vec3(0.0, 0.35 + 0.6 * uv.y, 0.0), 0.0)).xyz);`],
+      ['#include <project_vertex>',
         /* glsl */ `float big = length(instanceMatrix[1].xyz);
         vec3 stand = foot + sideways * position.x * picture.y * big + vec3(0.0, position.y * picture.z * big, 0.0);
         vec4 mvPosition = viewMatrix * vec4(stand, 1.0);
-        gl_Position = projectionMatrix * mvPosition;`,
-      );
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'vec4 picture = texture2D(map, vMapUv);\n diffuseColor *= vec4(picture.rgb * picture.rgb, picture.a);');
+        gl_Position = projectionMatrix * mvPosition;`],
+    );
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      ['#include <map_fragment>', 'vec4 picture = texture2D(map, vMapUv);\n diffuseColor *= vec4(picture.rgb * picture.rgb, picture.a);'],
+    );
   };
   return material;
 }

@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import type { Assets } from './assets';
+import { swap } from './shaderEdit';
 
 /** Shared by every leaf material, so the whole forest moves together. */
 const wind = { value: 0 };
@@ -43,9 +44,11 @@ function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, ta
   shader.uniforms.windTime = wind;
   shader.uniforms.eye = eye;
   if (fade) shader.uniforms.fade = fade;
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float windTime; uniform vec3 eye; uniform vec2 fade;').replace(
-    '#include <begin_vertex>',
-    /* glsl */ `#include <begin_vertex>
+  shader.vertexShader = swap(
+    shader.vertexShader,
+    ['#include <common>', '#include <common>\nuniform float windTime; uniform vec3 eye; uniform vec2 fade;'],
+    ['#include <begin_vertex>',
+      /* glsl */ `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 root = instanceMatrix[3].xyz;
       #else
@@ -55,7 +58,7 @@ function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, ta
       float gust = 0.6 + 0.4 * sin(windTime * 0.31 + root.x * 0.013 + root.z * 0.017);
       transformed.x += (sin(windTime * 0.9 + root.x * 0.21 + root.z * 0.13) + 0.35 * sin(windTime * 2.9 + position.z * 1.9 + root.z)) * high * gust * ${sway.toFixed(3)};
       transformed.z += (cos(windTime * 0.7 + root.z * 0.19) + 0.35 * cos(windTime * 2.5 + position.x * 2.1 + root.x)) * high * gust * ${sway.toFixed(3)};
-      ${fade ? 'float away = distance(root, eye); transformed *= (1.0 - smoothstep(fade.x, fade.y, away)) * smoothstep(0.7, 1.9, away);' : ''}`,
+      ${fade ? 'float away = distance(root, eye); transformed *= (1.0 - smoothstep(fade.x, fade.y, away)) * smoothstep(0.7, 1.9, away);' : ''}`],
   );
 }
 
@@ -74,10 +77,10 @@ export function leafMaterial(assets: Assets, options: LeafOptions): THREE.MeshLa
   material.onBeforeCompile = (shader) => {
     moveLeaves(shader, options);
     shader.uniforms.watched = watched;
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 watched;')
-      .replace(
-        '#include <alphamap_fragment>',
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      ['#include <common>', '#include <common>\nuniform vec3 watched;'],
+      ['#include <alphamap_fragment>',
         /* glsl */ `
         vec3 leafData = texture2D(alphaMap, vAlphaMapUv).rgb;
         // Small copies of a leafy picture average out thin. Give back what they lose.
@@ -88,10 +91,8 @@ export function leafMaterial(assets: Assets, options: LeafOptions): THREE.MeshLa
         vec3 spot = -vViewPosition; vec3 aim = (viewMatrix * vec4(watched, 1.0)).xyz;
         float down = clamp(dot(spot, aim) / max(dot(aim, aim), 0.01), 0.0, 0.88);
         float clearance = smoothstep(0.45, 1.25, distance(spot, aim * down));
-        if (clearance < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`,
-      )
-      .replace(
-        '#include <normal_fragment_begin>',
+        if (clearance < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`],
+      ['#include <normal_fragment_begin>',
         /* glsl */ `
         // The normal belongs to the crown, not to the card, so both faces use it as it is.
         vec3 normal = normalize(vNormal);
@@ -100,17 +101,15 @@ export function leafMaterial(assets: Assets, options: LeafOptions): THREE.MeshLa
         float size = inversesqrt(max(max(dot(leafU, leafU), dot(leafV, leafV)), 1e-12));
         vec2 bend = (leafData.rb - 0.5) * 2.0 / (1.0 + shrunk * 0.8);
         normal = normalize(normal + (leafU * bend.x + leafV * bend.y) * size * 0.9);
-        vec3 nonPerturbedNormal = normal;`,
-      )
-      .replace(
-        '#include <lights_fragment_end>',
+        vec3 nonPerturbedNormal = normal;`],
+      ['#include <lights_fragment_end>',
         /* glsl */ `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
           // Sunlight that comes through the leaf. directLight still holds the sun, with its shadow.
           float through = saturate(dot(-normal, directLight.direction) * 0.8 + 0.2);
           reflectedLight.directDiffuse += through * 0.55 * directLight.color * BRDF_Lambert(diffuseColor.rgb * vec3(1.25, 1.35, 0.55));
-        #endif`,
-      );
+        #endif`],
+    );
   };
   material.customProgramCacheKey = () => programKey('leaf', options);
   return material;
