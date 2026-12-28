@@ -2,10 +2,10 @@
 /*  Maps slot ids to bundled files.                                    */
 /* ================================================================== */
 
-const FILES = import.meta.glob<string>('../assets/slots/*.svg', { eager: true, import: 'default' });
+const FILES = import.meta.glob<string>('../assets/slots/*.webp', { eager: true, import: 'default' });
 
 const URL_BY_SLOT = new Map<string, string>(
-  Object.entries(FILES).map(([path, url]) => [path.replace(/^.*\/([^/]+)\.svg$/, '$1'), url]),
+  Object.entries(FILES).map(([path, url]) => [path.replace(/^.*\/([^/]+)\.webp$/, '$1'), url]),
 );
 
 /** Returns the bundled URL for a slot, or null so the caller can fall back. */
