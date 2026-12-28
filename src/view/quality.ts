@@ -36,6 +36,8 @@ export interface Quality {
   animalShadows: number;
   /** How many steps the river takes to find what it mirrors, and how much longer each is than the last. */
   mirror: { steps: number; growth: number };
+  /** The world drawn again as the river mirrors it (mirror.ts), with this share of the screen's dots along each side. */
+  mirrored: { size: number } | null;
   /** Light by the part of the sky a side faces, and a faint mirrored sky on smooth things (skyLight.ts). */
   skyLight: boolean;
   /** Soft shade where things meet (contact.ts): looks per dot, how many metres they go, and how dark it gets, 0 to 1. */
@@ -57,6 +59,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     people: { near: 15, most: 5 },
     animalShadows: 42,
     mirror: { steps: 10, growth: 1.55 },
+    mirrored: null,
     skyLight: false,
     contact: null,
   },
@@ -73,6 +76,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     people: { near: 30, most: 12 },
     animalShadows: 80,
     mirror: { steps: 22, growth: 1.22 },
+    mirrored: { size: 0.5 },
     skyLight: true,
     contact: { samples: 16, reach: 0.9, strength: 0.9 },
   },

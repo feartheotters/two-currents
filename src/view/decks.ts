@@ -8,7 +8,8 @@ import { PORT } from '../data/places';
 import { LADDER } from '../sim/boating';
 import { getLayout, type LadderDef } from '../sim/layout';
 import { groundHeight, type Deck } from '../sim/terrain';
-import { Batch, Surface3, chance, lashing, log, tube, v3, type Rgb } from './geo';
+import { leaveOut } from './leaveOut';
+import { Batch, Surface3, chance, lashing, log, merge, tube, v3, type Rgb } from './geo';
 import { WOOD } from './houses';
 import type { Materials, Stuff } from './materials';
 
@@ -136,20 +137,24 @@ export function buildDecks(scene: THREE.Scene, materials: Materials): void {
   const heights = new Map<string, (z: number) => number>();
   // One plain slab per deck throws its shadow. Thousands of boards need not.
   const slab = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const slabs: THREE.BufferGeometry[] = [];
+  // All decks stand together at the port, so they are one thing to draw.
+  const kit = new Batch<Stuff>();
   const { ladders } = getLayout();
   getLayout().decks.forEach((deck, index) => {
     const top = (z: number) => deck.y0 + ((deck.y1 - deck.y0) * (z - deck.z0)) / (deck.z1 - deck.z0);
     heights.set(deck.id, top);
     const surface = new Surface3();
     boards(surface, deck, top, index * 101);
-    const kit = new Batch<Stuff>().add('timber', surface.build());
+    kit.add('timber', surface.build());
     underside(kit, deck, top, index);
     if (deck.id === 'deck_pier') ropeRail(kit, (z) => (z < PORT.pierStartZ ? heights.get('deck_ramp')?.(z) ?? top(z) : top(z)));
     for (const one of ladders) if (one.x >= deck.x0 - 0.01 && one.x <= deck.x1 + 0.01 && one.z >= deck.z0 - 0.01 && one.z <= deck.z1 + 0.01 && one.top === top(one.z)) ladder(kit, one, one.x + one.z);
-    scene.add(kit.build(materials, () => false));
     const depth = deck.z1 - deck.z0;
-    const shade = new THREE.Mesh(new THREE.BoxGeometry(deck.x1 - deck.x0, 0.05, depth).rotateX(-Math.atan2(deck.y1 - deck.y0, depth)).translate((deck.x0 + deck.x1) / 2, (deck.y0 + deck.y1) / 2 - 0.09, (deck.z0 + deck.z1) / 2), slab);
-    shade.castShadow = true;
-    scene.add(shade);
+    slabs.push(new THREE.BoxGeometry(deck.x1 - deck.x0, 0.05, depth).rotateX(-Math.atan2(deck.y1 - deck.y0, depth)).translate((deck.x0 + deck.x1) / 2, (deck.y0 + deck.y1) / 2 - 0.09, (deck.z0 + deck.z1) / 2));
   });
+  scene.add(kit.build(materials, () => false));
+  const shade = leaveOut(new THREE.Mesh(merge(slabs), slab));
+  shade.castShadow = true;
+  scene.add(shade);
 }

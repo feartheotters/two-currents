@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { leaveOut } from './leaveOut';
 import { getLayout } from '../sim/layout';
 import { deckAt, groundBlend, groundHeight } from '../sim/terrain';
 import type { Assets } from './assets';
@@ -77,7 +78,7 @@ export class Undergrowth {
       mesh.receiveShadow = true;
       mesh.name = `undergrowth_${plant}`;
       mesh.count = 0;
-      scene.add(mesh);
+      scene.add(leaveOut(mesh));
       return mesh;
     });
     this.setQuality(QUALITY.low);

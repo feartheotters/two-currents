@@ -267,8 +267,9 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
   const bySurface = Object.fromEntries(names.map((name, index) => [name, surfaces[index]])) as Record<SurfaceName, Surface>;
   const [plain, fringeAlpha, netAlpha, pottery, leaves, leafData, clouds] = await small;
   // It wraps round the horizon, where shrunken copies would leave a seam.
-  clouds.generateMipmaps = false;
-  clouds.minFilter = THREE.LinearFilter;
+  // The sky always reads the sharpest version, and the river a soft one (CLOUD_BLUR in sky.ts).
+  clouds.generateMipmaps = true;
+  clouds.minFilter = THREE.LinearMipmapLinearFilter;
   clouds.wrapT = THREE.ClampToEdgeWrapping;
   clouds.needsUpdate = true;
   return {

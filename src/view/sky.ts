@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { leaveOut } from './leaveOut';
 import { CLOCK } from '../data/rules';
 import { QUALITY, type Quality } from './quality';
 
@@ -40,6 +41,10 @@ const DRIFT = 0.011;
 
 /** Colour of the sky in a direction. The water uses it too, for what it mirrors. */
 export const SKY_GLSL = /* glsl */ `
+  // How many times the clouds are halved before they are read. Anything rougher than the sky itself sets more.
+  #ifndef CLOUD_BLUR
+    #define CLOUD_BLUR 0.0
+  #endif
   uniform sampler2D clouds;
   uniform vec3 zenith; uniform vec3 horizon; uniform vec3 cloudLit; uniform vec3 cloudShade;
   uniform vec3 sunDir; uniform vec3 sunColor; uniform float night; uniform float cloudTurn;
@@ -51,7 +56,7 @@ export const SKY_GLSL = /* glsl */ `
     color += sunColor * (pow(toSun, 9.0) * 0.16 + pow(toSun, 60.0) * 0.26) * (1.0 - night);
     if (dir.y > 0.0) {
       vec2 at = vec2(atan(dir.z, dir.x) * 0.15915494 + cloudTurn, asin(up) * 0.63661977);
-      vec2 cloud = texture2D(clouds, at).rg;
+      vec2 cloud = textureLod(clouds, at, CLOUD_BLUR).rg;
       float cover = cloud.g * cloudiness * smoothstep(0.0, 0.05, dir.y);
       vec3 lit = mix(cloudShade, cloudLit, smoothstep(0.22, 0.85, cloud.r));
       // Thin edges glow when the sun is behind them.
@@ -137,7 +142,7 @@ export function createSky(scene: THREE.Scene, clouds: THREE.Texture): Sky {
         void main() {
           vec3 dir = normalize(vDir);
           vec3 color = skyAt(dir, 0.96);
-          float cover = dir.y > 0.0 ? texture2D(clouds, vec2(atan(dir.z, dir.x) * 0.15915494 + cloudTurn, asin(dir.y) * 0.63661977)).g : 0.0;
+          float cover = dir.y > 0.0 ? textureLod(clouds, vec2(atan(dir.z, dir.x) * 0.15915494 + cloudTurn, asin(dir.y) * 0.63661977), 0.0).g : 0.0;
           float toSun = max(dot(dir, sunDir), 0.0);
           color += sunColor * smoothstep(0.99955, 0.9998, toSun) * 7.0 * (1.0 - night) * (1.0 - cover * 0.8);
           // One star to a block of sky, round from every side and in a close shot.
@@ -153,7 +158,7 @@ export function createSky(scene: THREE.Scene, clouds: THREE.Texture): Sky {
   );
   dome.renderOrder = -10;
   dome.frustumCulled = false;
-  scene.add(dome);
+  scene.add(leaveOut(dome));
 
   const other = new THREE.Color();
   const blend = (into: THREE.Color, from: string, to: string, t: number) => into.set(from).lerp(other.set(to), t);

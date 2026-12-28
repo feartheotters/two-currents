@@ -3,6 +3,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { leaveOut } from './leaveOut';
 
 const MOST = 40;
 
@@ -48,7 +49,7 @@ export class Ripples {
     this.mesh.renderOrder = 3;
     this.mesh.count = 0;
     this.mesh.name = 'ripples';
-    scene.add(this.mesh);
+    scene.add(leaveOut(this.mesh));
   }
 
   add(x: number, z: number, time: number, size: number, life = 2.6): void {

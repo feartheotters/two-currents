@@ -26,6 +26,8 @@ import { Shots } from './shots';
 import { createFish, type Fish } from './fish';
 import { createWonders } from './wonders';
 import { adjust, exposureFor } from './eye';
+import { MirroredWorld } from './mirror';
+import { wetLevel } from './wet';
 import { gpuName } from './gpu';
 
 export interface View {
@@ -80,6 +82,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const skyLight = createSkyLight(scene, renderer, sky);
   const roomLight = createRoomLight();
   let contact: ContactShadows | null = null;
+  let mirrored: MirroredWorld | null = null;
   const water = createWater(sky);
   scene.add(createTerrain(assets), water.mesh);
   const settlements = createSettlements(scene, assets);
@@ -123,18 +126,23 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       for (const part of [sky, skyLight, water, settlements, flora, fauna, characters]) part.setQuality(quality);
       contact?.dispose();
       contact = quality.contact && new ContactShadows(renderer, quality.contact);
+      mirrored?.dispose();
+      mirrored = quality.mirrored && new MirroredWorld(renderer, quality.mirrored.size);
+      if (!mirrored) water.mirrorWorld(null);
       view.resize();
     },
     render(state, dt, time) {
       const hour = state.clock.hours % 24;
       sky.update(state.clock.hours, rig.focus, renderer.toneMappingExposure);
       water.update(state.world.waterLevel, time);
+      wetLevel.value = state.world.waterLevel;
       water.mirrorFire(fire?.spot ?? null, (fire?.power ?? 0) * (1 - sky.daylight));
       settlements.update(state, rig.camera, sky.daylight, time);
       finds.update(state, time);
       wonders.update(state, time, rig.camera);
       rig.camera.getWorldDirection(ahead);
       const exposure = exposureFor({ open: roomLight.openness(rig.focus, ahead), daylight: sky.daylight, towardSun: ahead.dot(sky.sunDir) });
+      const cut = jump;
       renderer.toneMappingExposure = jump ? exposure : adjust(renderer.toneMappingExposure, exposure, dt);
       jump = false;
       flora.update(rig.camera, rig.focus, state.world.waterLevel, time);
@@ -146,8 +154,13 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       shots.update(state);
       skyLight.update(state.clock.hours, time, dt, settlements.indoors);
       roomLight.update(rig.camera.position, sky, settlements.firelight);
+      mirrored?.render(scene, rig.camera, water, state.world.waterLevel, cut ? 1 : dt);
       if (contact) contact.render(scene, rig.camera, state.world.waterLevel);
       else renderer.render(scene, rig.camera);
+      if (mirrored) {
+        renderer.info.render.calls += mirrored.drawn.calls;
+        renderer.info.render.triangles += mirrored.drawn.triangles;
+      }
     },
     camp(at) {
       settlements.camp(at);
@@ -160,6 +173,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       renderer.setPixelRatio(sharpness * dotsPerPixel(quality, { width: window.innerWidth, height: window.innerHeight, ratio: window.devicePixelRatio }));
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       contact?.setSize(renderer.domElement.width, renderer.domElement.height);
+      mirrored?.setSize(renderer.domElement.width, renderer.domElement.height);
       rig.resize(window.innerWidth / window.innerHeight);
     },
     setSharpness(share) {

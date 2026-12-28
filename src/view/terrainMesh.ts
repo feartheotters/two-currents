@@ -10,6 +10,7 @@ import { fbm } from '../sim/math';
 import { groundBlend, groundHeight } from '../sim/terrain';
 import { surfaceMaterial, type Assets } from './assets';
 import { swap } from './shaderEdit';
+import { soak, wetLevel } from './wet';
 
 const SEGMENTS = 320;
 const TILE = 5.5;
@@ -56,6 +57,7 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
   const material = surfaceMaterial(forest, { vertexColors: true, metalnessMap: null, metalness: 0 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
+      wetLevel,
       earthMap: { value: earth.map },
       mudMap: { value: mud.map },
       earthNormal: { value: earth.normalMap },
@@ -72,6 +74,7 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
       shader.fragmentShader,
       ['#include <common>',
       `#include <common>
+       uniform float wetLevel;
        uniform sampler2D earthMap;
        uniform sampler2D mudMap;
        uniform sampler2D earthNormal;
@@ -86,7 +89,7 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
        vec3 mudTex = mix(texture2D(mudMap, vMapUv).rgb, texture2D(mudMap, vMapUv * 0.31).rgb, 0.35);
        diffuseColor.rgb *= ground(forestTex, earthTex, mudTex);
        vec3 groundArm = ground(texture2D(roughnessMap, vMapUv).rgb, texture2D(earthArm, vMapUv).rgb, texture2D(mudArm, vMapUv).rgb);`],
-      ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * groundArm.g;'],
+      ['#include <roughnessmap_fragment>', `float roughnessFactor = roughness * groundArm.g;\n${soak(0.42, '(mudTex.g - 0.3) * 0.5')}`],
       ['#include <normal_fragment_maps>', swap(THREE.ShaderChunk.normal_fragment_maps, ['vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;'])],
       ['#include <aomap_fragment>', swap(THREE.ShaderChunk.aomap_fragment, ['texture2D( aoMap, vAoMapUv ).r', 'groundArm.r'])],
     );

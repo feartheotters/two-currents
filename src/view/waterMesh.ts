@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { BASIN, ISLAND, WORLD_HALF } from '../data/places';
 import { getLayout } from '../sim/layout';
 import { groundHeight } from '../sim/terrain';
+import { leaveOut } from './leaveOut';
 import { QUALITY, type Quality } from './quality';
 import { SKY_GLSL, type Sky } from './sky';
 
@@ -37,9 +38,26 @@ const FRAGMENT = /* glsl */ `
   uniform vec2 flowDir;
   uniform vec3 fireAt;
   uniform float fireGlow;
+  #ifdef MIRRORED
+    uniform sampler2D worldMap;
+    uniform mat4 worldPlace;
+    uniform float worldShare;
+    uniform float worldExposure;
+    /** Takes the film curve of three.js (ACESFilmicToneMapping) off again, so what is mirrored can be mixed as light. */
+    vec3 asLight(vec3 seen) {
+      const mat3 fromOutput = mat3(vec3(0.64304, 0.05927, 0.00596), vec3(0.31119, 0.93144, 0.06393), vec3(0.04578, 0.00929, 0.93012));
+      const mat3 fromInput = mat3(vec3(1.76474, -0.14703, -0.03634), vec3(-0.67578, 1.16025, -0.16244), vec3(-0.08896, -0.01322, 1.19877));
+      vec3 y = min(fromOutput * seen, vec3(0.97));
+      vec3 a = 1.0 - 0.983729 * y;
+      vec3 b = 0.0245786 - 0.4329510 * y;
+      vec3 c = -0.000090537 - 0.238081 * y;
+      return max(vec3(0.0), fromInput * ((-b + sqrt(b * b - 4.0 * a * c)) / (2.0 * a))) * 0.6 / worldExposure;
+    }
+  #endif
   varying vec3 vWorld;
   #include <common>
   #include <fog_pars_fragment>
+  #define CLOUD_BLUR 4.5
   ${SKY_GLSL}
 
   const vec3 FIRELIGHT = vec3(1.0, 0.42, 0.13);
@@ -66,11 +84,14 @@ const FRAGMENT = /* glsl */ `
 
     // Ripples: three sizes of the same wave picture, drifting at different speeds. Shallow and sheltered water is calmer.
     vec2 p = vWorld.xz;
-    vec2 a = texture2D(waves, p * 0.021 + vec2(0.006, 0.004) * time).rg - 0.5;
+    vec3 wide = texture2D(waves, p * 0.021 + vec2(0.006, 0.004) * time).rgb;
+    vec2 a = wide.rg - 0.5;
     vec2 b = texture2D(waves, p.yx * 0.083 - vec2(0.011, 0.016) * time).rg - 0.5;
     vec2 c = texture2D(waves, p * 0.31 + vec2(-0.03, 0.022) * time).rg - 0.5;
     float open = mix(0.35, 1.0, smoothstep(0.1, 2.0, depth));
-    vec2 slope = (a * 0.10 + b * 0.10 + c * 0.075 * exp(-away * 0.03)) * open;
+    // Wind ruffles some of the river and leaves slicks between.
+    float ruffled = 0.45 + 0.9 * smoothstep(0.3, 0.7, wide.b);
+    vec2 slope = (a * 0.07 + (b * 0.09 + c * 0.075 * exp(-away * 0.03)) * ruffled) * open;
     // Far ripples are smaller than a pixel. Flatten them, or they sparkle.
     slope *= 1.0 / (1.0 + away * 0.012);
     vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -81,23 +102,37 @@ const FRAGMENT = /* glsl */ `
     vec3 mirrored = skyAt(normalize(bounce), 0.9);
     // Each point starts at a slightly different distance, so the steps do not show as rings or blobs.
     float reach = 3.2 * (0.8 + 0.9 * texture2D(waves, p * 0.17 - time * 0.004).b);
+    float covered = 0.0;
     for (int i = 0; i < MIRROR_STEPS; i++) {
       vec3 at = vWorld + bounce * reach;
       vec4 met = land(at.xz);
       float top = max(met.g, met.r);
-      if (at.y < top) {
+      // A ray that just misses an edge takes some of it all the same. Yes or no would leave torn flecks of sky.
+      float graze = 0.5 + reach * 0.05;
+      if (at.y < top + graze) {
         // Leaves thin out toward the top of a crown. A bank of earth has a hard edge.
         float bank = clamp((met.r - at.y) / 0.4, 0.0, 1.0);
-        float inside = max(clamp((top - at.y) / 3.5, 0.0, 1.0), bank);
+        float inside = max(smoothstep(-graze, 2.5 + graze, top - at.y), bank);
         vec3 stuff = mix(vec3(0.052, 0.078, 0.026), vec3(0.19, 0.13, 0.075), max(met.b, bank * 0.7)) * (0.35 + 0.65 * clamp((at.y - met.r) / 12.0, 0.0, 1.0));
         vec3 lit = stuff * (horizon * 1.1 + sunColor * 1.5 * (1.0 - night));
         vec3 fromFire = at - fireAt;
         lit += stuff * FIRELIGHT * fireGlow * 16.0 / (1.0 + dot(fromFire, fromFire));
-        mirrored = mix(mirrored, mix(lit, horizon, 1.0 - exp(-reach * reach * 0.00003)), inside);
-        break;
+        // What is nearer hides what is behind it.
+        float adds = max(0.0, inside - covered);
+        mirrored = mix(mirrored, mix(lit, horizon, 1.0 - exp(-reach * reach * 0.00003)), adds / max(0.001, 1.0 - covered));
+        covered += adds;
+        if (covered > 0.95) break;
       }
       reach *= MIRROR_GROWTH;
     }
+
+    #ifdef MIRRORED
+      // Ripples stretch a reflection toward the eye far more than sideways.
+      vec4 spot = worldPlace * vec4(vWorld, 1.0);
+      vec2 lean = (viewMatrix * vec4(slope.x, 0.0, slope.y, 0.0)).xz;
+      vec4 thing = texture2D(worldMap, spot.xy / spot.w + lean * vec2(0.35, 0.8));
+      mirrored = mix(mirrored, asLight(thing.rgb / max(0.001, thing.a)), thing.a * worldShare);
+    #endif
 
     float facing = max(dot(view, normal), 0.0);
     float fresnel = 0.025 + 0.975 * pow(1.0 - facing, 5.0);
@@ -238,6 +273,8 @@ export interface Water {
   update(level: number, time: number): void;
   /** A fire on the bank for the river to mirror, or null. Its glow is for after dark. */
   mirrorFire(at: THREE.Vector3 | null, glow: number): void;
+  /** The world as mirrored (mirror.ts), how a place in the world finds its dot in it, how much of it to show, and the exposure it was drawn at. */
+  mirrorWorld(picture: THREE.Texture | null, place?: THREE.Matrix4, share?: number, exposure?: number): void;
   setQuality(quality: Quality): void;
 }
 
@@ -256,13 +293,17 @@ export function createWater(sky: Sky): Water {
       flowDir: { value: new THREE.Vector2(1, 1).normalize() },
       fireAt: { value: new THREE.Vector3() },
       fireGlow: { value: 0 },
+      worldMap: { value: null },
+      worldPlace: { value: new THREE.Matrix4() },
+      worldShare: { value: 0 },
+      worldExposure: { value: 1 },
     },
   ]);
   const material = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, fog: true, uniforms: { ...own, ...sky.uniforms } });
   material.uniforms.landMap.value = createLandMap();
   material.uniforms.waves.value = createWaveMap();
   // Runs on past the edge of the world into the haze, so the horizon is level.
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF * 6, WORLD_HALF * 6, 1, 1).rotateX(-Math.PI / 2), material);
+  const mesh = leaveOut(new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF * 6, WORLD_HALF * 6, 1, 1).rotateX(-Math.PI / 2), material));
   mesh.renderOrder = 2;
   mesh.name = 'water';
   const water: Water = {
@@ -276,8 +317,15 @@ export function createWater(sky: Sky): Water {
       if (at) material.uniforms.fireAt.value.copy(at);
       material.uniforms.fireGlow.value = at ? glow : 0;
     },
-    setQuality({ mirror }) {
-      material.defines = { MIRROR_STEPS: mirror.steps, MIRROR_GROWTH: mirror.growth.toFixed(3) };
+    mirrorWorld(picture, place, share = 0, exposure = 1) {
+      const { worldMap, worldPlace, worldShare, worldExposure } = material.uniforms;
+      worldMap.value = picture;
+      if (place) worldPlace.value = place;
+      worldShare.value = share;
+      worldExposure.value = exposure;
+    },
+    setQuality({ mirror, mirrored }) {
+      material.defines = { MIRROR_STEPS: mirror.steps, MIRROR_GROWTH: mirror.growth.toFixed(3), ...(mirrored ? { MIRRORED: '' } : {}) };
       material.needsUpdate = true;
     },
   };

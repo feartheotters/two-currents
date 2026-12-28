@@ -8,6 +8,7 @@ import { swap } from '../src/view/shaderEdit';
 import '../src/view/roomLight';
 import '../src/view/skyLight';
 import { groundMaterial } from '../src/view/terrainMesh';
+import { soakWood } from '../src/view/wet';
 import type { Assets } from '../src/view/assets';
 import { blankSurfaces } from './viewHelpers';
 
@@ -35,6 +36,7 @@ describe('changes to the shaders of three.js', () => {
     const leaf = { sway: 0.1, tall: 3 };
     for (const [material, kind] of [
       [groundMaterial(assets), 'standard'],
+      [soakWood(new THREE.MeshStandardMaterial()), 'standard'],
       [animalMaterial(assets), 'standard'],
       [createBodyLook(skin, blank).body, 'physical'],
       [leafMaterial(assets, leaf), 'lambert'],

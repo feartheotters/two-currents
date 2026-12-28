@@ -142,7 +142,7 @@ describe('the ground', () => {
     const bound = new Set(Object.values(shader.uniforms).map((uniform) => uniform.value));
     for (const texture of [earth.map, earth.normalMap, earth.arm, mud.map, mud.normalMap, mud.arm]) expect(bound.has(texture)).toBe(true);
     // Every map that is sent is also read.
-    for (const name of Object.keys(shader.uniforms)) expect(shader.fragmentShader, name).toContain(`texture2D(${name}, `);
+    for (const [name, { value }] of Object.entries(shader.uniforms)) if (value instanceof THREE.Texture) expect(shader.fragmentShader, name).toContain(`texture2D(${name}, `);
     expect([material.map, material.normalMap, material.roughnessMap, material.aoMap]).toEqual([forest.map, forest.normalMap, forest.arm, forest.arm]);
   });
 });

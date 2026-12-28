@@ -508,6 +508,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Surface pictures | packed (`src/assets/gpu`) | originals (`src/assets/tex`) |
 | Light from the sky and ground | one colour above, one below | from every side, following the hour |
 | Sky mirrored on smooth things | | skin, wood, pots |
+| World mirrored in the river | | people, canoes, piers, houses, animals, tall trees |
 | Light in rooms | from the doors, the sun on the floor and the fire | the same |
 | Contact shadows | | 16 looks round each dot, at half size |
 
@@ -542,7 +543,9 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses.
 - `src/view/flora.ts`: puts it all together, with the bushes, the Great Samaúma and the lilies.
 - `src/view/sky.ts`: the colours for each hour (`KEYS`), the clouds, the sun and the haze. `SKY_GLSL` is the sky as a function, so the river mirrors the same sky.
-- `src/view/waterMesh.ts`: the river. It reads a map of the land from above (ground, tree tops, roofs) to know its own depth and what to mirror.
+- `src/view/waterMesh.ts`: the river. It reads a map of the land from above (ground, tree tops, roofs) to know its own depth and what to mirror. Clouds are mirrored from a soft copy of their picture (`CLOUD_BLUR`), or their edges look torn in moving water.
+- `src/view/mirror.ts`: on High, the world drawn once more from under the river at half size, and only when there is river within 55 metres in front of the camera. It costs some 30 to 70 draw calls. To turn it down, lower `mirrored.size` in `QUALITY` or set it to null. Things in or on the water, and small things, are marked with `leaveOut`; mark new ones too. Houses use their plainest version in it.
+- `src/view/wet.ts`: earth and wood near the river's level are dark and shiny. It goes by height alone and follows the flood.
 - `tools/draw_foliage.py`: makes the leaf sheet and the cloud map from the CC0 photographs in CREDITS.md.
 
 To add a kind of tree: add it to `TreeKind` and `TREES`, and map its species in `kindOf` in `flora.ts`. If it is tall, add its crown to `CROWNS` in `waterMesh.ts` so the river mirrors it.
@@ -824,7 +827,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - Which weapons people used here around 1300 is from general knowledge, not checked against a source. The blowgun is the least certain.
 - Up close, fur is painted on. It has no loose hairs at the outline.
 - Trees change to a lighter version, then to a picture, as you walk away. The change can be seen if you look for it.
-- The river mirrors the banks, trees, houses and sky, but not people, animals, canoes or fires. The one exception is a staged scene's camp fire.
+- On Low the river mirrors the banks, trees, houses and sky, but not people, animals, canoes or fires. The one exception is a staged scene's camp fire.
 - In a staged scene, people do not cast firelight shadows on each other, and wet skin and hair look dry.
 - Hammock cords can cross the view for a moment indoors.
 - Thatch, pots and tools follow the general forms of Amazonian building and craft. The pottery patterns are invented for the game, not copied from a people or a museum piece.
