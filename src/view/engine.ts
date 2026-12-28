@@ -49,6 +49,8 @@ export interface View {
   /** The next frame is a straight cut to somewhere else: eyes do not take time to adjust. */
   cut(): void;
   resize(): void;
+  /** Draws this share of the dots along each side that the setting asks for. Above 1 is only for measuring. */
+  setSharpness(share: number): void;
 }
 
 function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
@@ -90,6 +92,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const shots = new Shots(scene);
 
   let jump = false;
+  let sharpness = 1;
   let fire: { spot: THREE.Vector3; power: number } | null = null;
   const view: View = {
     renderer,
@@ -139,9 +142,14 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       jump = true;
     },
     resize() {
-      renderer.setPixelRatio(dotsPerPixel(quality, { width: window.innerWidth, height: window.innerHeight, ratio: window.devicePixelRatio }));
+      renderer.setPixelRatio(sharpness * dotsPerPixel(quality, { width: window.innerWidth, height: window.innerHeight, ratio: window.devicePixelRatio }));
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       rig.resize(window.innerWidth / window.innerHeight);
+    },
+    setSharpness(share) {
+      if (share === sharpness) return;
+      sharpness = share;
+      view.resize();
     },
   };
   view.setQuality(quality.level);

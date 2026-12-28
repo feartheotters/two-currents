@@ -270,8 +270,10 @@ function PerfTab() {
       <div className="flex flex-wrap gap-1.5">
         <button onClick={() => actions.togglePerf()} aria-pressed={perfOn} className={GHOST}>{UI.perfOverlay}: {perfOn ? UI.on : UI.off}</button>
         <button onClick={() => actions.runCapture()} className={BUTTON}>{UI.runCapture}</button>
+        <button onClick={() => actions.runLoadTest()} className={BUTTON}>{UI.runLoadTest}</button>
       </div>
       <p className="mt-2 font-ui text-xs text-parchment-dark/80">{UI.captureHelp}</p>
+      <p className="mt-2 font-ui text-xs text-parchment-dark/80">{UI.loadTestHelp}</p>
       {captureText && <p className={`${LABEL} mt-3`}>{UI.lastCapture}</p>}
       {captureText && <CopyBox text={captureText} />}
     </>

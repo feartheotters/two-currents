@@ -46,7 +46,10 @@ import { TravelMark } from '../view/travelMark';
 import { gpuName } from '../view/gpu';
 import { SlowWatch, type Device, type GraphicsChoice } from '../view/quality';
 import { SoundScape } from './audio';
-import { Capture, CAPTURE_HOUR, CAPTURE_SEED, CAPTURE_START, type CaptureResult } from './capture';
+import { Capture, CAPTURE_HOUR, CAPTURE_SEED, CAPTURE_START, type Autopilot, type CaptureResult } from './capture';
+import { GpuTimer } from './gpuTimer';
+import { LoadTest, type LoadTestResult } from './loadTest';
+import { SharpnessControl } from './sharpness';
 import { Cinema, MENU_SHOT_SECONDS, MENU_TOUR } from './cinema';
 import { keepChoice, markSlow, readChoice, resolveLevel } from './graphics';
 import { Input } from './input';
@@ -84,8 +87,10 @@ const talkCamera = new TalkCamera();
 const stage = new Stage();
 const perf = new PerfWindow();
 const slowWatch = new SlowWatch();
+const sharpness = new SharpnessControl();
 let perfHud: PerfHud | null = null;
-let capture: { run: Capture; before: GameState; resolve: (result: CaptureResult) => void } | null = null;
+/** A measurement under way: what plays, the world to go back to, and what to do with the figures. */
+let capture: { run: Autopilot; before: GameState; finish: (live: Game) => void } | null = null;
 let lastCapture: CaptureResult | null = null;
 
 export function getGame(): Game | null {
@@ -278,6 +283,8 @@ export interface PerfHandle {
   reset(): void;
   /** Plays the scripted route and resolves with its figures. */
   capture(): Promise<CaptureResult>;
+  /** Finds how many more dots this device could draw at 60 frames a second. */
+  loadTest(): Promise<LoadTestResult>;
   readonly lastCapture: CaptureResult | null;
 }
 
@@ -285,6 +292,7 @@ export const perfHandle: PerfHandle = {
   snapshot: () => perf.snapshot(),
   reset: () => perf.reset(),
   capture: startCapture,
+  loadTest: startLoadTest,
   get lastCapture() {
     return lastCapture;
   },
@@ -297,7 +305,8 @@ export function setPerfHud(on: boolean): void {
   useUi.setState({ perfOn: on });
 }
 
-function startCapture(): Promise<CaptureResult> {
+/** Plays `run` in a throwaway world, then puts the player's own back and shows the figures. */
+function measure<R>(run: Autopilot, start: { x: number; z: number }, report: (live: Game) => R): Promise<R> {
   const live = state();
   const before = live && stage.offstage(live);
   if (!game || !before || capture) return Promise.reject(new Error('A capture is already running, or the game is not ready.'));
@@ -305,23 +314,43 @@ function startCapture(): Promise<CaptureResult> {
   const fresh = startGame(createInitialState(CAPTURE_SEED), 'kaue', CAPTURE_SEED);
   adoptWorld(fresh);
   actions.devSetHour(CAPTURE_HOUR);
-  teleport(fresh, 'kaue', CAPTURE_START);
+  teleport(fresh, 'kaue', start);
   perf.reset();
+  sharpness.reset();
   return new Promise((resolve) => {
-    capture = { run: new Capture(), before, resolve };
+    capture = {
+      run,
+      before,
+      finish(done) {
+        const result = report(done);
+        const text = JSON.stringify(result, null, 1);
+        useUi.setState({ captureText: text, panel: 'dev' });
+        console.info(`[perf capture] ${JSON.stringify(result)}`);
+        resolve(result);
+      },
+    };
   });
+}
+
+function startCapture(): Promise<CaptureResult> {
+  const run = new Capture();
+  return measure(run, CAPTURE_START, ({ view }) => (lastCapture = run.result(describeDevice(view.renderer.getContext()), heapMb(), view.quality, view.characters.isFullDetail)));
+}
+
+function startLoadTest(): Promise<LoadTestResult> {
+  const run = new LoadTest();
+  return measure(run, run.start, ({ view }) => run.result(describeDevice(view.renderer.getContext()), view.quality));
 }
 
 /** Puts the player's own world back and reports. */
 function finishCapture(live: Game): void {
   if (!capture) return;
-  const { run, before, resolve } = capture;
+  const { before, finish } = capture;
   capture = null;
-  lastCapture = run.result(describeDevice(live.view.renderer.getContext()), heapMb(), live.view.quality, live.view.characters.isFullDetail);
+  sharpness.reset();
+  perf.reset();
   adoptWorld(before);
-  useUi.setState({ captureText: JSON.stringify(lastCapture, null, 1), panel: 'dev' });
-  console.info(`[perf capture] ${JSON.stringify(lastCapture)}`);
-  resolve(lastCapture);
+  finish(live);
 }
 
 /* ----------------------------- Graphics ---------------------------- */
@@ -336,6 +365,7 @@ function applyGraphics(choice: GraphicsChoice): void {
   const level = resolveLevel(storage, choice, thisDevice(gpuName(view.renderer.getContext())));
   if (level !== view.quality) view.setQuality(level);
   slowWatch.reset();
+  sharpness.reset();
   perf.reset();
   useUi.setState({ graphics: { choice, level } });
 }
@@ -603,6 +633,10 @@ export const actions = {
     useUi.setState({ panel: null, captureText: null });
     void startCapture();
   },
+  runLoadTest(): void {
+    useUi.setState({ panel: null, captureText: null });
+    void startLoadTest();
+  },
   devPlaySound(id: VoiceId): void {
     sound.sample(id);
   },
@@ -783,6 +817,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
   });
   window.addEventListener('pointerdown', (event) => useUi.setState({ touch: event.pointerType === 'touch' }), { passive: true });
 
+  const gpuTimer = new GpuTimer(view.renderer.getContext());
   const carry = { time: 0 };
   const timers = { hud: 0, focus: 0, save: 0 };
   let last = performance.now();
@@ -823,16 +858,22 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const current = live.world.state;
     placeCamera(live, current, frameDt, now / 1000);
     mark.update(runner ? null : live.world.travel, current.world.waterLevel, now / 1000);
+    // Set just before drawing: changing the size empties the canvas.
+    const share = capture?.run.sharpness ?? sharpness.share;
+    view.setSharpness(share);
+    gpuTimer.begin();
     view.render(current, frameDt, now / 1000);
+    gpuTimer.end();
     const speaking = (focus?.agent?.speech?.until ?? 0) > current.clock.seconds;
     const ui = useUi.getState();
     const marker = focus && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null;
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
     sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls, rain: isRaining(current) });
 
-    const sample = { at: now, frameMs, cpuMs: performance.now() - workStart, calls: view.renderer.info.render.calls, tris: view.renderer.info.render.triangles, actors: Object.keys(current.agents).length, drawn: view.characters.visibleCount };
+    const sample = { at: now, frameMs, cpuMs: performance.now() - workStart, gpuMs: gpuTimer.take(), sharpness: share, calls: view.renderer.info.render.calls, tris: view.renderer.info.render.triangles, actors: Object.keys(current.agents).length, drawn: view.characters.visibleCount };
     perf.record(sample);
     capture?.run.record(sample);
+    if (capture?.run.sharpness === undefined) sharpness.next(sample);
     // In real time, or a computer that draws one frame a second would wait minutes for help. A hidden tab is one long gap.
     watchGraphics(live, Math.min(frameMs / 1000, 1));
     perfHud?.update(perf, now, capture ? `capture: ${capture.run.segmentAt(now)?.name ?? 'finishing'}` : '');
