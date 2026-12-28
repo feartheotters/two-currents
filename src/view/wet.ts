@@ -1,0 +1,33 @@
+/* ================================================================== */
+/*  Wet banks and wet posts. What stands near the river's level is     */
+/*  darker and shines, as earth and wood do when water has just been   */
+/*  there. It is worked out from height alone, so it follows the flood */
+/*  up and down, and costs no texture read.                            */
+/* ================================================================== */
+
+import * as THREE from 'three';
+import { swap } from './shaderEdit';
+
+/** The river's height, shared by everything that can be wet. */
+export const wetLevel = { value: -100 };
+
+/** Goes after `roughnessFactor` and `diffuseColor` are known. `reach` is how many metres up the water soaks, `grain` a rough edge for it. */
+export const soak = (reach: number, grain: string): string => /* glsl */ `
+  float overWater = ( ( vec4( - vViewPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).y - wetLevel;
+  float wet = 1.0 - smoothstep(0.02, ${reach.toFixed(2)}, overWater + ${grain});
+  diffuseColor.rgb *= 1.0 - 0.5 * wet;
+  roughnessFactor = mix(roughnessFactor, 0.32, wet * 0.8);
+`;
+
+/** Makes the wood of posts, ladders and hulls dark where the river wets it. */
+export function soakWood(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.wetLevel = wetLevel;
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      ['#include <common>', '#include <common>\nuniform float wetLevel;'],
+      ['#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${soak(0.34, '(diffuseColor.g - 0.3) * 0.25')}`],
+    );
+  };
+  return material;
+}

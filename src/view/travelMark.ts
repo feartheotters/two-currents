@@ -4,6 +4,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { leaveOut } from './leaveOut';
 import { standingHeight } from '../sim/state';
 
 const RADIUS = 0.42;
@@ -23,7 +24,7 @@ export class TravelMark {
     this.mesh.renderOrder = 4;
     this.mesh.visible = false;
     this.mesh.name = 'travel mark';
-    scene.add(this.mesh);
+    scene.add(leaveOut(this.mesh));
   }
 
   /** Puts the ring where the player is going, or takes it away with null. */

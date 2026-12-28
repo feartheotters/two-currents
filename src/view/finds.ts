@@ -4,6 +4,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { leaveOut } from './leaveOut';
 import { findObject, getLayout } from '../sim/layout';
 import { standingHeight } from '../sim/state';
 import { isTaken } from '../sim/stats';
@@ -188,7 +189,7 @@ export function createFinds(scene: THREE.Scene, materials: Materials, pieces: Pi
     }
   });
   const everything = fixed.build(materials, (stuff) => stuff === 'timber');
-  scene.add(everything);
+  scene.add(leaveOut(everything));
   pieces.register(everything);
   for (const object of getLayout().objects) {
     const kit = KITS[object.type]?.();

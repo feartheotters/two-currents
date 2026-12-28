@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { leaveOut } from './leaveOut';
 import { stretchOf } from '../sim/climb';
 import type { Assets } from './assets';
 import { impostorMaterial, photograph } from './impostors';
@@ -92,7 +93,8 @@ export class Forest {
           mesh.receiveShadow = true;
           mesh.count = 0;
           mesh.visible = false;
-          scene.add(mesh);
+          // Shrubs are lost in the ripples.
+          scene.add(spec.tall < 5 ? leaveOut(mesh) : mesh);
           return mesh;
         }),
       });

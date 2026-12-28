@@ -8,6 +8,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { leaveOut } from './leaveOut';
 import { findObject } from '../sim/layout';
 import { playerAgent } from '../sim/state';
 import { waterOf } from '../sim/useObjects';
@@ -287,7 +288,7 @@ export function createFish(scene: THREE.Scene, sky: Sky, ripples: Ripples, splas
     mesh.frustumCulled = false;
     mesh.renderOrder = 3; // after the water, so they show through it
     mesh.name = `fish_${kind}`;
-    scene.add(mesh);
+    scene.add(leaveOut(mesh));
     return { kind, mesh, swim, all };
   });
 

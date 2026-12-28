@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { surfaceMaterial, type Assets, type PlainName } from './assets';
+import { soakWood } from './wet';
 
 export type Stuff =
   | 'thatch'
@@ -47,7 +48,7 @@ export function createMaterials(assets: Assets): Materials {
     fringe: simple('fringe', { alphaMap: assets.fringeAlpha, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, color: new THREE.Color(1.3, 1.22, 1.1) }),
     cane: surfaceMaterial(surfaces.cane, { ...TWO_SIDED, color: new THREE.Color(1.6, 1.4, 1.18) }),
     mat: surfaceMaterial(surfaces.mat, { ...TWO_SIDED, color: new THREE.Color(1.35, 1.25, 1.12) }),
-    timber: surfaceMaterial(surfaces.timber, { vertexColors: true, color: new THREE.Color(2.5, 2.25, 2.0) }),
+    timber: soakWood(surfaceMaterial(surfaces.timber, { vertexColors: true, color: new THREE.Color(2.5, 2.25, 2.0) })),
     // The bark scan is very dark; lift it so logs read in shade.
     bark: surfaceMaterial(surfaces.bark, { vertexColors: true, color: new THREE.Color(3.6, 3.3, 3.0) }),
     weave: simple('weave', { side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.5, 1.32) }),
