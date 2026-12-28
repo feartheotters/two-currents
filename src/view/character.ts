@@ -528,7 +528,7 @@ class Animator {
     const next = this.action(key);
     if (!next) return;
     const pace = ANIMATIONS[key].pace;
-    next.timeScale = pace ? THREE.MathUtils.clamp(speed / pace, 0.55, 1.45) : 1;
+    next.timeScale = pace ? THREE.MathUtils.clamp(Math.abs(speed) / pace, 0.55, 1.45) * (speed < 0 ? -1 : 1) : 1;
     if (key === this.current) return;
     const fade = ANIMATIONS[key].fade ?? DEFAULT_FADE;
     const previous = this.current ? this.actions.get(this.current) : null;

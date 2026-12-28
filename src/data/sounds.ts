@@ -6,7 +6,7 @@
 export type VoiceId =
   | 'howl_deep' | 'howl_high' | 'macaw_1' | 'macaw_2' | 'macaw_chat' | 'boto_blow' | 'boto_dive' | 'otter_call' | 'otter_snort' | 'caiman_hiss' | 'caiman_bellow' | 'jaguar_saw' | 'jaguar_growl'
   | 'piha' | 'tinamou' | 'toucan' | 'wren' | 'oropendola' | 'antbird' | 'potoo' | 'nightjar' | 'siren_cicada' | 'frog_trill'
-  | 'swing' | 'blow_land' | 'body_fall' | 'bow_loose' | 'dart_puff' | 'shaft_stick' | 'grunt'
+  | 'swing' | 'blow_land' | 'body_fall' | 'bow_loose' | 'dart_puff' | 'shaft_stick' | 'grunt' | 'gasp' | 'laugh_low' | 'laugh_high'
   | 'step_earth' | 'step_leaf' | 'step_wood' | 'step_wade' | 'paddle'
   | 'leaves' | 'river' | 'cicadas' | 'crickets' | 'frogs' | 'fire';
 
@@ -50,6 +50,9 @@ export const SOUNDS: Record<VoiceId, VoiceInfo> = {
   dart_puff: { label: 'Blowgun', level: 0.36, carry: 7 },
   shaft_stick: { label: 'An arrow sticking', level: 0.42, carry: 12 },
   grunt: { label: 'Someone hurt', level: 0.4, carry: 12 },
+  gasp: { label: 'Someone startled', level: 0.26, carry: 7 },
+  laugh_low: { label: 'A man laughing', level: 0.34, carry: 11 },
+  laugh_high: { label: 'A woman laughing', level: 0.34, carry: 11 },
   step_earth: { label: 'Step on earth', level: 0.3, carry: 6 },
   step_leaf: { label: 'Step on leaves', level: 0.3, carry: 6 },
   step_wood: { label: 'Step on boards', level: 0.34, carry: 6 },
