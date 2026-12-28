@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { bytesOf, withRetry } from '../src/view/assets';
+import { bytesOf, withRetry } from '../src/view/bytes';
 
 describe('loading files', () => {
   it('tries again after a lost request, and gives up after three', async () => {

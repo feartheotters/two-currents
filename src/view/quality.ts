@@ -20,6 +20,8 @@ export interface Quality {
   shadow: { size: number; range: number };
   /** How sharp textures stay when seen at a slant. */
   anisotropy: number;
+  /** Loads pictures that stay packed in graphics memory, slightly less exact (packed.ts). Chosen once, when the game opens. */
+  packed: boolean;
   /** How far away full trees, and lighter trees, give way to the next version. Multiplies `TREES`. */
   trees: { near: number; middle: number };
   /** Lighter trees throw shadows, and the shadows of leaves move with the wind. */
@@ -47,6 +49,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     dots: { min: 0, max: 1.5, most: Infinity },
     shadow: { size: 1024, range: 46 },
     anisotropy: 2,
+    packed: true,
     trees: { near: 1, middle: 1 },
     leafShadows: false,
     undergrowth: { reach: 30, density: 1 },
@@ -62,6 +65,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     dots: { min: 1.5, max: 2, most: 9e6 },
     shadow: { size: 4096, range: 80 },
     anisotropy: 16,
+    packed: false,
     trees: { near: 2, middle: 1.8 },
     leafShadows: true,
     undergrowth: { reach: 60, density: 2 },

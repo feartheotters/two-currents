@@ -318,14 +318,26 @@ About a quarter fewer triangles, because far trees are now pictures. Frame times
 
 The old fps figure could never read below 10, because it was worked out from a clamped time step. Earlier notes that quoted 10 to 65 fps in software rendering were wrong. The counter now uses the real gap between frames.
 
+## Texture memory on Low
+
+Added up on 28 December 2026 from what the game gives the graphics chip in the test browser, with every smaller copy, not read from a device. Shadow maps and the canvas are not counted.
+
+| | Memory |
+|---|---|
+| Before, everything unpacked | about 304 MB |
+| Packed, with the formats an iPhone uses | about 115 MB |
+| Packed, with the formats a PC uses | about 140 MB |
+
+The plan's limit for phones is 120 MB. High is unchanged at about 304 MB. A first visit on Low downloads about 13.6 MB, against 10.5 MB on High.
+
 ## Build size
 
-Measured 27 December 2026 with `npm run check`. 1 MB is 1,000,000 bytes.
+Measured 28 December 2026 with `npm run check`. 1 MB is 1,000,000 bytes.
 
 | Build | Limit | Measured | Headroom | Over the limit |
 |---|---|---|---|---|
-| Web build, shipped | 25 MB | 11.16 MB in 72 files | 13.84 MB | Fails. `npm run check` exits with an error |
-| Single file, not shipped | 15 MB | 14.47 MB | 0.53 MB | Warns only. `npm run check` still passes |
+| Web build, shipped | 25 MB | 20.22 MB in 126 files | 4.78 MB | Fails. `npm run check` exits with an error |
+| Single file, not shipped | 15 MB | 14.96 MB | 0.04 MB | Warns only. `npm run check` still passes |
 
 - The web build hard-fails. The single file does not.
 - Any one file in the web build over 25 MiB fails too. That is Cloudflare's own limit. The biggest today is 1.71 MB.
