@@ -81,8 +81,15 @@ function measure(state: GameState, charId: CharId, goal: Goal): [number, number]
   return [state.world.waterLevel < goal.waterBelow ? 1 : 0, 1];
 }
 
+/** With two players, whoever of them is further along counts. */
+function best(state: GameState, charId: CharId, goal: Goal): [number, number] {
+  const mine = measure(state, charId, goal);
+  const theirs = state.other ? measure(state, partnerOf(charId), goal) : mine;
+  return theirs[0] > mine[0] ? theirs : mine;
+}
+
 export function goalMet(state: GameState, charId: CharId, goal: Goal): boolean {
-  const [have, want] = measure(state, charId, goal);
+  const [have, want] = best(state, charId, goal);
   return have >= want;
 }
 
@@ -90,7 +97,7 @@ export function goalMet(state: GameState, charId: CharId, goal: Goal): boolean {
 function progressOf(state: GameState, charId: CharId, step: Step): string {
   return step.goals
     .map((goal) => {
-      const [have, want] = measure(state, charId, goal);
+      const [have, want] = best(state, charId, goal);
       if ('carry' in goal) return `${goal.label ?? findItem(goal.carry[0])?.name ?? ''} ${have}/${want}`.trim();
       return 'flag' in goal || 'gave' in goal ? `${have}/${want}` : '';
     })
@@ -145,7 +152,8 @@ const FINISH: Record<string, (state: GameState, charId: CharId) => void> = {
     const fire = findObject('island_fire');
     const spot = fire && nearestPassable(fire.standX + 1.6, fire.standZ + 0.8, state.world.waterLevel, 'foot', 10);
     state.flags['story.apart'] = 0;
-    if (spot) place(state, state.agents[partnerOf(charId)], spot);
+    const late = state.other && !onIsland(state.agents[charId]) ? charId : partnerOf(charId);
+    if (spot && !(state.other && onIsland(state.agents[late]))) place(state, state.agents[late], spot);
     state.world.trailResonance = Math.max(state.world.trailResonance, RULES.resonanceGoal);
   },
   roof: (state) => {
@@ -173,7 +181,8 @@ export function beginStory(state: GameState): boolean {
   state.story = { path, chapter: first.id, step: -1, since: state.clock.hours, began: state.clock.hours };
   state.phase = 'playing';
   for (const id of CHAR_IDS) state.flags[flagKey(id, `path_${path.slice(-1)}`)] = 1;
-  if (path === 'ending_c') {
+  // Two players are where they are. Only a lover nobody plays has to be called.
+  if (path === 'ending_c' && !(state.other && state.agents[state.other.charId].kind === 'player')) {
     // They missed each other. The other one is back across the water, and has to be called.
     state.flags['story.apart'] = 1;
     place(state, state.agents[partnerOf(charId)], SETTLEMENT_SPAWN[partnerOf(charId)]);

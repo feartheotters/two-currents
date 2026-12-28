@@ -50,6 +50,7 @@ import { Capture, CAPTURE_HOUR, CAPTURE_SEED, CAPTURE_START, type Autopilot, typ
 import { GpuTimer } from './gpuTimer';
 import { LoadTest, type LoadTestResult } from './loadTest';
 import { SharpnessControl } from './sharpness';
+import { Coop } from './coop';
 import { Cinema, MENU_SHOT_SECONDS, MENU_TOUR } from './cinema';
 import { keepChoice, markSlow, readChoice, resolveLevel } from './graphics';
 import { Input } from './input';
@@ -83,6 +84,9 @@ const sceneQueue: Array<{ id: string; replay: boolean }> = [];
 const storage = browserStorage();
 const sound = new SoundScape();
 let cinema: Cinema | null = null;
+let coop: Coop | null = null;
+/** What the player picked in the scene that is on. A host works the scene out again from these. */
+let picked: string[] = [];
 const talkCamera = new TalkCamera();
 const stage = new Stage();
 const perf = new PerfWindow();
@@ -154,6 +158,11 @@ function finishScene(current: GameState, finished: SceneRunner): void {
     stage.strike(current);
     clearStage(game);
   }
+  if (coop?.together) {
+    coop.guest?.freeze(false);
+    if (!finished.replay) coop.guest?.sceneSeen(finished.sceneId, picked);
+    if (sceneQueue.length === 0) coop.watching(false);
+  }
   if (!finished.replay) unlockScene(current, finished.sceneId);
   if (!finished.replay && finished.sceneId.startsWith('opening_') && current.playerChar && !hasMap(current, current.playerChar)) pushToast(narrate('hint_map'), 10);
   runner = null;
@@ -175,6 +184,7 @@ function syncScene(): void {
   const current = state();
   if (!current || !runner) return;
   if (runner.finished) return finishScene(current, runner);
+  if (runner.stage) coop?.guest?.freeze(true);
   if (game) buildStage(current, game, runner);
   if (runner.camera && runner.camera !== cinema?.current) cinema?.cut(runner.camera);
   beatClock = 0;
@@ -188,6 +198,8 @@ function startNextScene(): void {
   const definition = getScene(next.id);
   if (!definition) return;
   runner = beginScene(definition, current, current.playerChar, { replay: next.replay });
+  picked = [];
+  if (coop?.together) coop.watching(true);
   useUi.setState({ wheel: null, panel: null });
   sound.cue('chime');
   syncScene();
@@ -207,6 +219,8 @@ function handleEvents(events: WorldEvent[]): void {
   const current = state();
   if (!current) return;
   for (const event of events) {
+    // In a game for two, some things are only for the other one to know.
+    if (event.for && event.for !== current.playerChar) continue;
     if ((event.type === 'scene' || event.type === 'ending') && event.sceneId) playScene(event.sceneId);
     // What the story asks next is already on the screen, under the clock. Only its last word needs saying.
     else if (event.type === 'story' && event.targetId !== AFTER) continue;
@@ -237,10 +251,10 @@ function wonder(id: string): void {
 }
 
 /** Makes `next` the live world. Events reach the UI over its transport, as a remote client's would. */
-function adoptWorld(next: GameState): void {
+function adoptWorld(next: GameState, world: World = createWorld(next)): void {
   if (!game) return;
   game.world.transport.close();
-  game.world = createWorld(next);
+  game.world = world;
   game.world.transport.onMessage((msg) => {
     if (msg.kind === 'events') handleEvents(msg.events);
   });
@@ -257,7 +271,7 @@ function adoptWorld(next: GameState): void {
   talkCamera.stop();
   menuShot = -1;
   // A game saved at its ending is taken up again from there.
-  if (next.phase === 'ended') beginStory(next);
+  if (next.phase === 'ended' && !coop?.order({ do: 'goOn' })) beginStory(next);
   const player = playerAgent(next);
   if (player) game.input.yaw = player.body.yaw;
   useUi.setState({ phase: next.phase, playerChar: next.playerChar, heat: next.config.content.heat, scene: null, wheel: null, panel: null, focus: null, ending: null });
@@ -270,6 +284,8 @@ function saveNow(announce: boolean): void {
   const current = state();
   // A performance capture plays in a throwaway world. It must never reach the player's save.
   if (!current || current.phase === 'menu' || capture) return;
+  // A room has a save of its own, so the one-player journey stays as it was.
+  if (current.other) return coop?.save(stage.offstage(current));
   const saved = saveGame(storage, stage.offstage(current));
   useUi.setState({ hasSave: saved || useUi.getState().hasSave });
   if (announce && saved) pushToast(narrate('toast_saved'));
@@ -309,7 +325,7 @@ export function setPerfHud(on: boolean): void {
 function measure<R>(run: Autopilot, start: { x: number; z: number }, report: (live: Game) => R): Promise<R> {
   const live = state();
   const before = live && stage.offstage(live);
-  if (!game || !before || capture) return Promise.reject(new Error('A capture is already running, or the game is not ready.'));
+  if (!game || !before || capture || before.other) return Promise.reject(new Error('A capture is already running, or the game is not ready.'));
   setPerfHud(true);
   const fresh = startGame(createInitialState(CAPTURE_SEED), 'kaue', CAPTURE_SEED);
   adoptWorld(fresh);
@@ -452,6 +468,31 @@ export const actions = {
     playScene(`opening_${charId}`);
     window.setTimeout(() => pushToast(narrate('hint_move'), 9), 600);
   },
+  /** Opens a room and waits there for the other player. */
+  openRoom(charId: CharId): void {
+    sound.start();
+    void coop?.open(charId);
+  },
+  joinRoom(code: string): void {
+    sound.start();
+    void coop?.join(code);
+  },
+  /** Stops waiting for a room, or for someone to come. */
+  leaveRoom(): void {
+    coop?.leave();
+  },
+  /** Looks for the lost host once more. */
+  findHost(): void {
+    coop?.retry();
+  },
+  /** Stops looking. The world goes on in this game. */
+  carryOn(): void {
+    void coop?.carryOn(true);
+  },
+  /** Lets time pass while the other player rests. */
+  letTimePass(): void {
+    game?.input.agree();
+  },
   continueGame(): void {
     const loaded = loadGame(storage);
     if (!loaded) return pushToast(narrate('toast_no_save'));
@@ -466,6 +507,7 @@ export const actions = {
     const current = state();
     if (!current) return;
     saveNow(false);
+    coop?.leave();
     const fresh = createInitialState(randomSeed());
     fresh.config = structuredClone(current.config);
     fresh.gallery = [...current.gallery];
@@ -474,8 +516,9 @@ export const actions = {
   /** Closes the ending card. After one of the three endings, the story goes on from it. */
   keepWalking(): void {
     const current = state();
-    if (current && beginStory(current)) saveNow(false);
-    useUi.setState({ ending: null, phase: current?.phase ?? 'playing' });
+    const asked = coop?.order({ do: 'goOn' }) ?? false;
+    if (!asked && current && beginStory(current)) saveNow(false);
+    useUi.setState({ ending: null, phase: asked ? 'playing' : current?.phase ?? 'playing' });
     bumpRevision();
   },
   setHeat(heat: Heat): void {
@@ -585,6 +628,7 @@ export const actions = {
     const current = state();
     if (!current || !runner) return;
     sound.cue('ui');
+    picked.push(choiceId);
     runner = chooseOption(runner, current, choiceId);
     syncScene();
   },
@@ -602,6 +646,7 @@ export const actions = {
     const current = state();
     if (!current) return;
     setPin(current.map, at);
+    coop?.order({ do: 'pin', at });
     pushToast(narrate(at ? 'toast_pin_set' : 'toast_pin_cleared'), 2);
     bumpRevision();
   },
@@ -610,12 +655,14 @@ export const actions = {
     if (!current?.playerChar) return;
     if (garmentId) setLayer(current, current.playerChar, layer, garmentId);
     else clearLayer(current, current.playerChar, layer);
+    coop?.order({ do: 'wear', layer, garment: garmentId });
     bumpRevision();
   },
   setUndressed(undressed: boolean): void {
     const current = state();
     if (!current?.playerChar) return;
     setUndressed(current, current.playerChar, undressed);
+    coop?.order({ do: 'undress', on: undressed });
     bumpRevision();
   },
   /** Tries proportions on everyone with this body. Null restores data/bodies.ts. */
@@ -739,6 +786,7 @@ function updateFocus(current: GameState, live: Game): void {
 /* ------------------------------- Loop ------------------------------ */
 
 function stepSimulation(live: Game, frameDt: number, carry: { time: number }): void {
+  if (coop?.together) return stepTogether(live, frameDt, carry);
   const cinematic = runner !== null;
   if (live.world.state.clock.speed > 1 && !cinematic) {
     const steps = Math.round((CLOCK.restSpeed * frameDt) / FAST_STEP);
@@ -750,6 +798,25 @@ function stepSimulation(live: Game, frameDt: number, carry: { time: number }): v
     stepWorld(live.world, STEP, { cinematic, staged: stage.cast });
     carry.time -= STEP;
   }
+}
+
+/**
+ * The same for two. A guest's world is stepped somewhere else. A host's goes on while one of them watches a scene,
+ * unless the scene has borrowed the lovers themselves: then it stands still for both.
+ */
+function stepTogether(live: Game, frameDt: number, carry: { time: number }): void {
+  const { state: current } = live.world;
+  if (!coop?.host || stage.set) return;
+  const step = (dt: number): void => {
+    stepWorld(live.world, dt, { cinematic: current.phase === 'ended' });
+    coop?.host?.stepped(dt * 1000);
+  };
+  if (current.clock.speed > 1) {
+    const steps = Math.round((CLOCK.restSpeed * frameDt) / FAST_STEP);
+    for (let i = 0; i < steps && current.clock.speed > 1 && sceneQueue.length === 0; i += 1) step(FAST_STEP);
+    return;
+  }
+  for (carry.time += frameDt; carry.time >= STEP; carry.time -= STEP) step(STEP);
 }
 
 function placeCamera(live: Game, current: GameState, frameDt: number, seconds: number): void {
@@ -786,7 +853,7 @@ function onKey(event: KeyboardEvent): void {
   else if (event.code === 'KeyJ') actions.openPanel('journal');
   else if (event.code === 'KeyI') actions.openPanel('pack');
   else if (event.code === 'KeyM' && useUi.getState().hud?.hasMap) actions.openPanel('map');
-  else if (event.code === 'Backquote') actions.openPanel('dev');
+  else if (event.code === 'Backquote' && !coop?.together) actions.openPanel('dev');
 }
 
 export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
@@ -798,6 +865,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
   const overlay = new WorldOverlay();
   const mark = new TravelMark(view.scene);
   useUi.setState({ graphics: { choice: readChoice(storage), level: view.quality } });
+  coop = new Coop(storage, { adopt: (world) => adoptWorld(world.state, world), current: () => stage.offstage(live.world.state), onEvents: handleEvents, playOpening: (charId) => void playScene(`opening_${charId}`) });
   adoptWorld(live.world.state);
 
   input.onInteractKey = () => actions.interact();
@@ -823,6 +891,11 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
   const timers = { hud: 0, focus: 0, save: 0 };
   let last = performance.now();
   const frame = (now: number): void => {
+    advance(now, true);
+    requestAnimationFrame(frame);
+  };
+  /** One frame. `seen` is false when the page is hidden: then the world goes on, for the other player, and nothing is drawn. */
+  const advance = (now: number, seen: boolean): void => {
     const workStart = performance.now();
     const frameMs = now - last;
     const frameDt = Math.min(MAX_FRAME, frameMs / 1000);
@@ -841,11 +914,18 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
       input.pitch = intent.look.pitch;
       sceneQueue.length = 0;
     }
-    if (playing && !runner) {
-      noteAnimals(live.world.state, view.fauna.sightings(live.world.state));
+    coop?.before(workStart);
+    if (playing && !runner && !coop?.away) {
+      const seenNow = view.fauna.sightings(live.world.state);
+      if (coop?.host) coop.noteAnimals(seenNow, workStart);
+      else noteAnimals(live.world.state, seenNow);
       submitIntent(live.world, { ...intent, attend: attended() });
     }
     stepSimulation(live, frameDt, carry);
+    if (coop?.guest) {
+      if (playing && !runner) coop.noteAnimals(view.fauna.sightings(live.world.state), workStart);
+      coop.mirror(runner ? null : { ...intent, attend: attended() }, frameDt, workStart);
+    }
     if (!runner && sceneQueue.length > 0) startNextScene();
     // A beat with nothing to read moves on by itself once the camera settles.
     if (runner && !runner.current?.proseId && !isChoiceBeat(runner)) {
@@ -856,14 +936,24 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
       }
     }
 
+    if (coop?.active) coop.host?.after(workStart, workStart - carry.time * 1000, stage.set !== null);
+
     const current = live.world.state;
+    timers.save += frameDt;
+    if (timers.save > AUTOSAVE_SECONDS && current.phase === 'playing' && !runner) {
+      timers.save = 0;
+      saveNow(false);
+    }
+    if (!seen) return;
+    // Both players see the river and its animals at the same moment.
+    const worldTime = (coop?.guest?.hostTime(now) ?? now) / 1000;
     placeCamera(live, current, frameDt, now / 1000);
     mark.update(runner ? null : live.world.travel, current.world.waterLevel, now / 1000);
     // Set just before drawing: changing the size empties the canvas.
     const share = capture?.run.sharpness ?? sharpness.share;
     view.setSharpness(share);
     gpuTimer.begin();
-    view.render(current, frameDt, now / 1000);
+    view.render(current, frameDt, worldTime);
     gpuTimer.end();
     const speaking = (focus?.agent?.speech?.until ?? 0) > current.clock.seconds;
     const ui = useUi.getState();
@@ -881,7 +971,6 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
 
     timers.hud += frameDt;
     timers.focus += frameDt;
-    timers.save += frameDt;
     if (timers.focus > 0.1) {
       timers.focus = 0;
       updateFocus(current, live);
@@ -890,15 +979,13 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
       timers.hud = 0;
       if (ui.phase !== current.phase) useUi.setState({ phase: current.phase });
       useUi.setState({ hud: hudSnapshot(current, live) });
+      coop?.report(current);
     }
-    if (timers.save > AUTOSAVE_SECONDS && current.phase === 'playing' && !runner) {
-      timers.save = 0;
-      saveNow(false);
-    }
-    requestAnimationFrame(frame);
   };
+  coop.onHiddenTick = () => advance(performance.now(), false);
   requestAnimationFrame(frame);
   if (new URLSearchParams(window.location.search).get('perf') === '1') setPerfHud(true);
+  coop.resume();
   useUi.setState({ ready: true, hasSave: storage.getItem(LATEST_KEY) !== null });
   return live;
 }

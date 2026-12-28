@@ -199,6 +199,8 @@ export function affordancesFor(state: GameState, actor: AgentState, target: Targ
   if (!charId) return [];
   // Nobody chats in the middle of a fight, or flat on their back.
   const fighting = target.agent !== null && inFight(state, target.id);
+  // The other lover, played by someone: a wave or a gift. They have their own words.
+  if (target.agent?.kind === 'player' && target.agent !== actor) return listAffordances().filter(({ id, rule }) => (id === 'greet' || id === 'give') && rulePasses(state, actor, charId, target, rule));
   return listAffordances().filter((entry) => (!fighting || entry.id === 'attack') && entry.targets.includes(target.type) && rulePasses(state, actor, charId, target, entry.rule));
 }
 

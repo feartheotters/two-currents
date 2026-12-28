@@ -4,6 +4,7 @@ import { actions } from '../app/game';
 import { useUi } from '../app/store';
 import { RULES } from '../data/rules';
 import { UI } from '../data/ui';
+import { RoomChips } from './Coop';
 import { MiniMap } from './MapView';
 import { CHIP, ROUND } from './styles';
 
@@ -81,6 +82,7 @@ export function Hud() {
             {foe.name} <Meter value={foe.health} max={1} tone="bg-red-600" />
           </div>
         ))}
+        {!covered && <RoomChips />}
         {toasts.map((toast) => (
           <div key={toast.id} className="rounded-xl border border-earth-line/70 bg-earth/85 px-3 py-1.5 text-center font-display text-sm text-parchment shadow-lg backdrop-blur-sm">{toast.text}</div>
         ))}

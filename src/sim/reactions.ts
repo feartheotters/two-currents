@@ -126,7 +126,7 @@ const weightOf = (deed: DeedId): number => (DEEDS[deed].grave ? 2 : deed === 'pa
 
 /** Talking with a player, or about to. */
 function engaged(world: World, npc: AgentState): boolean {
-  if (world.attending?.id === npc.id) return true;
+  if (world.attending?.id === npc.id || world.second.attending?.id === npc.id) return true;
   const { kind, targetId } = npc.task;
   return (kind === 'wait' || kind === 'greet') && targetId !== null && world.state.agents[targetId]?.kind === 'player';
 }
@@ -287,7 +287,7 @@ function helpUp(world: World, npc: AgentState, player: AgentState): void {
   if (!player.charId) return;
   bumpStat(world.state, player.charId, 'health', REACT.helpHealth);
   bumpStat(world.state, player.charId, 'endurance', REACT.helpEndurance);
-  emit(world, { type: 'react', agentId: npc.id, targetId: player.id, proseId: 'toast_helped_up', vars: { who: npc.name } });
+  emit(world, { type: 'react', agentId: npc.id, targetId: player.id, for: world.state.other ? player.charId : undefined, proseId: 'toast_helped_up', vars: { who: npc.name } });
 }
 
 /** Goes to someone who is down, and kneels by them until they are up. */
