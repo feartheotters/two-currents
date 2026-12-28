@@ -37,7 +37,7 @@ export function readCode(text: string): string | null {
 const addressOf = (code: string): string => `two-currents-${code.toLowerCase()}`;
 
 /** How long to wait for the meeting point, and then for the other browser. Milliseconds. */
-const WAIT = { broker: 12000, answer: 15000, second: 2500 };
+const WAIT = { broker: 12000, brief: 4000, answer: 16000, again: 4000, second: 2500 };
 /** With this many bytes still unsent, a snapshot is skipped: a newer one is coming. */
 const FULL = 48000;
 
@@ -51,19 +51,21 @@ function troubleOf(error: unknown): Trouble {
   return type === 'unavailable-id' ? 'taken' : type === 'peer-unavailable' ? 'nobody' : 'network';
 }
 
+const troubleOfRoom = (error: unknown): Trouble => (error instanceof RoomError ? error.trouble : 'network');
+
 /** Signs on at the meeting point. */
-async function signOn(address?: string): Promise<Peer> {
+async function signOn(address?: string, token?: string, patience: number = WAIT.broker): Promise<Peer> {
   const { Peer: PeerClass } = await import('peerjs').catch(() => {
     throw new RoomError('network');
   });
-  const peer = address ? new PeerClass(address, brokerOptions()) : new PeerClass(brokerOptions());
+  const peer = address ? new PeerClass(address, { ...brokerOptions(), token }) : new PeerClass(brokerOptions());
   return new Promise((resolve, reject) => {
     const fail = (trouble: Trouble): void => {
       clearTimeout(timer);
       peer.destroy();
       reject(new RoomError(trouble));
     };
-    const timer = setTimeout(() => fail('network'), WAIT.broker);
+    const timer = setTimeout(() => fail('network'), patience);
     peer.once('open', () => {
       clearTimeout(timer);
       peer.off('error', failed);
@@ -131,9 +133,13 @@ export interface Room {
   close(): void;
 }
 
-/** Opens a room under this code. `onCaller` is given a line to everyone who comes. `onTaken`: while the network was away, someone else took the room over. */
-export async function openRoom(code: string, onCaller: (link: Link) => void, onTaken: () => void): Promise<Room> {
-  const peer = await signOn(addressOf(code));
+/**
+ * Opens a room under this code. `key` shows the meeting point that it is the same player who had the room before,
+ * so a page that was closed without a word gets it back at once. `onCaller` is given a line to everyone who comes. `onTaken`: while the network was away, someone else took the room over.
+ */
+export async function openRoom(code: string, key: string, onCaller: (link: Link) => void, onTaken: () => void): Promise<Room> {
+  // If the meeting point still has this player down from before, it says nothing. Hanging up clears that, and the next call is answered.
+  const peer = await signOn(addressOf(code), key, WAIT.brief).catch((error: unknown) => (troubleOfRoom(error) === 'network' ? signOn(addressOf(code), key) : Promise.reject(error)));
   const callers = new Map<string, PeerLink>();
   let closed = false;
   let waits = 1000;
@@ -143,7 +149,9 @@ export async function openRoom(code: string, onCaller: (link: Link) => void, onT
     connection.once('open', () => {
       if (quick) callers.get(connection.peer)?.add(connection);
       else {
-        const link = new PeerLink(connection, () => callers.delete(connection.peer));
+        const link = new PeerLink(connection, () => {
+          if (callers.get(connection.peer) === link) callers.delete(connection.peer);
+        });
         callers.set(connection.peer, link);
         onCaller(link);
       }
@@ -164,10 +172,30 @@ export async function openRoom(code: string, onCaller: (link: Link) => void, onT
     peer.destroy();
     onTaken();
   });
+  // A phone stops a page that is not on the screen, and the meeting point forgets it. The page may not even be told.
+  // So whoever comes back signs on afresh. Lines that are up are not touched by this.
+  let left = 0;
+  const back = (): void => {
+    if (document.hidden) {
+      left = performance.now();
+      return;
+    }
+    if (closed || peer.destroyed || performance.now() - left < 3000) return;
+    left = performance.now();
+    waits = 1000;
+    if (!peer.disconnected) peer.disconnect();
+    peer.reconnect();
+  };
+  document.addEventListener('visibilitychange', back);
+  addEventListener('pageshow', back);
+  addEventListener('online', back);
   const close = (): void => {
     if (closed) return;
     closed = true;
     removeEventListener('pagehide', close);
+    document.removeEventListener('visibilitychange', back);
+    removeEventListener('pageshow', back);
+    removeEventListener('online', back);
     // A goodbye may still be on its way.
     setTimeout(() => peer.destroy(), 600);
     peer.disconnect();
@@ -180,33 +208,48 @@ export async function openRoom(code: string, onCaller: (link: Link) => void, onT
 export async function callRoom(code: string): Promise<Link> {
   const peer = await signOn();
   return new Promise((resolve, reject) => {
-    const first = peer.connect(addressOf(code), { label: 'sure', reliable: true, serialization: 'raw' });
     let settled = false;
+    const tries: DataConnection[] = [];
+    const stop = (): void => {
+      clearTimeout(timer);
+      clearInterval(knocking);
+    };
     const fail = (error: unknown): void => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      stop();
       peer.destroy();
       reject(new RoomError(troubleOf(error)));
     };
-    const timer = setTimeout(() => fail(null), WAIT.answer);
-    peer.on('error', fail);
-    first.on('error', fail);
-    first.once('open', () => {
+    const answered = (first: DataConnection): void => {
       if (settled) return;
-      clearTimeout(timer);
+      settled = true;
+      stop();
+      for (const other of tries) if (other !== first) other.close();
       const link = new PeerLink(first, () => peer.destroy());
-      const second = peer.connect(addressOf(code), { label: 'quick', reliable: false, serialization: 'raw' });
-      const ready = (): void => {
-        if (settled) return;
-        settled = true;
-        resolve(link);
-      };
-      second.once('open', () => {
+      // There is none if the meeting point has just been lost. The first one will do.
+      const second = peer.connect(addressOf(code), { label: 'quick', reliable: false, serialization: 'raw' }) as DataConnection | undefined;
+      second?.once('open', () => {
         link.add(second);
-        ready();
+        resolve(link);
       });
-      setTimeout(ready, WAIT.second);
+      setTimeout(() => resolve(link), WAIT.second);
+    };
+    // Now and then a browser drops a call without a word. So knock again while waiting: whichever is answered first counts.
+    const knock = (): void => {
+      const first = peer.connect(addressOf(code), { label: 'sure', reliable: true, serialization: 'raw' }) as DataConnection | undefined;
+      if (!first) return fail(null);
+      tries.push(first);
+      first.once('open', () => answered(first));
+      first.on('error', () => undefined);
+    };
+    const timer = setTimeout(() => fail(null), WAIT.answer);
+    const knocking = setInterval(knock, WAIT.again);
+    peer.on('error', (error) => {
+      const trouble = troubleOf(error);
+      // One failed knock is not the end. A room that is not there is.
+      if (trouble === 'nobody' || peer.destroyed) fail(error);
     });
+    knock();
   });
 }

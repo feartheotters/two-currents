@@ -434,13 +434,29 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Houses and household things | | keep their detail 1.9 times as far |
 | People in full detail | 5 within 15 m | 12 within 30 m |
 | River reflections | 10 steps | 22 steps |
+| Light from the sky and ground | one colour above, one below | from every side, following the hour |
+| Sky mirrored on smooth things | | skin, wood, pots |
+| Contact shadows | | 16 looks round each dot, at half size |
 
+- `src/view/skyLight.ts` works out the light from all round from the same colours the sky is drawn with. Seen from above it is as bright as the plain light of Low, so set brightness in `KEYS` (sky.ts), for both. `MIRRORED` is how strongly smooth things mirror the sky; rough things mirror nothing.
+- `src/view/contact.ts` draws the world into a picture first, then lays the shade over it. Strength and reach are in `QUALITY`. The river has no depth there, so nothing under its level is shaded.
 - Low is what phones drew before there was a choice, so the phone measurements in PERF.md are measurements of Low.
 - The player picks Auto, Low or High under Graphics, on the title screen and in the menu. It is kept in this browser (`src/app/graphics.ts`), not in the save.
 - Auto gives High to graphics cards it knows by name (`CARDS`) and Low to everything else, touch devices included.
 - If Auto picked High and the middle frame is over 36 ms for two stretches of five seconds, it goes down to Low, says so, and does not try High again on that graphics chip. A setting the player picked is never changed.
 - To add an effect for High only: a field in `Quality`, a value for each level, and a `setQuality` in the part that draws it. Add new parts to the list in `setQuality` in `engine.ts`.
 - `tests/quality.test.ts` holds which chips get which setting, and that going to High and back leaves Low exactly as it was.
+
+## Automatic sharpness
+
+Both settings draw fewer dots when the graphics chip falls behind, and give them back when it has room. The target is 60 frames a second.
+
+- `src/app/sharpness.ts` decides, once a second. It goes no lower than 0.7 along each side, about half the dots. All its numbers are in `SHARPNESS`.
+- Where the browser tells how long the graphics chip took (Chrome, Edge), `src/app/gpuTimer.ts` reads it, and the picture softens above 13 ms, before a frame is missed.
+- Safari does not tell, so there it goes by missed frames. If fewer dots do not help, as when a phone holds itself to 30 to save power, it goes back to full sharpness and waits a minute or more before trying again.
+- It climbs back a step at a time. A step that proves too much is tried less and less often, so the size does not keep changing.
+- A menu, a scene and the 100-second capture are under it too. The graphics-limit test is not: that sets its own sharpness.
+- An effect that costs graphics time shows up as `gpuP50` and `gpuP95` in a capture. Keep High's `gpuP95` at 13 or less, full screen.
 
 ## Forest, river and sky
 
@@ -654,7 +670,7 @@ Mixamo to ours. The full table, with fingers, is `tools/bone_map.json`. Prefixes
 - `teleport(to, agentId?)` — `to` is a landmark id, object id, agent id or `{ x, z }`.
 - `spawnNpc({ x, z, name, variant, settlement, role })`.
 - `resolveAppearance(charId, { layers, nudity })`.
-- `window.__PERF__` (with `?perf=1`, or once the overlay is on): `snapshot()`, `reset()`, `capture()`, `lastCapture`.
+- `window.__PERF__` (with `?perf=1`, or once the overlay is on): `snapshot()`, `reset()`, `capture()`, `loadTest()`, `lastCapture`.
 - Extras: `setHour(hours)`, `screenOf(targetId)`, `pickAt(x, y)`, `stats()`.
 
 Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock jumps, spawn, scene list, clothes on or off. Body tab: live proportions. Performance tab: overlay and capture.
@@ -670,6 +686,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - **Over the line** (`src/net`). `patch.ts` compares the state with what was sent before and sends the differences ten times a second, so a new field in `GameState` is shared by itself. Keep it plain JSON, and do not put values in it that change every tick. `snapshot.ts` sends who stands where twenty times a second. `messages.ts` checks everything that comes in.
 - **Movement.** The guest's own steps are worked out at once with `steerCommand` and `stepMotor` and put right when the host's answer comes. Everyone else is drawn 105 ms in the past.
 - **Rooms** (`src/net/peer.ts`). PeerJS over WebRTC, with its free public meeting point and relays. It is loaded only when someone opens or joins a room. The two browsers then talk directly, so each can learn the other's network address. Nothing runs on our Cloudflare account. If the free service ever closes, run a PeerServer and put its address in `brokerOptions`.
+- **Phones.** A phone stops a page that is not on its screen, and the meeting point then forgets the room. So the room signs on afresh when its player comes back, a page the phone threw away opens its waiting room again, whoever joins goes on looking for two minutes, and the screen is kept from going dark (`peer.ts`, `coop.ts`).
 - **Both need the same build.** `__BUILD__` is the commit. A guest with another one is told to reload.
 - **Scenes** play for one player and the world goes on. A staged scene borrows both lovers, so the world waits. The guest sends its choices and the host works out what they change (`settleScene`).
 - **Rest** speeds the clock only when both rest, or one rests and the other presses Let time pass.
@@ -698,14 +715,14 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## What was checked, and how
 
-- 356 unit tests pass. They cover two players in one world and the line between them (delay, loss, changes, endings, taking over), what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
+- 369 unit tests pass. They cover automatic sharpness, the graphics timer, the graphics-limit test, two players in one world and the line between them (delay, loss, changes, endings, taking over), what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
 - Before the detailed buildings, the single-file build was run from `file://` in headless Chrome with software WebGL at 1280x720 and at 390x844 with touch. Checked there: menu, both openings, walking, the wheel by click and by tap, give, leave a sign, read a sign, save and reload, an ending, the journal. The console showed no errors, no warnings from the game and no network requests.
 - The sound was recorded from the running game in 13 places and times of day, and measured: loudness, balance, left and right, and which calls came when.
 - The night on the island was played in the web build at 390x844 and 1280x720, start to finish. It draws 25 to 41 calls. The world came back as it was.
-- Playing together was run in two browsers on one computer against a local meeting point: wrong codes, joining by code and by link, walking, clothes, rest, both kinds of scene, a reload, leaving, and a host that crashed. Not checked: the public meeting point, two real devices, phones, and different networks.
+- Playing together was run in two browsers on one computer against a local meeting point: wrong codes, joining by code and by link, walking, clothes, rest, both kinds of scene, a reload, leaving, and a host that crashed. Also a room whose page was stopped or thrown away while waiting. The user has played with the room opened on a PC and an iPhone joining, through the public meeting point. Not checked: a room opened on a real phone, and different networks.
 - Not checked: frame rate on a desktop graphics card, sound by ear, and a full walk from a town to the island by hand. The companion's full journey and the endings were run in the headless sim.
 
 ## Known gaps

@@ -25,7 +25,7 @@ const RECORD = 'two-currents-3d/coop';
 const saveKeyOf = (charId: CharId): string => `${RECORD}/${charId}`;
 
 /** How long a line may be silent before the guest gives it up, and how long it then looks for the host before asking what to do. Milliseconds. */
-const PATIENCE = { silence: 9000, search: 25000, again: 2500 } as const;
+const PATIENCE = { silence: 9000, search: 25000, again: 2500, join: 120000 } as const;
 /** This many times "no such room", one after the other, means that the host has really gone. */
 const GONE = 2;
 
@@ -34,6 +34,8 @@ interface Kept {
   charId: CharId;
   /** A word only this browser knows. With it, a player gets their own place back. */
   token: string;
+  /** Nobody has come yet. */
+  waiting?: boolean;
 }
 
 export interface CoopHooks {
@@ -52,16 +54,20 @@ function readKept(storage: StorageLike): Kept | null {
       const raw = JSON.parse(from.getItem(RECORD) ?? 'null') as Partial<Kept> | null;
       const code = typeof raw?.code === 'string' ? readCode(raw.code) : null;
       const charId = CHAR_IDS.find((id) => id === raw?.charId);
-      return code && charId && typeof raw?.token === 'string' ? { code, charId, token: raw.token } : null;
+      return code && charId && typeof raw?.token === 'string' ? { code, charId, token: raw.token, waiting: raw.waiting === true } : null;
     } catch {
       return null;
     }
   };
   try {
-    return read(window.sessionStorage) ?? read(storage);
+    const own = read(window.sessionStorage);
+    if (own) return own;
   } catch {
-    return read(storage);
+    // Without it, the browser's last room will do.
   }
+  const last = read(storage);
+  // A room that is waiting belongs to the tab that opened it.
+  return last && { ...last, waiting: false };
 }
 
 export class Coop {
@@ -77,6 +83,7 @@ export class Coop {
   constructor(private readonly storage: StorageLike, private readonly hooks: CoopHooks) {
     this.kept = readKept(storage);
     this.show({ last: this.kept?.code ?? null });
+    document.addEventListener('visibilitychange', () => void this.stayAwake());
     // A page that closes says so at once. Then a guest can go on with the world without waiting to see.
     window.addEventListener('pagehide', () => {
       if (this.together) this.save(this.hooks.current());
@@ -113,9 +120,9 @@ export class Coop {
     if (charId) pushToast(narrate(proseId, { partner: LOVERS[charId].name }), 7);
   }
 
-  private keep(code: string, charId: CharId): void {
+  private keep(code: string, charId: CharId, waiting = false): void {
     const token = this.kept?.token ?? newCode() + newCode();
-    this.kept = { code, charId, token };
+    this.kept = { code, charId, token, waiting };
     const text = JSON.stringify(this.kept);
     try {
       this.storage.setItem(RECORD, text);
@@ -144,13 +151,18 @@ export class Coop {
 
   /* ----------------------------- Opening --------------------------- */
 
-  /** Opens a new room and waits in it, as this lover. */
-  async open(charId: CharId): Promise<void> {
+  /** A phone may throw a page away while its player sends the code to the other one. Then the same room is opened again. */
+  resume(): void {
+    if (this.kept?.waiting) void this.open(this.kept.charId, this.kept.code);
+  }
+
+  /** Opens a room and waits in it, as this lover. */
+  async open(charId: CharId, wanted?: string): Promise<void> {
     this.stop();
     const { turn } = this;
     this.show({ stage: 'opening', role: 'host', trouble: null, me: charId });
     for (let tries = 0; tries < 3; tries += 1) {
-      const code = newCode();
+      const code = (tries === 0 && wanted) || newCode();
       try {
         const world = createWorld(startTogether(this.hooks.current(), charId, randomSeed()));
         await this.enter(code, world, false, turn);
@@ -166,11 +178,12 @@ export class Coop {
   /** Takes the room and starts to host this world in it. `begun`: it was played before. */
   private async enter(code: string, world: World, begun: boolean, turn: number): Promise<void> {
     const waiting: Link[] = [];
-    const room = await openRoom(code, (link) => (this.host && turn === this.turn ? this.host.accept(link, performance.now()) : waiting.push(link)), () => void this.takenOver(turn));
+    const me = world.state.playerChar as CharId;
+    this.kept ??= { code, charId: me, token: newCode() + newCode() };
+    const room = await openRoom(code, `${this.kept.token}-${me}`, (link) => (this.host && turn === this.turn ? this.host.accept(link, performance.now()) : waiting.push(link)), () => void this.takenOver(turn));
     if (turn !== this.turn) return room.close();
     this.room = room;
-    const me = world.state.playerChar as CharId;
-    this.keep(code, me);
+    this.keep(code, me, !begun);
     this.host = new HostSession(world, { onStatus: (status) => this.guestIs(status, world), offstage: () => (world.state.phase === 'menu' ? world.state : this.offstageOf(world)) }, { now: performance.now(), begun });
     this.show({ role: 'host', code, me, partner: this.host.status, trouble: null, stage: begun ? 'playing' : 'waiting' });
     if (begun) this.hooks.adopt(world);
@@ -191,6 +204,7 @@ export class Coop {
     const them = world.state.other?.charId ?? null;
     if (status === 'here' && useUi.getState().coop.stage === 'waiting') {
       this.show({ stage: 'playing' });
+      this.keep(this.kept?.code ?? '', world.state.playerChar as CharId);
       this.hooks.adopt(world);
       this.hooks.playOpening(world.state.playerChar as CharId);
       this.toast('toast_coop_joined', them);
@@ -213,19 +227,33 @@ export class Coop {
     this.stop();
     const { turn } = this;
     this.show({ stage: 'joining', role: 'guest', code, trouble: null });
-    try {
-      this.meet(await callRoom(code), code, turn);
-    } catch (error) {
-      if (turn !== this.turn) return;
-      // It may be one's own room, left a while ago with nobody in it.
-      const state = error instanceof RoomError && error.trouble === 'nobody' && this.kept?.code === code ? this.saved() : null;
-      if (!state) return this.fail(error);
+    const until = performance.now() + PATIENCE.join;
+    let trouble: unknown = null;
+    while (performance.now() < until) {
       try {
-        await this.enter(code, createWorld(state), true, turn);
-      } catch (second) {
-        if (turn === this.turn) this.fail(second);
+        this.meet(await callRoom(code), code, turn);
+        return;
+      } catch (error) {
+        if (turn !== this.turn) return;
+        trouble = error;
       }
+      // It may be one's own room, left a while ago with nobody in it.
+      const state = this.kept?.code === code ? this.saved() : null;
+      if (state) {
+        try {
+          await this.enter(code, createWorld(state), true, turn);
+          return;
+        } catch (error) {
+          if (turn !== this.turn) return;
+          trouble = error;
+        }
+      }
+      // A room on a phone is out of reach while its player is away from the game. Say so, and go on looking.
+      this.show({ trouble: trouble instanceof RoomError && trouble.trouble === 'nobody' ? 'nobody' : 'network' });
+      await new Promise((resolve) => setTimeout(resolve, PATIENCE.again));
+      if (turn !== this.turn) return;
     }
+    this.fail(trouble);
   }
 
   /** The line to the host is up. Says who is calling, and waits for the world. */
@@ -349,11 +377,14 @@ export class Coop {
     room?.close();
     this.ticker?.terminate();
     this.ticker = null;
+    void this.awake?.release().catch(() => undefined);
+    this.awake = null;
   }
 
   /** Leaves the room, or stops waiting for it. The other player keeps the world. */
   leave(): void {
     this.stop();
+    if (this.kept?.waiting) this.keep(this.kept.code, this.kept.charId);
     this.show({ stage: 'off', role: null, code: null, trouble: null, searching: false });
   }
 
@@ -362,7 +393,17 @@ export class Coop {
   /** What to do while the page is hidden, when browsers stop drawing. Another player may be relying on this game to go on. */
   onHiddenTick: () => void = () => undefined;
 
+  private awake: WakeLockSentinel | null = null;
+
+  /** Keeps the screen from going dark. On a phone that would stop the game for both. */
+  private async stayAwake(): Promise<void> {
+    if (document.hidden || (!this.host && !this.guest) || (this.awake && !this.awake.released)) return;
+    this.awake = (await navigator.wakeLock?.request('screen').catch(() => null)) ?? null;
+    if (!this.host && !this.guest) void this.awake?.release().catch(() => undefined);
+  }
+
   private keepTime(): void {
+    void this.stayAwake();
     if (this.ticker) return;
     try {
       const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' }));

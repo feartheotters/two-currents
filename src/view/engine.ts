@@ -14,6 +14,8 @@ import { CharacterLayer } from './characters';
 import { dotsPerPixel, QUALITY, type Quality, type QualityLevel } from './quality';
 import { createSky, type Sky } from './sky';
 import { createTerrain } from './terrainMesh';
+import { ContactShadows } from './contact';
+import { createSkyLight } from './skyLight';
 import { createWater, type Water } from './waterMesh';
 import { createSettlements, type Settlements } from './buildings';
 import { createFlora, type Flora } from './flora';
@@ -49,6 +51,8 @@ export interface View {
   /** The next frame is a straight cut to somewhere else: eyes do not take time to adjust. */
   cut(): void;
   resize(): void;
+  /** Draws this share of the dots along each side that the setting asks for. Above 1 is only for measuring. */
+  setSharpness(share: number): void;
 }
 
 function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
@@ -71,6 +75,8 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const scene = new THREE.Scene();
   const rig = new CameraRig(window.innerWidth / window.innerHeight);
   const sky = createSky(scene, assets.clouds);
+  const skyLight = createSkyLight(scene, renderer, sky);
+  let contact: ContactShadows | null = null;
   const water = createWater(sky);
   scene.add(createTerrain(assets), water.mesh);
   const settlements = createSettlements(scene, assets);
@@ -90,6 +96,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const shots = new Shots(scene);
 
   let jump = false;
+  let sharpness = 1;
   let fire: { spot: THREE.Vector3; power: number } | null = null;
   const view: View = {
     renderer,
@@ -109,7 +116,9 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     setQuality(level) {
       quality = QUALITY[level];
       setAnisotropy(assets, anisotropy());
-      for (const part of [sky, water, settlements, flora, fauna, characters]) part.setQuality(quality);
+      for (const part of [sky, skyLight, water, settlements, flora, fauna, characters]) part.setQuality(quality);
+      contact?.dispose();
+      contact = quality.contact && new ContactShadows(renderer, quality.contact);
       view.resize();
     },
     render(state, dt, time) {
@@ -129,7 +138,9 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       [level, now] = [state.world.waterLevel, time];
       characters.update(state, rig.camera, dt);
       shots.update(state);
-      renderer.render(scene, rig.camera);
+      skyLight.update(state.clock.hours, time, dt, settlements.indoors);
+      if (contact) contact.render(scene, rig.camera, state.world.waterLevel);
+      else renderer.render(scene, rig.camera);
     },
     camp(at) {
       settlements.camp(at);
@@ -139,9 +150,15 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       jump = true;
     },
     resize() {
-      renderer.setPixelRatio(dotsPerPixel(quality, { width: window.innerWidth, height: window.innerHeight, ratio: window.devicePixelRatio }));
+      renderer.setPixelRatio(sharpness * dotsPerPixel(quality, { width: window.innerWidth, height: window.innerHeight, ratio: window.devicePixelRatio }));
       renderer.setSize(window.innerWidth, window.innerHeight, false);
+      contact?.setSize(renderer.domElement.width, renderer.domElement.height);
       rig.resize(window.innerWidth / window.innerHeight);
+    },
+    setSharpness(share) {
+      if (share === sharpness) return;
+      sharpness = share;
+      view.resize();
     },
   };
   view.setQuality(quality.level);
