@@ -15,10 +15,13 @@ import { resolveAppearance } from '../sim/appearance';
 import type { AnimKey, AppearanceRecord, LayerId, Variant } from '../sim/types';
 import type { Assets, BodyAsset } from './assets';
 import { createBodyLook } from './bodyLook';
+import { hangSkirt, headbandGeometry, type Corner } from './drape';
+import { Fabrics } from './fabric';
 import { FLOAT_LINE } from './breaststroke';
 import type { Expression } from './faceMotion';
+import type { Gaze } from './gaze';
 import { Holder } from './hold';
-import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint, type Slice } from './bodyShape';
+import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint } from './bodyShape';
 import { merge, tint } from './geo';
 
 /* ----------------------------- Templates --------------------------- */
@@ -48,12 +51,14 @@ const HAIR_STYLES: readonly HairStyle[] = ['short', 'bun', 'long', 'cropped'];
 const MAX_TEMPLATES = 12;
 let assets: Assets | null = null;
 const templates = new Map<string, BodyTemplate>();
-const garmentMaterials = new Map<string, THREE.MeshStandardMaterial>();
+let fabrics: Fabrics | null = null;
 /** Rigid pieces carry their colours per vertex, so one material serves them all. */
 const TRIM_MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
 
 export function initCharacterFactory(loaded: Assets): void {
   assets = loaded;
+  fabrics?.dispose();
+  fabrics = new Fabrics(loaded);
   templates.clear();
 }
 
@@ -172,6 +177,37 @@ function bandDepth(band: BodyBand, garment: GarmentDef, template: BodyTemplate):
   };
 }
 
+/**
+ * Where a point of the body lies on a sheet of cloth, in metres: round the trunk or limb, and along it. Both ways round
+ * from the front count up, so the two halves meet at the back with no seam. A cape of fibre hangs from the neck instead.
+ */
+function clothLayout(garment: GarmentDef, bands: BodyBand[], template: BodyTemplate): (point: THREE.Vector3) => [number, number] {
+  const { metrics, joints } = template;
+  const limbs = bands.flatMap((band) => ('bone' in band ? [jointNamed(joints, band.bone).position] : []));
+  if (limbs.length === 0) {
+    const [round, middle] = [metrics.hipWidth * 0.45, jointNamed(joints, garment.fitProfile.anchors[0]).position];
+    if (garment.fabric !== 'fibre') return (point) => [Math.abs(Math.atan2(point.x, point.z - middle.z)) * round, point.y];
+    const [neck, fall] = [middle.y + metrics.height * 0.045, metrics.height * 0.2];
+    return (point) => [(Math.atan2(point.x, point.z - middle.z) / Math.PI) * 1.5, 0.98 - (0.9 * Math.max(0, neck - point.y + Math.abs(point.x) * 0.45)) / fall];
+  }
+  const axes = bands.flatMap((band) => {
+    if (!('bone' in band)) return [];
+    const start = jointNamed(joints, band.bone).position;
+    return [{ start, axis: jointNamed(joints, NEXT_JOINT[band.bone.slice(0, -2)] + band.bone.slice(-2)).position.clone().sub(start) }];
+  });
+  const [offset, side, front] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const round = metrics.limbGirth * 0.13;
+  return (point) => {
+    // The limb it lies on: the nearest one, measured from its middle.
+    const limb = axes.reduce((best, next) => (offset.copy(next.axis).multiplyScalar(0.5).add(next.start).distanceTo(point) < front.copy(best.axis).multiplyScalar(0.5).add(best.start).distanceTo(point) ? next : best));
+    const length = limb.axis.length();
+    side.set(0, 0, 1).cross(limb.axis).normalize();
+    front.copy(limb.axis).cross(side).normalize();
+    offset.copy(point).sub(limb.start);
+    return [Math.abs(Math.atan2(offset.dot(side), offset.dot(front))) * round, offset.dot(limb.axis) / length];
+  };
+}
+
 /** A second skin: the body's surface inside the garment's bands, cut cleanly at their edges and pushed out along its normals. */
 function shellGeometry(garment: GarmentDef, bands: BodyBand[], template: BodyTemplate): THREE.BufferGeometry {
   const body = template.geometry;
@@ -192,6 +228,11 @@ function shellGeometry(garment: GarmentDef, bands: BodyBand[], template: BodyTem
   const joints: number[] = [];
   const weights: number[] = [];
   const indices: number[] = [];
+  const uvs: number[] = [];
+  const light: number[] = [];
+  const layOut = clothLayout(garment, bands, template);
+  const hem = template.metrics.height * 0.006;
+  const painted = garment.layer === 'adornment';
   const made = new Map<string, number>();
   const mix = (attribute: THREE.BufferAttribute, i: number, j: number, k: number, t: number) => attribute.getComponent(i, k) * (1 - t) + attribute.getComponent(j, k) * t;
   /** A point `t` of the way from vertex i to vertex j. It follows the bones of i, the one inside. */
@@ -201,7 +242,12 @@ function shellGeometry(garment: GarmentDef, bands: BodyBand[], template: BodyTem
     if (at === undefined) {
       at = positions.length / 3;
       made.set(key, at);
-      for (let k = 0; k < 3; k += 1) positions.push(mix(position, i, j, k, t) + mix(normal, i, j, k, t) * thickness);
+      // Cloth is pressed to the skin along its edges, and stands off it further in.
+      const off = thickness * (0.35 + 0.65 * THREE.MathUtils.smoothstep(t === 0 ? depth[i] : 0, 0, hem));
+      point.set(mix(position, i, j, 0, t), mix(position, i, j, 1, t), mix(position, i, j, 2, t));
+      uvs.push(...layOut(point));
+      light.push(painted || t === 0 && depth[i] > hem ? 1 : 0.72);
+      for (let k = 0; k < 3; k += 1) positions.push(point.getComponent(k) + mix(normal, i, j, k, t) * off);
       for (let k = 0; k < 4; k += 1) {
         joints.push(skinIndex.getComponent(i, k));
         weights.push(skinWeight.getComponent(i, k));
@@ -222,12 +268,24 @@ function shellGeometry(garment: GarmentDef, bands: BodyBand[], template: BodyTem
     });
     for (let k = 1; k + 1 < outline.length; k += 1) indices.push(outline[0], outline[k], outline[k + 1]);
   }
-  return skinnedGeometry(positions, joints, weights, indices, template.metrics);
+  return skinnedGeometry({ positions, joints, weights, uvs, light, indices }, template.metrics);
 }
 
-function skinnedGeometry(positions: number[], joints: number[], weights: number[], indices: number[], metrics: BodyMetrics): THREE.BufferGeometry {
+interface SkinnedParts {
+  positions: number[];
+  joints: number[];
+  weights: number[];
+  uvs: number[];
+  /** How much light gets to each point, 0 to 1. */
+  light: number[];
+  indices: number[];
+}
+
+function skinnedGeometry({ positions, joints, weights, uvs, light, indices }: SkinnedParts, metrics: BodyMetrics): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(light.flatMap((share) => [share, share, share]), 3));
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joints, 4));
   geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
   geometry.setIndex(indices);
@@ -236,7 +294,36 @@ function skinnedGeometry(positions: number[], joints: number[], weights: number[
   return geometry;
 }
 
-/** A flared tube from the waist. Top ring follows the pelvis; the hem swings with each thigh. */
+/**
+ * How far each point of a skirt goes with the leg, 0 to 1: as far as the skin under it does. So the cloth lies over the
+ * thighs of someone who sits down, and they do not come through it.
+ */
+function legShare(template: BodyTemplate, corners: readonly Corner[]): number[] {
+  const { geometry, joints } = template;
+  const { position, skinIndex, skinWeight } = geometry.attributes as Record<string, THREE.BufferAttribute>;
+  const legs = new Set(joints.flatMap(({ name }, i) => (/^(thigh|calf)_/.test(name) ? [i] : [])));
+  const reach = template.metrics.hipWidth * 0.75;
+  const [top, bottom] = [Math.max(...corners.map(({ y }) => y)) + 0.02, Math.min(...corners.map(({ y }) => y)) - 0.02];
+  const skin: Array<readonly [x: number, y: number, z: number, leg: number]> = [];
+  for (let i = 0; i < position.count; i += 2) {
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+    if (y > top || y < bottom || Math.abs(x) > reach) continue;
+    skin.push([x, y, z, [0, 1, 2, 3].reduce((sum, k) => sum + (legs.has(skinIndex.getComponent(i, k)) ? skinWeight.getComponent(i, k) : 0), 0)]);
+  }
+  return corners.map(({ x, y, z, t }) => {
+    if (t === 0) return 0;
+    let nearest = Infinity;
+    let share = 0;
+    for (const [sx, sy, sz, leg] of skin) {
+      // Height counts for more: cloth hangs level with the skin it covers.
+      const gap = (sx - x) ** 2 + 4 * (sy - y) ** 2 + (sz - z) ** 2;
+      if (gap < nearest) [nearest, share] = [gap, leg];
+    }
+    return share;
+  });
+}
+
+/** A sheet hung from the waist. The top follows the pelvis; the hem swings with each thigh. */
 function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'skirt' }>, template: BodyTemplate): THREE.BufferGeometry {
   const { metrics, joints } = template;
   const [pelvis, thighL, thighR] = garment.fitProfile.anchors.map((name) => joints.findIndex((joint) => joint.name === name));
@@ -255,42 +342,24 @@ function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], 
   const centreZ = (minZ + maxZ) / 2;
   const halfZ = ((maxZ - minZ) / 2) * (garment.fitProfile.scales.hipWidth ?? 1) + metrics.height * 0.008;
   const blend = metrics.hipWidth * 0.36;
-  const radial = 18;
-  const rings = 5;
-  const positions: number[] = [];
-  const skin: number[] = [];
-  const weights: number[] = [];
-  const indices: number[] = [];
-  for (let r = 0; r < rings; r += 1) {
-    const t = r / (rings - 1);
-    const grow = 1 + (shape.flare - 1) * t;
-    for (let s = 0; s < radial; s += 1) {
-      const angle = (s / radial) * Math.PI * 2;
-      const x = Math.cos(angle) * halfX * grow;
-      positions.push(x, top - length * t, centreZ + Math.sin(angle) * halfZ * grow);
-      const swing = Math.min(0.96, t * 1.9);
-      const left = THREE.MathUtils.clamp(0.5 + x / blend, 0, 1);
-      skin.push(pelvis, thighL, thighR, 0);
-      weights.push(1 - swing, swing * left, swing * (1 - left), 0);
-    }
-  }
-  for (let r = 0; r < rings - 1; r += 1) {
-    for (let s = 0; s < radial; s += 1) {
-      const a = r * radial + s;
-      const b = r * radial + ((s + 1) % radial);
-      indices.push(a, b, a + radial, b, b + radial, a + radial);
-    }
-  }
-  return skinnedGeometry(positions, skin, weights, indices, metrics);
+  const { corners, indices } = hangSkirt({ top, length, halfX, halfZ, centreZ, flare: shape.flare, fibre: garment.fabric === 'fibre' });
+  const parts: SkinnedParts = { positions: [], joints: [], weights: [], uvs: [], light: [], indices };
+  const swings = legShare(template, corners);
+  corners.forEach(({ x, y, z, u, v, light }, i) => {
+    const swing = swings[i];
+    const left = THREE.MathUtils.clamp(0.5 + x / blend, 0, 1);
+    parts.positions.push(x, y, z);
+    parts.uvs.push(u, v);
+    parts.light.push(light);
+    parts.joints.push(pelvis, thighL, thighR, 0);
+    parts.weights.push(1 - swing, swing * left, swing * (1 - left), 0);
+  });
+  return skinnedGeometry(parts, metrics);
 }
 
 function garmentMaterial(garment: GarmentDef): THREE.MeshStandardMaterial {
-  let material = garmentMaterials.get(garment.id);
-  if (!material) {
-    material = new THREE.MeshStandardMaterial({ color: garment.color, roughness: garment.roughness, metalness: 0, side: THREE.DoubleSide });
-    garmentMaterials.set(garment.id, material);
-  }
-  return material;
+  if (!fabrics) throw new Error('initCharacterFactory must be called before createCharacter');
+  return fabrics.for(garment);
 }
 
 /* --------------------------- Rigid pieces -------------------------- */
@@ -305,60 +374,52 @@ function attachToBone(bone: THREE.Object3D, mesh: THREE.Object3D, worldPosition:
   bone.add(mesh);
 }
 
-const FEATHER_COLORS = ['#b3261e', '#1f5fa8', '#e0b22c'];
-
-/** A band, with any feathers, as one coloured geometry. Its axis is +Y. */
-function ringGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'rings' }>, radius: number): THREE.BufferGeometry {
-  const parts = [tint(new THREE.TorusGeometry(radius, radius * shape.tube, 6, 20).rotateX(Math.PI / 2), garment.color)];
-  const count = shape.feathers ?? 0;
-  for (let i = 0; i < count; i += 1) {
-    const angle = Math.PI * (0.2 + (0.6 * i) / Math.max(1, count - 1)) + Math.PI;
-    const feather = new THREE.ConeGeometry(radius * 0.14, radius * 1.3, 4).translate(0, radius * 0.75, 0);
-    feather.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(Math.sin(angle) * 0.25, 0, -Math.cos(angle) * 0.25)));
-    parts.push(tint(feather.translate(Math.cos(angle) * radius, 0, Math.sin(angle) * radius), FEATHER_COLORS[i % 3]));
+/** Seeds on a string round a limb, as one coloured geometry. Its axis is +Y. */
+function beadGeometry(garment: GarmentDef, tube: number, radius: number): THREE.BufferGeometry {
+  const bead = radius * tube * 0.62;
+  const count = Math.floor((Math.PI * 2 * radius) / (bead * 1.9));
+  const parts: THREE.BufferGeometry[] = [];
+  for (const row of [-1, 1]) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = ((i + row * 0.25) / count) * Math.PI * 2;
+      const seed = new THREE.SphereGeometry(bead, 5, 4).scale(0.95, 1.12, 0.95);
+      parts.push(tint(seed.translate(Math.cos(angle) * radius, row * bead * 0.95, Math.sin(angle) * radius), new THREE.Color(garment.color).multiplyScalar(0.7 + 0.6 * ((i * 7 + row) % 5) * 0.25)));
+    }
   }
   return merge(parts);
 }
 
-/** Outline of the head with its hair at one height. Hair counts only where it hugs the head: a bun is not part of it. */
-function headOutline(template: BodyTemplate, style: HairStyle, y: number): Slice | null {
-  const head = sliceAt(template.geometry, y);
-  const hair = sliceAt(hairFor(template, style).near, y);
-  if (!head || !hair) return head;
-  const most = template.metrics.height * 0.014;
-  const out = (edge: number, further: number) => edge + THREE.MathUtils.clamp(further - edge, -most, most);
-  return { minX: Math.min(head.minX, out(head.minX, hair.minX)), maxX: Math.max(head.maxX, out(head.maxX, hair.maxX)), minZ: Math.min(head.minZ, out(head.minZ, hair.minZ)), maxZ: Math.max(head.maxZ, out(head.maxZ, hair.maxZ)) };
-}
-
-/** Rings round bones: headbands and armbands. A ring's axis runs along the bone. */
+/** Pieces that go round a bone: headbands and armbands. */
 function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'rings' }>, template: BodyTemplate, find: BoneLookup, style: HairStyle): THREE.Object3D[] {
   const { scales, anchors } = garment.fitProfile;
   const { metrics, joints } = template;
   const radius = (scales.headScale ?? 0) * headDiameter(metrics) + (scales.limbGirth ?? 0) * metrics.limbGirth;
-  const geometry = sharedGeometry(template, garment.id, () => ringGeometry(garment, shape, radius));
   const made: THREE.Object3D[] = [];
   for (const name of anchors) {
     const bone = find(name);
     if (!bone) continue;
     const next = NEXT_JOINT[name.slice(0, -2)];
-    const start = next ? jointNamed(joints, name).position : new THREE.Vector3(0, template.face.y, 0);
-    const axis = next ? jointNamed(joints, next + name.slice(-2)).position.clone().sub(start) : new THREE.Vector3(0, metrics.height - template.face.y, 0);
-    const ring = new THREE.Mesh(geometry, TRIM_MATERIAL);
-    const at = start.clone().addScaledVector(axis, shape.lift);
-    // A headband takes the outline of the head, and of any hair, at its own height.
-    const outline = next ? null : headOutline(template, style, at.y);
-    if (outline) {
-      const ease = (2 * (scales.headScale ?? 0.5)) / (2 * radius);
-      ring.scale.set((outline.maxX - outline.minX) * ease, 1, (outline.maxZ - outline.minZ) * ease);
-      at.z = (outline.minZ + outline.maxZ) / 2;
+    if (!next) {
+      // A headband takes the outline of the head, and of any hair, at its own height.
+      const y = template.face.y + (metrics.height - template.face.y) * shape.lift;
+      const slice = sliceAt(template.geometry, y);
+      const centre = new THREE.Vector3(0, y, slice ? (slice.minZ + slice.maxZ) / 2 : 0);
+      const geometry = sharedGeometry(template, `${garment.id}|${style}`, () => headbandGeometry({ head: template.geometry, hair: hairFor(template, style).near, metrics }, { centre, half: radius * shape.tube, radius, color: garment.color, feathers: shape.feathers ?? 0 }));
+      const band = new THREE.Mesh(geometry, fabrics?.plaited ?? TRIM_MATERIAL);
+      attachToBone(bone, band, centre);
+      made.push(band);
+      continue;
     }
-    attachToBone(bone, ring, at, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize()));
+    const start = jointNamed(joints, name).position;
+    const axis = jointNamed(joints, next + name.slice(-2)).position.clone().sub(start);
+    const ring = new THREE.Mesh(sharedGeometry(template, garment.id, () => beadGeometry(garment, shape.tube, radius)), TRIM_MATERIAL);
+    attachToBone(bone, ring, start.clone().addScaledVector(axis, shape.lift), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize()));
     made.push(ring);
   }
   return made;
 }
 
-/** How far the body's surface is from a point inside it, in one level direction. */
+/** How far the body's surface is from a point inside it, in one direction. */
 function surfaceDistance(body: THREE.BufferGeometry, from: THREE.Vector3, direction: THREE.Vector3, limit: number): number {
   const position = body.attributes.position as THREE.BufferAttribute;
   const index = body.index as THREE.BufferAttribute;
@@ -412,9 +473,29 @@ function buildPendant(garment: GarmentDef, stone: string, template: BodyTemplate
   return [pendant];
 }
 
+/** Half the width of a sole along its length, heel to toe, as shares of its length. */
+const SOLE: ReadonlyArray<readonly [along: number, inner: number, outer: number]> = [[-0.5, 0.05, 0.05], [-0.47, 0.115, 0.115], [-0.36, 0.15, 0.15], [-0.1, 0.13, 0.165], [0.14, 0.175, 0.2], [0.3, 0.19, 0.18], [0.42, 0.165, 0.12], [0.49, 0.1, 0.05]];
+
+/** A sole in the shape of a foot, and a cord from between the toes to both sides of the heel. +Z is the toes, `inner` the side of the big toe. */
+function soleGeometry(color: string, length: number, inner: number, overFoot: (across: number, along: number) => number): THREE.BufferGeometry {
+  const outline = new THREE.Shape([...SOLE.map(([along, big]) => new THREE.Vector2(inner * big, along)), ...[...SOLE].reverse().map(([along, , small]) => new THREE.Vector2(-inner * small, along))].map((point) => point.multiplyScalar(length)));
+  const thick = length * 0.05;
+  const sole = new THREE.ExtrudeGeometry(outline, { depth: thick, bevelEnabled: false, curveSegments: 1 }).rotateX(Math.PI / 2).translate(0, thick / 2, 0);
+  const toes = new THREE.Vector2(inner * 0.06, 0.27);
+  const cord = [-1, 1].map((side) => {
+    const heel = new THREE.Vector2(side * 0.15, -0.2);
+    const points = Array.from({ length: 7 }, (_, i) => {
+      const at = toes.clone().lerp(heel, i / 6).add(new THREE.Vector2(side * 0.03 * Math.sin((i / 6) * Math.PI), 0)).multiplyScalar(length);
+      const over = overFoot(at.x, at.y);
+      return new THREE.Vector3(at.x, i === 6 ? thick / 2 : over + length * 0.006, at.y);
+    });
+    return tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 12, length * 0.016, 5), color, 0.8);
+  });
+  return merge([tint(sole, color), ...cord]);
+}
+
 function buildSoles(garment: GarmentDef, template: BodyTemplate, find: BoneLookup): THREE.Object3D[] {
   const length = (garment.fitProfile.scales.height ?? 0) * template.metrics.height;
-  const geometry = sharedGeometry(template, garment.id, () => new THREE.BoxGeometry(length * 0.39, length * 0.06, length));
   const made: THREE.Object3D[] = [];
   for (const name of garment.fitProfile.anchors) {
     const foot = find(name);
@@ -422,9 +503,20 @@ function buildSoles(garment: GarmentDef, template: BodyTemplate, find: BoneLooku
     const at = jointNamed(template.joints, name).position;
     // Along the foot, which may point outward in the bind pose.
     const along = jointNamed(template.joints, `ball${name.slice(-2)}`).position.clone().sub(at).setY(0).normalize();
-    const sole = new THREE.Mesh(geometry, garmentMaterial(garment));
     const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), along);
-    attachToBone(foot, sole, new THREE.Vector3(at.x, length * 0.03, at.z).addScaledVector(along, length * 0.315), turn);
+    const middle = new THREE.Vector3(at.x, length * 0.025, at.z).addScaledVector(along, length * 0.315);
+    const geometry = sharedGeometry(template, `${garment.id}|${name}`, () => {
+      const down = new THREE.Vector3(0, -1, 0);
+      const high = length * 0.6;
+      const overFoot = (x: number, z: number): number => {
+        const from = new THREE.Vector3(x, 0, z).applyQuaternion(turn).add(middle).setY(high);
+        return Math.max(0, high - surfaceDistance(template.geometry, from, down, high) - middle.y);
+      };
+      // The big toe is on the side of the other foot.
+      return soleGeometry(garment.color, length, -Math.sign(at.x), overFoot);
+    });
+    const sole = new THREE.Mesh(geometry, fabrics?.plaited ?? TRIM_MATERIAL);
+    attachToBone(foot, sole, middle, turn);
     made.push(sole);
   }
   return made;
@@ -585,6 +677,10 @@ class Person {
     }
   }
 
+  gaze(gaze: Gaze): void {
+    this.look.setGaze(gaze);
+  }
+
   dress(appearance: AppearanceRecord, brief: string | null, band: string | null): void {
     if (appearance.hairStyle !== this.style) {
       this.hair?.near.removeFromParent();
@@ -647,6 +743,8 @@ export interface Character {
   setNear(near: boolean): void;
   /** Moves the eyelids and mouth. Shows only in full detail. */
   express(expression: Expression): void;
+  /** Turns the eyes. */
+  gaze(gaze: Gaze): void;
   /** Poses for staged scenes, on top of the animation. */
   poser: Holder;
   dispose(): void;
@@ -738,6 +836,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     applyAppearance,
     setNear: (near) => person.setNear(near),
     express: (expression) => person.express(expression),
+    gaze: (gaze) => person.gaze(gaze),
     poser,
     dispose: () => {
       root.removeFromParent();

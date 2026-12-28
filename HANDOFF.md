@@ -270,7 +270,10 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
   - `pieces` are the garments to show, in layer order.
   - `under` hides `torso`, `legs`, `feet`. `head`, `face` and `adornment` stay. Layer ids are kept, so dressing again restores them.
 - `character.applyAppearance(record)` rebuilds only the garment meshes.
-- To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`) and a `fitProfile`. No code changes.
+- To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`), a `fabric` and a `fitProfile`. No code changes.
+- `fabric` (`src/view/fabric.ts`) is what it is made of. Cloth, plaited palm and fibre use pictures the houses already load, so they cost no memory. Body paint is a stencil drawn in code, with skin between the lines.
+- `src/view/drape.ts` shapes skirts and headbands. A skirt is one open sheet that wraps past a full turn, with uneven folds. Each point of it follows the leg as much as the skin beneath does, so it lies over the thighs of someone sitting.
+- Every garment mesh needs `uv` and `color`. Without `color` it is drawn black. `tests/look.test.ts` checks this.
 - `shell` garments are cut from the wearer's own surface, straight along the edges of their bands. The mesh does not need edge loops there.
 
 ## Packed pictures for Low
@@ -304,6 +307,14 @@ How a person is drawn
 |---|---|---|
 | Triangles, body with teeth | 29k | 7.5k |
 | Triangles, hair with brows and lashes | 1.6k to 4.7k | 0.7k to 2.2k |
+
+Skin and eyes (`src/view/bodyLook.ts`)
+
+- Light soaks a little way past the edge of a shadow, red furthest. `SOFT_LIGHT` holds how far. More than about 0.2 of red looks like sunburn.
+- Pores and patches of redder or oilier skin come from one small picture made in code (`src/view/skinDetail.ts`).
+- Eyes turn by sliding their picture over the eyeball, so it costs no bones and no draws. `EYES` says where the packer puts them.
+- `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
+- Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid.
 
 Faces
 

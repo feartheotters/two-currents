@@ -16,6 +16,7 @@ import { breathAt, KICKS, SURFACES } from './breaststroke';
 import { poseClimber } from './climbPose';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
+import { GazeMotion, turnTo, watched } from './gaze';
 import { Fighting } from './fighting';
 import type { Materials } from './materials';
 import { QUALITY, type Quality } from './quality';
@@ -28,6 +29,7 @@ interface Avatar {
   sinceUpdate: number;
   near: boolean;
   face: FaceMotion;
+  gaze: GazeMotion;
   fighting: Fighting | null;
   reacting: ReactPose;
   /** How far the hands and feet have gone to the bark of a tree, 0 to 1. */
@@ -134,7 +136,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, reacting: new ReactPose(character.root, character.poser), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), gaze: new GazeMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, reacting: new ReactPose(character.root, character.poser), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -209,6 +211,9 @@ export class CharacterLayer {
         if (visible) this.strokes(avatar, body);
       }
       if (visible && near) {
+        const other = watched(agent, state);
+        const theirs = other ? this.partAt(other, 'face') : null;
+        character.gaze(avatar.gaze.update(theirs && turnTo(character.faceAnchor.matrixWorld, theirs), dt));
         const resting = avatar.face.update(agent, state, dt);
         const moved = staged ? resting : avatar.reacting.express(resting);
         const face = character.stroke === null ? moved : { ...moved, open: Math.max(moved.open, breathAt(character.stroke)) };
