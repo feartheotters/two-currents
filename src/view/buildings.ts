@@ -15,7 +15,7 @@ import { standingHeight } from '../sim/state';
 import { groundHeight } from '../sim/terrain';
 import type { Clue, GameState } from '../sim/types';
 import type { Assets } from './assets';
-import { buildCanoes } from './canoe';
+import { buildCanoes, type Canoes } from './canoe';
 import { buildDecks } from './decks';
 import { buildFires, patch, type Fires } from './fires';
 import { buildDecor } from './furnish';
@@ -38,6 +38,8 @@ export interface Settlements {
   update(state: GameState, camera: THREE.Camera, daylight: number, time: number): void;
   /** A camp fire for a staged scene. */
   camp: Fires['camp'];
+  /** One canoe as it is drawn, for whoever sits in it. */
+  boat: Canoes['get'];
   /** The materials everything here is made of, for other things that stand in the world. */
   materials: Materials;
   /** The loose things in every pile, for hands to take. */
@@ -359,6 +361,7 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
       return indoors;
     },
     camp: fires.camp,
+    boat: canoes.get,
     materials: m,
     pieces,
     setQuality({ houses: further }) {

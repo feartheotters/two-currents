@@ -18,8 +18,10 @@ import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
 import { GazeMotion, turnTo, watched } from './gaze';
 import { Fighting } from './fighting';
+import type { Boat } from './canoe';
 import { HandlingPose } from './handling';
 import type { Materials } from './materials';
+import { BoatPose } from './paddling';
 import type { Pieces } from './pieces';
 import { QUALITY, type Quality } from './quality';
 import { ReactPose } from './reactPose';
@@ -38,21 +40,23 @@ interface Avatar {
   reacting: ReactPose;
   handling: HandlingPose | null;
   repose: ReposePose;
+  riding: BoatPose;
   /** How far the hands and feet have gone to the bark of a tree, 0 to 1. */
   holding: number;
   /** Metres this body is raised so that the water comes to the right place on it. Eases in and out of a swim. */
   buoyancy: number;
   /** How far through a swimming stroke it was last frame, or null. */
   stroke: number | null;
+  /** Whether the paddle was in the water last frame, or null for someone without one. */
+  dipped: boolean | null;
 }
 
-/** The moments of a swimming stroke that show and sound on the water. */
-export type StrokeMoment = 'surface' | 'kick';
-const STROKE_MOMENTS: ReadonlyArray<readonly [StrokeMoment, number]> = [['surface', SURFACES], ['kick', KICKS]];
+/** The moments of a swimming stroke that show and sound on the water, and of a paddle going in and coming out. */
+export type StrokeMoment = 'surface' | 'kick' | 'dip' | 'lift';
+const STROKE_MOMENTS: ReadonlyArray<readonly ['surface' | 'kick', number]> = [['surface', SURFACES], ['kick', KICKS]];
 /** From the hips of a swimmer to their face, and back to their feet, in metres. */
-const REACH: Record<StrokeMoment, number> = { surface: 0.55, kick: -0.75 };
+const REACH: Record<'surface' | 'kick', number> = { surface: 0.55, kick: -0.75 };
 
-const SEATED_DROP: Partial<Record<AgentState['anim'], number>> = { paddle: 0.2 };
 const FAR = 70;
 /** Someone already in full detail counts as this much closer, so nobody flickers at the edge. */
 const STICKY = 1.5;
@@ -76,7 +80,13 @@ export class CharacterLayer {
   private close = QUALITY.low.people;
 
   /** `onStroke` hears of each moment of a swimmer's stroke, and where on the water it happens. Without materials nobody carries or uses a weapon. */
-  constructor(private readonly scene: THREE.Scene, private readonly onStroke?: (moment: StrokeMoment, x: number, z: number) => void, private readonly materials: Materials | null = null, private readonly pieces: Pieces | null = null) {}
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly onStroke?: (moment: StrokeMoment, x: number, z: number) => void,
+    private readonly materials: Materials | null = null,
+    private readonly pieces: Pieces | null = null,
+    private readonly boats: ((id: string) => Boat | undefined) | null = null,
+  ) {}
 
   /** Tries out proportions on everyone with this body. Null goes back to data/bodies.ts. Not saved. */
   setMetrics(variant: Variant, metrics: BodyMetrics | null): void {
@@ -142,7 +152,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, dipped: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -162,6 +172,25 @@ export class CharacterLayer {
     for (const [moment, when] of STROKE_MOMENTS) {
       if (before <= now ? before < when && when <= now : before < when || when <= now) this.onStroke?.(moment, body.x + Math.sin(avatar.yaw) * REACH[moment], body.z + Math.cos(avatar.yaw) * REACH[moment]);
     }
+  }
+
+  /** Seats someone in their canoe with the paddle in hand, and tells of the blade going in and out. */
+  private ride(state: GameState, agent: AgentState, avatar: Avatar, away: boolean): void {
+    const { body } = agent;
+    const boat = body.mode === 'canoe' && body.canoeId ? this.boats?.(body.canoeId) : undefined;
+    if (!boat || !body.boat || away) {
+      avatar.riding.leave();
+      avatar.dipped = null;
+      return;
+    }
+    avatar.riding.update(state, agent, boat, avatar.handling?.busy ?? false, avatar.sinceUpdate);
+    if (body.boat.seat === 'bow') return;
+    const dipped = body.boat.stroke !== 'rest' && body.boat.phase > 0.04 && body.boat.phase < 0.5;
+    if (avatar.dipped !== null && dipped !== avatar.dipped) {
+      const { x, z } = BoatPose.blade(boat);
+      this.onStroke?.(dipped ? 'dip' : 'lift', x, z);
+    }
+    avatar.dipped = dipped;
   }
 
   update(state: GameState, camera: THREE.Camera, dt: number): void {
@@ -185,7 +214,7 @@ export class CharacterLayer {
       avatar.yaw += angleDelta(avatar.yaw, body.yaw) * (staged ? 1 : 1 - Math.exp(-14 * dt));
       const afloat = body.mode === 'swim' ? MOTOR.swimSubmerge - character.floatLine * agent.appearance.scale : 0;
       avatar.buoyancy += (afloat - avatar.buoyancy) * (1 - Math.exp(-6 * dt));
-      character.root.position.set(body.x, body.y - (SEATED_DROP[agent.anim] ?? 0) + avatar.buoyancy, body.z);
+      character.root.position.set(body.x, body.y + avatar.buoyancy, body.z);
       character.root.rotation.y = avatar.yaw;
       // Stepping back from something, still facing it, is the walk played the other way.
       const backward = body.mode === 'foot' && body.vx * Math.sin(body.yaw) + body.vz * Math.cos(body.yaw) < -0.2;
@@ -208,6 +237,8 @@ export class CharacterLayer {
         if (staged) character.root.updateMatrixWorld(true);
         else avatar.fighting?.update(state, agent, avatar.sinceUpdate);
         if (!staged) avatar.repose.update(state, agent, distance, visible, avatar.sinceUpdate);
+        // Seated first: whatever the hands then do, they do from the seat.
+        this.ride(state, agent, avatar, staged || !visible);
         if (staged || !visible) avatar.handling?.drop();
         else {
           avatar.handling?.update(state, agent, avatar.sinceUpdate, camera.position);

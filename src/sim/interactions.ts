@@ -8,9 +8,10 @@ import { clueProseIdFor, clueSceneIdFor } from '../data/clues';
 import { findItem } from '../data/items';
 import { BLUFF, PORT } from '../data/places';
 import { LOVERS } from '../data/residents';
-import { CLOCK, MOTOR, RULES } from '../data/rules';
+import { CLOCK, RULES } from '../data/rules';
 import { DEALINGS } from '../data/temperaments';
 import { registerInteraction, type InteractionContext } from './affordances';
+import { getIn, makeForShore } from './boating';
 import { takeHold, trunkAt } from './climb';
 import { placeClue, unreadClueAt } from './clues';
 import { findBuilding, findObject } from './layout';
@@ -18,7 +19,6 @@ import { between, handAt, handle } from './handling';
 import { clamp } from './math';
 import { MAP_TOOL } from './mapping';
 import { clearPath, walkTo } from './mover';
-import { nearestPassable } from './nav';
 import { packRoom } from './pack';
 import { bedTaken, lieDown } from './repose';
 import { bumpStat, flagKey, markTaken, partnerOf } from './stats';
@@ -280,13 +280,7 @@ function board(context: InteractionContext): void {
   if (!canoe || canoe.riderId) return;
   canoe.riderId = actor.id;
   clearPath(actor);
-  actor.body.mode = 'canoe';
-  actor.body.canoeId = target.id;
-  actor.body.x = canoe.x;
-  actor.body.z = canoe.z;
-  actor.body.yaw = canoe.yaw;
-  actor.body.vx = 0;
-  actor.body.vz = 0;
+  getIn(state, actor.body, target.id);
   context.emit({ type: 'canoe', proseId: 'toast_boarded' });
   const fromPort = townAt(canoe.x, canoe.z) === 'igapo_acu';
   if (fromPort && homeOf(context) !== 'igapo_acu' && !welcomeIn(context, 'igapo_acu') && once(state, flagKey(context.charId, 'took_canoe'))) {
@@ -295,21 +289,11 @@ function board(context: InteractionContext): void {
   }
 }
 
+/** The paddler brings the boat in and steps out by themselves. The world says so when they are ashore. */
 function land(context: InteractionContext): void {
   const { state, actor } = context;
-  const shore = nearestPassable(actor.body.x, actor.body.z, state.world.waterLevel, 'foot', 7);
-  const tooDeep = shore ? state.world.waterLevel - standingHeight(shore.x, shore.z) > MOTOR.wadeDepth : true;
-  if (!shore || tooDeep) return context.emit({ type: 'toast', proseId: 'toast_no_shore' });
-  const canoeId = actor.body.canoeId;
-  if (canoeId && state.canoes[canoeId]) state.canoes[canoeId].riderId = null;
-  actor.body.mode = 'foot';
-  actor.body.canoeId = null;
-  actor.body.x = shore.x;
-  actor.body.z = shore.z;
-  actor.body.y = standingHeight(shore.x, shore.z);
-  actor.body.vx = 0;
-  actor.body.vz = 0;
-  context.emit({ type: 'canoe', proseId: 'toast_landed' });
+  clearPath(actor);
+  if (!makeForShore(state, actor.body)) context.emit({ type: 'toast', proseId: 'toast_no_shore' });
 }
 
 /** The flood marker reports which crossings are still open. */

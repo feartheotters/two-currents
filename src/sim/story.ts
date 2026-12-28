@@ -15,6 +15,7 @@ import { NO_MOVE } from './controller';
 import { handAt, handle } from './handling';
 import { addJournal } from './interactions';
 import { findObject } from './layout';
+import { boardings, getIn, getOut } from './boating';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
 import { packRoom } from './pack';
@@ -246,7 +247,25 @@ export function stepStory(state: GameState, emit: Emit): void {
 
 /* --------------------------- Walking together ---------------------- */
 
-const FOLLOW = { near: 2.3, far: 3.6, hurry: 11, lost: 44, reaim: 2.5 };
+const FOLLOW = { walk: 2.6, near: 2.3, far: 3.6, hurry: 11, lost: 44, reaim: 2.5 };
+
+/** Seconds into the paddler's getting in at which the other one starts. */
+const BOARD_AFTER = 2.2;
+
+/** Keeps a passenger in the boat, and has them step out after the player. False once there is no way for them to do so. */
+function rideAlong(state: GameState, agent: AgentState, player: AgentState): boolean {
+  const { body } = agent;
+  const canoe = state.canoes[body.canoeId ?? ''];
+  if (!canoe) return false;
+  const aboard = player.body.canoeId === body.canoeId;
+  const rower = aboard ? player.body : canoe;
+  Object.assign(body, { x: rower.x, z: rower.z, yaw: rower.yaw, vx: 0, vy: 0, vz: 0 });
+  if (body.boat) body.boat.seat = 'bow';
+  if (body.boat?.step) return true;
+  const leaving = player.body.boat?.step;
+  if (aboard ? leaving?.way === 'out' && leaving.t > 1.4 : player.body.mode !== 'canoe') return getOut(state, body);
+  return aboard;
+}
 
 /** Once they are together, the other lover goes where the player goes: on foot a few steps behind, and in the same canoe. */
 export function followPartner(state: GameState, agent: AgentState, dt: number): MoveCommand {
@@ -255,14 +274,30 @@ export function followPartner(state: GameState, agent: AgentState, dt: number): 
   const { body } = agent;
   const level = state.world.waterLevel;
   const [s, c] = [Math.sin(player.body.yaw), Math.cos(player.body.yaw)];
+  if (body.mode === 'canoe' && rideAlong(state, agent, player)) return NO_MOVE;
   if (player.body.mode === 'canoe') {
-    clearPath(agent);
-    Object.assign(body, { mode: 'canoe', canoeId: player.body.canoeId, x: player.body.x - s * 1.15, z: player.body.z - c * 1.15, y: player.body.y, yaw: player.body.yaw, vx: 0, vy: 0, vz: 0 });
+    const step = player.body.boat?.step;
+    const canoe = state.canoes[player.body.canoeId ?? ''];
+    if (step?.way === 'in' && canoe) {
+      // One at a time: the paddler first, while the other goes round to the bow. After that nobody waits on the bank.
+      const [way] = boardings(state, canoe, body, 'bow');
+      const there = distanceTo(agent, way.x, way.z) < 0.5;
+      if (step.t < 0.1) clearPath(agent);
+      if (!there && !hasPath(agent)) walkTo(agent, way.x, way.z, level);
+      if (step.t < BOARD_AFTER || !there) return !there && hasPath(agent) ? steerAlongPath(agent, FOLLOW.walk, dt) : NO_MOVE;
+    }
+    if (step?.way !== 'out' && player.body.canoeId) {
+      clearPath(agent);
+      const close = distanceTo(agent, player.body.x, player.body.z) < FOLLOW.hurry;
+      getIn(state, body, player.body.canoeId, 'bow');
+      // Someone too far off to be seen getting in is simply there.
+      if (!close && body.boat) body.boat.step = null;
+    }
     return NO_MOVE;
   }
   const away = distanceTo(agent, player.body.x, player.body.z);
   if (body.mode === 'canoe' || away > FOLLOW.lost) {
-    // Steps out where the player did, or catches up after being left a long way behind.
+    // Catches up after being left a long way behind, or out in a canoe with no way to step ashore.
     const spot = nearestPassable(player.body.x - s * 2, player.body.z - c * 2, level, 'foot', 14);
     if (spot && player.body.mode === 'foot') place(state, agent, spot);
     return NO_MOVE;
@@ -283,7 +318,7 @@ export function followPartner(state: GameState, agent: AgentState, dt: number): 
     agent.task = { ...idleTask(player.body.x, player.body.z), kind: 'goto' };
     walkTo(agent, player.body.x, player.body.z, level);
   }
-  return hasPath(agent) ? steerAlongPath(agent, away > FOLLOW.hurry ? 4.4 : 2.6, dt) : NO_MOVE;
+  return hasPath(agent) ? steerAlongPath(agent, away > FOLLOW.hurry ? 4.4 : FOLLOW.walk, dt) : NO_MOVE;
 }
 
 /* --------------------------- Things to build ----------------------- */

@@ -239,6 +239,41 @@ describe('a guest and a host', () => {
     expect(gap(mirror().agents.kaue.body, room.world.state.agents.kaue.body)).toBeLessThan(0.1);
   });
 
+  it('the guest gets into a canoe and paddles it, and both agree on the boat', () => {
+    const room = table({ delay: 60, jitter: 25, loss: 0.05 });
+    teleport(room.world.state, 'kaue', { x: -155, z: 228 });
+    room.guest = room.call();
+    room.run(1);
+    const mirror = (): GameState => room.guest!.world!.state;
+    const [mine, theirs] = [() => mirror().agents.kaue.body, room.world.state.agents.kaue.body];
+    room.run(1 / 60, { theirs: { ...IDLE_INTENT, affordance: { targetId: 'canoe_port_b', affordanceId: 'board' } } });
+    let climbed = 0;
+    room.run(13, { each: () => (climbed = Math.max(climbed, mine().boat?.step?.t ?? 0)) });
+    expect(climbed).toBeGreaterThan(3);
+    expect(theirs.mode).toBe('canoe');
+    expect(mine()).toMatchObject({ mode: 'canoe', canoeId: 'canoe_port_b' });
+    expect(mine().boat?.step).toBeNull();
+    let jerk = 0;
+    let turned = 0;
+    let last = { ...mine() };
+    const sides = new Set<number>();
+    const each = (): void => {
+      const now = mine();
+      jerk = Math.max(jerk, gap(now, last));
+      turned = Math.max(turned, Math.abs(Math.atan2(Math.sin(now.yaw - last.yaw), Math.cos(now.yaw - last.yaw))));
+      if (now.boat?.stroke === 'drive') sides.add(now.boat.side);
+      last = { ...now };
+    };
+    for (const yaw of [2.4, 1.2, 2]) room.run(6, { theirs: { ...north, look: { yaw, pitch: 0 } }, each });
+    expect(sides.size).toBe(2);
+    expect(jerk).toBeLessThan(0.2);
+    expect(turned).toBeLessThan(0.08);
+    expect(gap(mine(), theirs)).toBeLessThan(1);
+    room.run(12);
+    expect(gap(mine(), theirs)).toBeLessThan(0.15);
+    expect(gap(mirror().canoes.canoe_port_b, theirs)).toBeLessThan(0.15);
+  });
+
   it('draws the host evenly, a moment behind', () => {
     const room = table();
     room.guest = room.call();

@@ -50,8 +50,62 @@ export interface Body {
   canoeId: string | null;
   /** The trunk this body is holding on to, in mode 'climb'. */
   climb?: Climb | null;
+  /** How this body sits in its canoe and what the paddle is doing, in mode 'canoe'. */
+  boat?: Boating | null;
   /** The highest it has been since it last stood on something. What a landing costs is counted from here. */
   peak?: number;
+}
+
+/** Someone in a canoe. The body's own place is the middle of the hull; where they sit is worked out in sim/boating.ts. */
+export interface Boating {
+  /** The paddler sits in the stern, a passenger in the bow. */
+  seat: 'stern' | 'bow';
+  /** 'back' pushes water forward, to slow down. */
+  stroke: 'rest' | 'drive' | 'back';
+  /** Side the paddle is on: 1 left, -1 right. */
+  side: 1 | -1;
+  /** 0 to 0.5 with the blade in the water, 0.5 to 1 coming back over it. Below 0 the paddle is crossing to this side. */
+  phase: number;
+  /** How wide the stroke goes round to turn the boat, 0 to 1. */
+  sweep: number;
+  /** Strokes made on this side since the last change. */
+  count: number;
+  /** Rate of turn, rad/s. */
+  spin: number;
+  step: BoatStep | null;
+  /** On the way to land by themselves. */
+  ashore: Ashore | null;
+}
+
+/** Getting in or out: along a ladder or not, over the side or the bow, along the hull and down onto the seat. */
+export interface BoatStep {
+  way: 'in' | 'out';
+  /** Seconds since it began. */
+  t: number;
+  /** Where they stand outside the boat, and the way they face there. */
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** Where along the hull they cross, in metres ahead of its middle, and over which side: 1 left, -1 right, 0 the bow. */
+  along: number;
+  side: 1 | -1 | 0;
+  /** Up or down a ladder from a high deck, or out of water too deep to stand in. */
+  by: 'step' | 'ladder' | 'water';
+  /** The boat is drawn in to here while they come down the ladder. */
+  from?: { x: number; z: number; yaw: number };
+  dock?: { x: number; z: number; yaw: number };
+}
+
+export interface Ashore {
+  x: number;
+  z: number;
+  /** Its place in the layout's list of ladders, or null for a bank. */
+  ladder: number | null;
+  /** Seconds left before they give up. */
+  left: number;
+  /** Coming in alongside: from where, and how far it has got, 0 to 1. */
+  dock: { x: number; z: number; yaw: number; share: number } | null;
 }
 
 export interface Climb {
@@ -81,6 +135,8 @@ export interface MoveCommand {
   sprint: boolean;
   jump: boolean;
   jumpHeld: boolean;
+  /** Slow a canoe down with the paddle when it goes faster than this asks for. */
+  hold?: boolean;
   /** Multiplies a canoe's top speed. A good paddle is worth a quarter. */
   boost?: number;
   /** Top ground speed for this body at full stick. */
