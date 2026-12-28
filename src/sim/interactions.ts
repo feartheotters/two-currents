@@ -19,6 +19,7 @@ import { MAP_TOOL } from './mapping';
 import { clearPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
 import { packRoom } from './pack';
+import { bedTaken, lieDown } from './repose';
 import { bumpStat, flagKey, markTaken, partnerOf } from './stats';
 import { answer, ownUp, refuse } from './dealings';
 import { noteGift } from './story';
@@ -187,13 +188,29 @@ function readSign(context: InteractionContext): void {
 
 /* ---------------------------- Rest and food ------------------------ */
 
+function letTimeRun({ state, charId, actor, target }: InteractionContext): void {
+  state.flags[flagKey(charId, 'resting')] = 1;
+  state.clock.speed = CLOCK.restSpeed;
+  actor.body.x = target.standX;
+  actor.body.z = target.standZ;
+}
+
+/** Lies down: on the bed, or on the ground beside whatever else it is. */
 function rest(context: InteractionContext): void {
-  context.state.flags[flagKey(context.charId, 'resting')] = 1;
-  context.state.clock.speed = CLOCK.restSpeed;
-  context.actor.body.x = context.target.standX;
-  context.actor.body.z = context.target.standZ;
-  context.actor.task = { ...idleTask(context.actor.body.x, context.actor.body.z), kind: 'rest', anim: 'sit', until: 1e12, targetId: context.target.id };
+  const { state, actor, target } = context;
+  if (bedTaken(state, target.id, actor)) return context.emit({ type: 'toast', proseId: 'toast_bed_taken' });
+  letTimeRun(context);
+  lieDown(state, actor, 'rest', 1e12, target.id);
   context.emit({ type: 'rest', proseId: 'toast_resting' });
+}
+
+/** Sits: on the seat, or cross-legged on the ground when there is none. */
+function sit(context: InteractionContext): void {
+  const { state, actor, target } = context;
+  if (actor.body.mode !== 'foot' || state.world.waterLevel - standingHeight(target.standX, target.standZ) > 0.05) return context.emit({ type: 'toast', proseId: 'toast_sit_wet' });
+  letTimeRun(context);
+  actor.task = { ...idleTask(actor.body.x, actor.body.z), kind: 'rest', anim: 'sit', until: 1e12, targetId: target.id };
+  context.emit({ type: 'rest', proseId: 'toast_sitting' });
 }
 
 function eat(context: InteractionContext): void {
@@ -312,6 +329,7 @@ export function registerBuiltInInteractions(): void {
   registerInteraction('leave_clue', leaveClue);
   registerInteraction('read_sign', readSign);
   registerInteraction('rest', rest);
+  registerInteraction('sit', sit);
   registerInteraction('eat', eat);
   registerInteraction('forage', forage);
   registerInteraction('climb', ({ actor, target, state, emit }) => {

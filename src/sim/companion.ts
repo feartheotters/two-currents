@@ -13,6 +13,7 @@ import { NO_MOVE, horizontalSpeed } from './controller';
 import { findObject, getLayout } from './layout';
 import { clearPath, distanceTo, followPoints, hasPath, steerAlongPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
+import { lieDown } from './repose';
 import { chance, draw } from './rng';
 import { flagKey } from './stats';
 import { idleTask, standingHeight } from './state';
@@ -182,7 +183,9 @@ export function updateCompanion(world: World, agent: AgentState, dt: number): Mo
   const camping = isNight(state) && agent.body.mode === 'foot' && !almostThere;
   if (notYet || camping) {
     clearPath(agent);
-    wait(world, agent, 4, camping ? 'sit' : 'idle');
+    if (camping && agent.task.anim === 'lie') agent.task.until = state.clock.seconds + 4;
+    else if (camping) lieDown(state, agent, 'wait', state.clock.seconds + 4);
+    else wait(world, agent, 4);
     return NO_MOVE;
   }
   const leg = plan[index];

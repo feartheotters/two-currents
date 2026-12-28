@@ -7,7 +7,7 @@
 import type { AnimKey, Climb, MoveMode } from '../sim/types';
 
 /** The number each animation goes by. The type asks for every one, so a new animation has to be added here, at the end. */
-const ANIM_ORDER = { idle: 0, walk: 1, run: 2, sprint: 3, jump: 4, fall: 5, land: 6, climb: 7, swim: 8, swimIdle: 9, sit: 10, sitTalk: 11, talk: 12, gesture: 13, interact: 14, pickup: 15, work: 16, harvest: 17, foldArms: 18, carry: 19, eat: 20, paddle: 21 } satisfies Record<AnimKey, number>;
+const ANIM_ORDER = { idle: 0, walk: 1, run: 2, sprint: 3, jump: 4, fall: 5, land: 6, climb: 7, swim: 8, swimIdle: 9, sit: 10, sitTalk: 11, talk: 12, gesture: 13, interact: 14, pickup: 15, work: 16, harvest: 17, foldArms: 18, carry: 19, eat: 20, paddle: 21, sitGround: 22, lie: 23 } satisfies Record<AnimKey, number>;
 const ANIMS = Object.keys(ANIM_ORDER) as AnimKey[];
 const MODES: readonly MoveMode[] = ['foot', 'swim', 'canoe', 'climb'];
 

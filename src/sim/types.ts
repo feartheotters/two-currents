@@ -27,7 +27,7 @@ export const LAYER_IDS: readonly LayerId[] = ['head', 'face', 'torso', 'legs', '
 export type AnimKey =
   | 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'fall' | 'land' | 'climb' | 'swim' | 'swimIdle'
   | 'sit' | 'sitTalk' | 'talk' | 'gesture' | 'interact' | 'pickup' | 'work' | 'harvest'
-  | 'foldArms' | 'carry' | 'eat' | 'paddle';
+  | 'foldArms' | 'carry' | 'eat' | 'paddle' | 'sitGround' | 'lie';
 
 /* ------------------------------ Bodies ----------------------------- */
 
@@ -466,7 +466,7 @@ export type ObjectType =
   | 'acai' | 'cacao' | 'peach_palm' | 'manioc' | 'workspot' | 'flood_marker'
   | 'map_roll' | 'self'
   /* Household things, from data/uses.ts. */
-  | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'drying' | 'mats' | 'paddles'
+  | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'floor_mat' | 'drying' | 'mats' | 'paddles'
   | 'bow_rack' | 'weapon_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'
   /* Things of the river and the forest. */
   | 'tree' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root'

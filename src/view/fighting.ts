@@ -195,7 +195,7 @@ export class Fighting {
     this.root.rotation.x = 0;
     const move = combat.moves[agent.id];
     const live = move && (move.until > t || move.kind === 'down') ? move : null;
-    const onFoot = agent.body.mode === 'foot' && !agent.anim.startsWith('sit');
+    const onFoot = agent.body.mode === 'foot' && !agent.anim.startsWith('sit') && agent.anim !== 'lie';
     this.takeUp(onFoot ? combat.wielding[agent.id] : undefined);
     if (live?.kind === 'down' || live?.kind === 'rise') {
       this.ready = 0;

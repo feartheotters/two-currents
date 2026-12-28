@@ -139,8 +139,8 @@ describe('talking', () => {
 describe('sleeping', () => {
   it('closes the eyes, and opens them on waking', () => {
     const { state, agent, face } = setup();
-    agent.task = { kind: 'sleep', until: 1e9, anim: 'sit', targetId: null, x: 0, z: 0, arrived: true };
-    agent.anim = 'sit';
+    agent.task = { kind: 'sleep', until: 1e9, anim: 'lie', targetId: null, x: 0, z: 0, arrived: true };
+    agent.anim = 'lie';
     run(face, agent, state, 3);
     expect(face.now.blink).toBeGreaterThan(0.95);
     agent.task = { ...agent.task, kind: 'idle', anim: 'idle' };
