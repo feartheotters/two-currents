@@ -59,7 +59,7 @@ describe('who is handling what', () => {
     ['drying', 'hang_fish', 'put', ['piaba'], 'piaba'],
     ['loom', 'weave', 'weave', ['palm_fibre', 'palm_fibre']],
     ['hull', 'help_hull', 'chop'],
-    ['trade_mat', 'trade', 'swap', ['painted_pot'], 'painted_pot'],
+    ['trade_mat', 'trade', 'swap', ['painted_pot'], 'painted_pot*1>woven_band*1'],
     ['clay_bank', 'dig_clay', 'dig'],
     ['copaiba', 'tap_copaiba', 'tap'],
     ['acai', 'cut_fibre', 'cut'],

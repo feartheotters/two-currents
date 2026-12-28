@@ -66,6 +66,8 @@ export interface WheelState {
   openedAt: number;
   /** Second pick, when the chosen affordance asks for an item or a meaning. */
   ask: { affordanceId: string; title: string; choices: Array<{ id: string; label: string }> } | null;
+  /** The affordance a trade is being put together for. The trade sheet is open while this is set. */
+  deal: string | null;
 }
 
 export interface SceneView {

@@ -65,7 +65,7 @@ describe('everything in the world is for something', () => {
     state.world.waterLevel = 2;
     // With everything in hand, only the stake the map was taken from is bare.
     for (const object of objects()) if (object.type !== 'map_roll') expect(affordancesFor(state, state.agents.yara, target(state, object.id)).length, object.id).toBeGreaterThan(0);
-    expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here', 'drink_gourd', 'make_camp', 'sit_here']);
+    expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here', 'drink_gourd', 'make_camp', 'sit_here', 'drop', 'drop_all']);
   });
 
   it('has somewhere to stand by every thing, close by and on the same footing', () => {
@@ -319,10 +319,10 @@ describe('the river', () => {
   it('carries no more than the pack holds', () => {
     const world = newWorld('yara');
     const { state } = world;
-    state.characters.yara.inventory = new Array<string>(USES.packBase - 1).fill('firewood');
+    state.characters.yara.inventory = ITEMS.map(({ id }) => id).filter((id) => id !== 'mussels' && id !== 'clay').slice(0, USES.packBase - 1);
     const bed = ofType('shell_bed').sort((a, b) => groundHeight(a.x, a.z) - groundHeight(b.x, b.z))[0];
     use(world, bed, 'gather_shellfish');
-    expect([has(state, 'mussels'), packRoom(state, 'yara')]).toEqual([1, 0]);
+    expect([has(state, 'mussels'), packRoom(state, 'yara')]).toEqual([USES.bedYield, 0]);
     expect(said(use(world, ofType('clay_bank')[0], 'dig_clay'))).toEqual(['toast_pack_full']);
   });
 });

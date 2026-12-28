@@ -9,6 +9,8 @@ export interface ItemDefinition {
   food: number;
   /** How much a resident's regard rises when given this. */
   gift: number;
+  /** What it is worth in a trade, set by the work and luck it takes to come by. See sim/trading.ts. */
+  value: number;
   /** What it becomes over a fire, on a drying rack, or under a pestle. */
   cooksTo?: string;
   driesTo?: string;
@@ -16,39 +18,39 @@ export interface ItemDefinition {
 }
 
 export const ITEMS: readonly ItemDefinition[] = [
-  { id: 'acai_berries', name: 'Açaí berries', food: 2, gift: 6 },
-  { id: 'cacao_pods', name: 'Wild cacao pods', food: 1, gift: 10 },
-  { id: 'peach_palm_fruit', name: 'Peach-palm fruit', food: 3, gift: 7 },
-  { id: 'manioc_root', name: 'Manioc root', food: 2, gift: 5, poundsTo: 'farinha' },
-  { id: 'dried_pirarucu', name: 'Dried pirarucu', food: 3, gift: 9 },
-  { id: 'copaiba_oil', name: 'Copaíba oil', food: 0, gift: 14 },
-  { id: 'farinha', name: 'Manioc flour', food: 3, gift: 8 },
-  { id: 'firewood', name: 'Firewood', food: 0, gift: 1 },
-  { id: 'bait', name: 'Fish scraps for bait', food: 0, gift: 1 },
-  { id: 'palm_fibre', name: 'Palm fibre', food: 0, gift: 2 },
-  { id: 'clay', name: 'River clay', food: 0, gift: 1 },
-  { id: 'unfired_pot', name: 'Unfired pot', food: 0, gift: 2 },
-  { id: 'painted_pot', name: 'Painted pot', food: 0, gift: 14 },
-  { id: 'woven_band', name: 'Woven band', food: 0, gift: 12 },
-  { id: 'herbs', name: 'Healing herbs', food: 0, gift: 8, poundsTo: 'remedy' },
-  { id: 'remedy', name: 'Fever remedy', food: 0, gift: 16 },
-  { id: 'mussels', name: 'River mussels', food: 1, gift: 4, cooksTo: 'steamed_mussels' },
-  { id: 'steamed_mussels', name: 'Steamed mussels', food: 3, gift: 8 },
-  { id: 'piaba', name: 'Piaba', food: 1, gift: 3, cooksTo: 'grilled_piaba', driesTo: 'dried_fish' },
-  { id: 'tucunare', name: 'Tucunaré', food: 2, gift: 6, cooksTo: 'grilled_tucunare', driesTo: 'dried_fish' },
-  { id: 'surubim', name: 'Surubim catfish', food: 2, gift: 7, cooksTo: 'grilled_surubim', driesTo: 'dried_fish' },
-  { id: 'pirarucu', name: 'Pirarucu', food: 2, gift: 10, cooksTo: 'grilled_pirarucu', driesTo: 'dried_pirarucu' },
-  { id: 'grilled_piaba', name: 'Grilled piaba', food: 3, gift: 6 },
-  { id: 'grilled_tucunare', name: 'Grilled tucunaré', food: 5, gift: 10 },
-  { id: 'grilled_surubim', name: 'Grilled surubim', food: 5, gift: 10 },
-  { id: 'grilled_pirarucu', name: 'Grilled pirarucu', food: 6, gift: 12 },
-  { id: 'dried_fish', name: 'Dried fish', food: 3, gift: 8 },
-  { id: 'game_meat', name: 'Game meat', food: 1, gift: 7, cooksTo: 'roast_meat' },
-  { id: 'roast_meat', name: 'Roast meat', food: 6, gift: 12 },
-  { id: 'jaguar_pelt', name: 'Jaguar pelt', food: 0, gift: 22 },
-  { id: 'caiman_hide', name: 'Caiman hide', food: 0, gift: 13 },
-  { id: 'macaw_feather', name: 'Red macaw feather', food: 0, gift: 12 },
-  { id: 'greenstone_bead', name: 'Old greenstone bead', food: 0, gift: 20 },
+  { id: 'acai_berries', name: 'Açaí berries', food: 2, gift: 6, value: 4 },
+  { id: 'cacao_pods', name: 'Wild cacao pods', food: 1, gift: 10, value: 8 },
+  { id: 'peach_palm_fruit', name: 'Peach-palm fruit', food: 3, gift: 7, value: 5 },
+  { id: 'manioc_root', name: 'Manioc root', food: 2, gift: 5, value: 4, poundsTo: 'farinha' },
+  { id: 'dried_pirarucu', name: 'Dried pirarucu', food: 3, gift: 9, value: 12 },
+  { id: 'copaiba_oil', name: 'Copaíba oil', food: 0, gift: 14, value: 14 },
+  { id: 'farinha', name: 'Manioc flour', food: 3, gift: 8, value: 8 },
+  { id: 'firewood', name: 'Firewood', food: 0, gift: 1, value: 1 },
+  { id: 'bait', name: 'Fish scraps for bait', food: 0, gift: 1, value: 1 },
+  { id: 'palm_fibre', name: 'Palm fibre', food: 0, gift: 2, value: 2 },
+  { id: 'clay', name: 'River clay', food: 0, gift: 1, value: 1 },
+  { id: 'unfired_pot', name: 'Unfired pot', food: 0, gift: 2, value: 3 },
+  { id: 'painted_pot', name: 'Painted pot', food: 0, gift: 14, value: 12 },
+  { id: 'woven_band', name: 'Woven band', food: 0, gift: 12, value: 12 },
+  { id: 'herbs', name: 'Healing herbs', food: 0, gift: 8, value: 6, poundsTo: 'remedy' },
+  { id: 'remedy', name: 'Fever remedy', food: 0, gift: 16, value: 16 },
+  { id: 'mussels', name: 'River mussels', food: 1, gift: 4, value: 3, cooksTo: 'steamed_mussels' },
+  { id: 'steamed_mussels', name: 'Steamed mussels', food: 3, gift: 8, value: 6 },
+  { id: 'piaba', name: 'Piaba', food: 1, gift: 3, value: 3, cooksTo: 'grilled_piaba', driesTo: 'dried_fish' },
+  { id: 'tucunare', name: 'Tucunaré', food: 2, gift: 6, value: 6, cooksTo: 'grilled_tucunare', driesTo: 'dried_fish' },
+  { id: 'surubim', name: 'Surubim catfish', food: 2, gift: 7, value: 7, cooksTo: 'grilled_surubim', driesTo: 'dried_fish' },
+  { id: 'pirarucu', name: 'Pirarucu', food: 2, gift: 10, value: 10, cooksTo: 'grilled_pirarucu', driesTo: 'dried_pirarucu' },
+  { id: 'grilled_piaba', name: 'Grilled piaba', food: 3, gift: 6, value: 5 },
+  { id: 'grilled_tucunare', name: 'Grilled tucunaré', food: 5, gift: 10, value: 8 },
+  { id: 'grilled_surubim', name: 'Grilled surubim', food: 5, gift: 10, value: 9 },
+  { id: 'grilled_pirarucu', name: 'Grilled pirarucu', food: 6, gift: 12, value: 12 },
+  { id: 'dried_fish', name: 'Dried fish', food: 3, gift: 8, value: 8 },
+  { id: 'game_meat', name: 'Game meat', food: 1, gift: 7, value: 7, cooksTo: 'roast_meat' },
+  { id: 'roast_meat', name: 'Roast meat', food: 6, gift: 12, value: 10 },
+  { id: 'jaguar_pelt', name: 'Jaguar pelt', food: 0, gift: 22, value: 28 },
+  { id: 'caiman_hide', name: 'Caiman hide', food: 0, gift: 13, value: 14 },
+  { id: 'macaw_feather', name: 'Red macaw feather', food: 0, gift: 12, value: 16 },
+  { id: 'greenstone_bead', name: 'Old greenstone bead', food: 0, gift: 20, value: 30 },
 ];
 
 /** Things kept for good. They take no room in the pack. */
@@ -61,7 +63,7 @@ export interface ToolDefinition {
 
 export const TOOLS: readonly ToolDefinition[] = [
   { id: 'bark_map', name: 'Bark-cloth map', use: 'Shows the land, the water and where you stand.' },
-  { id: 'carry_basket', name: 'Carrying basket', use: 'Four more things fit in your pack.' },
+  { id: 'carry_basket', name: 'Carrying basket', use: 'Four more kinds of thing fit in your pack.' },
   { id: 'bow', name: 'Bow and arrows', use: 'Shoots far and straight. Takes fish from a stake by daylight.' },
   { id: 'club', name: 'Hardwood club', use: 'Quick and wide. Knocks people back.' },
   { id: 'stone_axe', name: 'Stone axe', use: 'Slow, and the hardest blow close to. Bites through hide.' },

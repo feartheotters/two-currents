@@ -18,11 +18,12 @@ import { narrate } from './config';
 import { between, handle } from './handling';
 import { addJournal, pose, speak, warm } from './interactions';
 import { findPath } from './nav';
-import { packRoom } from './pack';
+import { whatFits } from './pack';
 import { drawRange } from './rng';
 import { bumpStat, flagKey, partnerOf } from './stats';
 import { standingHeight } from './state';
-import { answerOf, feelingToward, offerFor, refusalOf, temperamentOf, voiceOf, willTrade } from './temperament';
+import { answerOf, feelingToward, refusalOf, temperamentOf, voiceOf, willTrade } from './temperament';
+import { changeHands, judge, listed, readDeal } from './trading';
 import { routeStatus } from './water';
 import type { AgentState, CharId, GameState, WorldEvent } from './types';
 
@@ -156,26 +157,27 @@ function sayFevered(context: InteractionContext, npc: AgentState): void {
 function barter(context: InteractionContext): void {
   const { state, charId, actor } = context;
   const npc = context.target.agent;
-  const item = findItem(context.arg ?? '');
-  const pack = state.characters[charId].inventory;
   if (!npc || npc.kind !== 'resident') return;
   if (laidLow(state, npc.id)) return sayFevered(context, npc);
   if (!willTrade(npc, charId)) return refuse(context, npc);
-  if (!item || !pack.includes(item.id)) return;
-  const got = offerFor(state, npc.id, item);
-  if (!got) {
+  const deal = readDeal(context.arg);
+  if (!deal) return;
+  const verdict = judge(state, charId, npc.id, deal);
+  if (verdict === 'full') return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
+  if (verdict !== 'fair') {
     pose(state, npc, 'foldArms', 3, actor.id);
     pose(state, actor, 'talk', 2, npc.id);
     return speak(context, npc, 'barter_low', {}, 4);
   }
-  pack.splice(pack.indexOf(item.id), 1, got.id);
-  state.flags[`sold_${npc.id}_${got.id}`] = state.clock.hours + DEALINGS.restockHours;
+  changeHands(state, charId, deal);
+  for (const { itemId } of deal.get) state.flags[`sold_${npc.id}_${itemId}`] = state.clock.hours + DEALINGS.restockHours;
   warm(npc, actor.id, DEALINGS.tradeWarmth);
   const at = between(actor, npc);
-  handle(state, actor, 'exchange', item.id, at, { other: got.id, targetId: npc.id });
-  handle(state, npc, 'exchange_back', item.id, at, { other: got.id, targetId: actor.id });
+  const [gave, got] = [deal.give[0].itemId, deal.get[0].itemId];
+  handle(state, actor, 'exchange', gave, at, { other: got, targetId: npc.id });
+  handle(state, npc, 'exchange_back', gave, at, { other: got, targetId: actor.id });
   speak(context, npc, voiceOf(npc.id, 'deal_*', 'deal_anyone'), { name: actor.name }, 4.5);
-  context.emit({ type: 'forage', proseId: 'toast_bartered', vars: { gave: item.name, item: got.name, giver: npc.name } });
+  context.emit({ type: 'forage', proseId: 'toast_bartered', vars: { gave: listed(deal.give), item: listed(deal.get), giver: npc.name } });
 }
 
 /* ------------------------------ Favours ---------------------------- */
@@ -210,7 +212,7 @@ function favour(context: InteractionContext): void {
   const { tools, inventory } = state.characters[charId];
   const tool = 'tool' in deed && !tools.includes(deed.tool) ? findTool(deed.tool) : undefined;
   const item = findItem('item' in deed ? deed.item : 'tool' in deed ? deed.otherwise : '');
-  if (!tool && item && packRoom(state, charId) <= 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
+  if (!tool && item && whatFits(state, charId, [item.id]).length === 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
 
   state.flags[readyKey] = state.clock.hours + deed.hours;
   attend(voiceOf(npc.id, 'favour_*', 'favour_anyone'));

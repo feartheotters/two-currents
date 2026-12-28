@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getProse, renderProse } from '../src/data/prose';
-import { findItem, findTool, ITEMS } from '../src/data/items';
+import { findItem, findTool } from '../src/data/items';
 import { LANDMARKS } from '../src/data/places';
 import { RESIDENTS } from '../src/data/residents';
 import { TEMPERAMENTS } from '../src/data/temperaments';
@@ -10,7 +10,7 @@ import { teleport } from '../src/sim/debug';
 import { findPath } from '../src/sim/nav';
 import { deserialize, serialize } from '../src/sim/save';
 import { standingHeight } from '../src/sim/state';
-import { answerOf, introduce, offerFor } from '../src/sim/temperament';
+import { answerOf, introduce, tradeWorth } from '../src/sim/temperament';
 import { routeStatus, waterLevelAt } from '../src/sim/water';
 import type { World } from '../src/sim/world';
 import type { WorldEvent } from '../src/sim/types';
@@ -185,38 +185,12 @@ describe('asking after the other lover', () => {
 });
 
 describe('trading', () => {
-  it('has something in the world that will buy every single thing people carry', () => {
-    const { state } = newWorld('yara');
-    for (const [id, { trade }] of Object.entries(TEMPERAMENTS)) {
-      for (const ware of trade.goods) {
-        // Only this one left, so nothing better hides it.
-        for (const other of trade.goods) state.flags[`sold_${id}_${other}`] = other === ware ? 0 : 1e9;
-        expect(ITEMS.some((offer) => offerFor(state, id, offer)?.id === ware), `${id} ${ware}`).toBe(true);
-      }
-    }
-  });
-
-  it('swaps for the best thing a person would part with, once a day each', () => {
-    const world = newWorld('yara');
-    const { state } = world;
-    const pack = state.characters.yara.inventory;
-    pack.splice(0, pack.length, 'macaw_feather', 'macaw_feather', 'firewood');
-    expect(offerFor(state, 'aritana', item('macaw_feather'))?.id).toBe('dried_pirarucu');
-    meet(world, 'aritana', 'barter', 'macaw_feather');
-    expect(pack).toEqual(['dried_pirarucu', 'macaw_feather', 'firewood']);
-    expect(offerFor(state, 'aritana', item('macaw_feather'))?.id).toBe('dried_fish');
-    expect(said(meet(world, 'aritana', 'barter', 'firewood'), 'aritana')).toContain('barter_low');
-    expect(pack).toContain('firewood');
-    state.clock.hours += 25;
-    expect(offerFor(state, 'aritana', item('macaw_feather'))?.id).toBe('dried_pirarucu');
-  });
-
   it('drives a harder bargain with the shrewd, and is refused by those who do not know you', () => {
     const world = newWorld('yara');
     const { state } = world;
     state.characters.yara.inventory = ['farinha'];
-    expect(offerFor(state, 'raoni', item('dried_fish'))?.gift ?? 0).toBeGreaterThanOrEqual(8);
-    expect(offerFor(state, 'anahi', item('farinha'))).toBeNull();
+    expect(tradeWorth('raoni', item('dried_fish'))).toBeGreaterThan(item('dried_fish').value);
+    expect(tradeWorth('anahi', item('farinha'))).toBeLessThan(item('farinha').value);
     const offered = (id: string): string[] => {
       const target = describeTarget(state, id, standingHeight);
       return target ? affordancesFor(state, state.agents.yara, target).map((entry) => entry.id) : [];

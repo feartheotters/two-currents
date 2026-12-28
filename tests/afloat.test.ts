@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { survey } from '../src/audio/ear';
-import { affordancesFor, describeTarget } from '../src/sim/affordances';
+import { affordancesFor, describeTarget, PILE_LIFT } from '../src/sim/affordances';
 import { driftOf, getFloating } from '../src/sim/afloat';
 import { teleport } from '../src/sim/debug';
 import { flameOf, isLit } from '../src/sim/fires';
@@ -13,6 +13,7 @@ import type { GameState, WorldObject } from '../src/sim/types';
 import { createSettlements } from '../src/view/buildings';
 import type { Assets } from '../src/view/assets';
 import type { FloatPart } from '../src/view/geo';
+import { SINKS } from '../src/data/afloat';
 import { act, newWorld, run } from './helpers';
 import { blankSurfaces } from './viewHelpers';
 
@@ -162,5 +163,25 @@ describe('what is drawn', () => {
       expect(box.min.distanceTo(before[i].min), String(i)).toBeLessThan(1e-4);
       expect(box.max.distanceTo(before[i].max), String(i)).toBeLessThan(1e-4);
     });
+  });
+});
+
+describe('what has been put down out of a pack', () => {
+  it('floats if it is light, stays on the bottom if it is heavy, and can be fetched by swimming', () => {
+    const world = newWorld();
+    const { state } = world;
+    at(state, 65);
+    const ground = standingHeight(fire.standX, fire.standZ);
+    expect(state.world.waterLevel - ground).toBeGreaterThan(1);
+    state.characters.yara.inventory = [];
+    state.dropped = { drop_1: { item: 'clay', count: 2, x: fire.standX, z: fire.standZ }, drop_2: { item: 'bait', count: 1, x: fire.standX + 0.6, z: fire.standZ } };
+    expect(SINKS.has('clay')).toBe(true);
+    expect(describeTarget(state, 'drop_1', standingHeight)?.y).toBeCloseTo(ground + PILE_LIFT);
+    expect(describeTarget(state, 'drop_2', standingHeight)?.y).toBeCloseTo(state.world.waterLevel + PILE_LIFT);
+    teleport(state, 'yara', { x: fire.standX + 3, z: fire.standZ });
+    run(world, 0.3);
+    act(world, 'drop_1', 'pick_up', undefined, 8);
+    act(world, 'drop_2', 'pick_up', undefined, 5);
+    expect(state.characters.yara.inventory).toEqual(['clay', 'clay', 'bait']);
   });
 });

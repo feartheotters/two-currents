@@ -5,7 +5,7 @@
 /*  river falls, things settle where they came from.                   */
 /* ================================================================== */
 
-import { FLOATS, LOOSENS, SEAT_FLOATS, type FloatRule } from '../data/afloat';
+import { type FloatRule, FLOATS, LOOSENS, SEAT_FLOATS, SINKS } from '../data/afloat';
 import { PROP_USES } from '../data/uses';
 import { getLayout } from './layout';
 import { smoothstep } from './math';
@@ -77,4 +77,9 @@ export function driftOf(id: string, level: number): { x: number; y: number; z: n
   const share = one ? loosened(one, level) : 0;
   // The hull rides on rollers: what counts is how far it has come up from where it lay.
   return one && share > 0 ? { x: one.toX * share, y: (level - one.ground - (one.drift === 0 ? one.start : one.draught)) * share, z: one.toZ * share } : null;
+}
+
+/** Height of what a pile of one kind of thing lies on: the ground or a floor, or the water over it if the thing floats. */
+export function pileHeight(itemId: string, ground: number, level: number): number {
+  return SINKS.has(itemId) ? ground : Math.max(ground, level);
 }

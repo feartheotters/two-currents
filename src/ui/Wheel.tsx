@@ -4,6 +4,7 @@ import { actions } from '../app/game';
 import { useUi } from '../app/store';
 import { UI } from '../data/ui';
 import { GHOST, PANEL } from './styles';
+import { TradeSheet } from './Trade';
 
 const RADIUS = 96;
 /** Someone greeted is seen close up in the middle of the screen, so their wheel sits under their face. */
@@ -12,6 +13,7 @@ const BELOW_FACE = 'min(74%, calc(100% - 136px))';
 export function Wheel() {
   const wheel = useUi((ui) => ui.wheel);
   if (!wheel) return null;
+  if (wheel.deal) return <TradeSheet key={wheel.targetId} targetId={wheel.targetId} />;
   if (wheel.ask) {
     return (
       <div className="ui absolute inset-0 flex items-center justify-center" onClick={() => actions.closeWheel()}>

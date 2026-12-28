@@ -19,7 +19,7 @@ import { between, handAt, handle } from './handling';
 import { clamp } from './math';
 import { MAP_TOOL } from './mapping';
 import { clearPath, followPoints, walkTo } from './mover';
-import { packRoom } from './pack';
+import { whatFits } from './pack';
 import { padIndex, padOf, padTop, padUnder, startHaul } from './pads';
 import { bedTaken, lieDown } from './repose';
 import { bumpStat, flagKey, markTaken, partnerOf } from './stats';
@@ -97,7 +97,7 @@ function handOver(context: InteractionContext, partner: AgentState): void {
   const item = findItem(context.arg ?? pack[0] ?? '');
   if (!item || !partner.charId || !pack.includes(item.id)) return;
   const vars = { who: actor.name, partner: partner.name, item: item.name };
-  if (packRoom(state, partner.charId) <= 0) return context.emit({ type: 'toast', proseId: 'toast_partner_full', vars });
+  if (whatFits(state, partner.charId, [item.id]).length === 0) return context.emit({ type: 'toast', proseId: 'toast_partner_full', vars });
   pack.splice(pack.indexOf(item.id), 1);
   state.characters[partner.charId].inventory.push(item.id);
   passTo(state, actor, partner, item.id);
@@ -250,7 +250,7 @@ function forage(context: InteractionContext): void {
   const readyKey = `forage_ready_${target.id}`;
   if (!item) return;
   if ((state.flags[readyKey] ?? 0) > state.clock.hours) return context.emit({ type: 'toast', proseId: 'toast_picked_clean' });
-  if (packRoom(state, charId) <= 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
+  if (whatFits(state, charId, [item.id]).length === 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
   record.inventory.push(item.id);
   state.flags[readyKey] = state.clock.hours + 3;
   handle(state, context.actor, 'take', item.id, handAt(target, context.actor), { targetId: target.id });

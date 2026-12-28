@@ -61,6 +61,7 @@ const entries: ProseEntry[] = [
   note('toast_fish_bite', 'Now! Strike!', 'tense'),
   note('toast_fish_too_soon', 'Too soon. The fish flick away.'),
   note('toast_fish_got_away', 'Too slow. It is gone.'),
+  note('toast_fish_no_room', 'You had it, but there is no place for it in your pack. It slips back into the water: {item}.'),
   note('toast_fish_reeled_in', 'You leave the water alone.'),
   note('toast_fish_caught', 'You land it: {item}.', 'hopeful'),
   note('toast_fish_caught_many', 'The net comes up heavy. {count}: {item}.', 'hopeful'),

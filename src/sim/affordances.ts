@@ -9,9 +9,10 @@ import { SOAKED } from '../data/afloat';
 import { CHAPTERS } from '../data/chapters';
 import { ARMS_REACH } from '../data/handling';
 import { RULES } from '../data/rules';
+import { findItem } from '../data/items';
 import { ANIMALS } from '../data/species';
 import { QUARRY, type Quarry } from '../data/weapons';
-import { driftOf } from './afloat';
+import { driftOf, pileHeight } from './afloat';
 import { treeObject, trunkAt } from './climb';
 import { canPlaceClue, unreadClueAt } from './clues';
 import { canBeFought, inFight } from './fighters';
@@ -38,6 +39,9 @@ export interface Target {
   agent: AgentState | null;
 }
 
+/** From what a pile lies on to where a hand takes hold of it. */
+export const PILE_LIFT = 0.08;
+
 /** Looks up anything targetable: a resident, the companion, or a world object. */
 export function describeTarget(state: GameState, id: string, heightAt: (x: number, z: number) => number): Target | null {
   const agent = state.agents[id];
@@ -51,6 +55,12 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
   }
   const pad = padObject(id, state.world.waterLevel);
   if (pad) return { id, type: pad.type, label: pad.label, sublabel: '', x: pad.x, y: state.world.waterLevel + pad.lift, z: pad.z, standX: pad.standX, standZ: pad.standZ, agent: null };
+  const pile = state.dropped[id];
+  const dropped = pile && findItem(pile.item);
+  if (dropped) {
+    const { x, z, count } = pile;
+    return { id, type: 'dropped', label: dropped.name, sublabel: count > 1 ? `× ${count}` : '', x, y: pileHeight(pile.item, heightAt(x, z), state.world.waterLevel) + PILE_LIFT, z, standX: x, standZ: z, agent: null };
+  }
   const object = findObject(id) ?? treeObject(id);
   if (!object) return null;
   const canoe = state.canoes[id];
@@ -122,8 +132,8 @@ export interface AffordanceDef {
   rule?: AffordanceRule;
   /** Id of the interaction handler to run on arrival. */
   interaction: string;
-  /** Asks the wheel for a second pick: 'item' lists the pack, 'meaning' lists sign meanings. */
-  ask?: 'item' | 'meaning';
+  /** Asks the wheel for a second pick: 'item' lists the pack, 'meaning' lists sign meanings, 'deal' opens the trade sheet. */
+  ask?: 'item' | 'meaning' | 'deal';
   /** How close the actor must stand. Defaults to the global interact range. */
   range?: number;
   /** It is done with the hands, so the actor walks right up to it first. */

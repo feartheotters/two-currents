@@ -249,9 +249,11 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - `src/sim/useObjects.ts` turns every prop from `sim/decor.ts` into a target, and adds fishing stakes, mussel beds and pens, clay banks, copaíba trees and the drumming root. All of it is worked out from the terrain.
 - `src/data/affordances.ts` says what can be done with each type. `src/sim/uses.ts` has one small handler for each action.
 - To give a new prop a use: a row in `PROP_USES`, a row in the affordance table, and a handler if it does something new.
-- Tools (`TOOLS` in `src/data/items.ts`): map, carrying basket (pack of 12 instead of 8), fishing bow, cast net, hand line, paddle, water gourd, sleeping mat. Bows, nets, paddles, gourds and mats hang in the houses. The line is woven at the loom from two palm fibres.
+- Tools (`TOOLS` in `src/data/items.ts`): map, carrying basket (12 kinds of thing in the pack instead of 8), fishing bow, cast net, hand line, paddle, water gourd, sleeping mat. Bows, nets, paddles, gourds and mats hang in the houses. The line is woven at the loom from two palm fibres.
 - Items change into others: `cooksTo` (hearth or cooking pots, one firewood), `driesTo` (drying rack or mat, four hours), `poundsTo` (mortar).
-- From the pack: eat, drink from the gourd, unroll the mat and rest. These go through the same affordance system, with the target `self`.
+- The pack holds kinds of thing, not single things. `inventory` is still a plain list with one entry for each thing, so old saves and co-op need nothing special. `src/sim/pack.ts` groups it: `stacksOf` for showing it, `whatFits(state, charId, coming, going)` before anything is added. There is no limit to how many of one kind fit. Anything that swaps one thing for another has to ask `whatFits` first, because the last of a stack may not be what is leaving.
+- Things can be put down (`src/sim/drops.ts`, drawn by `src/view/drops.ts`). They are kept in `state.dropped`, saved and shared with a guest, and lie there until someone takes them. One pile is one kind of thing, drawn as one mesh per material with five things in it at most. Nothing can be put down in water, in a canoe, up a tree or on a lily pad. What the flood covers can be swum to: light things float where they are, and heavy ones (`SINKS` in `src/data/afloat.ts`) stay on the bottom. Tools cannot be put down; they take no place. Picking up a pile is never theft: its action is `pick_up`, not `take_…`.
+- From the pack: eat, drink from the gourd, unroll the mat and rest, put down. These go through the same affordance system, with the target `self`.
 - Taking from the other town's houses without a friend there costs community trust, once for each town.
 - Fishing (`src/sim/fishing.ts`): tap a fishing stake, wait for the float to go under, then Act to strike. Too soon or too late and it is gone. Bow by day, net any time, baited line for the big fish and the night fish. `state.fishing` holds the line.
 - Mussel beds lie at three heights. The flood puts the low ones out of reach. A pen seeded with two mussels gives five, ten hours later.
@@ -419,13 +421,24 @@ To add another body
 2. Add its measurements to `BODIES`. The tests print the measured values if they are wrong.
 3. Load it in `loadAssets`.
 
+## Trading
+
+At the port's trading mats and with residents, the player picks what to give and what to get on one sheet (`src/ui/Trade.tsx`).
+
+- Every item has a `value` in `src/data/items.ts`. A new item needs one. Tools are kept for good and are not traded.
+- The two sides must be comparable: within 15% of the larger, or 1 point (`TRADE` in `src/data/uses.ts`). Until then the Trade button is off, and once one side holds something, only what is comparable, or part of something that is, can be picked on the other.
+- A mat counts everything at its plain value and never runs out. A resident counts what they are given by their `rate` and `likes` (`tradeWorth`), and has one of each of their goods.
+- At most 4 of one kind change hands at once, and the same kind cannot be on both sides.
+- Rules: `src/sim/trading.ts`. The sheet and the handlers both ask `judge`, so a trade that went stale while the sheet was open is refused. The deal travels as the intent's `arg`, such as `dried_fish*2>painted_pot*1`, so a guest in a shared world trades the same way.
+- `tests/trading.test.ts` holds these.
+
 ## What residents are like
 
 Each of the fifteen has a temperament: a row in `TEMPERAMENTS` (`src/data/temperaments.ts`). What they say is in `src/data/prose/voices.prose.ts`, one block each, with ids by convention (`greet_<id>_warm`, `no_<id>`, `tell_<id>` and so on).
 
 - `regard` moves their first feeling toward a lover, `warms` how fast kindness counts, `outgoing` how readily they call out and chat, `talks` how well they must think of you before they sit and talk.
 - `honesty` is how they answer Ask: `plain`, `guarded` (will not say), `muddled` (vague place and hour) or `misleads` (names the wrong place). From the feeling `trusts` up, everyone tells the truth.
-- Trade (`barter`): each carries their own goods, one of each, back after 24 hours. `rate` is how generous they are, `likes` what they prize. The list shows what each thing in the pack would fetch.
+- Trade (`barter`): each carries their own goods, one of each, back after 24 hours. `rate` is how generous they are, `likes` what they prize. How a trade is put together is under "Trading" below.
 - Favour (`favour`): what a friend is good for. A tool, an item, tending, which crossings are open, or where the other lover is now.
 - The wheel shows how they feel about you, and their nature once you have chatted.
 - Rules: `src/sim/temperament.ts` reads, `src/sim/dealings.ts` acts. Memory is in `state.flags` (`caught_`, `favour_`, `sold_`, `false_by`, `false_at`). No new save fields.
