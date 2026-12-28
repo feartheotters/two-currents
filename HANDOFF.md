@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 374 unit tests (Vitest, headless, no browser needed)
+npm test             # 383 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -428,6 +428,15 @@ To add a thing: add its name to `DecorKind`, a builder to `BUILD` in `props.ts`,
 
 The camera indoors (`src/view/cameraRig.ts`) stays below the roof and the beams, and may look in or out only through the door. If it cannot, the roof turns see-through, as before. The picture brightens under a roof, the way eyes adjust (`EXPOSURE` in `engine.ts`).
 
+### Sitting and lying down
+
+- `src/sim/repose.ts` says where a body is when it sits or lies. The sim keeps the person standing beside the bed; only the drawn body goes onto it, so nobody gets stuck in a collider.
+- **Rest** always lies down (`lie`): on a hammock, sleeping platform, floor mat or the shelter's mat, or else on the nearest clear, dry, level ground (`groundBed`).
+- **Sit** takes the log or stool someone is at. With no seat within reach, `chooseAnim` turns `sit` into `sitGround`, cross-legged. Ask for `sit` in new code and this is settled for you. Every seat is in `getSeats()`, which also draws the logs.
+- One person to a bed. A resident whose hammock is taken sleeps on the platform in the same house, then on the floor.
+- `src/view/reposePose.ts` lays hips, back, head, knees and heels on whatever surface is under them. A hammock's sag is `hammockSag`, used by the cloth and the body alike.
+- `tests/repose.test.ts` measures both bodies on each kind of bed and seat.
+
 Tests in `tests/settlement.test.ts` hold these: no shape is inside out, every hearth and hammock can be reached, the camera stays indoors, and the settlements leave room in the draw-call limit.
 
 ## Graphics settings: Low and High
@@ -728,7 +737,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## What was checked, and how
 
-- 374 unit tests pass. They cover automatic sharpness, the graphics timer, the graphics-limit test, two players in one world and the line between them (delay, loss, changes, endings, taking over), what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
+- 383 unit tests pass. They cover automatic sharpness, the graphics timer, the graphics-limit test, two players in one world and the line between them (delay, loss, changes, endings, taking over), what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.

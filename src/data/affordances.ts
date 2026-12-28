@@ -19,7 +19,8 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'read_sign', label: 'Read Sign', glyph: '◆', targets: ['post', 'doorframe'], rule: { clue: 'unread' }, interaction: 'read_sign' },
   { id: 'leave_clue', label: 'Leave Clue', glyph: '✎', targets: ['post', 'doorframe'], rule: { clue: 'free' }, interaction: 'leave_clue', ask: 'meaning' },
   { id: 'enter', label: 'Enter', glyph: '⌂', targets: ['doorframe'], interaction: 'enter' },
-  { id: 'rest', label: 'Rest', glyph: '☾', targets: ['hammock', 'hearth', 'platform', 'seat'], interaction: 'rest' },
+  { id: 'rest', label: 'Rest', glyph: '☾', targets: ['hammock', 'hearth', 'platform', 'floor_mat'], interaction: 'rest' },
+  { id: 'sit', label: 'Sit', glyph: '⌄', targets: ['seat', 'hearth'], interaction: 'sit' },
   { id: 'eat', label: 'Eat', glyph: '◉', targets: ['hearth'], rule: { anyItem: true, tired: true }, interaction: 'eat', ask: 'item' },
   { id: 'forage', label: 'Forage', glyph: '❦', targets: ['acai', 'cacao', 'peach_palm', 'manioc'], interaction: 'forage' },
   { id: 'board', label: 'Board', glyph: '⛵', targets: ['canoe'], rule: { aboard: false, afloat: true }, interaction: 'board', range: 5.5 },
@@ -84,6 +85,7 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'drink_gourd', label: 'Drink from the gourd', glyph: '◔', targets: ['self'], rule: { hasTool: 'gourd' }, interaction: 'drink_gourd' },
   { id: 'tend_wounds', label: 'Tend your wounds', glyph: '✚', targets: ['self'], rule: { hurt: true }, interaction: 'tend_wounds', ask: 'item' },
   { id: 'make_camp', label: 'Unroll the mat and rest', glyph: '☾', targets: ['self'], rule: { hasTool: 'sleeping_mat' }, interaction: 'make_camp' },
+  { id: 'sit_here', label: 'Sit down', glyph: '⌄', targets: ['self'], interaction: 'sit' },
   { id: 'take_map', label: 'Take the map', glyph: '▤', targets: ['map_roll'], rule: { lacksTool: 'bark_map' }, interaction: 'take_map' },
   { id: 'read_flood', label: 'Read Marks', glyph: '≈', targets: ['flood_marker'], interaction: 'read_flood' },
 ];

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { CLUE_TYPES } from '../data/clues';
 import { BLUFF, PORT } from '../data/places';
 import { buildingAt, findBuilding, findObject, getLayout, toWorld, type BuildingDef } from '../sim/layout';
+import { getSeats } from '../sim/repose';
 import { standingHeight } from '../sim/state';
 import { groundHeight } from '../sim/terrain';
 import type { Clue, GameState } from '../sim/types';
@@ -22,6 +23,7 @@ import { Batch, Surface3, chance, instanced, lashing, log, mergeIndexed, placeme
 import { HOUSE_BEAMS, MALOCA_BEAMS, kitFor } from './houses';
 import { createMaterials, type Materials, type Stuff } from './materials';
 import type { Quality } from './quality';
+import { HAMMOCK_HALF, hammockSag } from './reposePose';
 import { underRoof } from './roofShape';
 
 /** Full detail up to here, then leaves and walls only, then a plain shape. */
@@ -189,17 +191,7 @@ export function seatGeometry(): THREE.BufferGeometry {
 
 /** Where people sit by fires, at work and in council. */
 function buildSeats(scene: THREE.Scene, m: Materials): void {
-  const seats: THREE.Matrix4[] = [];
-  const place = (x: number, z: number, yaw: number, scale = 1) => seats.push(placement(x, standingHeight(x, z) + 0.03, z, yaw, scale));
-  for (const object of getLayout().objects) {
-    if (object.type === 'hearth') place(object.standX, object.standZ, Math.atan2(object.standX - object.x, object.standZ - object.z));
-    else if (object.type === 'workspot' && object.tag === 'sit') place(object.standX, object.standZ, object.x);
-  }
-  // Council seats round the plaza fire.
-  for (let i = 0; i < 6; i += 1) {
-    const angle = (i / 6) * Math.PI * 2 + 0.4;
-    place(BLUFF.x + Math.cos(angle) * 5.2, BLUFF.z + Math.sin(angle) * 5.2, -angle + Math.PI / 2, 1.35);
-  }
+  const seats = getSeats().flatMap(({ x, z, yaw, log }) => (log === null ? [] : [placement(x, standingHeight(x, z) + 0.03, z, yaw, log)]));
   scene.add(instanced(seatGeometry(), m.timber, seats));
 }
 
@@ -213,16 +205,16 @@ function hammock(kit: Batch<Stuff>, seed: number, left: THREE.Vector3, right: TH
   const surface = new Surface3();
   const along = 20;
   const across = 12;
-  const half = 1.15;
+  const half = HAMMOCK_HALF;
   const dye = rgb(DYED[seed % DYED.length]);
   const cloth = (i: number, j: number): THREE.Vector3 => {
     const t = i / along;
     const w = (j / across) * 2 - 1;
     const open = Math.pow(Math.sin(t * Math.PI), 0.7);
-    const sag = 1.16 - 0.66 * Math.pow(Math.sin(t * Math.PI), 0.85);
-    const chord = 0.03 + 0.3 * open;
+    const sag = hammockSag((t - 0.5) * half * 2);
+    const chord = 0.03 + 0.4 * Math.sqrt(open);
     const side = w * chord * (1 - 0.1 * w * w);
-    const lift = Math.pow(Math.abs(w), 1.8) * 0.36 * open;
+    const lift = Math.pow(Math.abs(w), 1.8) * 0.38 * open;
     const wave = Math.sin(t * 17 + w * 4 + seed) * 0.012 * open + Math.sin(w * 13 + seed) * 0.012 * (1.1 - open);
     return v3((t - 0.5) * half * 2, sag + lift + wave, side + wave);
   };
