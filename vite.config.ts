@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => {
     define: { __BUILD__: JSON.stringify(buildName()) },
     plugins: single ? [react(), viteSingleFile()] : [react()],
     assetsInclude: ['**/*.glb'],
+    // It finds its helper files by its own address, which `npm run dev` would change.
+    optimizeDeps: { exclude: ['three/examples/jsm/loaders/KTX2Loader.js'] },
     build: {
       target: 'es2020',
       outDir: single ? 'dist-single' : 'dist',
