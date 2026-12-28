@@ -4,6 +4,7 @@ import { placeAlong } from '../src/app/picking';
 import { ISLAND } from '../src/data/places';
 import { MOTOR, RULES } from '../src/data/rules';
 import { canHail } from '../src/sim/attention';
+import { targetIdOf, trunksNear } from '../src/sim/climb';
 import { horizontalSpeed } from '../src/sim/controller';
 import { teleport } from '../src/sim/debug';
 import { getLayout } from '../src/sim/layout';
@@ -221,5 +222,21 @@ describe('greeting someone', () => {
     run(world, 0.3);
     expect(world.travel).toBeNull();
     expect(world.state.combat.moves.kaue?.kind).toBe('strike');
+  });
+
+  it('waits, like going somewhere, until the player is down from a tree', () => {
+    const { world } = meeting(4);
+    const { state } = world;
+    const trunk = trunksNear(PLAZA.x, PLAZA.z, 200)[0];
+    teleport(state, 'kaue', { x: trunk.x + trunk.girth + 0.4, z: trunk.z });
+    teleport(state, 'jaci', { x: trunk.x + trunk.girth + 2.5, z: trunk.z });
+    submitIntent(world, { ...IDLE_INTENT, affordance: { targetId: targetIdOf(trunk), affordanceId: 'climb' } });
+    run(world, 0.5);
+    expect(me(world).body.mode).toBe('climb');
+    expect(canHail(state, me(world), state.agents.jaci)).toBe(false);
+    go(world, trunk.x + 15, trunk.z);
+    expect(run(world, 0.5).some((event) => event.proseId === 'toast_up_a_tree')).toBe(true);
+    expect(world.travel).toBeNull();
+    expect(me(world).body.mode).toBe('climb');
   });
 });

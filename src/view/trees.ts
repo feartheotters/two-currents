@@ -6,6 +6,8 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { TRUNKS, type TrunkForm } from '../data/trunks';
+import { trunkMiddle, trunkReach } from '../sim/climb';
 import { Surface3, chance, mergeIndexed, rgb, tint, tube, v3, type Rgb } from './geo';
 
 /** A tree in two parts, because bark and leaves are different materials. */
@@ -99,31 +101,22 @@ function blade(surface: Surface3, from: THREE.Vector3, heading: number, length: 
 
 /* ------------------------------- Trunks ---------------------------- */
 
-interface TrunkShape {
-  height: number;
-  foot: number;
-  top: number;
+interface TrunkShape extends TrunkForm {
   sides: number;
   rings: number;
-  /** How far the foot spreads into roots, as a share of its radius, and into how many. */
-  flare?: number;
-  roots?: number;
-  lean?: number;
-  seed: number;
   color: string;
   moss?: number;
   /** Metres one bark tile covers. */
   tile?: number;
 }
 
-function trunkLine(shape: TrunkShape, t: number): THREE.Vector3 {
-  const { height, lean = 0, seed } = shape;
-  const wander = Math.sin(t * 4.2 + seed) * 0.12 * lean;
-  return v3(lean * t * t + wander, t * height, lean * 0.45 * t + Math.cos(t * 3.4 + seed) * 0.1 * lean);
+function trunkLine(shape: TrunkForm, t: number): THREE.Vector3 {
+  const { x, y, z } = trunkMiddle(shape, t);
+  return v3(x, y, z);
 }
 
 function trunk(shape: TrunkShape): THREE.BufferGeometry {
-  const { height, foot, top, sides, rings, flare = 0, roots = 5, seed, color, moss = 0, tile = 1.5 } = shape;
+  const { height, foot, sides, rings, flare = 0, roots = 5, seed, color, moss = 0, tile = 1.5 } = shape;
   const surface = new Surface3();
   const tone = rgb(color);
   const around = Math.max(1, Math.round((foot * 6.28) / tile));
@@ -133,12 +126,11 @@ function trunk(shape: TrunkShape): THREE.BufferGeometry {
     const t = Math.pow(i / rings, flare ? 1.7 : 1);
     const y = t * height - 0.35 * (i === 0 ? 1 : 0);
     const c = trunkLine(shape, t);
-    const r = foot + (top - foot) * Math.pow(t, 0.8);
     const spread = flare * Math.exp((-Math.max(0, y) * 2.2) / (foot * 5));
     for (let j = 0; j <= sides; j += 1) {
       const a = (j / sides) * Math.PI * 2;
       const lobe = Math.pow(0.5 + 0.5 * Math.cos(a * roots + seed), 1.6);
-      const reach = r * (1 + spread * (0.25 + lobe) + 0.05 * Math.sin(a * 3 + y * 0.7 + seed));
+      const reach = trunkReach(shape, a, t);
       normal.set(Math.cos(a), 0.12 * spread, Math.sin(a)).normalize();
       const green = moss * Math.max(0, Math.cos(a - seed)) * Math.max(0, 1 - y / 5);
       const shade = (0.5 + 0.5 * Math.min(1, (y + 0.3) / 1.4)) * (1 - 0.35 * spread * (1 - lobe) * 0.6) * (1 - 0.3 * Math.pow(t, 3));
@@ -236,7 +228,7 @@ function crown({ centre, wide, tall, clumps, cells, cards, size, fold, tone, see
 }
 
 /** Branches from the trunk to each clump, forking off at different heights. */
-function boughLines(shape: TrunkShape, clumps: Clump[], from: number): Array<[THREE.Vector3, THREE.Vector3, THREE.Vector3, number]> {
+function boughLines(shape: TrunkForm, clumps: Clump[], from: number): Array<[THREE.Vector3, THREE.Vector3, THREE.Vector3, number]> {
   return clumps.map((clump, i) => {
     const t = from + (1 - from) * (i / clumps.length) * 0.9;
     const start = trunkLine(shape, t);
@@ -301,7 +293,7 @@ interface BroadleafShape {
 function clumpsOf(shape: BroadleafShape): Clump[] {
   const { wide, tall, low, clumps, radius, flat = 0 } = shape.crown;
   const { seed } = shape.trunk;
-  const top = trunkLine({ ...shape.trunk, sides: 0, rings: 0 }, 1);
+  const top = trunkLine(shape.trunk, 1);
   const list: Clump[] = [];
   for (let i = 0; i < clumps; i += 1) {
     const t = (i + 0.5) / clumps;
@@ -376,9 +368,9 @@ function palm(stems: PalmStem[], radius: number, color: string, fronds: number, 
 export type TreeKind = 'canopy_round' | 'canopy_tall' | 'canopy_flat' | 'copaiba' | 'igapo' | 'samauma' | 'acai' | 'peach_palm' | 'cacao' | 'manioc' | 'bush' | 'heliconia';
 
 const CANOPY: Record<'canopy_round' | 'canopy_tall' | 'canopy_flat', BroadleafShape> = {
-  canopy_round: { trunk: { height: 13, foot: 0.36, top: 0.17, flare: 0.9, roots: 5, lean: 0.5, seed: 1.3, color: '#a39a8c', moss: 0.8 }, crown: { wide: 3.7, tall: 2.2, low: 9.4, clumps: 13, radius: 1.65 }, cells: [LEAF.laurel, LEAF.broad], tone: '#eef2e4', branch: 0.13, vines: 2, ferns: 1 },
-  canopy_tall: { trunk: { height: 17, foot: 0.4, top: 0.17, flare: 1.5, roots: 4, lean: -0.6, seed: 4.1, color: '#8f8577', moss: 0.6 }, crown: { wide: 3.1, tall: 3.3, low: 11.0, clumps: 13, radius: 1.6 }, cells: [LEAF.broad], tone: '#dfe9d8', branch: 0.13, vines: 3, ferns: 1 },
-  canopy_flat: { trunk: { height: 12, foot: 0.33, top: 0.18, flare: 0.7, roots: 6, lean: 0.9, seed: 7.7, color: '#b3a897', moss: 1 }, crown: { wide: 4.6, tall: 1.3, low: 10.2, clumps: 13, radius: 1.6, flat: 1 }, cells: [LEAF.laurel], tone: '#fbfbe6', branch: 0.13, vines: 1, ferns: 2 },
+  canopy_round: { trunk: { ...TRUNKS.canopy_round, color: '#a39a8c', moss: 0.8 }, crown: { wide: 3.7, tall: 2.2, low: 9.4, clumps: 13, radius: 1.65 }, cells: [LEAF.laurel, LEAF.broad], tone: '#eef2e4', branch: 0.13, vines: 2, ferns: 1 },
+  canopy_tall: { trunk: { ...TRUNKS.canopy_tall, color: '#8f8577', moss: 0.6 }, crown: { wide: 3.1, tall: 3.3, low: 11.0, clumps: 13, radius: 1.6 }, cells: [LEAF.broad], tone: '#dfe9d8', branch: 0.13, vines: 3, ferns: 1 },
+  canopy_flat: { trunk: { ...TRUNKS.canopy_flat, color: '#b3a897', moss: 1 }, crown: { wide: 4.6, tall: 1.3, low: 10.2, clumps: 13, radius: 1.6, flat: 1 }, cells: [LEAF.laurel], tone: '#fbfbe6', branch: 0.13, vines: 1, ferns: 2 },
 };
 
 /** Where a monkey could sit: the middle of the most level boughs, with the way each bough runs. */
@@ -386,7 +378,7 @@ export function seats(kind: TreeKind): Array<{ at: THREE.Vector3; along: THREE.V
   if (!(kind in CANOPY)) return [];
   const shape = CANOPY[kind as keyof typeof CANOPY];
   const clumps = clumpsOf(shape);
-  return boughLines({ ...shape.trunk, sides: 0, rings: 0 }, clumps, 0.62)
+  return boughLines(shape.trunk, clumps, 0.62)
     .sort(([a, b], [c, d]) => (b.y - a.y) / b.distanceTo(a) - (d.y - c.y) / d.distanceTo(c))
     .slice(0, 3)
     .map(([start, middle]) => ({ at: start.clone().lerp(middle, 0.8).add(v3(0, shape.branch * 0.75, 0)), along: middle.clone().sub(start).normalize() }));
@@ -399,7 +391,7 @@ function igapo(close: boolean): TreeParts {
     return tube([v3(Math.cos(a) * reach, -0.5, Math.sin(a) * reach), v3(Math.cos(a) * reach * 0.8, 0.8, Math.sin(a) * reach * 0.8), v3(0, 2.1 + chance(i * 3) * 0.6, 0)], 0.05, { sides: close ? 5 : 3, taper: 1.5, seed: i, color: '#7d7263', foot: 0.5 });
   });
   return broadleaf(
-    { trunk: { height: 13.5, foot: 0.25, top: 0.12, flare: 0.2, roots: 5, lean: 0.8, seed: 2.6, color: '#857a6b', moss: 0.9 }, crown: { wide: 3.2, tall: 1.7, low: 9.6, clumps: 11, radius: 1.3 }, cells: [LEAF.sparse, LEAF.laurel], tone: '#d6e4d2', branch: 0.1, vines: 1 },
+    { trunk: { ...TRUNKS.igapo, color: '#857a6b', moss: 0.9 }, crown: { wide: 3.2, tall: 1.7, low: 9.6, clumps: 11, radius: 1.3 }, cells: [LEAF.sparse, LEAF.laurel], tone: '#d6e4d2', branch: 0.1, vines: 1 },
     close,
     roots,
   );
@@ -487,7 +479,7 @@ export const TREES: Record<TreeKind, { bark: Bark; build(close: boolean): TreePa
   canopy_round: { bark: 'trunk', build: (close) => broadleaf(CANOPY.canopy_round, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
   canopy_tall: { bark: 'trunk', build: (close) => broadleaf(CANOPY.canopy_tall, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
   canopy_flat: { bark: 'trunk', build: (close) => broadleaf(CANOPY.canopy_flat, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
-  copaiba: { bark: 'trunk', build: (close) => broadleaf({ trunk: { height: 15, foot: 0.44, top: 0.2, flare: 0.8, roots: 5, lean: 0.5, seed: 6.4, color: '#b08a72', moss: 0.4 }, crown: { wide: 3.5, tall: 2.6, low: 10.8, clumps: 12, radius: 2.0 }, cells: [LEAF.fine], tone: '#eef0dc', branch: 0.14, vines: 2, ferns: 1 }, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
+  copaiba: { bark: 'trunk', build: (close) => broadleaf({ trunk: { ...TRUNKS.copaiba, color: '#b08a72', moss: 0.4 }, crown: { wide: 3.5, tall: 2.6, low: 10.8, clumps: 12, radius: 2.0 }, cells: [LEAF.fine], tone: '#eef0dc', branch: 0.14, vines: 2, ferns: 1 }, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
   igapo: { bark: 'trunk', build: igapo, near: 44, middle: 112, sway: 0.09, tall: 14 },
   samauma: { bark: 'trunk', build: (close) => samauma(1, close), near: 80, middle: 170, sway: 0.09, tall: 14 },
   acai: { bark: 'palm', build: (close) => palm([{ x: 0, z: 0, height: 9.4, lean: 0.7, seed: 1 }, { x: 0.28, z: -0.2, height: 7.4, lean: -0.8, seed: 3.1 }, { x: -0.22, z: 0.26, height: 5.6, lean: 0.9, seed: 5.3 }], 0.075, '#bdb3a4', 10, 2.7, 1.35, LEAF.acai, 0.75, 1.35, close, { color: '#2a1a36', size: 0.022, drop: 0.25 }), near: 44, middle: 112, sway: 0.09, tall: 14 },

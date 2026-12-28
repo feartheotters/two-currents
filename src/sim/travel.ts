@@ -54,6 +54,10 @@ function plan(player: AgentState, x: number, z: number, level: number): boolean 
 export function travelTo(world: World, player: AgentState, x: number, z: number): boolean {
   const { state } = world;
   if (isDown(state, player.id)) return false;
+  if (player.body.mode === 'climb') {
+    emit(world, { type: 'toast', proseId: 'toast_up_a_tree' });
+    return false;
+  }
   const level = state.world.waterLevel;
   world.travel = null;
   state.combat.engage = null;

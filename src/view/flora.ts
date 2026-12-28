@@ -8,13 +8,14 @@
 import * as THREE from 'three';
 import { BLUFF, PORT, ROUTES, TRAILS } from '../data/places';
 import { WORLD_SEED } from '../data/rules';
+import { canopyKind } from '../sim/climb';
 import { distance, polylineDistance } from '../sim/math';
 import { createRng } from '../sim/rng';
 import { getLayout, type TreeDef } from '../sim/layout';
 import { groundHeight } from '../sim/terrain';
 import type { Assets } from './assets';
 import { Forest, type Standing } from './forest';
-import { Surface3, chance, merge, placement, rgb, tint, turned } from './geo';
+import { Surface3, merge, placement, rgb, tint, turned } from './geo';
 import { leafMaterial, updateLeaves } from './leafMaterial';
 import type { Quality } from './quality';
 import { samauma, type TreeKind } from './trees';
@@ -28,12 +29,10 @@ export interface Flora {
 
 /* ------------------------------ Placement -------------------------- */
 
-const CANOPY: readonly TreeKind[] = ['canopy_round', 'canopy_tall', 'canopy_flat'];
-
 function kindOf(tree: TreeDef, index: number): TreeKind | null {
   if (tree.species === 'great_samauma') return null;
   if (tree.species === 'igapo_tree') return 'igapo';
-  if (tree.species === 'canopy') return CANOPY[Math.floor(chance(index * 1.7) * 3)];
+  if (tree.species === 'canopy') return canopyKind(index);
   return tree.species;
 }
 
@@ -41,7 +40,7 @@ function polylineNear(x: number, z: number): boolean {
   return TRAILS.some((name) => polylineDistance(x, z, ROUTES[name]) < 2.6) || distance(x, z, BLUFF.x, BLUFF.z) < BLUFF.ditchRadius + 2 || distance(x, z, PORT.x, PORT.z) < 20;
 }
 
-function standingPlants(): Standing[] {
+export function standingPlants(): Standing[] {
   const plants: Standing[] = [];
   getLayout().trees.forEach((tree, index) => {
     const kind = kindOf(tree, index);

@@ -21,14 +21,19 @@ function within(player: AgentState, npc: AgentState, range: number): boolean {
   return distanceTo(player, npc.body.x, npc.body.z) <= range && Math.abs(player.body.y - npc.body.y) < MAX_RISE;
 }
 
+/** On their feet, in the water or in a canoe: not lying beaten, and not up a tree. */
+function canTalk(state: GameState, player: AgentState): boolean {
+  return !isDown(state, player.id) && player.body.mode !== 'climb';
+}
+
 /** Whether a tap on this person greets them, rather than only showing what could be done. */
 export function canHail(state: GameState, player: AgentState, npc: AgentState): boolean {
-  return npc !== player && !isAsleep(npc) && !isDown(state, player.id) && !inFight(state, npc.id) && within(player, npc, RULES.hailRange);
+  return npc !== player && !isAsleep(npc) && canTalk(state, player) && !inFight(state, npc.id) && within(player, npc, RULES.hailRange);
 }
 
 /** Whether someone already greeted is still near enough to be spoken to, and no blow has come between them. */
 export function stillWith(state: GameState, player: AgentState, npc: AgentState): boolean {
-  return !isDown(state, player.id) && !inFight(state, npc.id) && within(player, npc, RULES.hailLeave);
+  return canTalk(state, player) && !inFight(state, npc.id) && within(player, npc, RULES.hailLeave);
 }
 
 function facePlayer(player: AgentState, npc: AgentState): void {

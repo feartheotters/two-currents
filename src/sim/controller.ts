@@ -7,8 +7,9 @@
 
 import { WORLD_HALF } from '../data/places';
 import { MOTOR } from '../data/rules';
+import { stepClimb } from './climb';
 import { approach, approachAngle, clamp, yawOf } from './math';
-import type { Body, MoveCommand } from './types';
+import type { Body, Landing, MoveCommand } from './types';
 
 /** The world as the motor sees it. */
 export interface MotorEnv {
@@ -117,7 +118,7 @@ function tryJump(body: Body, cmd: MoveCommand, dt: number): void {
   if (!cmd.jumpHeld && body.vy > MOTOR.jumpCutSpeed) body.vy = MOTOR.jumpCutSpeed;
 }
 
-function stepFoot(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void {
+function stepFoot(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing | null {
   const depth = Math.max(0, env.waterLevel - body.y);
   const drag = 1 - MOTOR.wadeDrag * clamp(depth / MOTOR.wadeDepth, 0, 1);
   const top = (cmd.sprint && depth < 0.3 ? MOTOR.sprintSpeed : cmd.speed) * drag;
@@ -134,18 +135,24 @@ function stepFoot(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void
     body.y = floor;
     body.vy = 0;
     body.airTime = 0;
-    return;
+    body.peak = floor;
+    return null;
   }
   body.grounded = false;
   body.airTime += dt;
   body.vy -= MOTOR.gravity * dt;
   body.y += body.vy * dt;
+  body.peak = Math.max(body.peak ?? body.y, body.y);
   if (body.y <= floor && body.vy <= 0) {
+    const drop = body.peak - floor;
     body.y = floor;
     body.vy = 0;
     body.grounded = true;
     body.airTime = 0;
+    body.peak = floor;
+    return { drop, depth: Math.max(0, env.waterLevel - floor) };
   }
+  return null;
 }
 
 /* ------------------------------ Entry ------------------------------ */
@@ -157,13 +164,21 @@ export function shouldSwim(body: Body, env: MotorEnv): boolean {
   return depth > MOTOR.wadeDepth && body.y <= env.waterLevel - MOTOR.wadeDepth + 0.25;
 }
 
-/** Advances one body by `dt` seconds. */
-export function stepMotor(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void {
+/** Advances one body by `dt` seconds. Returns how it landed, on the tick that it does. */
+export function stepMotor(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing | null {
   if (body.mode === 'canoe') {
     stepCanoe(body, cmd, env, dt);
-    return;
+    return null;
   }
+  if (body.mode === 'climb') {
+    stepClimb(body, cmd.climb, env.waterLevel, dt);
+    return null;
+  }
+  const falling = body.mode === 'foot' && !body.grounded;
   body.mode = shouldSwim(body, env) ? 'swim' : 'foot';
-  if (body.mode === 'swim') stepSwim(body, cmd, env, dt);
-  else stepFoot(body, cmd, env, dt);
+  if (body.mode === 'foot') return stepFoot(body, cmd, env, dt);
+  const drop = (body.peak ?? body.y) - env.waterLevel;
+  stepSwim(body, cmd, env, dt);
+  body.peak = body.y;
+  return falling && drop > 0 ? { drop, depth: env.waterLevel - env.ground(body.x, body.z) } : null;
 }

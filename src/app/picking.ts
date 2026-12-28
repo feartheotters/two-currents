@@ -6,9 +6,11 @@
 
 import * as THREE from 'three';
 import { affordancesFor, describeTarget, type Target } from '../sim/affordances';
+import { gapTo, targetIdOf, trunkOf, trunksNear } from '../sim/climb';
 import { buildingAt, getLayout, type BuildingDef } from '../sim/layout';
 import { angleDelta } from '../sim/math';
 import { standingHeight } from '../sim/state';
+import { CLIMB } from '../data/trunks';
 import type { AgentState, GameState, ObjectType } from '../sim/types';
 import { inDoorway, underRoof } from '../view/roofShape';
 
@@ -41,6 +43,40 @@ function candidates(state: GameState, player: AgentState): Target[] {
     if (target) targets.push(target);
   }
   return targets;
+}
+
+/** The tree the player is up. Nothing else can be used from there. */
+function treeHeld(state: GameState, player: AgentState): Target | null {
+  const trunk = player.body.mode === 'climb' && player.body.climb ? trunkOf(player.body.climb.tree) : null;
+  const target = trunk && describeTarget(state, targetIdOf(trunk), standingHeight);
+  return target && { ...target, y: player.body.y + 2.1 };
+}
+
+/** Trees near enough to walk up to are picked by their trunks, all the way up. */
+const TREE_RANGE = 12;
+const TREE_RADIUS = 0.55;
+
+function treeUnder(state: GameState, player: AgentState, ray: THREE.Ray, limit: number): Target | null {
+  let best: Target | null = null;
+  let bestT = limit;
+  for (const trunk of trunksNear(player.body.x, player.body.z, TREE_RANGE)) {
+    const [low, high] = [new THREE.Vector3(trunk.x, trunk.y, trunk.z), new THREE.Vector3(trunk.x, trunk.y + trunk.top, trunk.z)];
+    if (ray.distanceSqToSegment(low, high, point) > TREE_RADIUS * TREE_RADIUS) continue;
+    const along = point.sub(ray.origin).dot(ray.direction);
+    if (along < 0.5 || along > bestT) continue;
+    best = describeTarget(state, targetIdOf(trunk), standingHeight);
+    bestT = along;
+  }
+  return best;
+}
+
+/** The tree right in front of the player, for the Act key. */
+function treeAtHand(state: GameState, player: AgentState, cameraYaw: number): Target | null {
+  if (player.body.mode === 'canoe') return null;
+  const near = trunksNear(player.body.x, player.body.z, 3)
+    .filter((trunk) => gapTo(trunk, player.body.x, player.body.z) < CLIMB.offer && Math.abs(angleDelta(cameraYaw, Math.atan2(trunk.x - player.body.x, trunk.z - player.body.z))) < 1.1)
+    .sort((a, b) => gapTo(a, player.body.x, player.body.z) - gapTo(b, player.body.x, player.body.z));
+  return near.length > 0 ? describeTarget(state, targetIdOf(near[0]), standingHeight) : null;
 }
 
 /** How far along the ray the ground or water is. */
@@ -99,6 +135,7 @@ export function placeAt(state: GameState, player: AgentState, camera: THREE.Came
 /** The nearest usable target under a screen point, or null. */
 export function pickAt(state: GameState, player: AgentState, camera: THREE.Camera, clientX: number, clientY: number): Target | null {
   const ray = aim(camera, clientX, clientY);
+  if (player.body.mode === 'climb') return treeUnder(state, player, ray, MAX_RANGE) && treeHeld(state, player);
   const limit = groundDistance(ray, state.world.waterLevel) + 1.5;
   let best: Target | null = null;
   let bestT = Infinity;
@@ -115,11 +152,12 @@ export function pickAt(state: GameState, player: AgentState, camera: THREE.Camer
     best = target;
     bestT = along;
   }
-  return best;
+  return best ?? treeUnder(state, player, ray, limit);
 }
 
 /** The usable target closest to hand, favouring what the camera faces. */
 export function nearestFocus(state: GameState, player: AgentState, cameraYaw: number): Target | null {
+  if (player.body.mode === 'climb') return treeHeld(state, player);
   let best: Target | null = null;
   let bestScore = Infinity;
   for (const target of candidates(state, player)) {
@@ -136,5 +174,5 @@ export function nearestFocus(state: GameState, player: AgentState, cameraYaw: nu
     best = target;
     bestScore = score;
   }
-  return best;
+  return best ?? treeAtHand(state, player, cameraYaw);
 }

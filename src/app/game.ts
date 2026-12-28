@@ -196,7 +196,7 @@ export function playScene(sceneId: string, options: { replay?: boolean } = {}): 
 
 /* ------------------------------ Events ----------------------------- */
 
-const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui' | 'drum' | 'chime'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', tool: 'gift', surprise: 'chime', story: 'sign', bite: 'splash', catch: 'gift', drum: 'drum', canoe: 'splash', swept: 'splash', forage: 'ui' };
+const EVENT_CUES: Partial<Record<WorldEvent['type'], 'sign' | 'gift' | 'splash' | 'ui' | 'drum' | 'chime'>> = { clue_placed: 'sign', clue_found: 'sign', stat: 'gift', tool: 'gift', surprise: 'chime', story: 'sign', plunge: 'splash', bite: 'splash', catch: 'gift', drum: 'drum', canoe: 'splash', swept: 'splash', forage: 'ui' };
 
 function handleEvents(events: WorldEvent[]): void {
   const current = state();
@@ -214,6 +214,7 @@ function handleEvents(events: WorldEvent[]): void {
     if (event.type === 'hurt' && event.agentId && event.agentId === current.playerChar) useUi.setState({ hurt: performance.now() });
     if (event.type === 'surprise' && event.targetId) wonder(event.targetId);
     if (event.type === 'tool' && event.targetId === MAP_TOOL) window.setTimeout(() => useUi.setState({ panel: 'map', wheel: null }), 900);
+    if (event.type === 'landing') sound.sample('body_fall');
     const cue = EVENT_CUES[event.type];
     if (cue) sound.cue(cue);
   }
@@ -687,7 +688,8 @@ function updateFocus(current: GameState, live: Game): void {
   const player = playerAgent(current);
   const busy = runner !== null || current.phase === 'menu' || !player;
   const hovered = !busy && live.input.hover ? pickAt(current, player, live.view.rig.camera, live.input.hover.x, live.input.hover.y) : null;
-  focus = busy ? null : hovered ?? nearestFocus(current, player, live.input.yaw);
+  // Trees are everywhere, so one under the pointer gives way to anything else close to hand.
+  focus = busy ? null : hovered && hovered.type !== 'tree' ? hovered : nearestFocus(current, player, live.input.yaw) ?? hovered;
   const waiting = attended();
   if (waiting && player && !stillWith(current, player, current.agents[waiting])) actions.closeWheel();
   const previous = useUi.getState().focus;

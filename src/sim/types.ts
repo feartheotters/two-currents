@@ -11,7 +11,7 @@ export type Variant = 'masc' | 'fem';
 export type LayerId = 'head' | 'face' | 'torso' | 'legs' | 'feet' | 'adornment';
 export type Heat = 'plain' | 'warm' | 'explicit';
 export type Phase = 'menu' | 'playing' | 'ended';
-export type MoveMode = 'foot' | 'swim' | 'canoe';
+export type MoveMode = 'foot' | 'swim' | 'canoe' | 'climb';
 export type Settlement = 'ita_mirim' | 'igapo_acu';
 export type EndingId = 'ending_a' | 'ending_b' | 'ending_c';
 export type Coda = 'tender' | 'aching';
@@ -25,7 +25,7 @@ export const LAYER_IDS: readonly LayerId[] = ['head', 'face', 'torso', 'legs', '
 
 /** Animation states. The view maps each one to a clip and crossfades between them. */
 export type AnimKey =
-  | 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'fall' | 'swim' | 'swimIdle'
+  | 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'fall' | 'land' | 'climb' | 'swim' | 'swimIdle'
   | 'sit' | 'sitTalk' | 'talk' | 'gesture' | 'interact' | 'pickup' | 'work' | 'harvest'
   | 'foldArms' | 'carry' | 'eat' | 'paddle';
 
@@ -47,6 +47,29 @@ export interface Body {
   /** Seconds left in which a jump press still counts. */
   jumpBuffer: number;
   canoeId: string | null;
+  /** The trunk this body is holding on to, in mode 'climb'. */
+  climb?: Climb | null;
+  /** The highest it has been since it last stood on something. What a landing costs is counted from here. */
+  peak?: number;
+}
+
+export interface Climb {
+  /** Index in the layout's list of trees. */
+  tree: number;
+  /** The side of the trunk the climber is on: 0 is +x, turning toward +z. */
+  angle: number;
+  /** Metres from the foot of the trunk to the climber's feet. */
+  height: number;
+  /** The jump key has been let go since taking hold, so the next press is a leap. */
+  ready: boolean;
+  /** Letting themselves down to the ground. */
+  sliding: boolean;
+}
+
+/** How a body came down: from what height, and into how much water. */
+export interface Landing {
+  drop: number;
+  depth: number;
 }
 
 /** What a body is asked to do this tick. The motor turns it into movement. */
@@ -61,6 +84,8 @@ export interface MoveCommand {
   boost?: number;
   /** Top ground speed for this body at full stick. */
   speed: number;
+  /** For a body on a trunk: up, to its own right, and a leap toward `yaw`. */
+  climb?: { up: number; around: number; leap: boolean; yaw: number };
 }
 
 /* ----------------------------- Appearance -------------------------- */
@@ -369,7 +394,7 @@ export interface InputIntent {
 }
 
 export interface WorldEvent {
-  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'fight' | 'hurt';
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'climb' | 'landing' | 'plunge' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'fight' | 'hurt';
   agentId?: string;
   targetId?: string;
   proseId?: string;
@@ -390,7 +415,7 @@ export type ObjectType =
   | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'drying' | 'mats' | 'paddles'
   | 'bow_rack' | 'weapon_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'
   /* Things of the river and the forest. */
-  | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root'
+  | 'tree' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root'
   /* Things the story after the flood has you use and build. */
   | 'driftwood' | 'shelter_site' | 'weir_site' | 'feast_site';
 
