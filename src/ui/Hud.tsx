@@ -92,7 +92,8 @@ export function Hud() {
         </div>
       )}
 
-      {touch && !covered && (
+      {/* The open wheel lies over these, so they could not be pressed. */}
+      {touch && !covered && !wheel && (
         <div className="absolute bottom-5 right-3 flex flex-col items-end gap-3">
           <div className="flex items-end gap-3">
             {hud.armed && <button aria-label={UI.changeWeapon} onClick={() => actions.nextWeapon()} className={`${ROUND} h-12 w-12 text-lg`}>⇄</button>}

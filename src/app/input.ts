@@ -11,6 +11,9 @@ import type { InputIntent } from '../sim/types';
 const STICK_RADIUS = 56;
 const TAP_SLOP = 9;
 const TAP_MS = 380;
+/** Two taps this close in time and place are a double tap. Shorter than the wheel's guard against stray clicks. */
+const DOUBLE_MS = 340;
+const DOUBLE_SLOP = 36;
 
 interface Pointer {
   id: number;
@@ -40,6 +43,8 @@ export class Input {
   readonly stick: StickView = { active: false, originX: 0, originY: 0, x: 0, y: 0 };
   /** Called for a click or tap that was not a drag. */
   onPick: (x: number, y: number) => void = () => undefined;
+  /** Called for the second of two quick taps in one place. The first has already gone to `onPick`. */
+  onDoublePick: (x: number, y: number) => void = () => undefined;
   /** Called when the interact key is pressed. */
   onInteractKey: () => void = () => undefined;
   /** Called when the change-weapon key is pressed. */
@@ -48,6 +53,8 @@ export class Input {
 
   private readonly keys = new Set<string>();
   private readonly pointers = new Map<number, Pointer>();
+  private lastTap = { x: 0, y: 0, at: -Infinity };
+  private pendingTravel: InputIntent['travel'] = null;
   private jumpQueued = false;
   private jumpHoldUntil = 0;
   private sprintLatch = false;
@@ -113,8 +120,21 @@ export class Input {
     // Event times, not handler times: a slow frame must not turn a tap into a hold.
     // A quick tap where the stick lives is still a tap on whatever is there.
     const tapped = pointer.travelled < TAP_SLOP && event.timeStamp - pointer.startedAt < TAP_MS;
-    if (tapped && event.type === 'pointerup') this.onPick(event.clientX, event.clientY);
+    if (!tapped || event.type !== 'pointerup') return;
+    if (this.isSecondTap(event.clientX, event.clientY, event.timeStamp)) this.onDoublePick(event.clientX, event.clientY);
+    else this.onPick(event.clientX, event.clientY);
   };
+
+  /**
+   * Notes a tap and says whether it completes a double tap. The wheel opens on the first tap and covers the
+   * canvas, so it passes its own taps here too.
+   */
+  isSecondTap(x: number, y: number, at: number): boolean {
+    const { lastTap } = this;
+    const second = at - lastTap.at < DOUBLE_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < DOUBLE_SLOP;
+    this.lastTap = { x, y, at: second ? -Infinity : at };
+    return second;
+  }
 
   private onWheel = (event: WheelEvent): void => {
     this.zoom(event.deltaY * 0.004);
@@ -171,6 +191,11 @@ export class Input {
     this.pendingAffordance = { targetId, affordanceId, arg };
   }
 
+  /** Queues going to a place. */
+  travelTo(at: { x: number; z: number }): void {
+    this.pendingTravel = at;
+  }
+
   /** Queues "do the obvious thing" on the focused target. */
   pressInteract(): void {
     this.pendingInteract = true;
@@ -202,6 +227,7 @@ export class Input {
       interact: this.pendingInteract,
       focus: focusId,
       affordance: this.pendingAffordance,
+      travel: this.pendingTravel,
       attack: this.enabled && this.pendingAttack,
     };
     if (this.pendingWield !== undefined) intent.wield = this.pendingWield;
@@ -210,6 +236,7 @@ export class Input {
     this.jumpQueued = false;
     this.pendingInteract = false;
     this.pendingAffordance = null;
+    this.pendingTravel = null;
     return intent;
   }
 }

@@ -56,6 +56,8 @@ export interface WheelState {
   targetId: string;
   label: string;
   sublabel: string;
+  /** The target is a person who has been greeted and is waiting for the choice. */
+  greeted: boolean;
   options: WheelOption[];
   /** When it opened (performance.now). A touch tap is followed by a click at the same spot; the wheel ignores it. */
   openedAt: number;

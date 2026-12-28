@@ -71,16 +71,18 @@ export class TalkCamera {
 
   /**
    * Call after the follow rig has placed the camera. Blends from there to the close-up.
+   * `heldId` is someone waiting for the player to choose, who stays in the close-up when their line ends.
    * `headOf` gives a person's head in the world, so sitting and short people are framed right.
    */
-  update(state: GameState, camera: THREE.PerspectiveCamera, headOf: (id: string) => THREE.Vector3 | null, yaw: number, pitch: number, dt: number): void {
+  update(state: GameState, camera: THREE.PerspectiveCamera, headOf: (id: string) => THREE.Vector3 | null, yaw: number, pitch: number, dt: number, heldId: string | null = null): void {
     const player = playerAgent(state);
     const speaker = this.talk ? state.agents[this.talk.speakerId] : answering(state);
     const head = speaker ? headOf(speaker.id) : null;
     if (!this.talk && player && head) this.start(state, player, camera, head, yaw, pitch);
     if (this.talk) {
       const { until } = this.talk;
-      const over = !speaker || !player || state.clock.seconds >= until || speaker.speech?.until !== until;
+      const finished = state.clock.seconds >= until || speaker?.speech?.until !== until;
+      const over = !speaker || !player || (finished && speaker.id !== heldId);
       const left = player !== null && horizontalSpeed(player.body) > 0.3;
       const turned = Math.abs(yaw - this.talk.yaw) + Math.abs(pitch - this.talk.pitch) > 0.12;
       const gone = speaker !== undefined && speaker !== null && horizontalSpeed(speaker.body) > 0.4;

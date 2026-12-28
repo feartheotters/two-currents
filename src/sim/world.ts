@@ -10,6 +10,7 @@ import { ISLAND } from '../data/places';
 import { CLOCK, MOTOR, RULES } from '../data/rules';
 import { FALL } from '../data/trunks';
 import { USES } from '../data/uses';
+import { stepAttention } from './attention';
 import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, SELF, selfTarget, type Target } from './affordances';
 import { climbCommand, fallHarm, letGo, takeHold, trunkAhead, trunkAt } from './climb';
 import { fightCommand, hampered, hurtPerson, playerFight, stepCombat } from './combat';
@@ -28,6 +29,7 @@ import { updateResident } from './npc';
 import { bumpStat, flagKey } from './stats';
 import { idleTask, playerAgent, standingHeight } from './state';
 import { surfaceHeight, groundHeight } from './terrain';
+import { travelCommand, travelTo, type Travel } from './travel';
 import { LocalTransport, type Msg, type Transport } from './transport';
 import { waterLevelAt } from './water';
 import type { AgentState, AnimKey, CharId, GameState, InputIntent, JournalKind, Landing, MoveCommand, Task, WorldEvent } from './types';
@@ -50,6 +52,10 @@ export interface World {
   pendingArgs: Map<string, string | null>;
   /** Where each lover last stood on dry ground. */
   dryGround: Map<string, { x: number; z: number }>;
+  /** Where the player is going by themselves, after a double click. Null when they are not. Not saved. */
+  travel: Travel | null;
+  /** Who the player has greeted and is choosing what to do with, and when their greeting ends. Not saved. */
+  attending: { id: string; greetedUntil: number } | null;
 }
 
 export const IDLE_INTENT: InputIntent = { move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, jump: false, sprint: false, interact: false, focus: null, affordance: null };
@@ -68,7 +74,7 @@ function createEnv(state: GameState): MotorEnv {
 
 /** Wraps a state in a runnable world and wires the transport. */
 export function createWorld(state: GameState, transport: Transport = new LocalTransport()): World {
-  const world: World = { state, transport, env: createEnv(state), inbox: [], held: IDLE_INTENT, events: [], interrupted: new Map(), pendingArgs: new Map(), dryGround: new Map() };
+  const world: World = { state, transport, env: createEnv(state), inbox: [], held: IDLE_INTENT, events: [], interrupted: new Map(), pendingArgs: new Map(), dryGround: new Map(), travel: null, attending: null };
   transport.onMessage((msg: Msg) => {
     if (msg.kind === 'intent') world.inbox.push(msg.intent);
   });
@@ -152,6 +158,7 @@ export function requestAffordance(world: World, actor: AgentState, targetId: str
     return false;
   }
   actor.pending = { affordanceId, targetId };
+  world.travel = null;
   world.pendingArgs.set(actor.id, arg);
   stopResting(world, actor);
   if (distanceTo(actor, target.standX, target.standZ) > reachOf(affordance) && actor.body.mode !== 'canoe' && !climbing) {
@@ -166,18 +173,27 @@ export function requestAffordance(world: World, actor: AgentState, targetId: str
   return true;
 }
 
-function approachPoint(actor: AgentState, target: Target): { x: number; z: number } {
+/** Arm's length from a person, on the actor's side. */
+export function approachPoint(actor: AgentState, target: Target): { x: number; z: number } {
   const dx = actor.body.x - target.x;
   const dz = actor.body.z - target.z;
   const gap = Math.hypot(dx, dz) || 1;
   return { x: target.x + (dx / gap) * 1.25, z: target.z + (dz / gap) * 1.25 };
 }
 
+/** Lying down asleep, not still on the way to bed. */
+export function isAsleep(npc: AgentState): boolean {
+  return npc.task.kind === 'sleep' && npc.task.arrived;
+}
+
 /** An NPC that is about to be spoken to stops and turns to face whoever is coming. */
-function askToWait(world: World, npc: AgentState, toward: AgentState): void {
-  if (npc.task.kind === 'sleep') return;
-  if (!world.interrupted.has(npc.id)) world.interrupted.set(npc.id, npc.task);
-  clearPath(npc);
+export function askToWait(world: World, npc: AgentState, toward: AgentState): void {
+  if (isAsleep(npc)) return;
+  // The other lover keeps their route: a paddler with no route left would step out of the canoe.
+  if (npc.kind === 'resident') {
+    if (!world.interrupted.has(npc.id)) world.interrupted.set(npc.id, npc.task);
+    clearPath(npc);
+  }
   npc.task = { kind: 'wait', until: world.state.clock.seconds + 14, anim: 'idle', targetId: toward.id, x: npc.body.x, z: npc.body.z, arrived: true };
 }
 
@@ -228,10 +244,15 @@ function drainInbox(world: World): InputIntent {
   if (world.inbox.length === 0) return world.held;
   const latest = world.inbox[world.inbox.length - 1];
   const acting = world.inbox.find((entry) => entry.affordance !== null || entry.interact);
-  const merged: InputIntent = { ...latest, jump: world.inbox.some((entry) => entry.jump), interact: acting?.interact ?? false, focus: acting?.focus ?? latest.focus, affordance: acting?.affordance ?? null, attack: world.inbox.some((entry) => entry.attack), wield: world.inbox.filter((entry) => entry.wield !== undefined).pop()?.wield };
+  const merged: InputIntent = { ...latest, jump: world.inbox.some((entry) => entry.jump), interact: acting?.interact ?? false, focus: acting?.focus ?? latest.focus, affordance: acting?.affordance ?? null, travel: world.inbox.reduce<InputIntent['travel']>((found, entry) => entry.travel ?? found, null), attack: world.inbox.some((entry) => entry.attack), wield: world.inbox.filter((entry) => entry.wield !== undefined).pop()?.wield };
   world.inbox.length = 0;
-  world.held = { ...merged, interact: false, affordance: null, attack: false, wield: undefined };
+  world.held = { ...merged, interact: false, affordance: null, travel: null, attack: false, wield: undefined };
   return merged;
+}
+
+/** A paddle of one's own makes a canoe quicker. */
+function paddled(world: World, player: AgentState, command: MoveCommand): MoveCommand {
+  return world.state.characters[player.charId as CharId].tools.includes('paddle') ? { ...command, boost: USES.paddleBoost } : command;
 }
 
 function playerCommand(world: World, player: AgentState, dt: number): MoveCommand {
@@ -242,11 +263,15 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
   } else if (intent.interact && intent.focus) {
     requestAffordance(world, player, intent.focus, firstAffordance(world, player, intent.focus) ?? '');
   }
+  stepAttention(world, player, intent.attend ?? null);
+  if (intent.travel) travelTo(world, player, intent.travel.x, intent.travel.z);
   const steering = Math.hypot(intent.move.x, intent.move.y) > 0.15 || intent.jump;
   const fighting = playerFight(world, player, intent, steering, dt);
+  if (fighting || intent.attack) world.travel = null;
   if (fighting) return fighting;
   if (player.body.mode === 'climb') return { ...NO_MOVE, climb: climbCommand(player.body, intent) };
   if (steering) {
+    world.travel = null;
     clearPath(player);
     player.pending = null;
     stopResting(world, player);
@@ -260,8 +285,9 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
       // The key is still down, and this press is spent.
       return { ...NO_MOVE, climb: { up: 0, around: 0, leap: true, yaw: 0 } };
     }
-    return world.state.characters[player.charId as CharId].tools.includes('paddle') ? { ...command, boost: USES.paddleBoost } : command;
+    return paddled(world, player, command);
   }
+  if (world.travel) return paddled(world, player, travelCommand(world, player, intent.sprint, dt));
   if (hasPath(player)) return steerAlongPath(player, MOTOR.runSpeed, dt);
   return NO_MOVE;
 }
@@ -319,6 +345,8 @@ function sweepBack(world: World, player: AgentState): void {
   player.body.vx = 0;
   player.body.vz = 0;
   player.body.mode = 'foot';
+  clearPath(player);
+  world.travel = null;
   bumpStat(world.state, player.charId as CharId, 'endurance', 1.5);
   emit(world, { type: 'swept', agentId: player.id, proseId: 'toast_swept_back' });
 }

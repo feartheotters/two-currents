@@ -6,6 +6,8 @@ import { UI } from '../data/ui';
 import { GHOST, PANEL } from './styles';
 
 const RADIUS = 96;
+/** Someone greeted is seen close up in the middle of the screen, so their wheel sits under their face. */
+const BELOW_FACE = 'min(74%, calc(100% - 136px))';
 
 export function Wheel() {
   const wheel = useUi((ui) => ui.wheel);
@@ -28,8 +30,8 @@ export function Wheel() {
   }
   const count = wheel.options.length;
   return (
-    <div className="ui absolute inset-0" onClick={() => actions.dismissWheel()}>
-      <div className="absolute left-1/2 top-1/2" role="menu" aria-label={wheel.label}>
+    <div className="ui absolute inset-0" onPointerUp={(event) => actions.tapWheel(event.clientX, event.clientY, event.timeStamp)} onClick={() => actions.dismissWheel()}>
+      <div className="absolute left-1/2" style={{ top: wheel.greeted ? BELOW_FACE : '50%' }} role="menu" aria-label={wheel.label}>
         <div className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-earth-line/70 bg-earth/80 px-3 py-2 text-center backdrop-blur-sm" style={{ width: 112 }}>
           <div className="font-display text-sm leading-tight text-parchment">{wheel.label}</div>
           {wheel.sublabel && <div className="font-ui text-[10px] leading-tight text-parchment-dark/80">{wheel.sublabel}</div>}

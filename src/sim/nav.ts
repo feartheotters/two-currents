@@ -20,7 +20,8 @@ const WALL_MARGIN = 0.9;
 const MAX_STEP = 0.62;
 const DECK_STEP = 0.36;
 
-export type NavMode = 'foot' | 'canoe';
+/** 'swim' is on foot, and swimming where it is too deep to stand. */
+export type NavMode = 'foot' | 'canoe' | 'swim';
 
 interface NavGrid {
   ground: Float32Array;
@@ -98,12 +99,24 @@ function passable(g: NavGrid, index: number, level: number, mode: NavMode): bool
   if (g.blocked[index]) return false;
   const depth = level - g.ground[index];
   if (mode === 'canoe') return !g.deck[index] && depth >= MOTOR.canoeDraft;
-  return g.deck[index] === 1 || depth <= MOTOR.wadeDepth;
+  return mode === 'swim' || g.deck[index] === 1 || depth <= MOTOR.wadeDepth;
 }
 
-function canStep(g: NavGrid, from: number, to: number, mode: NavMode): boolean {
+/** Water over a walker's depth, with no deck above it. */
+function deep(g: NavGrid, index: number, level: number): boolean {
+  return !g.deck[index] && level - g.ground[index] > MOTOR.wadeDepth;
+}
+
+/** Whether a point is water too deep to stand in. */
+export function isDeep(x: number, z: number, level: number): boolean {
+  return deep(grid(), cellIndex(x, z), level);
+}
+
+function canStep(g: NavGrid, from: number, to: number, level: number, mode: NavMode): boolean {
   if (mode === 'canoe') return true;
-  const rise = Math.abs(g.surface[to] - g.surface[from]);
+  // A swimmer is held up by the water, so the shape of the river bed does not matter.
+  const height = (index: number): number => (mode === 'swim' ? Math.max(g.surface[index], level - MOTOR.wadeDepth) : g.surface[index]);
+  const rise = Math.abs(height(to) - height(from));
   const acrossDeckEdge = g.deck[from] !== g.deck[to];
   return rise <= (acrossDeckEdge ? DECK_STEP : MAX_STEP);
 }
@@ -201,10 +214,14 @@ const NEIGHBOURS: ReadonlyArray<readonly [number, number, number]> = [
   [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2],
 ];
 
+/** Swimming is slow and tiring: a walker goes a good way round to keep out of it. */
+const SWIM_COST = 6;
+
 /** Trails are cheap, wading is costly, so walkers keep to paths and dry ground. */
 function cellCost(g: NavGrid, index: number, level: number, mode: NavMode): number {
   if (mode === 'canoe') return 1;
   const depth = level - g.ground[index];
+  if (deep(g, index, level)) return SWIM_COST;
   const wet = !g.deck[index] && depth > 0.15 ? 1.6 + depth * 2 : 0;
   return (g.trail[index] || g.deck[index] ? 1 : 1.45) + wet;
 }
@@ -226,7 +243,8 @@ function lineClear(g: NavGrid, from: number, to: number, level: number, mode: Na
   for (let i = 1; i <= steps; i += 1) {
     const index = cellIndex(ax + ((bx - ax) * i) / steps, az + ((bz - az) * i) / steps);
     if (index === previous) continue;
-    if (!passable(g, index, level, mode) || !canStep(g, previous, index, mode)) return false;
+    if (!passable(g, index, level, mode) || !canStep(g, previous, index, level, mode)) return false;
+    if (mode === 'swim' && deep(g, index, level) && !deep(g, from, level) && !deep(g, to, level)) return false;
     if (mode === 'foot' && !g.trail[index] !== !g.trail[from] && g.trail[to]) return false;
     previous = index;
   }
@@ -296,7 +314,7 @@ export function findPath(from: Vec2, to: Vec2, options: PathOptions): number[] |
       const nz = cz + dz;
       if (nx < 0 || nz < 0 || nx >= SIZE || nz >= SIZE) continue;
       const next = nz * SIZE + nx;
-      if (closed[next] === generation || !passable(g, next, options.level, mode) || !canStep(g, current, next, mode)) continue;
+      if (closed[next] === generation || !passable(g, next, options.level, mode) || !canStep(g, current, next, options.level, mode)) continue;
       if (dx !== 0 && dz !== 0 && (!passable(g, cz * SIZE + nx, options.level, mode) || !passable(g, nz * SIZE + cx, options.level, mode))) continue;
       const score = gScore[current] + length * cellCost(g, next, options.level, mode);
       if (stamp[next] === generation && score >= gScore[next]) continue;

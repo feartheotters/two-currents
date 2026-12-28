@@ -7,14 +7,20 @@
 import * as THREE from 'three';
 import { affordancesFor, describeTarget, type Target } from '../sim/affordances';
 import { gapTo, targetIdOf, trunkOf, trunksNear } from '../sim/climb';
-import { getLayout } from '../sim/layout';
+import { buildingAt, getLayout, type BuildingDef } from '../sim/layout';
 import { angleDelta } from '../sim/math';
 import { standingHeight } from '../sim/state';
 import { CLIMB } from '../data/trunks';
 import type { AgentState, GameState, ObjectType } from '../sim/types';
+import { inDoorway, underRoof } from '../view/roofShape';
 
 const PICK_RADIUS: Partial<Record<ObjectType, number>> = { npc: 0.6, animal: 0.8, canoe: 1.7, hearth: 1.0, hammock: 1.0, acai: 1.3, cacao: 1.2, peach_palm: 1.3, manioc: 0.9, doorframe: 0.9, post: 0.5, flood_marker: 0.5 };
 const MAX_RANGE = 60;
+/** How far off a place to walk to can be, and how far a click on the sky sends the player. */
+const PLACE_RANGE = 160;
+const SKY_STRIDE = 40;
+/** Height of trunk that stands in the way of a click, and how near its middle the click must be. */
+const TRUNK = { height: 4, reach: 1.6 };
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const point = new THREE.Vector3();
@@ -82,11 +88,53 @@ function groundDistance(ray: THREE.Ray, waterLevel: number): number {
   return MAX_RANGE;
 }
 
-/** The nearest usable target under a screen point, or null. */
-export function pickAt(state: GameState, player: AgentState, camera: THREE.Camera, clientX: number, clientY: number): Target | null {
+function aim(camera: THREE.Camera, clientX: number, clientY: number): THREE.Ray {
   ndc.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const ray = raycaster.ray;
+  return raycaster.ray;
+}
+
+/** Where to stand to be at a house: just outside its door. */
+function doorstep(house: BuildingDef): { x: number; z: number } {
+  const door = getLayout().objects.find((object) => object.type === 'doorframe' && object.tag === house.id);
+  return door ? { x: door.standX, z: door.standZ } : { x: house.x, z: house.z };
+}
+
+function atTrunk(x: number, y: number, z: number): boolean {
+  if (getLayout().colliders.clearance(x, z) > 0 || y > standingHeight(x, z) + TRUNK.height) return false;
+  return getLayout().trees.some((tree) => Math.hypot(tree.x - x, tree.z - z) < TRUNK.reach);
+}
+
+/**
+ * The place a ray points at, for walking there: ground, deck or water, the foot of a tree, or the door of a house.
+ * The sky counts as "that way", so every point on the screen leads somewhere.
+ */
+export function placeAlong(ray: THREE.Ray, player: { x: number; z: number }, waterLevel: number): { x: number; z: number } {
+  // The roof over the player's own head is seen through, so it does not stop the ray.
+  const open = new Set<BuildingDef | null>([buildingAt(player.x, player.z), buildingAt(ray.origin.x, ray.origin.z)]);
+  for (let t = 0.5; t < PLACE_RANGE; t += 0.25) {
+    ray.at(t, point);
+    const { x, y, z } = point;
+    if (y < Math.max(standingHeight(x, z), waterLevel)) return { x, z };
+    const house = buildingAt(x, z);
+    if (house && !open.has(house) && underRoof(house, x, y, z)) {
+      if (!inDoorway(house, x, y, z)) return doorstep(house);
+      open.add(house);
+    }
+    if (t > 1.5 && atTrunk(x, y, z)) return { x, z };
+  }
+  const flat = Math.hypot(ray.direction.x, ray.direction.z) || 1;
+  return { x: player.x + (ray.direction.x / flat) * SKY_STRIDE, z: player.z + (ray.direction.z / flat) * SKY_STRIDE };
+}
+
+/** The place under a screen point. See `placeAlong`. */
+export function placeAt(state: GameState, player: AgentState, camera: THREE.Camera, clientX: number, clientY: number): { x: number; z: number } {
+  return placeAlong(aim(camera, clientX, clientY), player.body, state.world.waterLevel);
+}
+
+/** The nearest usable target under a screen point, or null. */
+export function pickAt(state: GameState, player: AgentState, camera: THREE.Camera, clientX: number, clientY: number): Target | null {
+  const ray = aim(camera, clientX, clientY);
   if (player.body.mode === 'climb') return treeUnder(state, player, ray, MAX_RANGE) && treeHeld(state, player);
   const limit = groundDistance(ray, state.world.waterLevel) + 1.5;
   let best: Target | null = null;

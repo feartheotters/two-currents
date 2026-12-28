@@ -93,6 +93,11 @@ export const RULES = {
   forageEndurance: 1,
   greetRange: 4.5,
   greetCooldownSec: 40,
+  /** A person this near is greeted when tapped. They stop waiting once the player is this far off. */
+  hailRange: 8,
+  hailLeave: 12,
+  /** Sent somewhere by a double click, the player walks if it is nearer than this, and runs if not. */
+  strollMetres: 5,
   chatSeconds: 6,
 } as const;
 
