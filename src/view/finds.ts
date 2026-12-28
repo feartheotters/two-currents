@@ -15,6 +15,7 @@ import { thatchCourses, thatchSkin, type Slope } from './houses';
 import type { Materials, Stuff } from './materials';
 import type { Pieces } from './pieces';
 import { notYet } from '../sim/handling';
+import { LEAN_TO, leanToHeight } from './roofShape';
 
 export interface Finds {
   update(state: GameState, time: number): void;
@@ -115,12 +116,12 @@ type Parts = Array<[Stuff, THREE.BufferGeometry]>;
 const WOOD = '#8a6d50';
 const pole = (from: THREE.Vector3, to: THREE.Vector3, radius = 0.035, seed = 0): [Stuff, THREE.BufferGeometry] => ['timber', log(from, to, radius, { sides: 6, bend: 0.015, seed, color: WOOD })];
 
-/** The lean-to's roof: low at the back, high at the open side, resting on its rafters and a hand wider than they are. */
-const LEAN_TO: Slope = {
+/** The lean-to's roof, resting on its rafters. */
+const THATCH: Slope = {
   closed: false,
   at: (s, t) => {
-    const z = -1.4 + t * 2.7;
-    return { x: -1.62 + s * 3.24, y: 1.08 + (z + 1.25) * 0.4, z };
+    const z = LEAN_TO.back + t * (LEAN_TO.front - LEAN_TO.back);
+    return { x: (s * 2 - 1) * LEAN_TO.halfWidth, y: leanToHeight(z), z };
   },
 };
 
@@ -136,8 +137,8 @@ export const SHELTER: Parts[] = [
     ...[0.35, -0.4].map((z, i): [Stuff, THREE.BufferGeometry] => ['rope', log(v3(-1.5, 1.6 - i * 0.33, z), v3(1.5, 1.6 - i * 0.33, z), 0.012, { sides: 5, color: '#b79a6c' })]),
   ],
   [
-    ['thatch', thatchSkin(LEAN_TO, 6, 4, 2.2, 1.8)],
-    ['fringe', thatchCourses(LEAN_TO, { segments: 12, spacing: 0.36, slopeLength: 2.9, eaveLength: 3.24, seed: 31 })],
+    ['thatch', thatchSkin(THATCH, 6, 4, 2.2, 1.8)],
+    ['fringe', thatchCourses(THATCH, { segments: 12, spacing: 0.36, slopeLength: 2.9, eaveLength: 3.24, seed: 31 })],
     ['mat', tint(new THREE.BoxGeometry(1.9, 0.03, 0.9).translate(0, 0.02, -0.2), '#c2a878')],
   ],
 ];

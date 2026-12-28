@@ -340,7 +340,7 @@ function stool(kit: Kit, seed: number): void {
   kit.add('timber', surface.build(), box(0.05, 0.22, 0.24, '#8a6848', seed).translate(-0.17, 0.11, 0), box(0.05, 0.22, 0.24, '#8a6848', seed + 1).translate(0.17, 0.11, 0));
 }
 
-/** A raised shelf of split canes, with the household's stores on it. */
+/** A raised bed of split canes with a mat on it. The household's stores stand underneath, so that there is room to lie down. */
 function platform(kit: Kit, seed: number): void {
   const [l, d, h] = [0.9, 0.36, 0.7];
   for (const x of [-l + 0.06, l - 0.06]) {
@@ -355,12 +355,11 @@ function platform(kit: Kit, seed: number): void {
     kit.add('timber', log(v3(x, h + 0.02, -d - 0.06), v3(x, h + 0.02, d + 0.06), 0.022, { sides: 5, bend: 0.006, color: i % 3 ? '#b99a6a' : '#a3865c', seed: i + seed, ends: WOOD.cut }));
   }
   const top = h + 0.04;
-  kit.add('pottery', pot(JAR, painted(seed), 0.46, 16).translate(-0.58, top, -0.02));
-  kit.add('pottery', pot(BOTTLE, PAINT.gourd, 1.05, 12).translate(-0.24, top, 0.14), pot(BOWL, painted(seed + 4), 0.85, 14).translate(-0.18, top, -0.16));
-  basket(kit, 0.2, 0.2, seed + 3, '#e2caa0', top, 0.26, 0);
-  kit.add('pottery', pot(COOKPOT, PAINT.sooty, 0.8, 14).translate(0.68, top, 0.05));
-  basket(kit, 0.27, 0.24, seed + 5, '#caa878', 0, 0.35, 0.02);
-  kit.add('pottery', pot(JAR, PAINT.plain, 0.5, 16).translate(-0.4, 0, 0.02));
+  kit.add('weave', groundMat(l * 2 - 0.06, d * 2 + 0.02, seed).translate(0, top, 0));
+  kit.add('pottery', pot(JAR, painted(seed), 0.46, 16).translate(-0.62, 0, -0.02));
+  kit.add('pottery', pot(BOTTLE, PAINT.gourd, 1.05, 12).translate(-0.26, 0, 0.16), pot(BOWL, painted(seed + 4), 0.85, 14).translate(-0.2, 0, -0.16));
+  basket(kit, 0.27, 0.24, seed + 5, '#caa878', 0, 0.2, 0.02);
+  kit.add('pottery', pot(COOKPOT, PAINT.sooty, 0.8, 14).translate(0.64, 0, 0.05));
 }
 
 function paddles(kit: Kit, seed: number): void {

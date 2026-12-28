@@ -29,6 +29,7 @@ import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover'
 import { addJournal } from './interactions';
 import { updateResident } from './npc';
 import { asPlayer, IDLE_INTENT, isPlayer, newControl, players, type Control } from './players';
+import { reposeOf, seatOf } from './repose';
 import { bumpStat, flagKey } from './stats';
 import { idleTask, playerAgent, standingHeight } from './state';
 import { goAlone } from './together';
@@ -410,26 +411,33 @@ export function chooseAnim(state: GameState, agent: AgentState): AnimKey {
   const moving = locomotionAnim(agent);
   if (moving) return moving;
   const holding = agent.task.arrived && (agent.task.until > state.clock.seconds || agent.task.kind === 'idle');
-  return holding ? agent.task.anim : 'idle';
+  if (!holding) return 'idle';
+  // Nobody sits on nothing.
+  return agent.task.anim === 'sit' && !seatOf(agent) ? 'sitGround' : agent.task.anim;
 }
 
 /* ------------------------------ Agents ----------------------------- */
 
+/** Keeps people from standing in each other. Someone sitting or lying stays put, and whoever is on their feet goes round. */
 function separate(agents: AgentState[]): void {
+  const settled = agents.map((agent) => reposeOf(agent)?.kind ?? null);
   for (let i = 0; i < agents.length; i += 1) {
     for (let j = i + 1; j < agents.length; j += 1) {
       const a = agents[i].body;
       const b = agents[j].body;
       if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || Math.abs(a.y - b.y) > 1.5) continue;
+      // Someone in bed is not in the place beside it.
+      if ([settled[i], settled[j]].some((kind) => kind === 'bed' || kind === 'hammock')) continue;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const gap = Math.hypot(dx, dz);
       if (gap >= 0.62 || gap < 1e-4) continue;
-      const push = (0.62 - gap) / 2;
-      a.x -= (dx / gap) * push;
-      a.z -= (dz / gap) * push;
-      b.x += (dx / gap) * push;
-      b.z += (dz / gap) * push;
+      const push = 0.62 - gap;
+      const share = (settled[i] === null) === (settled[j] === null) ? 0.5 : settled[i] ? 0 : 1;
+      a.x -= (dx / gap) * push * share;
+      a.z -= (dz / gap) * push * share;
+      b.x += (dx / gap) * push * (1 - share);
+      b.z += (dz / gap) * push * (1 - share);
     }
   }
 }

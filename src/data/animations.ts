@@ -38,6 +38,9 @@ export const ANIMATIONS: Record<AnimKey, AnimDef> = {
   carry: { clip: 'Walk_Carry_Loop', pace: 1.45 },
   eat: { clip: 'Consume', fade: 0.3 },
   paddle: { clip: 'Sitting_Idle_Loop', fade: 0.3 },
+  /* Arms, legs and back are set by src/view/reposePose.ts, for these and for `sit`. */
+  sitGround: { clip: 'Idle_Loop', fade: 0.4 },
+  lie: { clip: 'Idle_Loop', fade: 0.4 },
 };
 
 export const DEFAULT_FADE = 0.22;

@@ -22,6 +22,7 @@ import type { Materials } from './materials';
 import type { Pieces } from './pieces';
 import { QUALITY, type Quality } from './quality';
 import { ReactPose } from './reactPose';
+import { ReposePose } from './reposePose';
 
 interface Avatar {
   character: Character;
@@ -33,6 +34,7 @@ interface Avatar {
   fighting: Fighting | null;
   reacting: ReactPose;
   handling: HandlingPose | null;
+  repose: ReposePose;
   /** How far the hands and feet have gone to the bark of a tree, 0 to 1. */
   holding: number;
   /** Metres this body is raised so that the water comes to the right place on it. Eases in and out of a swim. */
@@ -137,7 +139,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, reacting: new ReactPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -202,12 +204,13 @@ export class CharacterLayer {
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (staged) character.root.updateMatrixWorld(true);
         else avatar.fighting?.update(state, agent, avatar.sinceUpdate);
+        if (!staged) avatar.repose.update(state, agent, distance, visible, avatar.sinceUpdate);
         if (staged || !visible) avatar.handling?.drop();
         else {
           avatar.handling?.update(state, agent, avatar.sinceUpdate, camera.position);
           avatar.fighting?.tuck(avatar.handling?.busy ?? false);
         }
-        if (!staged && visible) avatar.reacting.update(state, agent, distance, avatar.sinceUpdate);
+        if (!staged && visible && !avatar.repose.lying) avatar.reacting.update(state, agent, distance, avatar.sinceUpdate);
         const climbing = body.mode === 'climb' && !staged;
         avatar.holding = climbing ? Math.min(1, avatar.holding + avatar.sinceUpdate / 0.25) : 0;
         if (climbing) {
