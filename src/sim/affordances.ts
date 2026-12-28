@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import { CHAPTERS } from '../data/chapters';
+import { ARMS_REACH } from '../data/handling';
 import { RULES } from '../data/rules';
 import { ANIMALS } from '../data/species';
 import { QUARRY, type Quarry } from '../data/weapons';
@@ -111,6 +112,8 @@ export interface AffordanceDef {
   ask?: 'item' | 'meaning';
   /** How close the actor must stand. Defaults to the global interact range. */
   range?: number;
+  /** It is done with the hands, so the actor walks right up to it first. */
+  close?: boolean;
 }
 
 /* ----------------------------- Registries -------------------------- */
@@ -213,5 +216,5 @@ export function selfTarget(actor: AgentState): Target {
 }
 
 export function reachOf(affordance: AffordanceDef): number {
-  return affordance.range ?? RULES.interactRange;
+  return affordance.range ?? (affordance.close ? ARMS_REACH : RULES.interactRange);
 }

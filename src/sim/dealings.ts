@@ -15,6 +15,7 @@ import { LOVERS, RESIDENTS } from '../data/residents';
 import { DEALINGS } from '../data/temperaments';
 import { registerInteraction, type InteractionContext } from './affordances';
 import { narrate } from './config';
+import { between, handle } from './handling';
 import { addJournal, pose, speak, warm } from './interactions';
 import { findPath } from './nav';
 import { packRoom } from './pack';
@@ -170,8 +171,9 @@ function barter(context: InteractionContext): void {
   pack.splice(pack.indexOf(item.id), 1, got.id);
   state.flags[`sold_${npc.id}_${got.id}`] = state.clock.hours + DEALINGS.restockHours;
   warm(npc, actor.id, DEALINGS.tradeWarmth);
-  pose(state, actor, 'interact', 1.8, npc.id);
-  pose(state, npc, 'gesture', 3, actor.id);
+  const at = between(actor, npc);
+  handle(state, actor, 'exchange', item.id, at, { other: got.id, targetId: npc.id });
+  handle(state, npc, 'exchange_back', item.id, at, { other: got.id, targetId: actor.id });
   speak(context, npc, voiceOf(npc.id, 'deal_*', 'deal_anyone'), { name: actor.name }, 4.5);
   context.emit({ type: 'forage', proseId: 'toast_bartered', vars: { gave: item.name, item: got.name, giver: npc.name } });
 }

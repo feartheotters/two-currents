@@ -11,6 +11,7 @@ import { BITE_WAIT, FISHING, type FishingRule } from '../data/uses';
 import type { InteractionContext } from './affordances';
 import { horizontalSpeed } from './controller';
 import { draw } from './rng';
+import { handle } from './handling';
 import { findObject } from './layout';
 import { packRoom } from './pack';
 import { flagKey } from './stats';
@@ -37,6 +38,12 @@ export function fishingMethod(state: GameState, charId: InteractionContext['char
   return lit.find((rule) => !rule.bait || inventory.includes('bait')) ?? 'no_bait';
 }
 
+/** Where the line goes into the water. */
+function onWater(state: GameState, spotId: string): { x: number; y: number; z: number } {
+  const stake = findObject(spotId);
+  return { ...(stake ? waterOf(stake) : { x: 0, z: 0 }), y: state.world.waterLevel };
+}
+
 function pickSpecies(state: GameState, rule: FishingRule): string {
   const table = isDaylight(state.clock.hours) || rule.night.length === 0 ? rule.day : rule.night;
   let roll = draw(state.meta) * table.reduce((sum, [, share]) => sum + share, 0);
@@ -59,7 +66,8 @@ export function cast(context: InteractionContext): void {
   if (rule.bait) state.characters[charId].inventory.splice(state.characters[charId].inventory.indexOf('bait'), 1);
   const biteAt = state.clock.seconds + BITE_WAIT[0] + draw(state.meta) * BITE_WAIT[1];
   state.fishing = { charId, spotId: target.id, method: rule.tool, biteAt, goneAt: biteAt + rule.window, species: pickSpecies(state, rule), count: rule.count, told: false };
-  actor.task = { ...actor.task, kind: 'wait', anim: 'idle', until: biteAt + rule.window + 1, targetId: target.id, x: actor.body.x, z: actor.body.z, arrived: true };
+  const seconds = biteAt + rule.window + 1 - state.clock.seconds;
+  handle(state, actor, 'angle', rule.tool, onWater(state, target.id), { seconds, targetId: target.id });
   context.emit({ type: 'toast', proseId: 'toast_fish_cast', vars: { tool: findTool(rule.tool)?.name ?? rule.tool } });
 }
 
@@ -70,10 +78,12 @@ export function strike(context: InteractionContext): void {
   if (!line || line.charId !== charId) return;
   state.fishing = null;
   const now = state.clock.seconds;
-  actor.task = { ...actor.task, kind: 'wait', anim: 'pickup', until: now + 1.3, arrived: true };
+  const spot = onWater(state, line.spotId);
+  handle(state, actor, 'haul', null, spot, { other: line.method, targetId: line.spotId });
   if (now < line.biteAt) return context.emit({ type: 'toast', proseId: 'toast_fish_too_soon' });
   const landed = Math.min(line.count, packRoom(state, charId));
   for (let i = 0; i < landed; i += 1) state.characters[charId].inventory.push(line.species);
+  if (landed > 0) handle(state, actor, 'haul', line.species, spot, { other: line.method, targetId: line.spotId });
   state.flags[`caught_${charId}`] = (state.flags[`caught_${charId}`] ?? 0) + landed;
   if (landed > 0 && line.species === 'pirarucu') state.flags[flagKey(charId, 'landed_pirarucu')] = 1;
   context.emit({ type: 'catch', agentId: context.actor.id, targetId: line.species, proseId: landed > 1 ? 'toast_fish_caught_many' : 'toast_fish_caught', vars: { item: findItem(line.species)?.name ?? line.species, count: String(landed) } });

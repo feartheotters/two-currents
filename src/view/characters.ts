@@ -17,7 +17,9 @@ import { poseClimber } from './climbPose';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
 import { Fighting } from './fighting';
+import { HandlingPose } from './handling';
 import type { Materials } from './materials';
+import type { Pieces } from './pieces';
 import { QUALITY, type Quality } from './quality';
 import { ReactPose } from './reactPose';
 
@@ -30,6 +32,7 @@ interface Avatar {
   face: FaceMotion;
   fighting: Fighting | null;
   reacting: ReactPose;
+  handling: HandlingPose | null;
   /** How far the hands and feet have gone to the bark of a tree, 0 to 1. */
   holding: number;
   /** Metres this body is raised so that the water comes to the right place on it. Eases in and out of a swim. */
@@ -68,7 +71,7 @@ export class CharacterLayer {
   private close = QUALITY.low.people;
 
   /** `onStroke` hears of each moment of a swimmer's stroke, and where on the water it happens. Without materials nobody carries or uses a weapon. */
-  constructor(private readonly scene: THREE.Scene, private readonly onStroke?: (moment: StrokeMoment, x: number, z: number) => void, private readonly materials: Materials | null = null) {}
+  constructor(private readonly scene: THREE.Scene, private readonly onStroke?: (moment: StrokeMoment, x: number, z: number) => void, private readonly materials: Materials | null = null, private readonly pieces: Pieces | null = null) {}
 
   /** Tries out proportions on everyone with this body. Null goes back to data/bodies.ts. Not saved. */
   setMetrics(variant: Variant, metrics: BodyMetrics | null): void {
@@ -134,13 +137,14 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, reacting: new ReactPose(character.root, character.poser), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, reacting: new ReactPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
   }
 
   private remove(agentId: string): void {
+    this.avatars.get(agentId)?.handling?.dispose();
     this.avatars.get(agentId)?.character.dispose();
     this.avatars.delete(agentId);
   }
@@ -198,6 +202,11 @@ export class CharacterLayer {
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (staged) character.root.updateMatrixWorld(true);
         else avatar.fighting?.update(state, agent, avatar.sinceUpdate);
+        if (staged || !visible) avatar.handling?.drop();
+        else {
+          avatar.handling?.update(state, agent, avatar.sinceUpdate, camera.position);
+          avatar.fighting?.tuck(avatar.handling?.busy ?? false);
+        }
         if (!staged && visible) avatar.reacting.update(state, agent, distance, avatar.sinceUpdate);
         const climbing = body.mode === 'climb' && !staged;
         avatar.holding = climbing ? Math.min(1, avatar.holding + avatar.sinceUpdate / 0.25) : 0;
@@ -211,7 +220,8 @@ export class CharacterLayer {
       if (visible && near) {
         const resting = avatar.face.update(agent, state, dt);
         const moved = staged ? resting : avatar.reacting.express(resting);
-        const face = character.stroke === null ? moved : { ...moved, open: Math.max(moved.open, breathAt(character.stroke)) };
+        const chewed = { ...moved, open: Math.max(moved.open, avatar.handling?.mouth ?? 0) };
+        const face = character.stroke === null ? chewed : { ...moved, open: Math.max(moved.open, breathAt(character.stroke)) };
         character.express(hold ? { ...face, blink: Math.max(face.blink, hold.eyes ?? 0), smile: Math.max(face.smile, hold.smile ?? 0) } : face);
       }
       if (visible) this.visibleCount += 1;

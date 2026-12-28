@@ -9,9 +9,12 @@ import { standingHeight } from '../sim/state';
 import { isTaken } from '../sim/stats';
 import { waterOf } from '../sim/useObjects';
 import type { GameState, ObjectType, WorldObject } from '../sim/types';
-import { Batch, chance, log, tint, v3 } from './geo';
+import { Batch, chance, log, loose, tint, v3 } from './geo';
+import type { PieceTag } from './geo';
 import { thatchCourses, thatchSkin, type Slope } from './houses';
 import type { Materials, Stuff } from './materials';
+import type { Pieces } from './pieces';
+import { notYet } from '../sim/handling';
 
 export interface Finds {
   update(state: GameState, time: number): void;
@@ -71,7 +74,7 @@ const FIXED: Partial<Record<ObjectType, Maker>> = {
   clay_bank: () => [
     ['clay', tint(new THREE.SphereGeometry(0.95, 12, 6).scale(1, 0.22, 0.8).translate(0, 0.02, 0), '#a59a8f')],
     ['clay', tint(new THREE.SphereGeometry(0.3, 8, 5).scale(1, 0.5, 1).translate(0.45, 0.12, 0.3), '#b3a89c')],
-    ['timber', log(v3(-0.5, 0.05, -0.2), v3(-0.25, 0.85, -0.05), 0.022, { sides: 5, color: '#7d6248' })],
+    ['timber', ...loose('dig_stick', [log(v3(-0.5, 0.05, -0.2), v3(-0.25, 0.85, -0.05), 0.022, { sides: 5, color: '#7d6248' })], v3(0.25, 0.8, 0.15).normalize())],
   ],
   /** A slanting cut in the bark, and a gourd cup hung under it. */
   copaiba: (object) => {
@@ -98,8 +101,8 @@ const FIXED: Partial<Record<ObjectType, Maker>> = {
   ],
   /** Two clubs left leaning on the root, for whoever needs to be heard. */
   drum_root: () => [
-    ['timber', log(v3(0, 0, 0), v3(-0.12, 0.72, -0.1), 0.028, { sides: 6, color: '#6f573f' })],
-    ['timber', log(v3(0.14, 0, 0.05), v3(-0.02, 0.7, -0.12), 0.028, { sides: 6, color: '#6f573f' })],
+    ['timber', ...loose('drum_club', [log(v3(0, 0, 0), v3(-0.12, 0.72, -0.1), 0.028, { sides: 6, color: '#6f573f' })], v3(-0.16, 0.98, -0.14).normalize())],
+    ['timber', ...loose('drum_club', [log(v3(0.14, 0, 0.05), v3(-0.02, 0.7, -0.12), 0.028, { sides: 6, color: '#6f573f' })], v3(-0.22, 0.94, -0.23).normalize())],
   ],
 };
 
@@ -170,16 +173,22 @@ const BUILT: Partial<Record<ObjectType, { flag: string; stages: Parts[] }>> = {
 /** Where a fixed thing's shapes are set down: at the thing, or where you stand to use it. */
 const AT_STAND: ReadonlySet<ObjectType> = new Set<ObjectType>([]);
 
-export function createFinds(scene: THREE.Scene, materials: Materials): Finds {
+export function createFinds(scene: THREE.Scene, materials: Materials, pieces: Pieces): Finds {
   const prizes: Array<{ object: WorldObject; group: THREE.Group }> = [];
   const fixed = new Batch<Stuff>();
   getLayout().objects.forEach((object, index) => {
     const make = FIXED[object.type];
     if (!make) return;
     const [x, z] = AT_STAND.has(object.type) ? [object.standX, object.standZ] : [object.x, object.z];
-    for (const [stuff, geometry] of make(object, index * 13 + 5)) fixed.add(stuff, geometry.translate(x, standingHeight(x, z), z));
+    for (const [stuff, geometry] of make(object, index * 13 + 5)) {
+      const tag = geometry.userData.piece as PieceTag | undefined;
+      if (tag) geometry.userData.piece = { ...tag, owner: object.id };
+      fixed.add(stuff, geometry.translate(x, standingHeight(x, z), z));
+    }
   });
-  scene.add(fixed.build(materials, (stuff) => stuff === 'timber'));
+  const everything = fixed.build(materials, (stuff) => stuff === 'timber');
+  scene.add(everything);
+  pieces.register(everything);
   for (const object of getLayout().objects) {
     const kit = KITS[object.type]?.();
     if (!kit) continue;
@@ -192,7 +201,7 @@ export function createFinds(scene: THREE.Scene, materials: Materials): Finds {
     prizes.push({ object, group: prize });
   }
   // What gets built, stage by stage. Each stage is hidden until the story has reached it.
-  const stages: Array<{ flag: string; step: number; group: THREE.Object3D }> = [];
+  const stages: Array<{ id: string; flag: string; step: number; group: THREE.Object3D }> = [];
   for (const object of getLayout().objects) {
     const built = BUILT[object.type];
     if (!built) continue;
@@ -209,7 +218,7 @@ export function createFinds(scene: THREE.Scene, materials: Materials): Finds {
       const group = batch.build(materials, (stuff) => stuff === 'timber' || stuff === 'thatch');
       group.visible = false;
       holder.add(group);
-      stages.push({ flag: built.flag, step: index + 1, group });
+      stages.push({ id: object.id, flag: built.flag, step: index + 1, group });
     });
     scene.add(holder);
   }
@@ -219,8 +228,12 @@ export function createFinds(scene: THREE.Scene, materials: Materials): Finds {
   scene.add(float);
   return {
     update(state, time) {
-      for (const { object, group } of prizes) group.visible = !isTaken(state, object.id);
-      for (const { flag, step, group } of stages) group.visible = (state.flags[flag] ?? 0) >= step;
+      for (const { object, group } of prizes) group.visible = !isTaken(state, object.id) || notYet(state, object.id, 'taken');
+      // The newest stage waits for the hands that are raising it.
+      for (const { id, flag, step, group } of stages) {
+        const built = state.flags[flag] ?? 0;
+        group.visible = built > step || (built === step && !notYet(state, id, 'placed'));
+      }
       const line = state.fishing;
       const spot = line ? findObject(line.spotId) : undefined;
       float.visible = spot !== undefined;

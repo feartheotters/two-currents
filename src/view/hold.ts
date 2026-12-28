@@ -36,6 +36,12 @@ interface FootShape {
   ankle: number;
 }
 
+/** Where an ankle is and how its foot lies, in the world. */
+export interface Footing {
+  at: THREE.Vector3;
+  turn: THREE.Quaternion;
+}
+
 /** Where a palm goes, and which way it lies, in the world. */
 interface Rest {
   at: THREE.Vector3;
@@ -225,6 +231,32 @@ export class Holder {
     const turned = Math.sign(shape.palm.dot(shape.fingers.clone().cross(shape.thumb))) || 1;
     const palm = lie.clone().cross(along).multiplyScalar(turned);
     this.put(side, { at: at.clone().addScaledVector(palm, -GRIP * this.size), fingers: lie, palm, grip: 1.25 }, share);
+  }
+
+  /** Which way a palm faces in the world right now. */
+  palmOf(side: Side): THREE.Vector3 {
+    return this.shapes[side].palm.clone().applyQuaternion(turnOf(this.bone(`hand_${side}`)));
+  }
+
+  /** Where the feet are, to put them back after the hips have moved. */
+  footing(): Record<Side, Footing> {
+    const of = (side: Side): Footing => ({ at: place(this.bone(`foot_${side}`)), turn: turnOf(this.bone(`foot_${side}`)) });
+    return { l: of('l'), r: of('r') };
+  }
+
+  /** The foot that is farther forward. */
+  leading(): Side {
+    const front = this.own(0, 0, 1);
+    return place(this.bone('foot_l')).sub(place(this.bone('foot_r'))).dot(front) > 0 ? 'l' : 'r';
+  }
+
+  /** Bends the legs so that both feet are where they were. */
+  plant(footing: Record<Side, Footing>): void {
+    for (const side of SIDES) {
+      const foot = this.bone(`foot_${side}`);
+      this.fold(this.bone(`thigh_${side}`), this.bone(`calf_${side}`), foot, footing[side].at, this.own(side === 'l' ? 0.3 : -0.3, 0.1, 1));
+      this.rotate(foot, footing[side].turn.clone().multiply(turnOf(foot).invert()));
+    }
   }
 
   /** Closes the fingers of one hand where it is. */

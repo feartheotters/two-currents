@@ -223,6 +223,11 @@ export class Fighting {
     this.load(striking ? now.draw : 0, share, striking !== null && t >= striking.at + WEAPONS[held].windup, rise);
   }
 
+  /** Puts the weapon out of the way while the hands are busy with something else. */
+  tuck(away: boolean): void {
+    if (this.armed) this.armed.grip.visible = !away;
+  }
+
   private takeUp(id: string | undefined): void {
     const wanted = isWeapon(id) && id !== 'fists' ? id : null;
     if ((this.armed?.id ?? null) === wanted) return;

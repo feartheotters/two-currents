@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DecorKind } from '../sim/decor';
 import { hullGeometry, paddle } from './canoe';
-import { Batch, Surface3, chance, lashing, log, rgb, tint, tube, turned, v3, type Rgb } from './geo';
+import { Batch, Surface3, chance, loose, lashing, log, rgb, tint, tube, turned, v3, type Rgb } from './geo';
 import { WOOD } from './houses';
 import type { Stuff } from './materials';
 import { weaponRack } from './weaponModels';
@@ -19,14 +19,14 @@ type Profile = ReadonlyArray<readonly [number, number, number]>;
 /* ------------------------------ Pottery ---------------------------- */
 
 /** Rows of the painted atlas, from tools/draw_textures.py. */
-const PAINT = { spirals: 0, frets: 1, lattice: 2, plain: 3, sooty: 4, gourd: 5 } as const;
+export const PAINT = { spirals: 0, frets: 1, lattice: 2, plain: 3, sooty: 4, gourd: 5 } as const;
 const ROW = 170 / 1024;
 
 /**
  * A pot from its outline, base to rim: [radius, height, how far down its row of paint].
  * The inside is the same outline a little smaller, and dark.
  */
-function pot(outline: Profile, row: number, scale = 1, sides = 18): THREE.BufferGeometry {
+export function pot(outline: Profile, row: number, scale = 1, sides = 18): THREE.BufferGeometry {
   const outer = turned(outline.map(([r, y]) => [r * scale, y * scale]), sides);
   const uv = outer.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i += 1) uv.setY(i, 1 - ROW * (row + 0.015 + outline[i % outline.length][2] * 0.97));
@@ -46,9 +46,9 @@ function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 
 /** A storage jar: narrow foot, wide shoulder, short neck and a rolled lip. */
 const JAR: Profile = [[0.001, 0, 0.8], [0.12, 0, 0.8], [0.19, 0.04, 0.95], [0.305, 0.2, 0.8], [0.385, 0.4, 0.97], [0.4, 0.52, 0.7], [0.37, 0.66, 0.4], [0.285, 0.79, 0.14], [0.225, 0.85, 0.1], [0.215, 0.9, 0.07], [0.25, 0.965, 0.03], [0.275, 0.985, 0.0]];
-const COOKPOT: Profile = [[0.001, 0, 1], [0.09, 0.0, 0.98], [0.17, 0.05, 0.8], [0.205, 0.13, 0.55], [0.19, 0.2, 0.3], [0.165, 0.235, 0.12], [0.185, 0.27, 0.0]];
-const BOWL: Profile = [[0.001, 0.0, 0.95], [0.07, 0.0, 0.9], [0.14, 0.03, 0.75], [0.19, 0.08, 0.4], [0.205, 0.12, 0.04], [0.2, 0.128, 0.0]];
-const BOTTLE: Profile = [[0.001, 0, 0.95], [0.06, 0.0, 0.92], [0.115, 0.06, 0.75], [0.12, 0.12, 0.55], [0.085, 0.185, 0.3], [0.045, 0.23, 0.12], [0.04, 0.28, 0.06], [0.055, 0.31, 0.0]];
+export const COOKPOT: Profile = [[0.001, 0, 1], [0.09, 0.0, 0.98], [0.17, 0.05, 0.8], [0.205, 0.13, 0.55], [0.19, 0.2, 0.3], [0.165, 0.235, 0.12], [0.185, 0.27, 0.0]];
+export const BOWL: Profile = [[0.001, 0.0, 0.95], [0.07, 0.0, 0.9], [0.14, 0.03, 0.75], [0.19, 0.08, 0.4], [0.205, 0.12, 0.04], [0.2, 0.128, 0.0]];
+export const BOTTLE: Profile = [[0.001, 0, 0.95], [0.06, 0.0, 0.92], [0.115, 0.06, 0.75], [0.12, 0.12, 0.55], [0.085, 0.185, 0.3], [0.045, 0.23, 0.12], [0.04, 0.28, 0.06], [0.055, 0.31, 0.0]];
 
 const PAINTED = [PAINT.spirals, PAINT.frets, PAINT.lattice] as const;
 const painted = (seed: number): number => PAINTED[Math.floor(chance(seed) * 3)];
@@ -85,7 +85,9 @@ function potsDrying(kit: Kit, seed: number): void {
   kinds.forEach(([outline, scale], i) => {
     // Some are painted and waiting for the fire, some are still bare clay.
     const row = chance(seed + i) > 0.55 ? painted(seed + i) : PAINT.plain;
-    kit.add('pottery', pot(outline, row, scale, 16).rotateY(i).translate(-0.7 + (i % 3) * 0.68 + (chance(seed + i * 2) - 0.5) * 0.1, 0.036, (i < 3 ? -0.22 : 0.24) + (chance(seed + i * 3) - 0.5) * 0.08));
+    const made = pot(outline, row, scale, 16).rotateY(i).translate(-0.7 + (i % 3) * 0.68 + (chance(seed + i * 2) - 0.5) * 0.1, 0.036, (i < 3 ? -0.22 : 0.24) + (chance(seed + i * 3) - 0.5) * 0.08);
+    if (row === PAINT.plain) loose('unfired_pot', [made]);
+    kit.add('pottery', made);
   });
 }
 
@@ -120,19 +122,22 @@ export function stone(seed: number, radius: number): THREE.BufferGeometry {
 /* ------------------------------ Weaving ---------------------------- */
 
 /** A basket: flared wall, coiled rim, and a dark weave inside. */
-function basket(kit: Kit, radius: number, height: number, seed: number, color = '#ffffff', y = 0, x = 0, z = 0): void {
+export function basket(kit: Kit, radius: number, height: number, seed: number, color = '#ffffff', y = 0, x = 0, z = 0, thing?: string): void {
   const wall = turned([[0.001, 0.004], [radius * 0.74, 0], [radius * 0.86, height * 0.25], [radius * 0.96, height * 0.6], [radius, height]], 20);
   const uv = wall.attributes.uv as THREE.BufferAttribute;
   const position = wall.attributes.position as THREE.BufferAttribute;
   const around = Math.max(2, Math.round((radius * 6.28) / 0.55));
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * around, position.getY(i) / 0.155 + (position.getY(i) < 0.01 ? Math.hypot(position.getX(i), position.getZ(i)) * 3 : 0));
-  kit.add('weave', tint(wall, color, 0.6).translate(x, y, z));
+  tint(wall, color, 0.6).translate(x, y, z);
   const ring = (r: number, h: number, thick: number) => tube(Array.from({ length: 19 }, (_, i) => v3(x + Math.cos((i / 18) * Math.PI * 2) * r, y + h, z + Math.sin((i / 18) * Math.PI * 2) * r)), thick, { sides: 5, tile: 0.22, seed, color: '#c9a878' });
-  kit.add('rope', ring(radius, height, 0.013), ring(radius * 0.78, 0.012, 0.012));
+  const rings = [ring(radius, height, 0.013), ring(radius * 0.78, 0.012, 0.012)];
+  if (thing) loose(thing, [wall, ...rings]);
+  kit.add('weave', wall);
+  kit.add('rope', ...rings);
 }
 
 /** A heap of round things. `sizes` are radii; the heap is about `spread` wide. */
-function heap(count: number, spread: number, size: number, colors: readonly string[], seed: number, stretch = 1): THREE.BufferGeometry[] {
+export function heap(count: number, spread: number, size: number, colors: readonly string[], seed: number, stretch = 1): THREE.BufferGeometry[] {
   return Array.from({ length: count }, (_, i) => {
     const a = i * 2.4;
     const r = spread * Math.sqrt((i + 0.4) / count);
@@ -167,13 +172,16 @@ function basketRoots(kit: Kit, seed: number): void {
     const r = 0.13 * chance(seed + i);
     const dir = v3(Math.cos(a), 0.06, Math.sin(a)).multiplyScalar(0.17 + chance(i + seed) * 0.05);
     const c = v3(Math.cos(a + 1.6) * r, y, Math.sin(a + 1.6) * r);
-    kit.add('bark', log(c.clone().sub(dir), c.clone().add(dir), 0.034, { sides: 6, taper: 0.45, bend: 0.02, seed: seed + i, color: '#8a6a52', ends: '#d8cbb4', tile: 0.5 }));
+    const root = log(c.clone().sub(dir), c.clone().add(dir), 0.034, { sides: 6, taper: 0.45, bend: 0.02, seed: seed + i, color: '#8a6a52', ends: '#d8cbb4', tile: 0.5 });
+    // The ones on top.
+    if (i % 4 === 3) loose('manioc_root', [root], dir);
+    kit.add('bark', root);
   }
 }
 
 function basketStack(kit: Kit, seed: number): void {
   basket(kit, 0.29, 0.3, seed, '#e8d4b0');
-  basket(kit, 0.235, 0.22, seed + 1, '#c9a070', 0.17);
+  basket(kit, 0.235, 0.22, seed + 1, '#c9a070', 0.17, 0, 0, 'carry_basket');
   basket(kit, 0.17, 0.2, seed + 2, '#f0e0c0', 0, 0.42, 0.12);
 }
 
@@ -193,12 +201,12 @@ function hangingGourds(kit: Kit, seed: number): void {
     const x = -0.2 + i * 0.14;
     const z = (chance(seed + i * 2) - 0.5) * 0.16;
     kit.add('rope', tube([v3(x, 0.06, 0), v3(x, -drop, z)], 0.006, { sides: 4, tile: 0.2 }));
-    kit.add('pottery', pot(BOTTLE, PAINT.gourd, 0.72 + chance(seed + i * 5) * 0.3, 12).translate(x, -drop - 0.24, z));
+    kit.add('pottery', ...loose('gourd', [pot(BOTTLE, PAINT.gourd, 0.72 + chance(seed + i * 5) * 0.3, 12).translate(x, -drop - 0.24, z)]));
   }
 }
 
 /** Leaves tied by their stems and hung head down to dry. */
-function herbs(seed: number, x: number, y: number, z: number, color: string): THREE.BufferGeometry {
+export function herbs(seed: number, x: number, y: number, z: number, color: string): THREE.BufferGeometry {
   const surface = new Surface3();
   const [r, g, b] = rgb(color);
   for (let i = 0; i < 26; i += 1) {
@@ -221,12 +229,12 @@ function herbs(seed: number, x: number, y: number, z: number, color: string): TH
   return surface.build();
 }
 
-const HERB_COLORS = ['#7a7a4e', '#948a58', '#646a48', '#9c8454'] as const;
+export const HERB_COLORS = ['#7a7a4e', '#948a58', '#646a48', '#9c8454'] as const;
 
 function hangingHerbs(kit: Kit, seed: number): void {
   for (let i = 0; i < 3; i += 1) {
     const x = -0.22 + i * 0.22;
-    kit.add('leaf', herbs(seed + i * 9, x, -0.12, 0, HERB_COLORS[(seed + i) % 4]));
+    kit.add('leaf', ...loose('herbs', [herbs(seed + i * 9, x, -0.12, 0, HERB_COLORS[(seed + i) % 4])]));
     kit.add('rope', tube([v3(x, 0.06, 0), v3(x, -0.18, 0)], 0.01, { sides: 5, tile: 0.2 }));
   }
 }
@@ -258,8 +266,10 @@ function rolledMats(kit: Kit, seed: number): void {
     const roll = new THREE.CylinderGeometry(0.075, 0.08, height, 10, 1, false);
     const uv = roll.attributes.uv as THREE.BufferAttribute;
     for (let k = 0; k < uv.count; k += 1) uv.setXY(k, uv.getX(k) * 1.2, uv.getY(k) * 6);
+    const tie = lashing(v3(x, height * 0.62, -height * 0.62 * 0.13), v3(0, 1, -0.13), 0.072, 0.05);
+    loose('sleeping_mat', [roll, tie]);
     kit.add('weave', tint(roll, ['#d6bb86', '#c2a06a', '#e2cfa2'][i], 0.7).translate(0, height / 2, 0).rotateX(-0.13).rotateZ((chance(seed + i * 4) - 0.5) * 0.16).translate(x, 0, 0));
-    kit.add('rope', lashing(v3(x, height * 0.62, -height * 0.62 * 0.13), v3(0, 1, -0.13), 0.072, 0.05));
+    kit.add('rope', tie);
   }
 }
 
@@ -267,6 +277,7 @@ function rolledMats(kit: Kit, seed: number): void {
 
 function firewood(kit: Kit, seed: number): void {
   let n = 0;
+  const logs: THREE.BufferGeometry[] = [];
   for (const [row, count] of [[0, 6], [1, 5], [2, 4]] as const) {
     for (let i = 0; i < count; i += 1) {
       n += 1;
@@ -275,9 +286,13 @@ function firewood(kit: Kit, seed: number): void {
       const y = 0.06 + row * 0.108;
       const slide = (chance(seed + n * 3) - 0.5) * 0.16;
       const skew = (chance(seed + n * 4) - 0.5) * 0.08;
-      kit.add('bark', log(v3(-0.6 + slide, y, z - skew), v3(0.6 + slide, y + (chance(n + seed) - 0.5) * 0.02, z + skew), radius, { sides: 7, bend: 0.018, seed: seed + n, color: '#a8927c', ends: '#c2a27a', tile: 0.8 }));
+      const wood = log(v3(-0.6 + slide, y, z - skew), v3(0.6 + slide, y + (chance(n + seed) - 0.5) * 0.02, z + skew), radius, { sides: 7, bend: 0.018, seed: seed + n, color: '#a8927c', ends: '#c2a27a', tile: 0.8 });
+      if (row > 0) loose('firewood', [wood], v3(1, 0, 0));
+      logs.push(wood);
     }
   }
+  // The top of the stack goes first.
+  kit.add('bark', ...logs.reverse());
   for (const x of [-0.42, 0.42]) for (const z of [-0.42, 0.42]) kit.add('timber', log(v3(x, -0.1, z), v3(x, 0.44, z * 0.96), 0.022, { sides: 5, color: WOOD.weathered, seed: x + z }));
 }
 
@@ -289,7 +304,8 @@ function mortar(kit: Kit, seed: number): void {
   kit.add('timber', tint(body, '#a27c56', 0.55));
   const foot = v3(0.03, 0.4, 0.02);
   const top = v3(0.2, 1.38, 0.12);
-  kit.add('timber', log(foot, top, 0.036, { sides: 7, color: WOOD.fresh, seed, ends: WOOD.cut }), log(foot.clone().lerp(top, 0.72), top, 0.052, { sides: 7, color: WOOD.fresh, seed: seed + 1, ends: WOOD.cut }));
+  const pestle = [log(foot, top, 0.036, { sides: 7, color: WOOD.fresh, seed, ends: WOOD.cut }), log(foot.clone().lerp(top, 0.72), top, 0.052, { sides: 7, color: WOOD.fresh, seed: seed + 1, ends: WOOD.cut })];
+  kit.add('timber', ...loose('pestle', pestle, top.clone().sub(foot).normalize()));
 }
 
 function box(w: number, h: number, d: number, color: string, seed: number): THREE.BufferGeometry {
@@ -348,7 +364,7 @@ function platform(kit: Kit, seed: number): void {
 }
 
 function paddles(kit: Kit, seed: number): void {
-  for (let i = 0; i < 3; i += 1) for (const part of paddle(seed + i)) kit.add('timber', part.rotateY((chance(seed + i) - 0.5) * 0.7).rotateX(0.14).rotateZ((i - 1) * 0.07).translate(-0.34 + i * 0.32, 0, -0.18));
+  for (let i = 0; i < 3; i += 1) for (const part of loose('paddle', paddle(seed + i))) kit.add('timber', part.rotateY((chance(seed + i) - 0.5) * 0.7).rotateX(0.14).rotateZ((i - 1) * 0.07).translate(-0.34 + i * 0.32, 0, -0.18));
 }
 
 function bow(kit: Kit, seed: number): void {
@@ -357,8 +373,9 @@ function bow(kit: Kit, seed: number): void {
     return v3(Math.sin(t * Math.PI) * 0.17, t * 1.85, 0);
   });
   const lean = (g: THREE.BufferGeometry, x: number, roll: number) => g.rotateX(0.12).rotateZ(roll).translate(x, 0, -0.2);
-  kit.add('timber', lean(tube(stave, 0.015, { sides: 6, color: '#5a3a26', seed }), 0, 0.05));
-  kit.add('rope', lean(tube([v3(0, 0.02, 0), v3(0, 1.83, 0)], 0.004, { sides: 3 }), 0, 0.05));
+  const [wood, string] = loose('bow', [tube(stave, 0.015, { sides: 6, color: '#5a3a26', seed }), tube([v3(0, 0.02, 0), v3(0, 1.83, 0)], 0.004, { sides: 3 })]);
+  kit.add('timber', lean(wood, 0, 0.05));
+  kit.add('rope', lean(string, 0, 0.05));
   for (let i = 0; i < 4; i += 1) {
     const x = 0.3 + i * 0.05;
     kit.add('timber', lean(log(v3(0, 0, 0), v3(0, 1.6, 0), 0.0065, { sides: 4, color: '#c7a874', seed: i }), x, -0.06 + i * 0.03));
@@ -401,12 +418,16 @@ function fishBasket(kit: Kit, seed: number): void {
   basket(kit, 0.27, 0.22, seed, '#cdb084');
   for (let i = 0; i < 7; i += 1) {
     const a = i * 0.9 + seed;
-    kit.add('leaf', fish(seed + i).rotateX(1.35).rotateZ(0.05 * (i % 3)).rotateY(a).translate(Math.cos(i * 2) * 0.05, 0.17 + i * 0.022, Math.sin(i * 2) * 0.05));
+    const caught = fish(seed + i).rotateX(1.35).rotateZ(0.05 * (i % 3)).rotateY(a).translate(Math.cos(i * 2) * 0.05, 0.17 + i * 0.022, Math.sin(i * 2) * 0.05);
+    if (i === 6) loose('bait', [caught]);
+    kit.add('leaf', caught);
   }
 }
 
 /** Poles on trestles with split fish hung over them to dry in the smoke and sun. */
 export function fishRack(kit: Kit, seed: number): void {
+  // On the lower pole, on the side people come to it from.
+  drying(kit, seed + 40, v3(0, -1, 0), (g) => g.rotateZ(-Math.PI / 2).rotateY(0.3).translate(0.1, 1.2, -0.14));
   const wood = { sides: 7, color: WOOD.weathered, ends: WOOD.cut } as const;
   for (const end of [-1.6, 1.6]) {
     for (const z of [-0.5, 0.5]) kit.add('timber', log(v3(end, -0.05, z), v3(end, 2.22, -z * 0.12), 0.05, { ...wood, bend: 0.03, seed: end + z, foot: 0.6 }));
@@ -447,9 +468,11 @@ function netFrame(kit: Kit, seed: number): void {
     }
   }
   for (let i = 0; i < nx; i += 1) for (let j = 0; j < ny; j += 1) surface.quad(i * (ny + 1) + j, i * (ny + 1) + j + 1, (i + 1) * (ny + 1) + j + 1, (i + 1) * (ny + 1) + j);
-  kit.add('net', surface.build());
   // Clay sinkers along its lower edge.
-  for (let i = 0; i < 9; i += 1) kit.add('clay', tint(new THREE.SphereGeometry(0.02, 6, 5), '#8d6248').translate((i / 8 - 0.5) * 1.68, 0.36, 0.17));
+  const sinkers = Array.from({ length: 9 }, (_, i) => tint(new THREE.SphereGeometry(0.02, 6, 5), '#8d6248').translate((i / 8 - 0.5) * 1.68, 0.36, 0.17));
+  const [mesh, ...weights] = loose('cast_net', [surface.build(), ...sinkers]);
+  kit.add('net', mesh);
+  kit.add('clay', ...weights);
 }
 
 const STRIPES = ['#e6d8b8', '#8c2f1d', '#e6d8b8', '#3b2a20', '#d8b06a', '#e6d8b8'] as const;
@@ -489,7 +512,10 @@ function herbRack(kit: Kit, seed: number): void {
     for (const x of [-0.85, 0.85]) kit.add('rope', lashing(v3(x, y, 0), v3(1, 0, 0), 0.06, 0.12));
     for (let i = 0; i < 7; i += 1) {
       const x = -0.68 + i * 0.226;
-      kit.add('leaf', herbs(seed + i * 7 + y * 10, x, y - 0.02, 0, HERB_COLORS[(i + seed) % 4]));
+      const bunch = herbs(seed + i * 7 + y * 10, x, y - 0.02, 0, HERB_COLORS[(i + seed) % 4]);
+      // From the lower rail, starting in the middle.
+      if (y < 1.5 && i > 1 && i < 6) loose('herbs', [bunch]);
+      kit.add('leaf', bunch);
       kit.add('rope', tube([v3(x, y - 0.1, 0), v3(x, y + 0.04, 0)], 0.012, { sides: 5, tile: 0.2 }));
     }
   }
@@ -499,8 +525,14 @@ function floorMat(kit: Kit, seed: number): void {
   kit.add('weave', groundMat(1.7, 0.95, seed));
 }
 
+/** The fish the player lays or hangs here: as it was caught, and as it is some hours later. Shown when there is one. */
+function drying(kit: Kit, seed: number, nose: THREE.Vector3, lay: (fish: THREE.BufferGeometry) => THREE.BufferGeometry): void {
+  kit.add('leaf', ...loose('raw', [lay(fish(seed).scale(0.7, 0.7, 0.7))], nose), ...loose('dried', [lay(fish(seed, true).scale(0.7, 0.7, 0.7))]));
+}
+
 /** Slices and peppers spread in the sun. */
 function dryingMat(kit: Kit, seed: number): void {
+  drying(kit, seed + 40, v3(1, 0, 0), (g) => g.rotateX(1.5).translate(0.05, 0.085, 0.12));
   kit.add('weave', groundMat(1.7, 1.05, seed, '#c9ab74'));
   const pale = chance(seed) > 0.5;
   for (let i = 0; i < 70; i += 1) {
@@ -585,8 +617,9 @@ function stockCanoe(kit: Kit, seed: number): void {
     kit.add('timber', tint(new THREE.BoxGeometry(0.05 + chance(i) * 0.05, 0.008, 0.03), '#d8b98a').rotateX(chance(i * 3) * 0.6).rotateY(a * 3).translate(Math.cos(a) * r * 2, 0.012, Math.sin(a) * r * 0.75));
   }
   // A stone adze left on the gunwale.
-  kit.add('timber', log(v3(0.55, 0.66, 0.36), v3(1.02, 0.7, 0.5), 0.019, { sides: 6, color: '#8a6644', seed }));
-  kit.add('rock', stone(seed, 0.06).scale(0.7, 0.8, 1.7).translate(1.03, 0.69, 0.5));
+  const [handle, head] = loose('adze', [log(v3(0.55, 0.66, 0.36), v3(1.02, 0.7, 0.5), 0.019, { sides: 6, color: '#8a6644', seed }), stone(seed, 0.06).scale(0.7, 0.8, 1.7).translate(1.03, 0.69, 0.5)], v3(0.47, 0.04, 0.14).normalize());
+  kit.add('timber', handle);
+  kit.add('rock', head);
 }
 
 /* ------------------------------- Table ----------------------------- */
