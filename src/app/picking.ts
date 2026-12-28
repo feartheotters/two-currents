@@ -26,11 +26,13 @@ const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const point = new THREE.Vector3();
 
-/** Everything the player could act on right now. Work spots are scenery, not targets. */
-function candidates(state: GameState, player: AgentState): Target[] {
+/** Everything the player could act on right now, or only what is less than `within` metres off. Work spots are scenery, not targets. */
+function candidates(state: GameState, player: AgentState, within = Infinity): Target[] {
+  // Told apart by plain distance first: working out a target takes the height of the ground under it.
+  const near = (x: number, z: number) => Math.hypot(x - player.body.x, z - player.body.z) < within;
   const targets: Target[] = [];
   for (const agent of Object.values(state.agents)) {
-    if (agent.id === player.id) continue;
+    if (agent.id === player.id || !near(agent.body.x, agent.body.z)) continue;
     const target = describeTarget(state, agent.id, standingHeight);
     if (target) targets.push({ ...target, y: agent.body.y + 1.0 });
   }
@@ -44,6 +46,8 @@ function candidates(state: GameState, player: AgentState): Target[] {
   }
   for (const object of getLayout().objects) {
     if (object.type === 'workspot') continue;
+    // A canoe is not where it was built, and the flood carries small things off a little way.
+    if (!state.canoes[object.id] && !near(object.x, object.z) && !near(object.standX, object.standZ)) continue;
     const target = describeTarget(state, object.id, standingHeight);
     if (target) targets.push(target);
   }
@@ -61,6 +65,8 @@ function treeHeld(state: GameState, player: AgentState): Target | null {
   return target && { ...target, y: player.body.y + 2.1 };
 }
 
+/** Well past the reach of the Act key, which is 3.4 metres, with room for what drifts. */
+const FOCUS_RANGE = 12;
 /** Things on the ground this near can be picked. */
 const PILE_RANGE = 20;
 /** Lily pads this near can be picked. For the Act key they have to be right there. */
@@ -188,7 +194,7 @@ export function nearestFocus(state: GameState, player: AgentState, cameraYaw: nu
   if (player.body.mode === 'climb') return treeHeld(state, player);
   let best: Target | null = null;
   let bestScore = Infinity;
-  for (const target of candidates(state, player)) {
+  for (const target of candidates(state, player, FOCUS_RANGE)) {
     const dx = target.x - player.body.x;
     const dz = target.z - player.body.z;
     // Near the thing, or near where you stand to use it.

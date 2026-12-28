@@ -12,6 +12,7 @@ import type { Assets } from './assets';
 import { impostorMaterial, photograph } from './impostors';
 import { leafMaterial, leafShadowMaterial } from './leafMaterial';
 import { QUALITY, type Quality } from './quality';
+import { ownShadow } from './thrift';
 import { seats, TREES, type Bark, type TreeKind, type TreeParts } from './trees';
 
 export interface Standing {
@@ -86,7 +87,7 @@ export class Forest {
       const level = (built: TreeParts, casts: boolean): Level => ({
         count: 0,
         meshes: ([[built.wood, barks[spec.bark]], [built.leaves, leaves]] as const).map(([geometry, material]) => {
-          const mesh = new THREE.InstancedMesh(geometry, material, trees.length);
+          const mesh = ownShadow(new THREE.InstancedMesh(geometry, material, trees.length));
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           mesh.frustumCulled = false;
           mesh.castShadow = casts;

@@ -78,6 +78,8 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   initCharacterFactory(assets);
 
   const scene = new THREE.Scene();
+  // It never moves. Left on, this makes three.js work out the place of everything in it on every frame, moved or not.
+  scene.matrixAutoUpdate = false;
   const rig = new CameraRig(window.innerWidth / window.innerHeight);
   const sky = createSky(scene, assets.clouds);
   const skyLight = createSkyLight(scene, renderer, sky);

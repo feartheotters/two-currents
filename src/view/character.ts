@@ -26,6 +26,7 @@ import { withStrands } from './hairStrands';
 import { Holder } from './hold';
 import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint } from './bodyShape';
 import { merge, tint } from './geo';
+import { ownShadow } from './thrift';
 
 /* ----------------------------- Templates --------------------------- */
 
@@ -823,7 +824,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
   const skeleton = fitSkeleton(originals[0].skeleton.bones, template);
 
   const addSkinned = (geometry: THREE.BufferGeometry, material: THREE.Material, castShadow: boolean): THREE.SkinnedMesh => {
-    const mesh = new THREE.SkinnedMesh(geometry, material);
+    const mesh = ownShadow(new THREE.SkinnedMesh(geometry, material));
     mesh.bind(skeleton, bindMatrix);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = true;

@@ -30,6 +30,7 @@ import type { Pieces } from './pieces';
 import { QUALITY, type Quality } from './quality';
 import { ReactPose } from './reactPose';
 import { ReposePose } from './reposePose';
+import { restWhileHidden } from './thrift';
 
 interface Avatar {
   character: Character;
@@ -142,7 +143,10 @@ export class CharacterLayer {
 
   /** Where a part of someone's body is in the world, or null if they have no model yet. */
   partAt(agentId: string, part: BodyPart): THREE.Vector3 | null {
-    return this.avatars.get(agentId)?.character.poser.partAt(part) ?? null;
+    const character = this.avatars.get(agentId)?.character;
+    // Someone out of view is not kept in step.
+    if (character && !character.root.visible) character.root.updateMatrixWorld(true);
+    return character?.poser.partAt(part) ?? null;
   }
 
   private hold(state: GameState, dt: number): void {
@@ -161,7 +165,7 @@ export class CharacterLayer {
     let avatar = this.avatars.get(agent.id);
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
-      this.scene.add(character.root);
+      this.scene.add(restWhileHidden(character.root));
       avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, wet: agent.body.mode === 'swim', dipped: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
