@@ -132,6 +132,7 @@ export function createInitialState(seed: number): GameState {
     combat: emptyCombat(),
     other: null,
     reactions: {},
+    dropped: {},
   };
 }
 

@@ -15,7 +15,7 @@ import { CLIMB } from '../data/trunks';
 import type { AgentState, GameState, ObjectType } from '../sim/types';
 import { inDoorway, underRoof } from '../view/roofShape';
 
-const PICK_RADIUS: Partial<Record<ObjectType, number>> = { npc: 0.6, animal: 0.8, canoe: 1.7, lily_pad: 0.9, hearth: 1.0, hammock: 1.0, acai: 1.3, cacao: 1.2, peach_palm: 1.3, manioc: 0.9, doorframe: 0.9, post: 0.5, flood_marker: 0.5 };
+const PICK_RADIUS: Partial<Record<ObjectType, number>> = { npc: 0.6, animal: 0.8, canoe: 1.7, lily_pad: 0.9, dropped: 0.35, hearth: 1.0, hammock: 1.0, acai: 1.3, cacao: 1.2, peach_palm: 1.3, manioc: 0.9, doorframe: 0.9, post: 0.5, flood_marker: 0.5 };
 const MAX_RANGE = 60;
 /** How far off a place to walk to can be, and how far a click on the sky sends the player. */
 const PLACE_RANGE = 160;
@@ -38,6 +38,10 @@ function candidates(state: GameState, player: AgentState): Target[] {
     const target = describeTarget(state, id, standingHeight);
     if (target) targets.push(target);
   }
+  for (const [id, { x, z }] of Object.entries(state.dropped)) {
+    const target = Math.hypot(x - player.body.x, z - player.body.z) < PILE_RANGE ? describeTarget(state, id, standingHeight) : null;
+    if (target) targets.push(target);
+  }
   for (const object of getLayout().objects) {
     if (object.type === 'workspot') continue;
     const target = describeTarget(state, object.id, standingHeight);
@@ -57,6 +61,8 @@ function treeHeld(state: GameState, player: AgentState): Target | null {
   return target && { ...target, y: player.body.y + 2.1 };
 }
 
+/** Things on the ground this near can be picked. */
+const PILE_RANGE = 20;
 /** Lily pads this near can be picked. For the Act key they have to be right there. */
 const PAD_RANGE = 20;
 const PAD_AT_HAND = 1.6;
@@ -148,19 +154,32 @@ export function pickAt(state: GameState, player: AgentState, camera: THREE.Camer
   const limit = groundDistance(ray, state.world.waterLevel) + 1.5;
   let best: Target | null = null;
   let bestT = Infinity;
+  // Piles lie close together, and beside bigger things like fires. The one nearest the tap itself is meant.
+  let pile: { target: Target; off: number } | null = null;
+  let bestOff = Infinity;
   for (const target of candidates(state, player)) {
     point.set(target.x, target.y, target.z);
     const along = point.clone().sub(ray.origin).dot(ray.direction);
     // Things within arm's reach are never hidden by the ground, even at a deck edge.
     const atHand = Math.hypot(target.x - player.body.x, target.z - player.body.z) < 4;
-    if (along < 0.5 || (along > limit && !atHand) || along > bestT) continue;
+    const dropped = target.type === 'dropped';
+    if (along < 0.5 || (along > limit && !atHand) || (along > bestT && !dropped)) continue;
     // Touch targets get a little more room the farther away they are.
     const radius = (PICK_RADIUS[target.type] ?? 0.6) + along * 0.012;
-    if (ray.distanceSqToPoint(point) > radius * radius) continue;
+    // How far from its middle the tap is: 0 on it, 1 at the edge of what counts.
+    const off = Math.sqrt(ray.distanceSqToPoint(point)) / radius;
+    if (off > 1) continue;
     if (affordancesFor(state, player, target).length === 0) continue;
+    if (dropped) {
+      if (!pile || off < pile.off) pile = { target, off };
+      continue;
+    }
     best = target;
     bestT = along;
+    bestOff = off;
   }
+  // Someone standing in front of a pile is who was meant.
+  if (pile && !best?.agent && pile.off < bestOff) return pile.target;
   return best ?? treeUnder(state, player, ray, limit);
 }
 

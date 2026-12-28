@@ -88,6 +88,9 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'tend_wounds', label: 'Tend your wounds', glyph: '✚', targets: ['self'], rule: { hurt: true }, interaction: 'tend_wounds', ask: 'item' },
   { id: 'make_camp', label: 'Unroll the mat and rest', glyph: '☾', targets: ['self'], rule: { hasTool: 'sleeping_mat' }, interaction: 'make_camp' },
   { id: 'sit_here', label: 'Sit down', glyph: '⌄', targets: ['self'], interaction: 'sit' },
+  { id: 'drop', label: 'Put it down', glyph: '↓', targets: ['self'], rule: { anyItem: true }, interaction: 'drop', ask: 'item' },
+  { id: 'drop_all', label: 'Put them all down', glyph: '⇊', targets: ['self'], rule: { anyItem: true }, interaction: 'drop_all', ask: 'item' },
+  { id: 'pick_up', label: 'Pick up', glyph: '↑', targets: ['dropped'], interaction: 'pick_up', close: true },
   { id: 'take_map', label: 'Take the map', glyph: '▤', targets: ['map_roll'], rule: { lacksTool: 'bark_map' }, interaction: 'take_map', close: true },
   { id: 'read_flood', label: 'Read Marks', glyph: '≈', targets: ['flood_marker'], interaction: 'read_flood', close: true },
 ];

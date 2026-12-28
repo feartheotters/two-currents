@@ -189,7 +189,9 @@ export function requestAffordance(world: World, actor: AgentState, targetId: str
     }
   } else if (distanceTo(actor, target.standX, target.standZ) > reachOf(affordance) && !atHand(actor, target, affordance) && actor.body.mode !== 'canoe' && !climbing) {
     const stand = target.agent ? approachPoint(actor, target) : { x: target.standX, z: target.standZ };
-    if (!walkTo(actor, stand.x, stand.z, world.state.world.waterLevel)) {
+    // What the flood has floated off the ground can be swum to.
+    const afloat = target.type === 'dropped' && world.state.world.waterLevel > standingHeight(target.x, target.z);
+    if (!walkTo(actor, stand.x, stand.z, world.state.world.waterLevel, afloat ? 'swim' : 'foot')) {
       actor.pending = null;
       emit(world, { type: 'toast', proseId: 'toast_no_way' });
       return false;

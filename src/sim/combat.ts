@@ -15,7 +15,7 @@ import { handle } from './handling';
 import { getLayout } from './layout';
 import { angleDelta, clamp } from './math';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
-import { packRoom } from './pack';
+import { whatFits } from './pack';
 import { draw, drawRange } from './rng';
 import { asPlayer, isPlayer, nearestPlayer, players } from './players';
 import { idleTask, playerAgent, standingHeight } from './state';
@@ -699,10 +699,10 @@ function dressGame(context: InteractionContext): void {
   if (animal?.mode !== 'down') return;
   const { yields } = QUARRY[animal.species as Quarry];
   if (yields.length === 0) return context.emit({ type: 'toast', proseId: 'toast_hunt_leave_boto' });
-  const fits = Math.min(yields.length, packRoom(state, charId));
-  if (fits <= 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
-  state.characters[charId].inventory.push(...yields.slice(0, fits));
-  handle(state, context.actor, 'dress', 'blade', { x: animal.x, y: animal.y + 0.25, z: animal.z }, { other: yields[0], targetId: target.id });
+  const taken = whatFits(state, charId, yields);
+  if (taken.length === 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
+  state.characters[charId].inventory.push(...taken);
+  handle(state, context.actor, 'dress', 'blade', { x: animal.x, y: animal.y + 0.25, z: animal.z }, { other: taken[0], targetId: target.id });
   Object.assign(animal, { mode: 'gone', since: state.clock.seconds, endsAt: state.clock.hours + ANIMAL_HOURS.another });
   context.emit({ type: 'forage', proseId: 'toast_hunt_dressed' });
 }
