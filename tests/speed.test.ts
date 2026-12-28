@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GpuTimer } from '../src/app/gpuTimer';
-import { HELD_MS, LoadTest, LOADS } from '../src/app/loadTest';
+import { HELD_MS, LoadTest, LOADS, MOST_DOTS } from '../src/app/loadTest';
 import type { FrameSample } from '../src/app/perf';
 import { SharpnessControl, SHARPNESS, SHARPNESS_STEPS } from '../src/app/sharpness';
 
@@ -63,8 +63,8 @@ describe('the load test', () => {
   const sample = (at: number, frameMs: number, sharpness: number): FrameSample => ({ at, frameMs, cpuMs: 4, gpuMs: null, sharpness, calls: 1, tris: 1, actors: 1, drawn: 1 });
   const device = { browser: 'test', gpu: 'none', screen: '1x1', cores: 1 };
   /** Runs it on a chip that takes `full` ms at a load of 1. */
-  function run(full: number) {
-    const test = new LoadTest();
+  function run(full: number, dots = 8e5) {
+    const test = new LoadTest(dots);
     let at = 0;
     const jumps = [];
     while (test.segmentAt(at)) {
@@ -82,6 +82,12 @@ describe('the load test', () => {
     expect(jumps).toHaveLength(2);
     expect(places.map(({ most, reachedEnd }) => [most, reachedEnd])).toEqual([[2.5, false], [2.5, false]]);
     expect(places[0].steps.at(-1)).toMatchObject({ load: 3, held: false });
+  });
+
+  it('stops short of filling the graphics memory of a big screen', () => {
+    const { places } = run(1, 4.1e6);
+    expect(places[0]).toMatchObject({ most: 3, reachedEnd: true });
+    expect(3 * 4.1e6).toBeLessThanOrEqual(MOST_DOTS);
   });
 
   it('says so when the device never gives way, and when it cannot hold 60 at all', () => {

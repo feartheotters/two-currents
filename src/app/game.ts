@@ -338,7 +338,8 @@ function startCapture(): Promise<CaptureResult> {
 }
 
 function startLoadTest(): Promise<LoadTestResult> {
-  const run = new LoadTest();
+  const { width = 0, height = 0 } = game?.view.renderer.domElement ?? {};
+  const run = new LoadTest((width * height) / sharpness.share ** 2);
   return measure(run, run.start, ({ view }) => run.result(describeDevice(view.renderer.getContext()), view.quality));
 }
 

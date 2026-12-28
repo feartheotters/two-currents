@@ -163,7 +163,7 @@ To see what the close-up bodies cost, turn off "Full detail up close" in the Bod
 
 ### How to find the graphics limit
 
-The capture cannot say how much power a phone has left, because its screen stops at 60. "Find the graphics limit", beside the capture button, can. It stands still at the end of the pier and on the forest trail, and draws 1, 1.25, 1.5 and up to 5 times as many dots until 60 frames a second no longer holds. It takes 72 seconds at most.
+The capture cannot say how much power a phone has left, because its screen stops at 60. "Find the graphics limit", beside the capture button, can. It stands still at the end of the pier and on the forest trail, and draws 1, 1.25, 1.5 and up to 5 times as many dots until 60 frames a second no longer holds. It takes 72 seconds at most. On a big screen it stops earlier, at 14 million dots, to spare graphics memory.
 
 - `most` is the highest multiple that held. At 2, the graphics chip could do about twice the work at that place.
 - `most: 0` means even the normal picture did not hold 60. On an iPhone, check that Low Power Mode is off.

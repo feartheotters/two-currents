@@ -15,6 +15,8 @@ import { percentile, type DeviceInfo, type FrameSample } from './perf';
 
 /** Dots drawn, as a multiple of what the graphics setting draws in play. */
 export const LOADS = [1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4, 5] as const;
+/** Never more dots than this, or a big screen would need gigabytes of graphics memory. A phone never gets near it. */
+export const MOST_DOTS = 14e6;
 const STEP_MS = 4000;
 /** The start of each step is left out: the new size is still being set up. */
 const SETTLE_MS = 1000;
@@ -59,14 +61,20 @@ export class LoadTest implements Autopilot {
   private since: number | null = null;
   private arrived = -1;
   private samples: FrameSample[] = [];
+  private readonly loads: readonly number[];
+
+  /** `dots` is how many the screen takes at a load of 1. */
+  constructor(dots: number) {
+    this.loads = LOADS.filter((load) => load === 1 || load * dots <= MOST_DOTS);
+  }
 
   get sharpness(): number {
-    return Math.sqrt(LOADS[this.step]);
+    return Math.sqrt(this.loads[this.step]);
   }
 
   segmentAt(_now: number): { name: string } | null {
     const place = PLACES.at(this.place);
-    return this.place < PLACES.length && place ? { name: `${LOADS[this.step]}x dots. ${place.name}` } : null;
+    return this.place < PLACES.length && place ? { name: `${this.loads[this.step]}x dots. ${place.name}` } : null;
   }
 
   jump(_now: number): { x: number; z: number } | null {
@@ -89,7 +97,7 @@ export class LoadTest implements Autopilot {
     const held = this.close();
     this.since = null;
     this.samples = [];
-    if (held && this.step + 1 < LOADS.length) this.step += 1;
+    if (held && this.step + 1 < this.loads.length) this.step += 1;
     else {
       this.place += 1;
       this.step = 0;
@@ -102,14 +110,14 @@ export class LoadTest implements Autopilot {
     const gpu = this.samples.flatMap(({ gpuMs }) => (gpuMs === null ? [] : [gpuMs]));
     const p95 = percentile(frames, 0.95);
     const held = p95 <= HELD_MS;
-    this.results[this.place].steps.push({ load: LOADS[this.step], p50: round(percentile(frames, 0.5)), p95: round(p95), cpuP95: round(percentile(this.samples.map(({ cpuMs }) => cpuMs), 0.95)), gpuP50: gpu.length ? round(percentile(gpu, 0.5)) : null, held });
+    this.results[this.place].steps.push({ load: this.loads[this.step], p50: round(percentile(frames, 0.5)), p95: round(p95), cpuP95: round(percentile(this.samples.map(({ cpuMs }) => cpuMs), 0.95)), gpuP50: gpu.length ? round(percentile(gpu, 0.5)) : null, held });
     return held;
   }
 
   result(device: DeviceInfo, graphics: QualityLevel): LoadTestResult {
     const places = this.results.map(({ name, steps }) => {
       const held = steps.filter((step) => step.held);
-      return { name, most: held.at(-1)?.load ?? 0, reachedEnd: held.length === LOADS.length, steps };
+      return { name, most: held.at(-1)?.load ?? 0, reachedEnd: held.length === this.loads.length, steps };
     });
     return { kind: 'two-currents-load-test', version: 1, graphics, device, places };
   }
