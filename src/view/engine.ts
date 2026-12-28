@@ -69,7 +69,10 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const renderer = createRenderer(canvas);
   let quality: Quality = QUALITY[pick(gpuName(renderer.getContext()))];
   const anisotropy = () => Math.min(quality.anisotropy, renderer.capabilities.getMaxAnisotropy());
-  const assets = await loadAssets(anisotropy(), onProgress);
+  // The single file has no packed pictures: they would only make it bigger. Its mode is known at build time, so they are left out.
+  const packed = quality.packed && import.meta.env.MODE !== 'single' ? await import('./packed').then(({ openPacked }) => openPacked(renderer)).catch(() => null) : null;
+  const assets = await loadAssets(anisotropy(), packed, onProgress);
+  packed?.dispose();
   initCharacterFactory(assets);
 
   const scene = new THREE.Scene();

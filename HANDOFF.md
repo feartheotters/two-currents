@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 372 unit tests (Vitest, headless, no browser needed)
+npm test             # 374 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -273,6 +273,17 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`) and a `fitProfile`. No code changes.
 - `shell` garments are cut from the wearer's own surface, straight along the edges of their bands. The mesh does not need edge loops there.
 
+## Packed pictures for Low
+
+A `.webp` opens to 4 bytes per dot in graphics memory. A `.ktx2` stays packed there, at half a byte to one byte per dot.
+
+- `src/view/packed.ts` loads the `.ktx2` files. If one fails, or the browser cannot unpack them, the `.webp` is used, and the console says so.
+- The choice is made once, when the game opens. Changing Low or High while playing keeps the pictures already loaded.
+- After changing anything in `src/assets/tex`, run `node scripts/compressTextures.mjs <name>`. `tests/packed.test.ts` checks that every picture has a packed one of the same size, but it cannot tell that a packed one is out of date.
+- `clouds`, `foliage_data`, people and hair stay as `.webp` everywhere. The script says why.
+- The red earth uses a finer packing, because the usual one gave it green and pink specks.
+- The single file leaves the packed pictures out, so it uses the `.webp` files on both settings.
+
 ## People
 
 Everyone is realistic: both lovers and all fifteen residents. The mannequins are gone from the game. They are in the git history up to commit `ac78162`.
@@ -434,6 +445,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Houses and household things | | keep their detail 1.9 times as far |
 | People in full detail | 5 within 15 m | 12 within 30 m |
 | River reflections | 10 steps | 22 steps |
+| Surface pictures | packed (`src/assets/gpu`) | originals (`src/assets/tex`) |
 | Light from the sky and ground | one colour above, one below | from every side, following the hour |
 | Sky mirrored on smooth things | | skin, wood, pots |
 | Contact shadows | | 16 looks round each dot, at half size |
@@ -706,8 +718,8 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Budgets, as measured
 
-- Web build, shipped: 11.16 MB in 72 files. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
-- Single file, not shipped: 14.47 MB. Limit 15 MB. Over it, `npm run check` warns and still passes.
+- Web build, shipped: 20.22 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- Single file, not shipped: 14.96 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
@@ -716,7 +728,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## What was checked, and how
 
-- 372 unit tests pass. They cover automatic sharpness, the graphics timer, the graphics-limit test, two players in one world and the line between them (delay, loss, changes, endings, taking over), what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
+- 374 unit tests pass. They cover automatic sharpness, the graphics timer, the graphics-limit test, two players in one world and the line between them (delay, loss, changes, endings, taking over), what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.
