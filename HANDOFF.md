@@ -256,6 +256,20 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - The drumming root on the island: if the other lover is within 330 m, trail resonance goes up, twice a day at most.
 - Feeding a fire with firewood doubles the rest it gives for six hours.
 
+## Handling things
+
+Whatever the player uses is moved by their hands: the person reaches, steps up, bends, takes hold, and the thing goes with the hands.
+
+- The sim says who is doing what. `handle(state, agent, move, thing, at, options)` in `src/sim/handling.ts` writes `task.using`: the move, the thing, a second thing, when it began, how long it takes, and where. It is plain data that stays the same until it ends, so a co-op guest sees it. Walking off ends it.
+- The result still counts at once. Only what is seen waits: `notYet(state, objectId, 'taken' | 'placed')` is true until the hand is there. The moments are shares of the move in `src/data/handling.ts`, which also holds how long each move takes and where on a thing a hand goes (`HAND_AT`, `HAND_NEAR`).
+- `src/view/handling.ts` plays it. `MOVES` gives each move its places for the hands, at shares of its time, and what is carried from when to when. The body bends as far as the hands need, one foot steps up if that is not enough, and both feet stay on the ground.
+- `src/view/things.ts` has a model and a grasp (one hand, two hands, or a pole) for every item and tool. A new item needs a row in `BUILD`, and one in `GRASPS` if it is not small. A test fails without the model.
+- `src/view/pieces.ts` takes single things out of the merged props. Parts wrapped in `loose('carry_basket', parts)` in `props.ts` can be hidden and copied into the hand, with no extra draw call while they lie there. A tool that was taken stays gone from its pile. Things that grow back show again when they do.
+- Actions with `close: true` in `data/affordances.ts` are done from right beside the thing, so the player walks up to it first.
+- To animate a new action: call `handle` (or `doing` in `uses.ts`) in its handler, with a move from the table. For a new move, add its time to `HANDLING` and its places to `MOVES`.
+- Cost: about 0.15 ms a frame for the one who is doing something (Node, on a cloud machine), and a few draw calls for what is in the hands. Not measured on a phone.
+- `tests/handling.test.ts` holds these.
+
 ## Appearance contract
 
 - `createCharacter(variant, opts)` (`src/view/character.ts`) builds any character. `variant` is `'masc' | 'fem'`. `opts` is `{ id, appearance, metrics? }`.
@@ -746,7 +760,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - The player's own lips stay shut in a conversation: they have no lines.
 - Men share one build and women share another. They differ in face, hair, skin and height only.
 - Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
-- The river's animals cannot be seen from under the water, and are not mirrored. A fish on the line is not shown coming up.
+- The river's animals cannot be seen from under the water, and are not mirrored. A catch comes out of the water a few steps from the shore, not from the float.
 - Animals can be hunted and some fight back, but nothing in the story knows they are there. Residents never hunt or fight each other.
 - Fighting: there is no blocking or dodging beyond moving away, no blood or wounds on the body, and arrows are not counted. A shaft that hits someone disappears. The blows are worked-out poses, not recorded movement.
 - Which weapons people used here around 1300 is from general knowledge, not checked against a source. The blowgun is the least certain.

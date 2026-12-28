@@ -85,7 +85,7 @@ function wave(context: InteractionContext, partner: AgentState): void {
 export function passTo(state: GameState, from: AgentState, to: AgentState, itemId: string): void {
   const at = between(from, to);
   handle(state, from, 'give', itemId, at, { targetId: to.id });
-  if (to.kind !== 'player' || to.task.kind === 'idle') handle(state, to, 'receive', itemId, at, { targetId: from.id, hold: to.kind === 'player' ? 0 : 3 });
+  if (to.kind !== 'player' || to.task.kind === 'idle' || (to.task.kind === 'wait' && state.clock.seconds >= to.task.until)) handle(state, to, 'receive', itemId, at, { targetId: from.id, hold: to.kind === 'player' ? 0 : 3 });
 }
 
 /** What one player gives the other goes from pack to pack. */
