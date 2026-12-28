@@ -5,9 +5,13 @@
 
 import { segmentDistance } from './math';
 
-export type Collider =
+export type Collider = (
   | { kind: 'circle'; x: number; z: number; r: number }
-  | { kind: 'segment'; ax: number; az: number; bx: number; bz: number; r: number };
+  | { kind: 'segment'; ax: number; az: number; bx: number; bz: number; r: number }
+) & {
+  /** The river's height at which the thing floats off and is no longer in the way. */
+  floatsAt?: number;
+};
 
 const CELL = 8;
 
@@ -50,13 +54,14 @@ export class ColliderField {
     return best;
   }
 
-  /** Pushes a body circle out of anything it overlaps. Two passes settle corners. */
-  resolve(x: number, z: number, radius: number): { x: number; z: number; hit: boolean } {
+  /** Pushes a body circle out of anything it overlaps. Two passes settle corners. What floats at this water level gives way. */
+  resolve(x: number, z: number, radius: number, level = -Infinity): { x: number; z: number; hit: boolean } {
     let px = x;
     let pz = z;
     let hit = false;
     for (let pass = 0; pass < 2; pass += 1) {
       for (const collider of this.near(px, pz)) {
+        if (collider.floatsAt !== undefined && level > collider.floatsAt) continue;
         let nx: number;
         let nz: number;
         if (collider.kind === 'circle') {

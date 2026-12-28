@@ -10,6 +10,7 @@ import { SOUNDS, UNSEEN, type Call, type VoiceId } from '../data/sounds';
 import { beds, gustAt, hear, stepSound, survey, type Ear, type Heard, type Place } from '../audio/ear';
 import { makeAllVoices } from '../audio/studio';
 import type { Voice } from '../audio/voices';
+import { isLit } from '../sim/fires';
 import type { AgentState, GameState } from '../sim/types';
 
 export type Cue = 'ui' | 'sign' | 'chime' | 'splash' | 'gift' | 'drum';
@@ -204,7 +205,7 @@ export class SoundScape {
     this.surveyed += now.dt;
     if (!this.place || this.surveyed > SURVEY_SECONDS) {
       this.surveyed = 0;
-      this.place = survey(body.x, body.z, level);
+      this.place = survey(body.x, body.z, level, (fire) => isLit(state, fire));
     }
     const place = this.camp ? { ...this.place, fire: this.camp } : this.place;
 

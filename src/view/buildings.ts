@@ -17,6 +17,8 @@ import type { Clue, GameState } from '../sim/types';
 import type { Assets } from './assets';
 import { buildCanoes, type Canoes } from './canoe';
 import { buildDecks } from './decks';
+import { Floats, floatTag } from './afloat';
+import { getFloating } from '../sim/afloat';
 import { buildFires, patch, type Fires } from './fires';
 import { buildDecor } from './furnish';
 import { Pieces } from './pieces';
@@ -185,9 +187,22 @@ export function seatGeometry(): THREE.BufferGeometry {
 }
 
 /** Where people sit by fires, at work and in council. */
-function buildSeats(scene: THREE.Scene, m: Materials): void {
-  const seats = getSeats().flatMap(({ x, z, yaw, log }) => (log === null ? [] : [placement(x, standingHeight(x, z) + 0.03, z, yaw, log)]));
+function buildSeats(scene: THREE.Scene, m: Materials, floats: Floats): void {
+  const seats: THREE.Matrix4[] = [];
+  const loose = new Batch<Stuff>();
+  getSeats().forEach(({ x, z, yaw, log }, index) => {
+    if (log === null) return;
+    const at = placement(x, standingHeight(x, z) + 0.03, z, yaw, log);
+    const one = getFloating().get(`seat_${index}`);
+    if (!one) return void seats.push(at);
+    const tag = floatTag(one.ground, one.start, one.draught, one.toX, one.toZ, 0.7);
+    loose.place(new Batch<Stuff>().add('timber', seatGeometry()), at, undefined, undefined, () => tag);
+  });
   scene.add(instanced(seatGeometry(), m.timber, seats));
+  if (loose.stuff().length === 0) return;
+  const group = loose.build(m);
+  scene.add(group);
+  floats.register(group);
 }
 
 /* ----------------------------- Hammocks ---------------------------- */
@@ -332,11 +347,12 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
   buildDecks(scene, m);
   buildPalisade(scene, m);
   buildPosts(scene, m);
-  buildSeats(scene, m);
+  const floats = new Floats(scene);
+  buildSeats(scene, m, floats);
   buildHammocks(scene, m);
   const pieces = new Pieces();
-  buildDecor(scene, m, pieces);
-  const fires = buildFires(scene, m);
+  buildDecor(scene, m, pieces, floats);
+  const fires = buildFires(scene, m, floats);
   const canoes = buildCanoes(scene, m);
   const clues = new ClueLayer(scene);
   /** Everything that loses detail with distance, and the distances for Low. */
@@ -370,7 +386,8 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
         for (const skin of house.skins) skin.material = ghost ? m.thatchGhost : m.thatch;
         for (const leaves of house.leaves) leaves.visible = !ghost;
       }
-      fires.update(camera, daylight, time, inside !== null);
+      fires.update(state, camera, daylight, time, inside !== null);
+      floats.update(state, eye, time);
       canoes.update(state, time);
       clues.update(state, time);
     },

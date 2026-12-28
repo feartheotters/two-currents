@@ -69,7 +69,7 @@ export function hullGeometry(color: string): THREE.BufferGeometry {
 }
 
 /** Fills the mouth of the hold in the depth buffer only, so the river is not drawn inside the boat. */
-function lidGeometry(): THREE.BufferGeometry {
+export function lidGeometry(): THREE.BufferGeometry {
   const surface = new Surface3();
   for (let i = 0; i <= STATIONS; i += 1) {
     const u = (i / STATIONS) * 2 - 1;

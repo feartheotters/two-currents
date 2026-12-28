@@ -229,6 +229,8 @@ export interface PieceTag {
   axis?: THREE.Vector3;
   /** The world object whose pile it is in. Filled in when the pile is put in the world. */
   owner?: string;
+  /** How the water has turned it since the world was built, if it floats. */
+  turned?: THREE.Quaternion;
 }
 
 let pieceCount = 0;
@@ -245,6 +247,27 @@ export function loose<T extends [THREE.BufferGeometry, ...THREE.BufferGeometry[]
   return parts;
 }
 
+/* ---------------------------- Things that float -------------------- */
+
+/** Marks parts that rise and drift as one when the flood reaches them. See view/afloat.ts. Metres, in the world. */
+export interface FloatTag {
+  /** Height of what it stands on, and the depth of water over that at which it comes loose. */
+  ground: number;
+  start: number;
+  /** How much of its height is under water while it floats. */
+  draught: number;
+  /** Where the water carries it, and how far round it turns on the way. */
+  toX: number;
+  toZ: number;
+  yaw: number;
+  /** Too heavy for a swimmer to push aside. */
+  heavy?: boolean;
+  /** A lid at the water line that keeps the river's surface out of a hollow thing, where the thing was built. */
+  lid?: THREE.BufferGeometry;
+  /** How it is turned now. */
+  turned: THREE.Quaternion;
+}
+
 /* -------------------------------- Batch ---------------------------- */
 
 /** Merges parts and keeps them indexed, so shared corners are stored once. */
@@ -256,6 +279,13 @@ export function mergeIndexed(parts: THREE.BufferGeometry[]): THREE.BufferGeometr
     return part;
   });
   return BufferGeometryUtils.mergeGeometries(prepared, false);
+}
+
+/** Where the corners of one floating part are in a merged mesh. */
+export interface FloatPart {
+  tag: FloatTag;
+  start: number;
+  count: number;
 }
 
 /** Where the triangles of one loose piece are in a merged mesh. */
@@ -278,12 +308,17 @@ export class Batch<K extends string> {
     return this;
   }
 
-  /** Copies everything from another batch, moved by `matrix`. `owner` is the world object that its loose pieces belong to, and `whole` makes all of it one piece. */
-  place(other: Batch<K>, matrix: THREE.Matrix4, owner?: string, whole?: PieceTag): this {
-    other.parts.forEach((list, material) => this.add(material, ...list.map((geometry) => {
+  /** Copies everything from another batch, moved by `matrix`. `owner` is the world object that its loose pieces belong to, `whole` makes all of it one piece, and `floats` says which parts the water can lift. */
+  place(other: Batch<K>, matrix: THREE.Matrix4, owner?: string, whole?: PieceTag, floats?: (material: K, index: number) => FloatTag | null): this {
+    other.parts.forEach((list, material) => this.add(material, ...list.map((geometry, index) => {
       const copy = geometry.clone().applyMatrix4(matrix);
       const tag = whole ?? (geometry.userData.piece as PieceTag | undefined);
       copy.userData = tag ? { piece: { ...tag, axis: tag.axis?.clone().transformDirection(matrix), owner: owner ?? tag.owner } } : {};
+      const float = floats?.(material, index);
+      if (float) {
+        copy.userData.float = float;
+        if (copy.userData.piece) copy.userData.piece.turned = float.turned;
+      }
       return copy;
     })));
     return this;
@@ -309,13 +344,19 @@ export class Batch<K extends string> {
     const geometry = mergeIndexed(parts);
     // Where each loose piece's triangles ended up.
     let start = 0;
+    let first = 0;
     const pieces: LoosePart[] = [];
+    const floats: FloatPart[] = [];
     for (const part of parts) {
       const count = part.index?.count ?? part.attributes.position.count;
       if (part.userData.piece) pieces.push({ tag: part.userData.piece as PieceTag, start, count });
       start += count;
+      const corners = part.attributes.position.count;
+      if (part.userData.float) floats.push({ tag: part.userData.float as FloatTag, start: first, count: corners });
+      first += corners;
     }
     if (pieces.length > 0) geometry.userData.pieces = pieces;
+    if (floats.length > 0) geometry.userData.floats = floats;
     this.whole.set(material, geometry);
     return geometry;
   }
@@ -328,8 +369,9 @@ export class Batch<K extends string> {
     const all = mergeIndexed(stuff.map((material) => this.merged(material)));
     const made = new Map<K, THREE.BufferGeometry>();
     let start = 0;
+    let first = 0;
     for (const material of stuff) {
-      const { index, userData } = this.merged(material);
+      const { index, userData, attributes } = this.merged(material);
       const count = index?.count ?? 0;
       const from = start;
       const geometry = new THREE.BufferGeometry();
@@ -337,6 +379,9 @@ export class Batch<K extends string> {
       geometry.setIndex(all.index);
       geometry.setDrawRange(start, count);
       if (userData.pieces) geometry.userData.pieces = (userData.pieces as LoosePart[]).map((piece) => ({ ...piece, start: piece.start + from }));
+      const corner = first;
+      if (userData.floats) geometry.userData.floats = (userData.floats as FloatPart[]).map((part) => ({ ...part, start: part.start + corner }));
+      first += attributes.position.count;
       made.set(material, geometry);
       start += count;
     }

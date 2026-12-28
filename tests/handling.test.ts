@@ -9,6 +9,7 @@ import { getLayout } from '../src/sim/layout';
 import type { AgentState, Handling, Variant } from '../src/sim/types';
 import { IDLE_INTENT, stepWorld, submitIntent, type World } from '../src/sim/world';
 import { createCharacter, initCharacterFactory } from '../src/view/character';
+import { Floats } from '../src/view/afloat';
 import { buildDecor } from '../src/view/furnish';
 import { HandlingPose } from '../src/view/handling';
 import { createMaterials, type Materials } from '../src/view/materials';
@@ -125,7 +126,7 @@ describe('who is handling what', () => {
 function watch(world: World, player: AgentState) {
   const scene = new THREE.Scene();
   const pieces = new Pieces();
-  buildDecor(scene, materials, pieces);
+  buildDecor(scene, materials, pieces, new Floats(scene));
   const character = createCharacter(player.variant as Variant, { id: player.id, appearance: player.appearance });
   scene.add(character.root);
   const pose = new HandlingPose(scene, character.root, character.poser, materials, pieces);

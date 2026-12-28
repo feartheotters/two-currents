@@ -5,11 +5,13 @@
 /*  nobody walks through them.                                         */
 /* ================================================================== */
 
+import { FLOATS } from '../data/afloat';
 import { BLUFF, PORT } from '../data/places';
 import { WORLD_SEED } from '../data/rules';
 import type { ColliderField } from './colliders';
 import { toWorld, type BuildingDef } from './layout';
 import { createRng } from './rng';
+import { deckAt, groundHeight } from './terrain';
 
 export type DecorKind =
   | 'jar_big'
@@ -182,10 +184,13 @@ export function buildDecor(buildings: readonly BuildingDef[]): DecorDef[] {
 /** Gives the solid things something to bump into. */
 export function addDecorColliders(decor: readonly DecorDef[], colliders: ColliderField): void {
   for (const item of decor) {
+    const floats = FLOATS[item.kind];
+    // What is carried off leaves the way clear. A hull that only lifts does not.
+    const floatsAt = floats && floats.drift > 0 ? (deckAt(item.x, item.z) ?? groundHeight(item.x, item.z)) + floats.start : undefined;
     for (const [x, z, r] of SOLID[item.kind] ?? []) {
       const c = Math.cos(item.yaw);
       const s = Math.sin(item.yaw);
-      colliders.add({ kind: 'circle', x: item.x + x * c + z * s, z: item.z - x * s + z * c, r });
+      colliders.add({ kind: 'circle', x: item.x + x * c + z * s, z: item.z - x * s + z * c, r, floatsAt });
     }
   }
 }

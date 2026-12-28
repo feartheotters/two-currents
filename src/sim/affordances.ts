@@ -5,17 +5,21 @@
 /*  handler, registered by id.                                         */
 /* ================================================================== */
 
+import { SOAKED } from '../data/afloat';
 import { CHAPTERS } from '../data/chapters';
 import { ARMS_REACH } from '../data/handling';
 import { RULES } from '../data/rules';
 import { findItem } from '../data/items';
 import { ANIMALS } from '../data/species';
 import { QUARRY, type Quarry } from '../data/weapons';
+import { driftOf, pileHeight } from './afloat';
 import { treeObject, trunkAt } from './climb';
 import { canPlaceClue, unreadClueAt } from './clues';
 import { canBeFought, inFight } from './fighters';
+import { isLit } from './fires';
 import { findObject } from './layout';
 import { padIndex, padObject, padUnder } from './pads';
+import { standingHeight } from './state';
 import { introduce, willTrade } from './temperament';
 import { canFloat } from './water';
 import type { AgentState, CharId, GameState, ObjectType, WorldEvent } from './types';
@@ -55,15 +59,16 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
   const dropped = pile && findItem(pile.item);
   if (dropped) {
     const { x, z, count } = pile;
-    return { id, type: 'dropped', label: dropped.name, sublabel: count > 1 ? `× ${count}` : '', x, y: Math.max(heightAt(x, z), state.world.waterLevel) + PILE_LIFT, z, standX: x, standZ: z, agent: null };
+    return { id, type: 'dropped', label: dropped.name, sublabel: count > 1 ? `× ${count}` : '', x, y: pileHeight(pile.item, heightAt(x, z), state.world.waterLevel) + PILE_LIFT, z, standX: x, standZ: z, agent: null };
   }
   const object = findObject(id) ?? treeObject(id);
   if (!object) return null;
   const canoe = state.canoes[id];
-  const x = canoe ? canoe.x : object.x;
-  const z = canoe ? canoe.z : object.z;
-  const baseY = canoe ? Math.max(state.world.waterLevel, heightAt(x, z)) : heightAt(x, z);
-  return { id, type: object.type, label: object.label, sublabel: '', x, y: baseY + object.lift, z, standX: canoe ? x : object.standX, standZ: canoe ? z : object.standZ, agent: null };
+  const drift = driftOf(id, state.world.waterLevel) ?? { x: 0, y: 0, z: 0 };
+  const x = canoe ? canoe.x : object.x + drift.x;
+  const z = canoe ? canoe.z : object.z + drift.z;
+  const baseY = canoe ? Math.max(state.world.waterLevel, heightAt(x, z)) : heightAt(object.x, object.z) + drift.y;
+  return { id, type: object.type, label: object.label, sublabel: '', x, y: baseY + object.lift, z, standX: canoe ? x : object.standX + drift.x, standZ: canoe ? z : object.standZ + drift.z, agent: null };
 }
 
 /* ----------------------------- Rule data --------------------------- */
@@ -76,6 +81,10 @@ export interface AffordanceRule {
   clue?: 'free' | 'unread';
   /** Whether the actor is in a canoe. */
   aboard?: boolean;
+  /** Whether the target stands clear of the water, or in no more than wets the feet. */
+  dry?: boolean;
+  /** Whether the fire is burning. Says nothing about things that are not fires. */
+  lit?: boolean;
   /** The canoe has enough water under it. */
   afloat?: boolean;
   /** Target NPC's feeling toward the actor is at least this. */
@@ -189,6 +198,8 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.clue === 'unread' && !unreadClueAt(state, charId, target.id)) return false;
   if (rule.aboard !== undefined && (actor.body.canoeId === target.id) !== rule.aboard) return false;
   if (rule.afloat && !canFloat(target.x, target.z, state.world.waterLevel)) return false;
+  if (rule.dry !== undefined && state.world.waterLevel - standingHeight(target.x, target.z) < SOAKED !== rule.dry) return false;
+  if (rule.lit !== undefined && target.type === 'hearth' && isLit(state, target) !== rule.lit) return false;
   if (rule.relationshipMin !== undefined && (target.agent?.relationships[actor.id] ?? 0) < rule.relationshipMin) return false;
   if ((rule.resident || rule.trades !== undefined) && target.agent?.kind !== 'resident') return false;
   if (rule.trades !== undefined && target.agent && willTrade(target.agent, charId) !== rule.trades) return false;

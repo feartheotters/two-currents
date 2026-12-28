@@ -26,22 +26,31 @@ interface Part {
 
 export class Piece {
   readonly parts: Part[] = [];
-  readonly box = new THREE.Box3();
-  /** Which way its long side runs, in the world. */
-  readonly axis: THREE.Vector3 | null;
   /** A hand has it, or has just had it. The state has no say until this is over. */
   claimed: 'waiting' | 'gone' | null = null;
 
-  constructor(readonly tag: PieceTag) {
-    this.axis = tag.axis?.clone() ?? null;
+  constructor(readonly tag: PieceTag) {}
+
+  /** Which way its long side runs, in the world. The river may have turned it. */
+  get axis(): THREE.Vector3 | null {
+    const { axis, turned } = this.tag;
+    return axis ? (turned ? axis.clone().applyQuaternion(turned) : axis.clone()) : null;
   }
 
   add(mesh: THREE.Mesh, start: number, count: number): void {
     this.parts.push({ mesh, start, count, kept: null });
-    const position = mesh.geometry.attributes.position as THREE.BufferAttribute;
-    const index = mesh.geometry.index as THREE.BufferAttribute;
+  }
+
+  /** Where it is now. */
+  get box(): THREE.Box3 {
+    const box = new THREE.Box3();
     const point = new THREE.Vector3();
-    for (let i = start; i < start + count; i += 1) this.box.expandByPoint(point.fromBufferAttribute(position, index.getX(i)).applyMatrix4(mesh.matrixWorld));
+    for (const { mesh, start, count, kept } of this.parts) {
+      const position = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      const index = mesh.geometry.index as THREE.BufferAttribute;
+      for (let i = 0; i < count; i += 1) box.expandByPoint(point.fromBufferAttribute(position, kept?.[i] ?? index.getX(start + i)).applyMatrix4(mesh.matrixWorld));
+    }
+    return box;
   }
 
   get centre(): THREE.Vector3 {

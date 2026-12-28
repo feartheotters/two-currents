@@ -1,10 +1,12 @@
 /* ================================================================== */
 /*  Things put down out of the pack. They lie where they were left     */
 /*  until someone picks them up, and are saved and shared with the     */
-/*  rest of the state. What the flood covers floats where it is.       */
+/*  rest of the state. When the flood covers them, light things float  */
+/*  where they are and heavy ones stay on the bottom.                  */
 /* ================================================================== */
 
 import { findItem } from '../data/items';
+import { pileHeight } from './afloat';
 import { PILE_LIFT, registerInteraction, type InteractionContext } from './affordances';
 import { handAt, handle } from './handling';
 import { getLayout } from './layout';
@@ -28,8 +30,8 @@ const KEEP_OFF: Partial<Record<ObjectType, number>> = { hearth: 1.15, seat: 0.6 
 const gap = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Height of what a pile lies on: the ground, a floor, or the water over it. */
-export function restsAt(state: GameState, { x, z }: { x: number; z: number }): number {
-  return Math.max(standingHeight(x, z), state.world.waterLevel);
+export function restsAt(state: GameState, { item, x, z }: { item: string; x: number; z: number }): number {
+  return pileHeight(item, standingHeight(x, z), state.world.waterLevel);
 }
 
 /** Where someone can put a thing down from where they stand. Null in the water, in a boat, up a tree or on a lily pad. */
@@ -63,7 +65,7 @@ function putDown(context: InteractionContext, all: boolean): void {
   const id = known?.[0] ?? `drop_${1 + Math.max(0, ...Object.keys(state.dropped).map((key) => Number(key.slice(5))))}`;
   state.dropped[id] = { item: item.id, count: (known?.[1].count ?? 0) + count, ...at };
   if (gap(at, actor.body) > 0.05) actor.body.yaw = Math.atan2(at.x - actor.body.x, at.z - actor.body.z);
-  handle(state, actor, 'put', item.id, { ...at, y: restsAt(state, at) + PILE_LIFT }, { targetId: id });
+  handle(state, actor, 'put', item.id, { ...at, y: restsAt(state, { item: item.id, ...at }) + PILE_LIFT }, { targetId: id });
   context.emit({ type: 'forage', proseId: count > 1 ? 'toast_dropped_many' : 'toast_dropped', vars: { item: item.name, count: String(count) } });
 }
 

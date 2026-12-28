@@ -252,13 +252,25 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - Tools (`TOOLS` in `src/data/items.ts`): map, carrying basket (12 kinds of thing in the pack instead of 8), fishing bow, cast net, hand line, paddle, water gourd, sleeping mat. Bows, nets, paddles, gourds and mats hang in the houses. The line is woven at the loom from two palm fibres.
 - Items change into others: `cooksTo` (hearth or cooking pots, one firewood), `driesTo` (drying rack or mat, four hours), `poundsTo` (mortar).
 - The pack holds kinds of thing, not single things. `inventory` is still a plain list with one entry for each thing, so old saves and co-op need nothing special. `src/sim/pack.ts` groups it: `stacksOf` for showing it, `whatFits(state, charId, coming, going)` before anything is added. There is no limit to how many of one kind fit. Anything that swaps one thing for another has to ask `whatFits` first, because the last of a stack may not be what is leaving.
-- Things can be put down (`src/sim/drops.ts`, drawn by `src/view/drops.ts`). They are kept in `state.dropped`, saved and shared with a guest, and lie there until someone takes them. One pile is one kind of thing, drawn as one mesh per material with five things in it at most. Nothing can be put down in water, in a canoe, up a tree or on a lily pad. What the flood covers floats where it is and can be swum to. Tools cannot be put down; they take no place. Picking up a pile is never theft: its action is `pick_up`, not `take_…`.
+- Things can be put down (`src/sim/drops.ts`, drawn by `src/view/drops.ts`). They are kept in `state.dropped`, saved and shared with a guest, and lie there until someone takes them. One pile is one kind of thing, drawn as one mesh per material with five things in it at most. Nothing can be put down in water, in a canoe, up a tree or on a lily pad. What the flood covers can be swum to: light things float where they are, and heavy ones (`SINKS` in `src/data/afloat.ts`) stay on the bottom. Tools cannot be put down; they take no place. Picking up a pile is never theft: its action is `pick_up`, not `take_…`.
 - From the pack: eat, drink from the gourd, unroll the mat and rest, put down. These go through the same affordance system, with the target `self`.
 - Taking from the other town's houses without a friend there costs community trust, once for each town.
 - Fishing (`src/sim/fishing.ts`): tap a fishing stake, wait for the float to go under, then Act to strike. Too soon or too late and it is gone. Bow by day, net any time, baited line for the big fish and the night fish. `state.fishing` holds the line.
 - Mussel beds lie at three heights. The flood puts the low ones out of reach. A pen seeded with two mussels gives five, ten hours later.
 - The drumming root on the island: if the other lover is within 330 m, trail resonance goes up, twice a day at most.
 - Feeding a fire with firewood doubles the rest it gives for six hours.
+
+## What the flood does to things
+
+- The landing at Igapó-Açu lies at 1.6 m. The river comes over it at noon on the second day and stands 1.4 m deep at the crest. Everything else people have put down stays dry.
+- `src/data/afloat.ts` says what floats (`FLOATS`), at what depth it comes loose, how deep it rides and how far it drifts. What is not named there stays on the bottom: clay, stone, and posts set in the earth.
+- Nothing about it is saved. `driftOf(id, level)` in `src/sim/afloat.ts` works out a thing's place from the water level alone, so saves and both players in a room agree. When the river falls, things settle where they came from.
+- `describeTarget` gives the place where a thing floats now, so tapping, the Act key and the walk or swim to it follow. Colliders of things that drift stop counting once they float (`floatsAt`).
+- `src/view/afloat.ts` moves their corners inside the merged meshes, so floating costs no draw calls. Parts are marked with a `FloatTag` through the last argument of `Batch.place`. Bobbing, and giving way to a swimmer, are only looks.
+- Fires: `flameOf(state, hearth)` in `src/sim/fires.ts`. Water 5 cm over the bed puts a fire out. It burns again six hours after the ground is bare, or at once if a player lights it with firewood. Use `isLit` before anything that needs a fire.
+- Affordance rules: `dry` (the target is out of the water) and `lit` (the fire burns).
+- Someone sitting or lying gets up when the water over their place is 10 cm deep.
+- `tests/afloat.test.ts` holds these.
 
 ## Handling things
 
