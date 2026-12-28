@@ -5,7 +5,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { appearanceKey } from '../sim/appearance';
+import { appearanceKey, modelKeyOf } from '../sim/appearance';
 import { horizontalSpeed } from '../sim/controller';
 import { angleDelta } from '../sim/math';
 import { MOTOR } from '../data/rules';
@@ -129,10 +129,15 @@ export class CharacterLayer {
 
   private ensure(agent: AgentState): Avatar {
     let avatar = this.avatars.get(agent.id);
+    // Dressing again cannot change the body underneath, so another model means building them anew.
+    if (avatar && avatar.character.modelKey !== modelKeyOf(agent.variant)) {
+      this.remove(agent.id);
+      avatar = undefined;
+    }
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(character.root);
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance, character.modelKey), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, holding: 0, fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -163,7 +168,7 @@ export class CharacterLayer {
     for (const agent of Object.values(state.agents)) {
       const avatar = this.ensure(agent);
       const { character } = avatar;
-      const look = appearanceKey(agent.appearance);
+      const look = appearanceKey(agent.appearance, character.modelKey);
       if (look !== avatar.look) {
         character.applyAppearance(agent.appearance);
         avatar.look = look;

@@ -12,10 +12,14 @@ export interface AppearanceRequest {
   layers: LayerState;
   /** `under` hides the clothing. Asking for `clad` with nothing to put on still gives `under`. */
   nudity: Nudity;
+  /** The wearer's body, where the caller knows it. Otherwise it comes from their data entry. */
+  variant?: Variant;
 }
 
 export interface ResolvedAppearance {
   variant: Variant;
+  /** Which body model to draw. The view falls back to `variant`'s if it has none by this name. */
+  modelKey: string;
   skin: string;
   hair: string;
   hairStyle: AppearanceRecord['hairStyle'];
@@ -34,6 +38,11 @@ const isClothing = (layer: LayerId): boolean => CLOTHING_LAYERS.includes(layer);
 /** What a set of layers amounts to when nobody has undressed: `clad` if any clothing layer holds a real piece. */
 export function nudityOf(layers: LayerState): Nudity {
   return CLOTHING_LAYERS.some((layer) => findGarment(layers[layer] ?? '')?.layer === layer) ? 'clad' : 'under';
+}
+
+/** The name of the body model someone is drawn with. For now it is always their variant. */
+export function modelKeyOf(variant: Variant): string {
+  return variant;
 }
 
 export function isUndressed(appearance: Pick<AppearanceRecord, 'nudity'>): boolean {
@@ -59,7 +68,8 @@ export function resolveAppearance(charId: string, request: AppearanceRequest): R
     if (nudity === 'under' && isClothing(layer)) hidden.push(layer);
     else pieces.push(garment);
   }
-  return { variant: person?.variant ?? 'fem', skin: base.skin, hair: base.hair, hairStyle: base.hairStyle, scale: base.scale, nudity, undressed: nudity !== 'clad', pieces, hidden };
+  const variant = request.variant ?? person?.variant ?? 'fem';
+  return { variant, modelKey: modelKeyOf(variant), skin: base.skin, hair: base.hair, hairStyle: base.hairStyle, scale: base.scale, nudity, undressed: nudity !== 'clad', pieces, hidden };
 }
 
 /* ------------------------- State operations ------------------------ */
@@ -91,6 +101,6 @@ export function setUndressed(state: GameState, agentId: string, undressed: boole
 }
 
 /** A string that changes whenever the visible appearance changes. The view rebuilds on it. */
-export function appearanceKey(appearance: AppearanceRecord): string {
-  return `${LAYER_IDS.map((layer) => appearance.layers[layer] ?? '-').join('|')}|${appearance.nudity}|${appearance.skin}|${appearance.hairStyle}|${appearance.scale}`;
+export function appearanceKey(appearance: AppearanceRecord, modelKey: string): string {
+  return `${modelKey}|${LAYER_IDS.map((layer) => appearance.layers[layer] ?? '-').join('|')}|${appearance.nudity}|${appearance.skin}|${appearance.hairStyle}|${appearance.scale}`;
 }

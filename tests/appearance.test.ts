@@ -104,11 +104,11 @@ describe('resolveAppearance', () => {
   it('edits layers and the clothing state on the character record', () => {
     const { state } = newWorld('yara');
     const record = state.agents.yara.appearance;
-    const before = appearanceKey(record);
+    const before = appearanceKey(record, 'fem');
     expect(setLayer(state, 'yara', 'feet', 'fibre_sandals')).toBe(true);
     expect(setLayer(state, 'yara', 'feet', 'cotton_wrap')).toBe(false);
     expect(record.layers.feet).toBe('fibre_sandals');
-    expect(appearanceKey(record)).not.toBe(before);
+    expect(appearanceKey(record, 'fem')).not.toBe(before);
     expect(clearLayer(state, 'yara', 'torso')).toBe(true);
     expect(record.layers.torso).toBeNull();
     expect(setUndressed(state, 'yara', true)).toBe(true);
@@ -119,5 +119,17 @@ describe('resolveAppearance', () => {
 
   it('gives every garment a valid layer', () => {
     GARMENTS.forEach((garment) => expect(LAYER_IDS).toContain(garment.layer));
+  });
+});
+
+describe('the body model', () => {
+  it('is named after the variant, the wearer\'s own where it is known', () => {
+    expect(resolveAppearance('yara', { layers: BARE, nudity: 'clad' }).modelKey).toBe('fem');
+    expect(resolveAppearance('stranger_1', { layers: BARE, nudity: 'clad', variant: 'masc' }).modelKey).toBe('masc');
+  });
+
+  it('is part of the appearance key', () => {
+    const record = LOVERS.yara.look;
+    expect(appearanceKey(record, 'fem')).not.toBe(appearanceKey(record, 'fem_other'));
   });
 });

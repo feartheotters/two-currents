@@ -51,7 +51,8 @@ export interface BodyAsset {
 }
 
 export interface Assets {
-  bodies: Record<Variant, BodyAsset>;
+  /** Both variants, and any other body by its model key. */
+  bodies: Record<Variant, BodyAsset> & Partial<Record<string, BodyAsset>>;
   /** Every hairstyle, brow and lash, for both bodies. Grey, so a person's colour can tint it. */
   hair: THREE.Texture;
   surfaces: Record<SurfaceName, Surface>;
