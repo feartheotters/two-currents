@@ -5,10 +5,10 @@
 /*  handler, registered by id.                                         */
 /* ================================================================== */
 
+import { SOAKED } from '../data/afloat';
 import { CHAPTERS } from '../data/chapters';
 import { ARMS_REACH } from '../data/handling';
 import { RULES } from '../data/rules';
-import { SOAKED } from '../data/afloat';
 import { ANIMALS } from '../data/species';
 import { QUARRY, type Quarry } from '../data/weapons';
 import { driftOf } from './afloat';

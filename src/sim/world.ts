@@ -196,12 +196,15 @@ export function requestAffordance(world: World, actor: AgentState, targetId: str
       emit(world, { type: 'toast', proseId: 'toast_no_way' });
       return false;
     }
+  } else if (actor.body.mode !== 'canoe' && !climbing && !atHand(actor, target, affordance) && isAdrift(world, target)) {
+    if (!walkTo(actor, target.standX, target.standZ, world.state.world.waterLevel, 'swim')) {
+      actor.pending = null;
+      emit(world, { type: 'toast', proseId: 'toast_no_way' });
+      return false;
+    }
   } else if (distanceTo(actor, target.standX, target.standZ) > reachOf(affordance) && !atHand(actor, target, affordance) && actor.body.mode !== 'canoe' && !climbing) {
     const stand = target.agent ? approachPoint(actor, target) : { x: target.standX, z: target.standZ };
-    const level = world.state.world.waterLevel;
-    // What the river has lifted can be swum to, once it is too deep there to wade.
-    const swims = driftOf(targetId, level) !== null && !canWade(stand.x, stand.z, level);
-    if (!walkTo(actor, stand.x, stand.z, level, swims ? 'swim' : 'foot')) {
+    if (!walkTo(actor, stand.x, stand.z, world.state.world.waterLevel)) {
       actor.pending = null;
       emit(world, { type: 'toast', proseId: 'toast_no_way' });
       return false;
@@ -209,6 +212,12 @@ export function requestAffordance(world: World, actor: AgentState, targetId: str
   }
   if (target.agent && target.agent.kind !== 'player') askToWait(world, target.agent, actor);
   return true;
+}
+
+/** What the river has lifted, where it is too deep to wade: it has to be swum to. */
+function isAdrift(world: World, { id, standX, standZ }: Target): boolean {
+  const level = world.state.world.waterLevel;
+  return driftOf(id, level) !== null && !canWade(standX, standZ, level);
 }
 
 /** Sends someone to where they can get into a canoe: the head of its ladder, the bank beside it, or through the water. */
