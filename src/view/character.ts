@@ -14,12 +14,15 @@ import type { BodyBand, GarmentDef } from '../data/garments';
 import { resolveAppearance } from '../sim/appearance';
 import type { AnimKey, AppearanceRecord, LayerId, Variant } from '../sim/types';
 import type { Assets, BodyAsset } from './assets';
+import { Build, stretchOf } from './build';
 import { createBodyLook } from './bodyLook';
 import { hangSkirt, headbandGeometry, type Corner } from './drape';
 import { Fabrics } from './fabric';
 import { FLOAT_LINE } from './breaststroke';
 import type { Expression } from './faceMotion';
+import { hash, seedOf } from './faceMotion';
 import type { Gaze } from './gaze';
+import { withStrands } from './hairStrands';
 import { Holder } from './hold';
 import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint } from './bodyShape';
 import { merge, tint } from './geo';
@@ -109,6 +112,20 @@ function hairFor(template: BodyTemplate, style: HairStyle): { near: THREE.Buffer
   const found = template.hair.get(style) ?? template.hair.get('cropped');
   if (!found) throw new Error('This body has no hair');
   return found;
+}
+
+/** The same hair with its strands, made the first time someone wears it. */
+function strandsFor(template: BodyTemplate, style: HairStyle): { near: THREE.BufferGeometry; far: THREE.BufferGeometry } {
+  const { near, far } = hairFor(template, style);
+  const worn = template.hair.has(style) ? style : 'cropped';
+  const size = headDiameter(template.metrics) / 0.195;
+  const middle = template.head.getCenter(new THREE.Vector3());
+  middle.y = template.metrics.height - 0.105 * size;
+  middle.z = (template.head.min.z + template.head.max.z) / 2;
+  return {
+    near: sharedGeometry(template, `hair|${worn}`, () => withStrands(near, worn, { middle, size }, true)),
+    far: sharedGeometry(template, `hair|${worn}|far`, () => withStrands(far, worn, { middle, size }, false)),
+  };
 }
 
 function bodySphere(metrics: BodyMetrics): THREE.Sphere {
@@ -295,35 +312,36 @@ function skinnedGeometry({ positions, joints, weights, uvs, light, indices }: Sk
 }
 
 /**
- * How far each point of a skirt goes with the leg, 0 to 1: as far as the skin under it does. So the cloth lies over the
- * thighs of someone who sits down, and they do not come through it.
+ * How far each point of a skirt goes with the leg and with the waist, 0 to 1: as far as the skin under it does. So the
+ * cloth lies over the thighs of someone who sits down and round a big belly, and neither comes through it.
  */
-function legShare(template: BodyTemplate, corners: readonly Corner[]): number[] {
+function skinShares(template: BodyTemplate, corners: readonly Corner[]): Array<{ leg: number; waist: number }> {
   const { geometry, joints } = template;
   const { position, skinIndex, skinWeight } = geometry.attributes as Record<string, THREE.BufferAttribute>;
   const legs = new Set(joints.flatMap(({ name }, i) => (/^(thigh|calf)_/.test(name) ? [i] : [])));
+  const waists = new Set(joints.flatMap(({ name }, i) => (/^spine_/.test(name) ? [i] : [])));
   const reach = template.metrics.hipWidth * 0.75;
   const [top, bottom] = [Math.max(...corners.map(({ y }) => y)) + 0.02, Math.min(...corners.map(({ y }) => y)) - 0.02];
-  const skin: Array<readonly [x: number, y: number, z: number, leg: number]> = [];
+  const skin: Array<readonly [x: number, y: number, z: number, vertex: number]> = [];
   for (let i = 0; i < position.count; i += 2) {
     const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
     if (y > top || y < bottom || Math.abs(x) > reach) continue;
-    skin.push([x, y, z, [0, 1, 2, 3].reduce((sum, k) => sum + (legs.has(skinIndex.getComponent(i, k)) ? skinWeight.getComponent(i, k) : 0), 0)]);
+    skin.push([x, y, z, i]);
   }
+  const shareOf = (vertex: number, bones: ReadonlySet<number>) => [0, 1, 2, 3].reduce((sum, k) => sum + (bones.has(skinIndex.getComponent(vertex, k)) ? skinWeight.getComponent(vertex, k) : 0), 0);
   return corners.map(({ x, y, z, t }) => {
-    if (t === 0) return 0;
     let nearest = Infinity;
-    let share = 0;
-    for (const [sx, sy, sz, leg] of skin) {
+    let under = 0;
+    for (const [sx, sy, sz, vertex] of skin) {
       // Height counts for more: cloth hangs level with the skin it covers.
       const gap = (sx - x) ** 2 + 4 * (sy - y) ** 2 + (sz - z) ** 2;
-      if (gap < nearest) [nearest, share] = [gap, leg];
+      if (gap < nearest) [nearest, under] = [gap, vertex];
     }
-    return share;
+    return { leg: t === 0 ? 0 : shareOf(under, legs), waist: shareOf(under, waists) };
   });
 }
 
-/** A sheet hung from the waist. The top follows the pelvis; the hem swings with each thigh. */
+/** A sheet hung from the waist. The top follows the hips and waist; the hem swings with each thigh. */
 function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'skirt' }>, template: BodyTemplate): THREE.BufferGeometry {
   const { metrics, joints } = template;
   const [pelvis, thighL, thighR] = garment.fitProfile.anchors.map((name) => joints.findIndex((joint) => joint.name === name));
@@ -344,15 +362,17 @@ function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], 
   const blend = metrics.hipWidth * 0.36;
   const { corners, indices } = hangSkirt({ top, length, halfX, halfZ, centreZ, flare: shape.flare, fibre: garment.fabric === 'fibre' });
   const parts: SkinnedParts = { positions: [], joints: [], weights: [], uvs: [], light: [], indices };
-  const swings = legShare(template, corners);
+  const shares = skinShares(template, corners);
+  const waist = joints.findIndex((joint) => joint.name === 'spine_01');
   corners.forEach(({ x, y, z, u, v, light }, i) => {
-    const swing = swings[i];
+    const swing = shares[i].leg;
+    const belt = shares[i].waist * (1 - swing);
     const left = THREE.MathUtils.clamp(0.5 + x / blend, 0, 1);
     parts.positions.push(x, y, z);
     parts.uvs.push(u, v);
     parts.light.push(light);
-    parts.joints.push(pelvis, thighL, thighR, 0);
-    parts.weights.push(1 - swing, swing * left, swing * (1 - left), 0);
+    parts.joints.push(pelvis, thighL, thighR, waist);
+    parts.weights.push(1 - swing - belt, swing * left, swing * (1 - left), belt);
   });
   return skinnedGeometry(parts, metrics);
 }
@@ -591,12 +611,32 @@ function clipForHeight(clip: THREE.AnimationClip, ratio: number): THREE.Animatio
   return resized;
 }
 
+/** How far the fists of the standing clip open. */
+const HALF_OPEN = 0.7;
+const looseClips = new WeakMap<THREE.AnimationClip, THREE.AnimationClip>();
+
+/** The standing clip was made for a fight, with closed fists. This is the same with the fingers half open. */
+function looseHands(clip: THREE.AnimationClip, bones: readonly THREE.Bone[]): THREE.AnimationClip {
+  let loose = looseClips.get(clip);
+  if (loose) return loose;
+  loose = clip.clone();
+  const q = new THREE.Quaternion();
+  for (const track of loose.tracks) {
+    const open = /^(thumb|index|middle|ring|pinky)_.*quaternion$/.test(track.name) && bones.find((bone) => `${bone.name}.quaternion` === track.name)?.quaternion;
+    if (!open) continue;
+    track.values = track.values.slice();
+    for (let i = 0; i < track.values.length; i += 4) q.fromArray(track.values, i).slerp(open, HALF_OPEN).toArray(track.values, i);
+  }
+  looseClips.set(clip, loose);
+  return loose;
+}
+
 class Animator {
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<AnimKey, THREE.AnimationAction>();
   private current: AnimKey | null = null;
 
-  constructor(root: THREE.Object3D, private readonly clips: Map<string, THREE.AnimationClip>, private readonly heightRatio: number) {
+  constructor(root: THREE.Object3D, private readonly clips: Map<string, THREE.AnimationClip>, private readonly heightRatio: number, private readonly bones: readonly THREE.Bone[], private readonly phase: number) {
     this.mixer = new THREE.AnimationMixer(root);
   }
 
@@ -606,7 +646,7 @@ class Animator {
     const def = ANIMATIONS[key];
     const clip = this.clips.get(def.clip);
     if (!clip) return null;
-    action = this.mixer.clipAction(clipForHeight(clip, this.heightRatio));
+    action = this.mixer.clipAction(clipForHeight(key === 'idle' ? looseHands(clip, this.bones) : clip, this.heightRatio));
     if (def.once) {
       action.setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;
@@ -615,16 +655,25 @@ class Animator {
     return action;
   }
 
-  /** Crossfades to a state. `speed` is the body's ground speed, for matching stride to pace. */
-  set(key: AnimKey, speed = 0): void {
+  /** How much longer a step has to be than the clip's, for the speed that was asked for. */
+  stride = 1;
+
+  /** Crossfades to a state. `speed` is the body's ground speed, for matching steps to it. `strides`: the caller sees to the length of a step. */
+  set(key: AnimKey, speed = 0, strides = false, size = 1): void {
     const next = this.action(key);
     if (!next) return;
-    const pace = ANIMATIONS[key].pace;
-    next.timeScale = pace ? THREE.MathUtils.clamp(Math.abs(speed) / pace, 0.55, 1.45) * (speed < 0 ? -1 : 1) : 1;
+    const { pace, quicker } = ANIMATIONS[key];
+    // On foot, a smaller body takes shorter steps.
+    const ratio = pace ? Math.abs(speed) / (quicker === undefined ? pace : pace * size) : 1;
+    const longer = strides && pace && quicker !== undefined ? THREE.MathUtils.clamp(ratio ** (1 - quicker), 0.4, 1.6) : 1;
+    this.stride = longer;
+    next.timeScale = pace ? THREE.MathUtils.clamp(ratio / longer, 0.55, 1.7) * (speed < 0 ? -1 : 1) : 1;
     if (key === this.current) return;
     const fade = ANIMATIONS[key].fade ?? DEFAULT_FADE;
     const previous = this.current ? this.actions.get(this.current) : null;
     next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+    // People who stand about do not all breathe as one.
+    if (key === 'idle') next.time = this.phase * next.getClip().duration;
     previous?.fadeOut(fade);
     this.current = key;
   }
@@ -681,11 +730,15 @@ class Person {
     this.look.setGaze(gaze);
   }
 
+  sway(left: number, front: number): void {
+    this.look.setSway(left, front);
+  }
+
   dress(appearance: AppearanceRecord, brief: string | null, band: string | null): void {
     if (appearance.hairStyle !== this.style) {
       this.hair?.near.removeFromParent();
       this.hair?.far.removeFromParent();
-      const { near, far } = hairFor(this.template, appearance.hairStyle);
+      const { near, far } = strandsFor(this.template, appearance.hairStyle);
       // Hair is cut-out cards. The head under it already casts the shadow.
       this.hair = { near: this.addSkinned(near, this.look.hair, false), far: this.addSkinned(far, this.look.hair, false) };
       this.shapeFace(this.hair.near);
@@ -735,7 +788,9 @@ export interface Character {
   readonly stroke: number | null;
   /** Garment meshes currently shown, by layer. */
   garments: Map<LayerId, THREE.Object3D[]>;
-  setAnim(key: AnimKey, speed?: number): void;
+  /** `speed` is over the ground. With `strides`, view/footing.ts makes steps `stride` times as long as the clip's. */
+  setAnim(key: AnimKey, speed?: number, strides?: boolean): void;
+  readonly stride: number;
   update(dt: number): void;
   /** Rebuilds garments to match an appearance record. */
   applyAppearance(appearance: AppearanceRecord): void;
@@ -745,6 +800,8 @@ export interface Character {
   express(expression: Expression): void;
   /** Turns the eyes. */
   gaze(gaze: Gaze): void;
+  /** Moves the tips of long hair, in metres: to the body's left, and forward. */
+  sway(left: number, front: number): void;
   /** Poses for staged scenes, on top of the animation. */
   poser: Holder;
   dispose(): void;
@@ -797,6 +854,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
   const applyAppearance = (appearance: AppearanceRecord): void => {
     // Pieces are placed against the bind pose at the origin, so stand there while dressing, then go back.
     const { parent } = root;
+    build?.takeOff();
     const place = { position: root.position.clone(), rotation: root.rotation.clone() };
     root.removeFromParent();
     root.position.set(0, 0, 0);
@@ -805,6 +863,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     skeleton.pose();
     root.updateMatrixWorld(true);
     dress(appearance);
+    build?.putOn([...garments.values()].flat());
     root.position.copy(place.position);
     root.rotation.copy(place.rotation);
     root.scale.setScalar(appearance.scale);
@@ -813,9 +872,11 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
   // Stands at the origin in the bind pose here, which is what the poser needs to see.
   root.updateMatrixWorld(true);
   const poser = new Holder(root, skeleton.bones, faceAnchor);
+  // Proportions asked for by number are given exactly.
+  const build = opts.metrics ? null : new Build(skeleton, template.joints, stretchOf(featuresOf(opts.id)));
   applyAppearance(opts.appearance);
 
-  const animator = new Animator(rig, base.clips, template.heightRatio);
+  const animator = new Animator(rig, base.clips, template.heightRatio, skeleton.bones, hash(seedOf(opts.id), 4));
   animator.set('idle');
   return {
     root,
@@ -831,7 +892,10 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
       return animator.stroke;
     },
     garments,
-    setAnim: (key, speed) => animator.set(key, speed),
+    setAnim: (key, speed = 0, strides) => animator.set(key, speed, strides, root.scale.x),
+    get stride() {
+      return animator.stride;
+    },
     update: (dt) => {
       poser.release();
       animator.update(dt);
@@ -840,6 +904,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     setNear: (near) => person.setNear(near),
     express: (expression) => person.express(expression),
     gaze: (gaze) => person.gaze(gaze),
+    sway: (left, front) => person.sway(left, front),
     poser,
     dispose: () => {
       root.removeFromParent();

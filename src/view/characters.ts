@@ -17,6 +17,8 @@ import { poseClimber } from './climbPose';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
 import { GazeMotion, turnTo, watched } from './gaze';
+import { FootingPose } from './footing';
+import { HairSway } from './hairSway';
 import { Fighting } from './fighting';
 import type { Boat } from './canoe';
 import { HandlingPose } from './handling';
@@ -36,6 +38,8 @@ interface Avatar {
   face: FaceMotion;
   /** Made the first time they are seen up close. */
   gaze?: GazeMotion;
+  footing?: FootingPose;
+  sway?: HairSway;
   fighting: Fighting | null;
   reacting: ReactPose;
   handling: HandlingPose | null;
@@ -60,6 +64,8 @@ const REACH: Record<'surface' | 'kick', number> = { surface: 0.55, kick: -0.75 }
 const FAR = 70;
 /** Someone already in full detail counts as this much closer, so nobody flickers at the edge. */
 const STICKY = 1.5;
+/** People this near have their feet set on the ground, in metres. */
+const SURE_FOOTED = 32;
 
 export class CharacterLayer {
   private readonly avatars = new Map<string, Avatar>();
@@ -218,7 +224,7 @@ export class CharacterLayer {
       character.root.rotation.y = avatar.yaw;
       // Stepping back from something, still facing it, is the walk played the other way.
       const backward = body.mode === 'foot' && body.vx * Math.sin(body.yaw) + body.vz * Math.cos(body.yaw) < -0.2;
-      character.setAnim(agent.anim, horizontalSpeed(body) * (backward ? -1 : 1));
+      character.setAnim(agent.anim, horizontalSpeed(body) * (backward ? -1 : 1), avatar.footing?.active ?? false);
 
       this.sphere.center.set(body.x, body.y + 0.9, body.z);
       const distance = camera.position.distanceTo(this.sphere.center);
@@ -234,6 +240,10 @@ export class CharacterLayer {
       if (due) {
         // A second is enough for the last animation to have faded out.
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
+        if (visible && distance < SURE_FOOTED) {
+          avatar.footing ??= new FootingPose(agent.id, character.root, character.poser);
+          avatar.footing.update(agent, character.stride, (avatar.fighting?.braced ?? false) || agent.id in state.combat.moves, avatar.sinceUpdate);
+        } else avatar.footing?.drop();
         if (staged) character.root.updateMatrixWorld(true);
         else avatar.fighting?.update(state, agent, avatar.sinceUpdate);
         if (!staged) avatar.repose.update(state, agent, distance, visible, avatar.sinceUpdate);
@@ -255,6 +265,11 @@ export class CharacterLayer {
         if (visible) this.strokes(avatar, body);
       }
       if (visible && near) {
+        avatar.sway ??= new HairSway();
+        // Water carries it, so there it lies as it is.
+        const dry = body.mode !== 'swim';
+        avatar.sway.update(dry ? body.vx : 0, dry ? body.vz : 0, avatar.yaw, dt);
+        character.sway(avatar.sway.left, avatar.sway.front);
         const other = watched(agent, state);
         const theirs = other ? this.partAt(other, 'face') : null;
         avatar.gaze ??= new GazeMotion(agent.id);

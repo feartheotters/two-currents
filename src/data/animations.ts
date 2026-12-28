@@ -1,7 +1,9 @@
 /* ================================================================== */
 /*  Animation table: which clip plays for each animation state.        */
-/*  `pace` is the ground speed the clip was authored for; the view     */
-/*  scales playback so feet match the body's real speed.               */
+/*  `pace` is the ground speed at which the clip's feet do not slide,  */
+/*  for a body at scale 1, measured from the clips. At other speeds    */
+/*  steps get both quicker and longer: `quicker` is the share of the   */
+/*  difference made up by quicker steps, for people seen up close.     */
 /* ================================================================== */
 
 import type { AnimKey } from '../sim/types';
@@ -10,15 +12,16 @@ export interface AnimDef {
   clip: string;
   once?: boolean;
   pace?: number;
+  quicker?: number;
   /** Seconds to blend in from the previous state. */
   fade?: number;
 }
 
 export const ANIMATIONS: Record<AnimKey, AnimDef> = {
   idle: { clip: 'Idle_Loop' },
-  walk: { clip: 'Walk_Loop', pace: 1.45 },
-  run: { clip: 'Jog_Fwd_Loop', pace: 3.6 },
-  sprint: { clip: 'Sprint_Loop', pace: 6.1, fade: 0.16 },
+  walk: { clip: 'Walk_Loop', pace: 1.13, quicker: 0.5 },
+  run: { clip: 'Jog_Fwd_Loop', pace: 6.2, quicker: 0.15 },
+  sprint: { clip: 'Sprint_Loop', pace: 9.4, quicker: 0.2, fade: 0.16 },
   jump: { clip: 'Jump_Start', once: true, fade: 0.08 },
   fall: { clip: 'Jump_Loop', fade: 0.18 },
   land: { clip: 'Jump_Land', once: true, fade: 0.06 },
@@ -35,7 +38,7 @@ export const ANIMATIONS: Record<AnimKey, AnimDef> = {
   work: { clip: 'Fixing_Kneeling', fade: 0.35 },
   harvest: { clip: 'Farm_Harvest', fade: 0.3 },
   foldArms: { clip: 'Idle_FoldArms_Loop', fade: 0.35 },
-  carry: { clip: 'Walk_Carry_Loop', pace: 1.45 },
+  carry: { clip: 'Walk_Carry_Loop', pace: 0.72, quicker: 0.6 },
   eat: { clip: 'Consume', fade: 0.3 },
   paddle: { clip: 'Sitting_Idle_Loop', fade: 0.3 },
   /* Arms, legs and back are set by src/view/reposePose.ts, for these and for `sit`. */

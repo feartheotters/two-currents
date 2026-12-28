@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { SkinMaps } from './assets';
 import type { Gaze } from './gaze';
+import { BROWS } from './hairStrands';
 import { swap } from './shaderEdit';
 import { skinDetail } from './skinDetail';
 
@@ -28,6 +29,8 @@ export interface BodyLook {
   setColours(colours: BodyColours): void;
   /** Turns both eyes. */
   setGaze(gaze: Gaze): void;
+  /** Moves the tips of long hair, in metres: to the body's left, and forward. */
+  setSway(left: number, front: number): void;
   dispose(): void;
 }
 
@@ -62,6 +65,33 @@ const SOFT_LIGHT = swap(
 	reflectedLight.directDiffuse += max( soaked * soaked * ( 3.0 - 2.0 * soaked ) * 0.35 + soaked * 0.65 - dotNL, vec3( 0.0 ) ) * directLight.color * BRDF_Lambert( material.diffuseColor );`,
   ],
 );
+
+/**
+ * A strand is a thin cylinder, so it shines in a line across the hair and not in a spot. One sharp line the colour of the
+ * light, and a wider one lower down that has been through the hair and taken its colour. Brows and lashes have no strands
+ * and no shine: they are flat cards, and would mirror the sun as a white strip on a closed lid.
+ */
+const STRAND_LIGHT = swap(THREE.ShaderChunk.lights_physical_pars_fragment, [
+  'reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;',
+  `if ( dot( strandAlong, strandAlong ) > 0.0 ) {
+		vec3 between = normalize( directLight.direction + geometryViewDir );
+		float jitter = ( strandTone - 1.0 ) * 0.11;
+		float first = dot( normalize( strandAlong + geometryNormal * ( 0.07 + jitter ) ), between );
+		float second = dot( normalize( strandAlong - geometryNormal * ( 0.13 - jitter ) ), between );
+		float lit = saturate( dot( geometryNormal, directLight.direction ) * 0.8 + 0.2 );
+		float sharp = pow( max( 0.0, 1.0 - first * first ), 110.0 );
+		float wide = pow( max( 0.0, 1.0 - second * second ), 16.0 );
+		reflectedLight.directSpecular += lit * directLight.color * strandTone * ( vec3( 0.05 ) * sharp + ( material.diffuseColor * 0.6 + 0.012 ) * wide );
+	}`,
+], [
+  'vec3 diffuse = irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - singleScattering - multiScattering );',
+  `vec3 diffuse = irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - singleScattering - multiScattering );
+	if ( dot( strandAlong, strandAlong ) > 0.0 ) {
+		// The sky shines along the strands too, or black hair is a hole in the shade.
+		float fromSky = dot( strandAlong, normalize( geometryViewDir + viewMatrix[ 1 ].xyz ) );
+		reflectedLight.indirectSpecular += irradiance * strandTone * ( 0.004 + 0.012 * pow( max( 0.0, 1.0 - fromSky * fromSky ), 8.0 ) );
+	}`,
+]);
 
 /** Pores, on top of the shapes in the body's own picture. They fade out by themselves a few steps away. */
 const PORES = swap(THREE.ShaderChunk.normal_fragment_maps, [
@@ -139,9 +169,32 @@ export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture): BodyLook
   const tints: Tints = { skinTint: { value: new THREE.Color(1, 1, 1) }, briefTint: { value: new THREE.Color(1, 1, 1) }, bandTint: { value: new THREE.Color(1, 1, 1) }, gaze: { value: new THREE.Vector2() } };
   const body = bodyMaterial(skin, tints);
   const hair = new THREE.MeshStandardMaterial({ name: 'hair', map: hairMap, roughness: 0.6, metalness: 0, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide });
-  // Brows and lashes lie at the bottom of the hair sheet. They are flat cards, and mirror the sun as a white strip on a closed lid.
+  const sway = { value: new THREE.Vector2() };
   hair.onBeforeCompile = (shader) => {
-    shader.fragmentShader = swap(shader.fragmentShader, ['vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;', 'vec3 totalSpecular = ( reflectedLight.directSpecular + reflectedLight.indirectSpecular ) * step( vMapUv.y, 0.8 );']);
+    shader.uniforms.sway = sway;
+    shader.vertexShader = swap(
+      shader.vertexShader,
+      ['#include <common>', '#include <common>\nattribute vec4 strand;\nuniform vec2 sway;\nvarying vec3 vStrand;'],
+      ['#include <skinning_vertex>',
+        `#include <skinning_vertex>
+  transformed.xz += sway * strand.w * strand.w;
+  transformed.y += dot( sway, sway ) * strand.w * 1.5;
+  vStrand = normalMatrix * mat3( bindMatrixInverse ) * mat3( skinMatrix ) * mat3( bindMatrix ) * strand.xyz;`],
+    );
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      ['#include <common>', '#include <common>\nvarying vec3 vStrand;\nvec3 strandAlong = vec3( 0.0 );\nfloat strandTone = 1.0;'],
+      ['#include <lights_physical_pars_fragment>', STRAND_LIGHT],
+      ['#include <map_fragment>',
+        `vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+  float isHair = step( vMapUv.y, ${BROWS.toFixed(1)} );
+  // The picture has the light of its own studio in it. Set against a blurred copy of itself, only the strands are left.
+  float studio = texture2D( map, vMapUv, 4.5 ).g;
+  strandTone = mix( 1.0, clamp( sampledDiffuseColor.g / max( studio, 0.02 ), 0.35, 1.9 ), isHair );
+  sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( ${HAIR_GREY} * mix( 1.0, strandTone, 0.75 ) ), isHair );
+  strandAlong = dot( vStrand, vStrand ) > 1e-4 ? normalize( vStrand ) : vec3( 0.0 );
+  diffuseColor *= sampledDiffuseColor;`],
+    );
   };
   hair.customProgramCacheKey = () => 'hair';
   const wanted = new THREE.Color();
@@ -164,6 +217,9 @@ export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture): BodyLook
     },
     setGaze({ side, up }) {
       tints.gaze.value.set((Math.sin(side) * EYES.radius) / SHEET.width, (Math.sin(up) * EYES.radius) / SHEET.height);
+    },
+    setSway(left, front) {
+      sway.value.set(left, front);
     },
     dispose() {
       body.dispose();

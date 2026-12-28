@@ -223,6 +223,11 @@ export class Fighting {
     this.load(striking ? now.draw : 0, share, striking !== null && t >= striking.at + WEAPONS[held].windup, rise);
   }
 
+  /** Standing ready, or on the way in or out of it. */
+  get braced(): boolean {
+    return this.ready > 0;
+  }
+
   /** Puts the weapon out of the way while the hands are busy with something else. */
   tuck(away: boolean): void {
     if (this.armed) this.armed.grip.visible = !away;
