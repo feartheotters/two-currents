@@ -32,14 +32,24 @@ interface FootShape {
   /** Toward the toes and down out of the sole, in the foot bone's own space. */
   toes: THREE.Vector3;
   sole: THREE.Vector3;
-  /** From the sole to the ankle, in metres at scale 1. */
+  /** From the sole to the ankle, and to the ball of the foot, in metres at scale 1. */
   ankle: number;
+  ball: number;
 }
 
 /** Where an ankle is and how its foot lies, in the world. */
 export interface Footing {
   at: THREE.Vector3;
   turn: THREE.Quaternion;
+}
+
+/** One leg as it is now. `length` is from the hip to the ankle with the knee straight. */
+export interface Leg {
+  hip: THREE.Vector3;
+  ankle: THREE.Vector3;
+  ball: THREE.Vector3;
+  turn: THREE.Quaternion;
+  length: number;
 }
 
 /** Where a palm goes, and which way it lies, in the world. */
@@ -100,7 +110,7 @@ export class Holder {
     const footShape = (side: Side): FootShape => {
       const foot = this.bone(`foot_${side}`);
       const own = turnOf(foot).invert();
-      return { toes: place(this.bone(`ball_${side}`)).sub(place(foot)).setY(0).normalize().applyQuaternion(own), sole: new THREE.Vector3(0, -1, 0).applyQuaternion(own), ankle: place(foot).y };
+      return { toes: place(this.bone(`ball_${side}`)).sub(place(foot)).setY(0).normalize().applyQuaternion(own), sole: new THREE.Vector3(0, -1, 0).applyQuaternion(own), ankle: place(foot).y, ball: place(this.bone(`ball_${side}`)).y };
     };
     this.feet = { l: footShape('l'), r: footShape('r') };
     for (const side of SIDES) for (const finger of FINGERS) for (const joint of [1, 2, 3]) this.open.set(`${finger}_0${joint}_${side}`, this.bone(`${finger}_0${joint}_${side}`).quaternion.clone());
@@ -121,12 +131,12 @@ export class Holder {
     this.animated.clear();
   }
 
-  /** Turns a bone by a rotation given in the world. */
-  private rotate(bone: THREE.Object3D, by: THREE.Quaternion): void {
+  /** Turns a bone by a rotation given in the world. Without `pass`, the caller brings the bones below it up to date. */
+  private rotate(bone: THREE.Object3D, by: THREE.Quaternion, pass = true): void {
     if (!this.animated.has(bone)) this.animated.set(bone, bone.quaternion.clone());
     const parent = bone.parent ? turnOf(bone.parent) : new THREE.Quaternion();
     bone.quaternion.premultiply(parent.clone().invert().multiply(by).multiply(parent));
-    bone.updateMatrixWorld(true);
+    if (pass) bone.updateMatrixWorld(true);
   }
 
   private aim(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3): void {
@@ -253,9 +263,46 @@ export class Holder {
   /** Bends the legs so that both feet are where they were. */
   plant(footing: Record<Side, Footing>): void {
     for (const side of SIDES) {
-      const foot = this.bone(`foot_${side}`);
-      this.fold(this.bone(`thigh_${side}`), this.bone(`calf_${side}`), foot, footing[side].at, this.own(side === 'l' ? 0.3 : -0.3, 0.1, 1));
-      this.rotate(foot, footing[side].turn.clone().multiply(turnOf(foot).invert()));
+      this.setFoot(side, footing[side].at, footing[side].turn);
+    }
+  }
+
+  /** Brings the bones from the root down to each foot up to date, and no others. */
+  freshLegs(): void {
+    this.bone('ball_l').updateWorldMatrix(true, false);
+    this.bone('ball_r').updateWorldMatrix(true, false);
+  }
+
+  leg(side: Side): Leg {
+    const [hip, knee, ankle, ball] = [`thigh_${side}`, `calf_${side}`, `foot_${side}`, `ball_${side}`].map((name) => place(this.bone(name)));
+    return { hip, ankle, ball, turn: turnOf(this.bone(`foot_${side}`)), length: hip.distanceTo(knee) + knee.distanceTo(ankle) };
+  }
+
+  /** From the ground to the joint at the ball of the foot, standing flat, at scale 1. */
+  ballHeight(side: Side): number {
+    return this.feet[side].ball;
+  }
+
+  /** How a foot lies when its sole is flat on level ground. */
+  soleTurn(side: Side, toes: THREE.Vector3): THREE.Quaternion {
+    const own = this.feet[side];
+    return basis(toes, new THREE.Vector3(0, -1, 0)).multiply(basis(own.toes, own.sole).invert());
+  }
+
+  /** Bends one leg so that its ankle is there, with the foot turned so. */
+  setFoot(side: Side, at: THREE.Vector3, turn: THREE.Quaternion): void {
+    const foot = this.bone(`foot_${side}`);
+    this.fold(this.bone(`thigh_${side}`), this.bone(`calf_${side}`), foot, at, this.own(side === 'l' ? 0.3 : -0.3, 0.1, 1));
+    this.rotate(foot, turn.clone().multiply(turnOf(foot).invert()));
+  }
+
+  /** Lets the arms hang closer to the sides, by an angle. */
+  hang(angle: number): void {
+    const front = this.own(0, 0, 1);
+    for (const side of SIDES) {
+      const arm = this.bone(`upperarm_${side}`);
+      arm.parent?.updateWorldMatrix(true, false);
+      this.rotate(arm, new THREE.Quaternion().setFromAxisAngle(front, side === 'l' ? -angle : angle), false);
     }
   }
 

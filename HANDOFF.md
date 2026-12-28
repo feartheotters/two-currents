@@ -356,6 +356,21 @@ The close-up (`src/app/talkCamera.ts`)
 Hair
 
 - `hairStyle` picks one of four: `long`, `bun`, `cropped`, `short`. The woman's body has no `short`, so it falls back to `cropped`. No named resident needs it.
+- `src/view/hairStrands.ts` works out which way the strands lie at every point and grows loose locks over the smooth shell, in the same mesh. Short hair gets them only above its hem: the shell goes on below the hair in its picture, and locks there look like crumbs.
+- `src/view/bodyLook.ts` shines light along the strands. The picture is divided by a blurred copy of itself, because it has the light of its own studio painted in.
+- `src/view/hairSway.ts` is one weight on a spring per person, for people in full detail. The shader bends long hair to it. None in water.
+
+Builds (`src/view/build.ts`)
+
+- `frame` (slight to broad) and `weight` (lean to heavy) in `src/data/features.ts`. Height, head, hands and feet stay the same, so every pose and clip still fits.
+- Everyone with the same body still shares one mesh. A build is folded into the skeleton's `boneInverses`, so it costs no memory and no draws. Clothes are cut on the plain body, then the build is put on.
+
+Feet (`src/view/footing.ts`)
+
+- A foot on the ground is locked at the ball of the foot, and follows the height and slope there. Steps are as long as the speed needs. Someone who stands brings their feet together, shifts their weight, and takes small steps to turn.
+- It runs for people within 32 m and only while they are on foot. Anyone readying a weapon keeps the clip's wide stance.
+- `pace` in `src/data/animations.ts` is measured from the clips. If a clip changes, measure it again, or feet slide.
+- About 0.2 ms a frame for eight people on a cloud machine. Not measured on a phone.
 
 The underlayer
 
@@ -441,7 +456,7 @@ Left out on purpose: the Tupinambá wept aloud over arrivals, and Karajá, Kayap
 
 Everything here is built in code at start-up and skinned with photographed or drawn textures. There are no building or object model files.
 
-- `src/view/geo.ts`: the parts kit. `log` and `tube` make round wood and rope, `lashing` ties a joint, `turned` spins a pot, `Batch` gathers parts and makes one mesh per material.
+- `src/view/geo.ts`: the parts kit. `log` and `tube` make round wood and rope, `lashing` ties a joint, `turned` spins a pot, `Batch` gathers parts and makes one mesh per material. Everything in a batch that casts a shadow shares one buffer, and one mesh draws the shadow of them all.
 - `src/view/materials.ts`: every material, by name (`thatch`, `fringe`, `cane`, `mat`, `timber`, `pottery` and so on). Give a new thing one of these and it costs no extra draw call inside its batch.
 - `src/view/roofShape.ts`: roof shapes as plain maths. The house builder and the camera both read it.
 - `src/view/houses.ts`: malocas and stilt houses in three levels of detail. Full frame up to 24 m, leaves and walls to 95 m, then a plain shape. Each kind of house is built once and shared.
@@ -566,7 +581,7 @@ Tests in `tests/combat.test.ts` hold these.
 
 About 460 animals: sixteen schools of small fish, tucunaré in threes, four pirarucu, a ray for every mussel bed and pen, and six turtles.
 
-- `src/view/fishSim.ts` is how they move, with no three.js in it, so tests run it. `src/view/fish.ts` draws them: one instanced mesh for each kind, five draw calls in all. One step costs about a quarter of a millisecond.
+- `src/view/fishSim.ts` is how they move, with no three.js in it, so tests run it. `src/view/fish.ts` draws them: one instanced mesh for each kind, five draw calls at most, and none for a kind with no fish within 90 m. One step costs about a quarter of a millisecond.
 - A school is a leader nobody sees and fish that follow the path it has just swum, each a little behind and to one side. It swims in bursts, opens out when a wader comes near, and closes up again. Now and then one fish clears the water.
 - Small fish gather under a fishing float.
 - A pirarucu comes up to breathe about once a minute: back out of the water, a ring and a splash.
@@ -752,11 +767,11 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Budgets, as measured
 
-- Web build, shipped: 20.26 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
-- Single file, not shipped: 15.00 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
+- Web build, shipped: 20.31 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- Single file, not shipped: 15.05 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
-- Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
+- Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail. Those are from before shadows were merged: the middle of the plaza on Low at 10:00 then took 260 and now takes 200.
 - 17 people in the world: 15 residents and both lovers.
 - Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings the new forest, river and sky, and the new animals. The new sounds came after that. High runs at about 149 fps full screen on an RTX 4060 laptop, and about 111 on the ridge trail. See PERF.md.
 
@@ -778,8 +793,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - Kapoks and the Great Samaúma are too broad to climb, peach palms have spines and cacao is too small. Nobody can stand on a bough. Residents and the companion do not climb.
 - Eyes blink but do not look around on their own; heads turn. Faces show fear, surprise and anger with the eyelids and mouth only, since the models have no moving brows. People react to players, not to each other's falls or to animals passing by.
 - The player's own lips stay shut in a conversation: they have no lines.
-- Men share one build and women share another. They differ in face, hair, skin and height only.
-- Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
+- Short hair and buns do not move. Long hair swings as one piece, and can pass through a shoulder.
 - The river's animals cannot be seen from under the water, and are not mirrored. A catch comes out of the water a few steps from the shore, not from the float.
 - Animals can be hunted and some fight back, but nothing in the story knows they are there. Residents never hunt or fight each other.
 - Fighting: there is no blocking or dodging beyond moving away, no blood or wounds on the body, and arrows are not counted. A shaft that hits someone disappears. The blows are worked-out poses, not recorded movement.

@@ -258,10 +258,18 @@ export function mergeIndexed(parts: THREE.BufferGeometry[]): THREE.BufferGeometr
   return BufferGeometryUtils.mergeGeometries(prepared, false);
 }
 
+/** Where the triangles of one loose piece are in a merged mesh. */
+interface LoosePart {
+  tag: PieceTag;
+  start: number;
+  count: number;
+}
+
 /** Collects parts by material, then turns them into one mesh each. Fewer meshes means fewer draw calls. */
 export class Batch<K extends string> {
   private readonly parts = new Map<K, THREE.BufferGeometry[]>();
   private readonly whole = new Map<K, THREE.BufferGeometry>();
+  private readonly shared = new Map<string, Map<K, THREE.BufferGeometry>>();
 
   add(material: K, ...geometry: THREE.BufferGeometry[]): this {
     const list = this.parts.get(material);
@@ -281,6 +289,13 @@ export class Batch<K extends string> {
     return this;
   }
 
+  /** Makes everything of one material out of another, which is one draw less. For things too far off to tell. */
+  recast(from: K, to: K): this {
+    const list = this.parts.get(from) ?? [];
+    this.parts.delete(from);
+    return list.length > 0 ? this.add(to, ...list) : this;
+  }
+
   /** The materials used so far. */
   stuff(): K[] {
     return [...this.parts.keys()];
@@ -294,7 +309,7 @@ export class Batch<K extends string> {
     const geometry = mergeIndexed(parts);
     // Where each loose piece's triangles ended up.
     let start = 0;
-    const pieces: Array<{ tag: PieceTag; start: number; count: number }> = [];
+    const pieces: LoosePart[] = [];
     for (const part of parts) {
       const count = part.index?.count ?? part.attributes.position.count;
       if (part.userData.piece) pieces.push({ tag: part.userData.piece as PieceTag, start, count });
@@ -305,12 +320,52 @@ export class Batch<K extends string> {
     return geometry;
   }
 
+  /** These materials' geometries as stretches of one buffer. Built once for each choice of materials. */
+  private joined(stuff: K[]): Map<K, THREE.BufferGeometry> {
+    const key = stuff.join();
+    const known = this.shared.get(key);
+    if (known) return known;
+    const all = mergeIndexed(stuff.map((material) => this.merged(material)));
+    const made = new Map<K, THREE.BufferGeometry>();
+    let start = 0;
+    for (const material of stuff) {
+      const { index, userData } = this.merged(material);
+      const count = index?.count ?? 0;
+      const from = start;
+      const geometry = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(all.attributes)) geometry.setAttribute(name, attribute);
+      geometry.setIndex(all.index);
+      geometry.setDrawRange(start, count);
+      if (userData.pieces) geometry.userData.pieces = (userData.pieces as LoosePart[]).map((piece) => ({ ...piece, start: piece.start + from }));
+      made.set(material, geometry);
+      start += count;
+    }
+    this.shared.set(key, made);
+    return made;
+  }
+
+  /**
+   * One mesh per material, named after it. A shadow has no material, so everything that casts one shares a buffer, and a
+   * single mesh draws the shadow of them all.
+   */
   build(materials: Record<K, THREE.Material>, casts: (material: K) => boolean = () => true): THREE.Group {
     const group = new THREE.Group();
+    // Cut-outs need their own picture in the shadow pass too.
+    const plain = this.stuff().filter((material) => casts(material) && !(materials[material] as THREE.MeshStandardMaterial).alphaMap);
+    const joined = plain.length > 1 ? this.joined(plain) : null;
+    // Thin things are open at the back, and only a two-sided material draws both sides.
+    const caster = plain.find((material) => materials[material].side === THREE.DoubleSide) ?? plain[0];
     this.parts.forEach((_, material) => {
-      const mesh = new THREE.Mesh(this.merged(material), materials[material]);
-      mesh.castShadow = casts(material);
+      const own = joined?.get(material);
+      const mesh = new THREE.Mesh(own ?? this.merged(material), materials[material]);
+      mesh.name = material;
+      mesh.castShadow = own ? material === caster : casts(material);
       mesh.receiveShadow = true;
+      if (own && material === caster) {
+        const { start, count } = own.drawRange;
+        mesh.onBeforeShadow = () => own.setDrawRange(0, Infinity);
+        mesh.onAfterShadow = () => own.setDrawRange(start, count);
+      }
       group.add(mesh);
     });
     return group;

@@ -22,13 +22,18 @@ function patches(cells: number, random: () => number): (x: number, y: number) =>
   };
 }
 
+/** The same numbers in the same order every time. */
+export function seeded(seed: number): () => number {
+  let now = seed;
+  return () => {
+    now = (Math.imul(now, 1664525) + 1013904223) >>> 0;
+    return now / 4294967296;
+  };
+}
+
 /** Red and green: which way the surface leans. Blue: redder or paler. Alpha: oily or dry. */
 export function skinDetail(): THREE.DataTexture {
-  let seed = 7;
-  const random = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
+  const random = seeded(7);
   const height = new Float32Array(SIZE * SIZE);
   const grain = [patches(64, random), patches(128, random)];
   for (let y = 0; y < SIZE; y += 1) for (let x = 0; x < SIZE; x += 1) height[y * SIZE + x] = grain[0](x, y) * 0.5 + grain[1](x, y) * 0.4;

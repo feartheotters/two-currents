@@ -22,7 +22,7 @@ import { buildDecor } from './furnish';
 import { Pieces } from './pieces';
 import { notYet } from '../sim/handling';
 import { Batch, Surface3, chance, instanced, lashing, log, mergeIndexed, placement, rgb, tint, tube, turned, v3, type Rgb } from './geo';
-import { HOUSE_BEAMS, MALOCA_BEAMS, kitFor } from './houses';
+import { HOUSE_BEAMS, MALOCA_BEAMS, kitFor, type HouseKit } from './houses';
 import { createMaterials, type Materials, type Stuff } from './materials';
 import type { Quality } from './quality';
 import { HAMMOCK_HALF, hammockSag } from './reposePose';
@@ -59,15 +59,10 @@ function buildHouse(scene: THREE.Scene, b: BuildingDef, m: Materials): BuiltHous
   const lod = new THREE.LOD();
   for (const [batch, distance, solid] of [[kit.near, 0, true], [kit.middle, LOD_MIDDLE, true], [kit.far, LOD_FAR, false]] as const) {
     // The solid roof and the walls throw the shadow, so the leaves and the frame under them need not.
-    const group = batch.build(m, (stuff) => solid && (stuff === 'cane' || stuff === 'mat'));
+    const group = (batch as HouseKit['near']).build({ ...m, skin: m.thatch }, (stuff) => solid && (stuff === 'skin' || stuff === 'cane' || stuff === 'mat'));
     for (const child of group.children) if ((child as THREE.Mesh).material === m.fringe) built.leaves.push(child);
-    if (solid) {
-      const skin = new THREE.Mesh(kit.skin, m.thatch);
-      skin.castShadow = true;
-      skin.receiveShadow = true;
-      group.add(skin);
-      built.skins.push(skin);
-    }
+    const skin = group.getObjectByName('skin');
+    if (skin) built.skins.push(skin as THREE.Mesh);
     lod.addLevel(group, distance);
   }
   lod.position.set(b.x, b.floorY, b.z);
@@ -97,14 +92,13 @@ function buildFloors(scene: THREE.Scene, m: Materials): void {
 
 /* ------------------------------- Posts ----------------------------- */
 
-/** Sharpened stakes set close together, tied to two rails. In tiles, so the far side of the ring can be skipped. */
+/** Sharpened stakes set close together, tied to two rails. The whole ring is one draw: a stake is 24 triangles, and skipping the far side saved less than its extra draws cost. */
 function buildPalisade(scene: THREE.Scene, m: Materials): void {
   const posts = getLayout().palisade;
-  const stake = (seed: number) => mergeIndexed([log(v3(0, -0.4, 0), v3(0, 2.95, 0), 0.125, { sides: 6, taper: 0.88, seed, color: '#c4b6a2', foot: 0.45 }), tint(new THREE.ConeGeometry(0.115, 0.42, 6).translate(0, 3.15, 0), '#d9b98c', 0.75)]);
-  const shapes = [stake(1), stake(9)];
-  const tiles = new Map<string, THREE.Matrix4[]>();
-  const rails = new Map<number, Batch<Stuff>>();
-  const sector = (x: number, z: number) => Math.floor(((Math.atan2(z - BLUFF.z, x - BLUFF.x) + Math.PI) / (Math.PI * 2)) * 7.999);
+  // Each is turned its own way, so one shape is enough.
+  const stake = mergeIndexed([log(v3(0, -0.4, 0), v3(0, 2.95, 0), 0.125, { sides: 6, taper: 0.88, seed: 1, color: '#c4b6a2', foot: 0.45 }), tint(new THREE.ConeGeometry(0.115, 0.42, 6).translate(0, 3.15, 0), '#d9b98c', 0.75)]);
+  const stakes: THREE.Matrix4[] = [];
+  const rails = new Batch<Stuff>();
   posts.forEach((p, i) => {
     const next = posts[i + 1];
     const joined = next !== undefined && Math.hypot(next.x - p.x, next.z - p.z) < 1.6;
@@ -114,26 +108,20 @@ function buildPalisade(scene: THREE.Scene, m: Materials): void {
       const x = p.x + (joined ? (next.x - p.x) * t : 0);
       const z = p.z + (joined ? (next.z - p.z) * t : 0);
       const n = i * 4 + k;
-      const key = `${sector(x, z)}:${n % 2}`;
-      const list = tiles.get(key) ?? [];
-      list.push(placement(x + (chance(n) - 0.5) * 0.05, groundHeight(x, z) - 0.15, z + (chance(n + 0.5) - 0.5) * 0.05, n * 1.7, 0.86 + chance(n * 1.3) * 0.2, (chance(n * 2) - 0.5) * 0.05, (chance(n * 3) - 0.5) * 0.05));
-      tiles.set(key, list);
+      stakes.push(placement(x + (chance(n) - 0.5) * 0.05, groundHeight(x, z) - 0.15, z + (chance(n + 0.5) - 0.5) * 0.05, n * 1.7, 0.86 + chance(n * 1.3) * 0.2, (chance(n * 2) - 0.5) * 0.05, (chance(n * 3) - 0.5) * 0.05));
     }
     if (!joined) return;
-    const kit = rails.get(sector(p.x, p.z)) ?? new Batch<Stuff>();
-    rails.set(sector(p.x, p.z), kit);
     // Rails run along the inner face.
     const inward = (q: { x: number; z: number }, height: number) => {
       const d = Math.hypot(q.x - BLUFF.x, q.z - BLUFF.z);
       return v3(BLUFF.x + (q.x - BLUFF.x) * (1 - 0.16 / d), groundHeight(q.x, q.z) + height, BLUFF.z + (q.z - BLUFF.z) * (1 - 0.16 / d));
     };
     for (const height of [0.85, 2.05]) {
-      kit.add('bark', log(inward(p, height), inward(next, height), 0.055, { sides: 5, seed: i, color: '#a08f7c' }));
-      if (i % 3 === 0) kit.add('bark', tint(lashing(inward(p, height), v3(next.x - p.x, 0, next.z - p.z), 0.066, 0.12), '#8f7a56'));
+      rails.add('bark', log(inward(p, height), inward(next, height), 0.055, { sides: 5, seed: i, color: '#a08f7c' }));
+      if (i % 3 === 0) rails.add('bark', tint(lashing(inward(p, height), v3(next.x - p.x, 0, next.z - p.z), 0.066, 0.12), '#8f7a56'));
     }
   });
-  tiles.forEach((matrices, key) => scene.add(instanced(shapes[Number(key.split(':')[1])], m.bark, matrices)));
-  rails.forEach((kit) => scene.add(kit.build(m, () => false)));
+  scene.add(instanced(stake, m.bark, stakes), rails.build(m, () => false));
 }
 
 /** Trail and town posts: a carved head, cut rings, and bands of red and black. */

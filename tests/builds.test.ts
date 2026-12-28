@@ -1,0 +1,119 @@
+import * as THREE from 'three';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { featuresOf } from '../src/data/features';
+import { LOVERS, RESIDENTS } from '../src/data/residents';
+import { standingHeight } from '../src/sim/state';
+import type { AnimKey } from '../src/sim/types';
+import { createCharacter, initCharacterFactory, skinnedMeshes, type Character } from '../src/view/character';
+import { CharacterLayer } from '../src/view/characters';
+import { Batch } from '../src/view/geo';
+import { BROWS } from '../src/view/hairStrands';
+import { HairSway } from '../src/view/hairSway';
+import { newWorld } from './helpers';
+import { loadCharacterAssets } from './viewHelpers';
+
+const PLACE = { x: -150, z: -160 };
+const STEP = 1 / 60;
+
+const bone = (character: Character, name: string) => character.root.getObjectByName(name) as THREE.Object3D;
+const where = (character: Character, name: string) => bone(character, name).getWorldPosition(new THREE.Vector3());
+const made = (id: string) => {
+  const person = [...Object.values(LOVERS), ...RESIDENTS].find((one) => one.id === id);
+  if (!person) throw new Error(id);
+  return createCharacter(person.variant, { id, appearance: person.look });
+};
+
+beforeAll(async () => initCharacterFactory(await loadCharacterAssets()));
+
+describe('builds', () => {
+  it('differ between residents, and cost no mesh of their own', () => {
+    const builds = RESIDENTS.map(({ id }) => featuresOf(id)).map(({ frame, weight }) => `${frame}:${weight}`);
+    expect(new Set(builds).size).toBeGreaterThan(RESIDENTS.length / 2);
+    const men = RESIDENTS.filter(({ variant }) => variant === 'masc').map(({ id }) => made(id));
+    const bodies = new Set(men.map((man) => skinnedMeshes(man.root)[0].geometry.attributes.position));
+    expect(bodies.size).toBe(1);
+  });
+});
+
+describe('feet', () => {
+  /** How fast the feet on the ground slide, in metres a second, and how far apart they are at the end. */
+  function follow(anim: AnimKey, speed: number): { slide: number; apart: number } {
+    const { state } = newWorld();
+    const { yara } = state.agents;
+    for (const agent of Object.values(state.agents)) Object.assign(agent.body, { x: 400, z: 400 });
+    Object.assign(yara.body, { ...PLACE, y: standingHeight(PLACE.x, PLACE.z), yaw: 0, vx: 0, vz: speed, mode: 'foot' });
+    yara.anim = anim;
+    const layer = new CharacterLayer(new THREE.Scene());
+    const camera = new THREE.PerspectiveCamera(50, 1.5, 0.1, 500);
+    const slides: number[] = [];
+    let last: THREE.Vector3[] | null = null;
+    for (let i = 0; i < 150; i += 1) {
+      yara.body.z += speed * STEP;
+      yara.body.y = standingHeight(yara.body.x, yara.body.z);
+      camera.position.set(yara.body.x + 4, yara.body.y + 1.5, yara.body.z + 3);
+      camera.lookAt(yara.body.x, yara.body.y + 1, yara.body.z);
+      camera.updateMatrixWorld(true);
+      layer.update(state, camera, STEP);
+      const character = layer.get('yara') as Character;
+      character.root.updateMatrixWorld(true);
+      const balls = ['ball_l', 'ball_r'].map((name) => where(character, name));
+      if (last && i > 40) balls.forEach((ball, k) => {
+        const before = (last as THREE.Vector3[])[k];
+        if (ball.y - standingHeight(ball.x, ball.z) < 0.03) slides.push(Math.hypot(ball.x - before.x, ball.z - before.z) / STEP);
+      });
+      last = balls;
+    }
+    slides.sort((a, b) => a - b);
+    const [left, right] = last as THREE.Vector3[];
+    return { slide: slides[Math.floor(slides.length * 0.5)], apart: Math.hypot(left.x - right.x, left.z - right.z) };
+  }
+
+  it('stay where they are put down while walking and running', () => {
+    for (const [anim, speed] of [['walk', 1.65], ['run', 3.7]] as const) expect(follow(anim, speed).slide, anim).toBeLessThan(0.05);
+  });
+
+  it('come together when someone stands', () => {
+    const { slide, apart } = follow('idle', 0);
+    expect(slide).toBeLessThan(0.05);
+    expect(apart).toBeLessThan(0.36);
+  });
+});
+
+describe('hair', () => {
+  it('has a strand direction everywhere but in the brows and lashes', () => {
+    const { geometry } = skinnedMeshes(made('yara').root).find((mesh) => mesh.geometry.attributes.strand) as THREE.SkinnedMesh;
+    const { strand, uv } = geometry.attributes;
+    for (let i = 0; i < strand.count; i += 1) {
+      const length = Math.hypot(strand.getX(i), strand.getY(i), strand.getZ(i));
+      expect(length).toBeCloseTo(uv.getY(i) >= BROWS ? 0 : 1, 3);
+    }
+  });
+
+  it('trails behind someone who runs, and hangs straight again after', () => {
+    const sway = new HairSway();
+    for (let i = 0; i < 60; i += 1) sway.update(0, 4, 0, STEP);
+    expect(sway.front).toBeLessThan(-0.05);
+    for (let i = 0; i < 240; i += 1) sway.update(0, 0, 0, STEP);
+    expect(Math.abs(sway.front)).toBeLessThan(0.015);
+  });
+});
+
+describe('merged parts', () => {
+  it('throw their shadows in one draw, and each still draws only itself', () => {
+    const material = (alphaMap: THREE.Texture | null = null) => new THREE.MeshStandardMaterial({ alphaMap });
+    const batch = new Batch<'wood' | 'clay' | 'net' | 'rope'>();
+    for (const stuff of ['wood', 'clay', 'net', 'rope'] as const) batch.add(stuff, new THREE.BoxGeometry());
+    const group = batch.build({ wood: material(), clay: material(), net: material(new THREE.Texture()), rope: material() }, (stuff) => stuff !== 'rope');
+    const casters = group.children.filter((mesh) => mesh.castShadow) as THREE.Mesh[];
+    // The net is cut out by its picture, so it keeps its own.
+    expect(casters.map(({ name }) => name)).toEqual(['wood', 'net']);
+    const [{ geometry }] = casters;
+    expect(geometry.drawRange).toEqual({ start: 0, count: 36 });
+    const call = casters[0].onBeforeShadow as unknown as () => void;
+    call();
+    expect(geometry.drawRange.count).toBe(Infinity);
+    (casters[0].onAfterShadow as unknown as () => void)();
+    expect(geometry.drawRange).toEqual({ start: 0, count: 36 });
+    expect((group.getObjectByName('clay') as THREE.Mesh).geometry.drawRange).toEqual({ start: 36, count: 36 });
+  });
+});
