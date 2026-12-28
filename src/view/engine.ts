@@ -145,7 +145,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       const cut = jump;
       renderer.toneMappingExposure = jump ? exposure : adjust(renderer.toneMappingExposure, exposure, dt);
       jump = false;
-      flora.update(rig.camera, rig.focus, state.world.waterLevel, time);
+      flora.update(rig.camera, rig.focus, state.world.waterLevel, time, Object.values(state.agents).map(({ body }) => body));
       fish.update(state, time, dt, rig.camera.position);
       fauna.update(state, time, hour, rig.camera.position);
       [level, now] = [state.world.waterLevel, time];

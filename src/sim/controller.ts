@@ -2,7 +2,7 @@
 /*  Character motor. One function moves any body, player or NPC:       */
 /*  acceleration and braking, turning, jump with coyote time and       */
 /*  buffering, slopes and steps, wading and swimming. Canoes are in    */
-/*  boating.ts, and trunks in climb.ts.                                */
+/*  boating.ts, trunks in climb.ts and lily pads in pads.ts.           */
 /*  It reads a MoveCommand, never raw input.                           */
 /* ================================================================== */
 
@@ -11,6 +11,7 @@ import { MOTOR } from '../data/rules';
 import { stepCanoe } from './boating';
 import { stepClimb } from './climb';
 import { approach, approachAngle, clamp, yawOf } from './math';
+import { padFloor, skirtPads, stepHaul } from './pads';
 import type { Body, Landing, MoveCommand } from './types';
 
 /** The world as the motor sees it. */
@@ -19,6 +20,8 @@ export interface MotorEnv {
   ground(x: number, z: number): number;
   surface(x: number, z: number, bodyY: number): number;
   resolve(x: number, z: number, radius: number): { x: number; z: number; hit: boolean };
+  /** Whether lily pads float here. A bare test world has none. */
+  pads?: boolean;
 }
 
 export const NO_MOVE: MoveCommand = { dirX: 0, dirZ: 0, sprint: false, jump: false, jumpHeld: false, speed: MOTOR.runSpeed };
@@ -87,6 +90,7 @@ function stepSwim(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void
   const next = slide(body, env, body.vx * dt, body.vz * dt);
   body.x = next.x;
   body.z = next.z;
+  if (env.pads) skirtPads(body, env, dt);
   body.y = approach(body.y, env.waterLevel - MOTOR.swimSubmerge, 2.5 * dt);
   body.vy = 0;
   body.grounded = false;
@@ -116,7 +120,8 @@ function stepFoot(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Land
   const next = slide(body, env, body.vx * dt, body.vz * dt);
   body.x = next.x;
   body.z = next.z;
-  const floor = env.surface(body.x, body.z, body.y);
+  if (env.pads) skirtPads(body, env, dt);
+  const floor = Math.max(env.surface(body.x, body.z, body.y), (env.pads ? padFloor(body, env.waterLevel) : null) ?? -Infinity);
 
   if (body.grounded && floor >= body.y - MOTOR.stepUp) {
     body.y = floor;
@@ -146,7 +151,7 @@ function stepFoot(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Land
 
 /** Whether the water here is too deep to stand in for a body at this height. */
 export function shouldSwim(body: Body, env: MotorEnv): boolean {
-  const floor = env.surface(body.x, body.z, body.y);
+  const floor = Math.max(env.surface(body.x, body.z, body.y), (env.pads ? padFloor(body, env.waterLevel) : null) ?? -Infinity);
   const depth = env.waterLevel - floor;
   return depth > MOTOR.wadeDepth && body.y <= env.waterLevel - MOTOR.wadeDepth + 0.25;
 }
@@ -161,6 +166,10 @@ export function stepMotor(body: Body, cmd: MoveCommand, env: MotorEnv, dt: numbe
   if (body.boat) body.boat = null;
   if (body.mode === 'climb') {
     stepClimb(body, cmd.climb, env.waterLevel, dt);
+    return null;
+  }
+  if (body.haul) {
+    stepHaul(body, env, dt);
     return null;
   }
   const falling = body.mode === 'foot' && !body.grounded;

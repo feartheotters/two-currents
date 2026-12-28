@@ -4,7 +4,7 @@
 /*  degree. A lost one is never sent again; the next is on its way.    */
 /* ================================================================== */
 
-import type { AnimKey, Boating, BoatStep, Climb, MoveMode } from '../sim/types';
+import type { AnimKey, Boating, BoatStep, Climb, Haul, MoveMode } from '../sim/types';
 
 /** The number each animation goes by. The type asks for every one, so a new animation has to be added here, at the end. */
 const ANIM_ORDER = { idle: 0, walk: 1, run: 2, sprint: 3, jump: 4, fall: 5, land: 6, climb: 7, swim: 8, swimIdle: 9, sit: 10, sitTalk: 11, talk: 12, gesture: 13, interact: 14, pickup: 15, work: 16, harvest: 17, foldArms: 18, carry: 19, eat: 20, paddle: 21, sitGround: 22, lie: 23 } satisfies Record<AnimKey, number>;
@@ -27,6 +27,8 @@ export interface Pose {
   climb: Climb | null;
   /** What someone in a canoe is doing in it. */
   boat?: Boating | null;
+  /** How far someone is in climbing onto a lily pad. */
+  haul?: Haul | null;
 }
 
 export interface Snapshot {
@@ -52,6 +54,7 @@ const POSE = 17;
 const CLIMB = 7;
 const BOAT = 5;
 const STEP = 12;
+const HAUL = 5;
 const STROKES: ReadonlyArray<Boating['stroke']> = ['rest', 'drive', 'back'];
 const BY: ReadonlyArray<BoatStep['by']> = ['step', 'ladder', 'water'];
 const TURN = 32767 / Math.PI;
@@ -62,7 +65,7 @@ const wrap = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(ang
 export function encode(snapshot: Snapshot): ArrayBuffer {
   const climbers = snapshot.poses.filter(({ climb }) => climb).length;
   const boats = snapshot.poses.reduce((bytes, { boat }) => bytes + (boat ? BOAT + (boat.step ? STEP : 0) : 0), 0);
-  const buffer = new ArrayBuffer(HEAD + snapshot.poses.length * POSE + climbers * CLIMB + boats);
+  const buffer = new ArrayBuffer(HEAD + snapshot.poses.length * POSE + climbers * CLIMB + boats + snapshot.poses.filter(({ haul }) => haul).length * HAUL);
   const view = new DataView(buffer);
   view.setUint32(0, snapshot.seq);
   view.setFloat64(4, snapshot.at);
@@ -83,11 +86,17 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
     view.setInt8(at + 10, clamp(pose.vx * 10, 127));
     view.setInt16(at + 11, clamp(pose.vy * 100, 32767));
     view.setInt8(at + 13, clamp(pose.vz * 10, 127));
-    view.setUint8(at + 14, MODES.indexOf(pose.mode) | (pose.grounded ? 4 : 0) | (pose.climb ? 8 : 0) | (pose.boat ? 16 : 0));
+    view.setUint8(at + 14, MODES.indexOf(pose.mode) | (pose.grounded ? 4 : 0) | (pose.climb ? 8 : 0) | (pose.boat ? 16 : 0) | (pose.haul ? 32 : 0));
     view.setUint8(at + 15, ANIM_ORDER[pose.anim]);
     view.setUint8(at + 16, pose.climb ? (pose.climb.ready ? 1 : 0) | (pose.climb.sliding ? 2 : 0) : 0);
     at += POSE;
     if (pose.boat) at = putBoat(view, at, pose.boat);
+    if (pose.haul) {
+      view.setUint8(at, pose.haul.pad);
+      view.setUint16(at + 1, clamp(pose.haul.t * 65535, 65535));
+      view.setInt16(at + 3, clamp(wrap(pose.haul.angle) * TURN, 32767));
+      at += HAUL;
+    }
     if (!pose.climb) continue;
     view.setUint16(at, pose.climb.tree);
     view.setInt16(at + 2, clamp(wrap(pose.climb.angle) * TURN, 32767));
@@ -157,6 +166,12 @@ export function decode(buffer: ArrayBuffer): Snapshot | null {
       if (!read) return null;
       pose.boat = read.boat;
       at = read.next;
+    }
+    if (flags & 32) {
+      if (at + HAUL > buffer.byteLength) return null;
+      // Where they began is the host's business. The limbs need only the rest.
+      pose.haul = { pad: view.getUint8(at), t: view.getUint16(at + 1) / 65535, angle: view.getInt16(at + 3) / TURN, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw };
+      at += HAUL;
     }
     if (flags & 8) {
       if (at + CLIMB > buffer.byteLength) return null;

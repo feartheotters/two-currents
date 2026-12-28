@@ -8,9 +8,9 @@ import { clueProseIdFor, clueSceneIdFor } from '../data/clues';
 import { findItem } from '../data/items';
 import { BLUFF, PORT } from '../data/places';
 import { LOVERS } from '../data/residents';
-import { CLOCK, RULES } from '../data/rules';
+import { CLOCK, MOTOR, RULES } from '../data/rules';
 import { DEALINGS } from '../data/temperaments';
-import { registerInteraction, type InteractionContext } from './affordances';
+import { registerInteraction, selfTarget, type InteractionContext } from './affordances';
 import { getIn, makeForShore } from './boating';
 import { takeHold, trunkAt } from './climb';
 import { placeClue, unreadClueAt } from './clues';
@@ -18,8 +18,9 @@ import { findBuilding, findObject } from './layout';
 import { between, handAt, handle } from './handling';
 import { clamp } from './math';
 import { MAP_TOOL } from './mapping';
-import { clearPath, walkTo } from './mover';
+import { clearPath, followPoints, walkTo } from './mover';
 import { packRoom } from './pack';
+import { padIndex, padOf, padTop, padUnder, startHaul } from './pads';
 import { bedTaken, lieDown } from './repose';
 import { bumpStat, flagKey, markTaken, partnerOf } from './stats';
 import { answer, ownUp, refuse } from './dealings';
@@ -221,7 +222,7 @@ function rest(context: InteractionContext): void {
 /** Sits: on the seat, or cross-legged on the ground when there is none. */
 function sit(context: InteractionContext): void {
   const { state, actor, target } = context;
-  if (actor.body.mode !== 'foot' || state.world.waterLevel - standingHeight(target.standX, target.standZ) > 0.05) return context.emit({ type: 'toast', proseId: 'toast_sit_wet' });
+  if (actor.body.mode !== 'foot' || (!padUnder(actor.body, state.world.waterLevel) && state.world.waterLevel - standingHeight(target.standX, target.standZ) > 0.05)) return context.emit({ type: 'toast', proseId: 'toast_sit_wet' });
   letTimeRun(context);
   actor.task = { ...idleTask(actor.body.x, actor.body.z), kind: 'rest', anim: 'sit', until: 1e12, targetId: target.id };
   context.emit({ type: 'rest', proseId: 'toast_sitting' });
@@ -340,6 +341,16 @@ export function registerBuiltInInteractions(): void {
   registerInteraction('climb_down', ({ actor }) => {
     if (actor.body.climb) actor.body.climb.sliding = true;
   });
+  registerInteraction('climb_pad', ({ actor, target, state }) => {
+    const pad = padOf(padIndex(target.id), state.world.waterLevel);
+    if (!pad || actor.body.mode === 'canoe' || actor.body.mode === 'climb') return;
+    actor.task = idleTask(actor.body.x, actor.body.z);
+    // From water shallow enough to step up out of, they have only to walk on.
+    if (padTop(state.world.waterLevel) <= actor.body.y + MOTOR.stepUp) followPoints(actor, [pad]);
+    else startHaul(actor.body, pad);
+  });
+  // Where they are on it, not in the middle.
+  registerInteraction('sit_pad', (context) => sit({ ...context, target: selfTarget(context.actor) }));
   registerInteraction('enter', enter);
   registerInteraction('board', board);
   registerInteraction('land', land);

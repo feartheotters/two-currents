@@ -67,6 +67,29 @@ export const BOAT = {
   still: 0.4,
 } as const;
 
+/** Lily pads. Metres, seconds and radians. The broad leaves of the giant lilies here hold a grown person. */
+export const PAD = {
+  /** Radii of the leaves, dealt out in turn. */
+  radius: [0.7, 0.82, 0.94, 1.06, 1.18],
+  /** Water needed under one before it floats. */
+  floats: 0.12,
+  /** The leaf rides this far above the water, and this far below it under someone's feet. Its rim keeps the water out. */
+  rides: 0.045,
+  sinks: 0.02,
+  /** Rise for each metre across, with someone right at the edge. */
+  tilts: 0.055,
+  /** Someone falling faster than this, about two metres' drop, goes through. */
+  breaks: 9,
+  /** Swimmers keep this far from the edge, and are turned aside this fast. */
+  clear: 0.5,
+  turnsAside: 2.4,
+  /** How near the edge has to be to take hold of it. */
+  reach: 1.15,
+  /** Climbing on takes this long, and ends this far in from the edge. */
+  seconds: 3,
+  stand: 0.85,
+} as const;
+
 export const CAMERA = {
   distance: 5.2,
   minDistance: 1.4,

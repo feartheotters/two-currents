@@ -327,7 +327,7 @@ export class GuestSession {
       const agent = state.agents[id];
       if (agent) {
         if (id === state.playerChar && this.steering) continue;
-        Object.assign(agent.body, place, { vx: mix(start.vx, pose.vx), vy: mix(start.vy, pose.vy), vz: mix(start.vz, pose.vz), mode: pose.mode, grounded: pose.grounded, climb: climbBetween(start, pose, share), boat: boatBetween(start, pose, share) });
+        Object.assign(agent.body, place, { vx: mix(start.vx, pose.vx), vy: mix(start.vy, pose.vy), vz: mix(start.vz, pose.vz), mode: pose.mode, grounded: pose.grounded, climb: climbBetween(start, pose, share), boat: boatBetween(start, pose, share), haul: pose.haul && { ...pose.haul, t: start.haul?.pad === pose.haul.pad ? mix(start.haul.t, pose.haul.t) : pose.haul.t } });
         agent.anim = pose.anim;
       } else if (state.combat.animals[id] && state.combat.animals[id].mode !== 'calm') Object.assign(state.combat.animals[id], place);
     }
@@ -459,6 +459,6 @@ function boatBetween(a: Pose, b: Pose, share: number): Body['boat'] {
 }
 
 function bodyFrom(pose: Pose, old: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb, boat } = pose;
-  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, airTime: 0, jumpBuffer: 0 };
+  const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb, boat, haul } = pose;
+  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, haul: haul && { ...haul }, airTime: 0, jumpBuffer: 0 };
 }

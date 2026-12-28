@@ -39,6 +39,7 @@ import { flagKey, partnerOf } from '../sim/stats';
 import { offerFor, waresOf } from '../sim/temperament';
 import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
 import { nearestPassable } from '../sim/nav';
+import { padIndex, padUnder } from '../sim/pads';
 import { approachPoint, createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World } from '../sim/world';
 import type { BodyMetrics } from '../data/bodies';
 import type { AgentState, CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
@@ -441,6 +442,7 @@ function attended(): string | null {
 /** Where to stand to be with a person or at a thing: facing them, or on the bank by a canoe. */
 function beside(current: GameState, player: AgentState, target: Target): { x: number; z: number } {
   if (target.agent) return approachPoint(player, target);
+  if (target.type === 'lily_pad') return { x: target.x, z: target.z };
   const at = { x: target.standX, z: target.standZ };
   return (target.type === 'canoe' && player.body.mode === 'foot' && nearestPassable(at.x, at.z, current.world.waterLevel, 'foot', 10)) || at;
 }
@@ -451,9 +453,11 @@ function travelTo(x: number, y: number): void {
   const player = current ? playerAgent(current) : null;
   if (!current || !player || !game || runner || current.phase === 'menu') return;
   const { camera } = game.view.rig;
-  const target = pickAt(current, player, camera, x, y);
+  const picked = pickAt(current, player, camera, x, y);
+  // On a lily pad already, the pad is only ground to walk on.
+  const target = picked?.type === 'lily_pad' && padUnder(player.body, current.world.waterLevel)?.index === padIndex(picked.id) ? null : picked;
   // Already face to face, or with a hand on it: the first tap has done all there is to do.
-  if (target && (attended() === target.id || player.body.canoeId === target.id || Math.hypot(target.standX - player.body.x, target.standZ - player.body.z) < RULES.interactRange)) return;
+  if (target && (attended() === target.id || player.body.canoeId === target.id || (target.type !== 'lily_pad' && Math.hypot(target.standX - player.body.x, target.standZ - player.body.z) < RULES.interactRange))) return;
   actions.closeWheel();
   game.input.travelTo(target ? beside(current, player, target) : placeAt(current, player, camera, x, y));
 }
@@ -960,7 +964,9 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     gpuTimer.end();
     const speaking = (focus?.agent?.speech?.until ?? 0) > current.clock.seconds;
     const ui = useUi.getState();
-    const marker = focus && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null;
+    // The pad under someone's own feet needs no name in front of them.
+    const onIt = focus?.type === 'lily_pad' && padUnder(playerAgent(current)!.body, current.world.waterLevel) !== null;
+    const marker = focus && !onIt && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null;
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
     sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls, rain: isRaining(current) });
 

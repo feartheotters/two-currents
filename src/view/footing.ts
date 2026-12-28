@@ -97,9 +97,9 @@ export class FootingPose {
 
   /**
    * Call once the root is where the sim says and the animation has moved on. `stride` is how much longer a step has to
-   * be than the clip's. `braced` people keep the clip's wide stance.
+   * be than the clip's. `braced` people keep the clip's wide stance. On something `afloat` the floor is level with the body.
    */
-  update(agent: AgentState, stride: number, braced: boolean, dt: number): void {
+  update(agent: AgentState, stride: number, braced: boolean, dt: number, afloat = false): void {
     const { root, poser, feet } = this;
     const { body, anim } = agent;
     const wanted = body.mode === 'foot' && (MOVES.has(anim) || STANDS.has(anim));
@@ -164,7 +164,7 @@ export class FootingPose {
         if (foot.step >= 1) foot.step = null;
       }
       [foot.offX, foot.offZ] = [foot.x - x, foot.z - z];
-      if (wanted) this.read(foot, body.y, size);
+      if (wanted) this.read(foot, body.y, size, afloat);
       else Object.assign(foot, { ground: base, slope: 0, readX: Infinity });
 
       const facing = foot.yaw + way * EASE.toesOut * this.habit.toes;
@@ -209,7 +209,11 @@ export class FootingPose {
   }
 
   /** The ground is read again only when the foot has moved. */
-  private read(foot: Foot, bodyY: number, size: number): void {
+  private read(foot: Foot, bodyY: number, size: number, afloat: boolean): void {
+    if (afloat) {
+      Object.assign(foot, { ground: bodyY, slope: 0, readX: Infinity });
+      return;
+    }
     if (Math.hypot(foot.x - foot.readX, foot.z - foot.readZ) < 0.012) return;
     const level = (x: number, z: number): number => {
       const y = surfaceHeight(x, z, bodyY, EDGE);

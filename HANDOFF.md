@@ -29,6 +29,7 @@ Controls
 
 - Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, click a person or object for the wheel, double-click a place to go there, J journal, I pack, Esc menu, backquote dev panel.
 - Trees: jump into a trunk, or use Act, to take hold. Forward climbs, back comes down, left and right go round, Jump leaps clear, Act slides down.
+- Lily pads: swim up to one and press Jump or Act to climb on. Act again sits. Walk or jump off.
 - Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, double-tap a place to go there, Act / Jump / Run buttons. Attack and ⇄ (change weapon) appear once there is a weapon to use.
 - The buttons a thumb plays with are `ThumbButton`s (`src/ui/ThumbButton.tsx`). They act on touch, not on click: a phone sends no click while the other thumb is on the stick.
 
@@ -588,6 +589,19 @@ The numbers are `BOAT` and `MOTOR.canoeCruise`/`canoeSpeed` in `src/data/rules.t
 - **The body.** `BoatPose` in `src/view/paddling.ts` moves hips, trunk, feet and hands after the clip has been played. `STROKE` holds seven moments of one stroke on the left; the right is its mirror. The paddle goes where the stroke has it and the hands go to the paddle. Ripples and the paddle sound come from the blade going in.
 - **The camera** follows `watched(body)`, which is where the person is during a step and the boat's middle otherwise.
 - **Two players.** Snapshots carry `boat` in 5 bytes, and 12 more during a step. The guest predicts their own canoe with the same code; the host has the say during a step.
+
+## Lily pads
+
+Any floating pad holds a person. `src/sim/pads.ts` has the rules, and `PAD` in `src/data/rules.ts` the numbers.
+
+- **Getting on**: Jump beside one, Act, the wheel, or a double tap from further off, which swims there first. All of them end in `startHaul`. `body.haul` then runs for three seconds in mode `foot`, and `stepHaul` moves the body from the water to where it will stand. From water shallow enough to step out of, they just walk on.
+- **On it** they walk, jump, sit (`sit_pad`) and rest as on a deck. `padUnder(body, level)` says which pad someone is on. Walking or jumping off the edge drops them in. The motor gets the leaf as a floor from `padFloor`, not from `surfaceHeight`, because canoes must not take a leaf for a deck.
+- **In the water** a leaf is solid: swimmers and waders are turned aside at its edge (`skirtPads`). A fall of more than about two metres goes through it. Canoes still pass over pads.
+- A pad is never the dry ground a tired swimmer is carried back to.
+- `src/view/haulPose.ts` holds the climb as eight moments: palms on the leaf, press up, one knee, the other, a foot, stand. `src/view/lilies.ts` draws the leaves and tips a loaded one. A lid in the depth buffer keeps the river from being drawn on a leaf that is pressed below it, as in the canoes.
+- Real giant lily leaves carry about a child's weight unless it is spread out. Holding a grown person is a liberty of the game.
+- Residents and the companion do not use them.
+- `tests/pads.test.ts` holds these.
 
 ## Weapons and fighting
 
