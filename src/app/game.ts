@@ -13,11 +13,12 @@ import { CARRIED, isWeapon, QUARRY, type Quarry } from '../data/weapons';
 import { nearestLandmark } from '../data/places';
 import { getProse } from '../data/prose';
 import { LOVERS } from '../data/residents';
-import { CLOCK } from '../data/rules';
+import { CLOCK, RULES } from '../data/rules';
 import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
 import { ASK_FILTER } from '../data/uses';
 import { affordancesFor, getAffordance, SELF, type Target } from '../sim/affordances';
+import { canHail, stillWith } from '../sim/attention';
 import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
 import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
@@ -36,10 +37,12 @@ import { companionAgent, createInitialState, playerAgent, standingHeight, startG
 import { flagKey, partnerOf } from '../sim/stats';
 import { offerFor, waresOf } from '../sim/temperament';
 import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
-import { createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World } from '../sim/world';
+import { nearestPassable } from '../sim/nav';
+import { approachPoint, createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World } from '../sim/world';
 import type { BodyMetrics } from '../data/bodies';
-import type { CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
+import type { AgentState, CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
 import { createView, type View } from '../view/engine';
+import { TravelMark } from '../view/travelMark';
 import { gpuName } from '../view/gpu';
 import { SlowWatch, type Device, type GraphicsChoice } from '../view/quality';
 import { SoundScape } from './audio';
@@ -49,7 +52,7 @@ import { keepChoice, markSlow, readChoice, resolveLevel } from './graphics';
 import { Input } from './input';
 import { WorldOverlay } from './overlay';
 import { describeDevice, heapMb, PerfHud, PerfWindow, type PerfSnapshot } from './perf';
-import { nearestFocus, pickAt } from './picking';
+import { nearestFocus, pickAt, placeAt } from './picking';
 import { onSet, Stage } from './stage';
 import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type SceneView } from './store';
 import { TalkCamera } from './talkCamera';
@@ -365,10 +368,13 @@ function openWheel(target: Target): void {
   const current = state();
   const player = current ? playerAgent(current) : null;
   if (!current || !player || runner) return;
-  const options = affordancesFor(current, player, target).map((entry) => ({ id: entry.id, label: entry.label, glyph: entry.glyph }));
-  if (options.length === 0) return;
+  const all = affordancesFor(current, player, target).map((entry) => ({ id: entry.id, label: entry.label, glyph: entry.glyph }));
+  if (all.length === 0) return;
+  // Someone close is greeted by the tap itself, so the wheel holds what can come after a greeting.
+  const greeted = target.agent !== null && canHail(current, player, target.agent) && all.length > 1;
+  const options = greeted ? all.filter((entry) => entry.id !== 'greet') : all;
   sound.cue('ui');
-  useUi.setState({ wheel: { targetId: target.id, label: target.label, sublabel: target.sublabel, options, ask: null, openedAt: performance.now() }, panel: null });
+  useUi.setState({ wheel: { targetId: target.id, label: target.label, sublabel: target.sublabel, greeted, options, ask: null, openedAt: performance.now() }, panel: null });
 }
 
 function askChoices(current: GameState, affordanceId: string, kind: 'item' | 'meaning'): Array<{ id: string; label: string }> {
@@ -376,6 +382,32 @@ function askChoices(current: GameState, affordanceId: string, kind: 'item' | 'me
   const pack = current.playerChar ? current.characters[current.playerChar].inventory : [];
   const items = [...new Set(pack)].map(findItem).filter((item) => item !== undefined);
   return items.filter(ASK_FILTER[affordanceId] ?? (() => true)).map((item) => ({ id: item.id, label: item.name }));
+}
+
+/** The person being greeted, for as long as the wheel is open on them. */
+function attended(): string | null {
+  const { wheel } = useUi.getState();
+  return wheel?.greeted ? wheel.targetId : null;
+}
+
+/** Where to stand to be with a person or at a thing: facing them, or on the bank by a canoe. */
+function beside(current: GameState, player: AgentState, target: Target): { x: number; z: number } {
+  if (target.agent) return approachPoint(player, target);
+  const at = { x: target.standX, z: target.standZ };
+  return (target.type === 'canoe' && player.body.mode === 'foot' && nearestPassable(at.x, at.z, current.world.waterLevel, 'foot', 10)) || at;
+}
+
+/** A double tap: go to that place, or up to the person or thing that is there. */
+function travelTo(x: number, y: number): void {
+  const current = state();
+  const player = current ? playerAgent(current) : null;
+  if (!current || !player || !game || runner || current.phase === 'menu') return;
+  const { camera } = game.view.rig;
+  const target = pickAt(current, player, camera, x, y);
+  // Already face to face, or with a hand on it: the first tap has done all there is to do.
+  if (target && (attended() === target.id || player.body.canoeId === target.id || Math.hypot(target.standX - player.body.x, target.standZ - player.body.z) < RULES.interactRange)) return;
+  actions.closeWheel();
+  game.input.travelTo(target ? beside(current, player, target) : placeAt(current, player, camera, x, y));
 }
 
 /* ------------------------------ Actions ---------------------------- */
@@ -444,6 +476,10 @@ export const actions = {
   dismissWheel(): void {
     const wheel = useUi.getState().wheel;
     if (wheel && performance.now() - wheel.openedAt > GHOST_CLICK_MS) useUi.setState({ wheel: null });
+  },
+  /** A tap anywhere on the open wheel. It may be the second of a double tap whose first one opened it. */
+  tapWheel(x: number, y: number, at: number): void {
+    if (game?.input.isSecondTap(x, y, at)) travelTo(x, y);
   },
   chooseWheel(affordanceId: string): void {
     const current = state();
@@ -654,6 +690,8 @@ function updateFocus(current: GameState, live: Game): void {
   const hovered = !busy && live.input.hover ? pickAt(current, player, live.view.rig.camera, live.input.hover.x, live.input.hover.y) : null;
   // Trees are everywhere, so one under the pointer gives way to anything else close to hand.
   focus = busy ? null : hovered && hovered.type !== 'tree' ? hovered : nearestFocus(current, player, live.input.yaw) ?? hovered;
+  const waiting = attended();
+  if (waiting && player && !stillWith(current, player, current.agents[waiting])) actions.closeWheel();
   const previous = useUi.getState().focus;
   if (!focus || !player) {
     if (previous) useUi.setState({ focus: null });
@@ -700,7 +738,7 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
   const follow = new THREE.Vector3(player.body.x, player.body.y, player.body.z);
   const { rig, characters } = live.view;
   rig.update(frameDt, follow, live.input.yaw, live.input.pitch, live.input.distance, current.world.waterLevel);
-  talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.yaw, live.input.pitch, frameDt);
+  talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.yaw, live.input.pitch, frameDt, attended());
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -723,6 +761,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
   game = live;
   cinema = new Cinema(view.rig);
   const overlay = new WorldOverlay();
+  const mark = new TravelMark(view.scene);
   useUi.setState({ graphics: { choice: readChoice(storage), level: view.quality } });
   adoptWorld(live.world.state);
 
@@ -737,6 +776,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     if (target) openWheel(target);
     else actions.closeWheel();
   };
+  input.onDoublePick = travelTo;
   window.addEventListener('keydown', onKey);
   window.addEventListener('resize', () => {
     view.resize();
@@ -767,7 +807,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     }
     if (playing && !runner) {
       noteAnimals(live.world.state, view.fauna.sightings(live.world.state));
-      submitIntent(live.world, intent);
+      submitIntent(live.world, { ...intent, attend: attended() });
     }
     stepSimulation(live, frameDt, carry);
     if (!runner && sceneQueue.length > 0) startNextScene();
@@ -782,6 +822,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
 
     const current = live.world.state;
     placeCamera(live, current, frameDt, now / 1000);
+    mark.update(runner ? null : live.world.travel, current.world.waterLevel, now / 1000);
     view.render(current, frameDt, now / 1000);
     const speaking = (focus?.agent?.speech?.until ?? 0) > current.clock.seconds;
     const ui = useUi.getState();
