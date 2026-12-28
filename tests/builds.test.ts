@@ -72,6 +72,31 @@ describe('feet', () => {
     for (const [anim, speed] of [['walk', 1.65], ['run', 3.7]] as const) expect(follow(anim, speed).slide, anim).toBeLessThan(0.05);
   });
 
+  it('leave the ground with the rest of a runner who jumps', () => {
+    const { state } = newWorld();
+    const { yara } = state.agents;
+    for (const agent of Object.values(state.agents)) Object.assign(agent.body, { x: 400, z: 400 });
+    Object.assign(yara.body, { ...PLACE, y: standingHeight(PLACE.x, PLACE.z), yaw: 0, vx: 0, vz: 3.7, mode: 'foot' });
+    const layer = new CharacterLayer(new THREE.Scene());
+    const camera = new THREE.PerspectiveCamera(50, 1.5, 0.1, 500);
+    const low: number[] = [];
+    for (let i = 0; i < 90; i += 1) {
+      const air = Math.max(0, i - 79) * STEP;
+      yara.anim = air > 0 ? 'jump' : 'run';
+      yara.body.z += 3.7 * STEP;
+      yara.body.y = standingHeight(yara.body.x, yara.body.z) + 4.5 * air - 5 * air * air;
+      camera.position.set(yara.body.x + 4, yara.body.y + 1.5, yara.body.z + 3);
+      camera.lookAt(yara.body.x, yara.body.y + 1, yara.body.z);
+      camera.updateMatrixWorld(true);
+      layer.update(state, camera, STEP);
+      const character = layer.get('yara') as Character;
+      character.root.updateMatrixWorld(true);
+      if (air > 0) low.push(Math.min(where(character, 'ball_l').y, where(character, 'ball_r').y) - yara.body.y);
+    }
+    // Never left behind on the ground. The jump's own clip points the toes about 8 cm down.
+    expect(Math.min(...low)).toBeGreaterThan(-0.1);
+  });
+
   it('come together when someone stands', () => {
     const { slide, apart } = follow('idle', 0);
     expect(slide).toBeLessThan(0.05);

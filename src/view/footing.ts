@@ -102,8 +102,9 @@ export class FootingPose {
   update(agent: AgentState, stride: number, braced: boolean, dt: number, afloat = false): void {
     const { root, poser, feet } = this;
     const { body, anim } = agent;
-    const moving = MOVES.has(anim);
-    const wanted = body.mode === 'foot' && (moving || STANDS.has(anim));
+    const wanted = body.mode === 'foot' && (MOVES.has(anim) || STANDS.has(anim));
+    // Whoever jumps or sits down lets go of the ground at once. What is left of the pose then fades.
+    const moving = MOVES.has(anim) || !wanted;
     this.share = this.fresh ? Number(wanted) : clamp(this.share + (wanted ? dt : -dt) / 0.2, 0, 1);
     this.ease = this.fresh ? Number(!moving && !braced) : clamp(this.ease + (!moving && !braced ? dt / 0.35 : -dt / 0.2), 0, 1);
     this.seconds += dt;
@@ -140,7 +141,7 @@ export class FootingPose {
       if (moving) {
         foot.step = null;
         const off = Math.hypot(foot.x - x, foot.z - z);
-        foot.planted = bearing && (foot.planted ? off < LET_GO * size : off < LET_GO * size * 0.5);
+        foot.planted = wanted && bearing && (foot.planted ? off < LET_GO * size : off < LET_GO * size * 0.5);
         if (!foot.planted) {
           // In the air it makes up what it lost on the ground.
           const left = Math.exp(-14 * dt);
@@ -163,7 +164,8 @@ export class FootingPose {
         if (foot.step >= 1) foot.step = null;
       }
       [foot.offX, foot.offZ] = [foot.x - x, foot.z - z];
-      this.read(foot, body.y, size, afloat);
+      if (wanted) this.read(foot, body.y, size, afloat);
+      else Object.assign(foot, { ground: base, slope: 0, readX: Infinity });
 
       const facing = foot.yaw + way * EASE.toesOut * this.habit.toes;
       const flat = poser.soleTurn(side, new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing)));

@@ -189,10 +189,10 @@ describe('climbing onto a lily pad, as it is seen', () => {
       root.updateMatrixWorld(true);
       const inside = (point: THREE.Vector3): boolean => Math.hypot(point.x - pad.x, point.z - pad.z) < pad.r;
       const t = body.haul?.t ?? 1;
-      if (t > 0.18 && t < 0.68) for (const side of ['l', 'r']) {
+      if (t > 0.18 && t < 0.63) for (const side of ['l', 'r']) {
         const hand = poser.joint(`hand_${side}`);
         expect(inside(hand), `${side} hand at ${t.toFixed(2)}`).toBe(true);
-        expect(Math.abs(hand.y - padTop(level)), `${side} hand at ${t.toFixed(2)}`).toBeLessThan(0.125);
+        expect(Math.abs(hand.y - padTop(level)), `${side} hand at ${t.toFixed(2)}`).toBeLessThan(0.07);
       }
       for (const joint of ['calf_l', 'calf_r', 'foot_l', 'foot_r']) {
         const at = poser.joint(joint);

@@ -6,7 +6,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { lerp, smoothstep } from '../sim/math';
+import { clamp, lerp, smoothstep } from '../sim/math';
 import { haulEnd, padOf, padTop } from '../sim/pads';
 import { groundHeight } from '../sim/terrain';
 import type { Haul } from '../sim/types';
@@ -36,11 +36,11 @@ const MOMENTS: ReadonlyArray<readonly [number, Moment]> = [
   [0, { hips: [-0.4, -0.52], lean: 0.12, hands: [0.2, 0.02], left: { at: [-0.5, -1.24], back: 0.3 }, right: { at: [-0.4, -1.2], back: 0.3 } }],
   [0.16, { hips: [-0.34, -0.46], lean: 0.2, hands: [0.24, 0.02], left: { at: [-0.62, -1.14], back: 0.5 }, right: { at: [-0.36, -1.18], back: 0.3 } }],
   // A kick, and the arms straighten.
-  [0.36, { hips: [-0.16, 0.12], lean: 0.85, hands: [0.3, 0.02], left: { at: [-0.72, -0.5], back: 0.9 }, right: { at: [-0.52, -0.42], back: 0.9 } }],
-  [0.5, { hips: [0.06, 0.4], lean: 1.15, hands: [0.44, 0.02], left: { at: [-0.62, -0.06], back: 1 }, right: { at: [-0.2, 0.17], back: 1 } }],
-  [0.62, { hips: [0.3, 0.43], lean: 1.1, hands: [0.76, 0.02], left: { at: [-0.1, 0.1], back: 1 }, right: { at: [-0.1, 0.1], back: 1 } }],
+  [0.36, { hips: [-0.16, 0.1], lean: 0.95, hands: [0.3, 0.02], left: { at: [-0.72, -0.5], back: 0.9 }, right: { at: [-0.52, -0.42], back: 0.9 } }],
+  [0.5, { hips: [0.06, 0.39], lean: 1.62, hands: [0.5, 0.02], left: { at: [-0.62, -0.06], back: 1 }, right: { at: [-0.2, 0.17], back: 1 } }],
+  [0.62, { hips: [0.3, 0.41], lean: 1.68, hands: [0.76, 0.02], left: { at: [-0.24, 0.1], back: 1 }, right: { at: [-0.2, 0.1], back: 1 } }],
   // One foot under the body, and up.
-  [0.75, { hips: [0.42, 0.5], lean: 0.75, hands: [0.82, 0.04], left: { at: [0.0, 0.1], back: 1 }, right: { at: [0.7, 0.09], back: 0 } }],
+  [0.75, { hips: [0.42, 0.5], lean: 0.95, hands: [0.82, 0.06], left: { at: [0.0, 0.1], back: 1 }, right: { at: [0.7, 0.09], back: 0 } }],
   [0.88, { hips: [0.68, 0.76], lean: 0.45, hands: [0.86, 0.4], left: { at: [0.5, 0.16], back: 0.35 }, right: { at: [0.84, 0.09], back: 0 } }],
   [1, { hips: [END, 0.92], lean: 0, hands: [0.95, 0.8], left: { at: [END, 0.09], back: 0 }, right: { at: [END, 0.09], back: 0 } }],
 ];
@@ -89,7 +89,9 @@ export function poseHaul(root: THREE.Object3D, poser: Holder, haul: Haul, level:
   poser.bend('neck_01', across, -lean * 0.35);
   poser.bend('Head', across, -lean * 0.3);
 
-  const holds = share * (1 - smoothstep(0.7, 0.84, haul.t));
+  // The knees come out to the sides to clear the rim.
+  const splay = 0.2 + 1.1 * Math.sin(clamp((haul.t - 0.34) / 0.3, 0, 1) * Math.PI);
+  const holds = share * (1 - smoothstep(0.64, 0.78, haul.t));
   for (const [side, way] of SIDES) {
     const { at, back } = side === 'l' ? now.left : now.right;
     const foot = spot(at, way, 0.12);
@@ -97,7 +99,7 @@ export function poseHaul(root: THREE.Object3D, poser: Holder, haul: Haul, level:
     foot.y = Math.max(foot.y, groundHeight(foot.x, foot.z) + 0.09 * size);
     const toes = face.clone().multiplyScalar(1 - 1.9 * back).addScaledVector(up, -0.35 * Math.sin(back * Math.PI));
     const sole = up.clone().multiplyScalar(-1 + 1.9 * back).addScaledVector(face, -Math.sin(back * Math.PI));
-    const knee = face.clone().addScaledVector(up, lerp(0.7, -0.9, back)).addScaledVector(left, way * 0.2);
+    const knee = face.clone().addScaledVector(up, lerp(0.7, -0.9, back)).addScaledVector(left, way * splay);
     poser.tread(side, foot, toes, sole, knee, share);
     if (holds > 0) poser.press(side, spot(now.hands, way, 0.24), face.clone().addScaledVector(left, -way * 0.25), up.clone().negate(), 0.12, holds);
   }
