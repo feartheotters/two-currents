@@ -63,6 +63,7 @@ export function travelTo(world: World, player: AgentState, x: number, z: number)
   state.combat.engage = null;
   player.pending = null;
   stopResting(world, player);
+  if (player.body.boat) player.body.boat.ashore = null;
   if (player.task.kind === 'wait') player.task = idleTask(player.body.x, player.body.z);
   const refuse = (proseId: string): boolean => {
     clearPath(player);

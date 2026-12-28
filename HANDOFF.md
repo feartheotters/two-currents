@@ -107,7 +107,7 @@ One plain JSON object, `GameState` (`src/sim/types.ts`). It is the whole save.
 }
 ```
 
-`AgentState` holds `body` (position, velocity, mode foot/swim/canoe), `appearance` (`layers`, `nudity`, skin, hair, scale), `needs` (rest, hunger, social), `relationships` (toward every other agent), `task`, `anim`, `speech`, `sighting`.
+`AgentState` holds `body` (position, velocity, mode foot/swim/canoe, and `boat` while in a canoe: the seat, the stroke, the spin, and `step` while getting in or out), `appearance` (`layers`, `nudity`, skin, hair, scale), `needs` (rest, hunger, social), `relationships` (toward every other agent), `task`, `anim`, `speech`, `sighting`.
 
 Stats
 
@@ -421,7 +421,7 @@ Everything here is built in code at start-up and skinned with photographed or dr
 - `src/view/roofShape.ts`: roof shapes as plain maths. The house builder and the camera both read it.
 - `src/view/houses.ts`: malocas and stilt houses in three levels of detail. Full frame up to 24 m, leaves and walls to 95 m, then a plain shape. Each kind of house is built once and shared.
 - `src/view/decks.ts`: piers, board by board. One plain slab per deck throws the shadow.
-- `src/view/props.ts`: household things. `src/view/canoe.ts`: canoes. `src/view/fires.ts`: hearths, flames and smoke.
+- `src/view/props.ts`: household things. `src/view/canoe.ts`: canoes and their paddles. `src/view/paddling.ts`: the body of whoever is in one. `src/view/fires.ts`: hearths, flames and smoke.
 - `src/sim/decor.ts`: what stands where. It is in the sim because the bigger things have colliders. `src/view/furnish.ts` draws it.
 
 To add a thing: add its name to `DecorKind`, a builder to `BUILD` in `props.ts`, a collider to `SOLID` if people should not walk through it, and a place for it in `decor.ts`. Decor has its own random stream and is placed last, so it never moves a tree.
@@ -522,6 +522,18 @@ What they do
 
 Tests in `tests/fauna.test.ts` hold these: every bone the code names exists, nothing swims aground, the jaguar's paws do not slide or sink and it never walks through a tree.
 
+## Canoes
+
+The numbers are `BOAT` and `MOTOR.canoeCruise`/`canoeSpeed` in `src/data/rules.ts`; the behaviour is `src/sim/boating.ts`. It is all plain sim, so it is the same for a resident, a companion and a guest.
+
+- **The stick is a wish, not a direction.** `stepCanoe` picks a stroke for where the player wants to go. Only a blade in the water (`pushAt`, the first half of a stroke) pushes the boat. Between strokes she glides against drag along the hull, which is small, and across it, which is large. She takes about six seconds to reach cruising speed, and longer to stop.
+- **Sides.** Two strokes on one side, then two on the other, to go straight. To turn, sweep strokes on the outside. To turn right round, back strokes first. `Boating.side` is 1 for left, `phase` runs 0 to 1 through a stroke and is negative while the paddle crosses over.
+- **Getting in and out** is a `BoatStep`, timed by `partsOf`: down to the hull, over the side, along it, and onto the seat. Getting out is the same run backward. `by` is `step` (from the bank), `ladder` (from a deck) or `water`. `boardings` lists the ways in, `makeForShore` brings a canoe in to the nearest bank or ladder first, and moving the stick calls a landing off.
+- **Ladders.** The port deck stands 3.3 m over the river at the start, so `layout.ladders` has four, and the port's canoes lie at the foot of three of them.
+- **The body.** `BoatPose` in `src/view/paddling.ts` moves hips, trunk, feet and hands after the clip has been played. `STROKE` holds seven moments of one stroke on the left; the right is its mirror. The paddle goes where the stroke has it and the hands go to the paddle. Ripples and the paddle sound come from the blade going in.
+- **The camera** follows `watched(body)`, which is where the person is during a step and the boat's middle otherwise.
+- **Two players.** Snapshots carry `boat` in 5 bytes, and 12 more during a step. The guest predicts their own canoe with the same code; the host has the say during a step.
+
 ## Weapons and fighting
 
 Six weapons besides bare hands: club, stone axe, spear, bow, spear-thrower with darts, blowgun with poisoned darts. Racks stand on the bluff plaza and at the landing. The bow is on the bow rack, as before.
@@ -588,7 +600,7 @@ Each of the three endings leads on. The ending card's first button is "Go on wit
 - Rules: `src/sim/story.ts`. `stepStory` runs twice a second. `state.story` (`StoryRecord`: path, chapter, step, since, began) is null until an ending has been gone on from; old saves load with null. Save format is still v2.
 - `stamp(state, name)` marks a deed for a `stamp` goal (drum, cook, weir_catch). `noteGift` records the hour of each gift in `gave.<item>.<resident>` and `gave.fish.<resident>`. A `gave` goal with `fresh` counts only gifts made since its step began, so an old gift cannot finish `share_catch`.
 - Affordance rules added: `story`, `notStory` (the step the story is waiting on), `flagMin`, `flagMax`.
-- The other lover: once `state.story` is set, `followPartner` replaces `updateCompanion`. On foot they keep a few steps behind; in a canoe they sit behind the paddler; left 44 m behind they catch up. On the C path `story.apart` keeps them away until the reunion.
+- The other lover: once `state.story` is set, `followPartner` replaces `updateCompanion`. On foot they keep a few steps behind; in a canoe they climb into the bow seat once the paddler is in, and get out after them; left 44 m behind they catch up. On the C path `story.apart` keeps them away until the reunion.
 - The river: `waterLevelAt` now stands 12 hours at the crest, then falls 0.04 m an hour to 1.2 m (`WATER` in `src/data/rules.ts`). Riderless canoes follow the water down (`floatCanoes`).
 - New places (`src/sim/useObjects.ts`): `island_driftwood`, `island_shelter`, `island_feast`, `shell_pen_island`, `ford_weir`. Drawn in stages by `BUILT` in `src/view/finds.ts`, from `story.roof`, `story.weir`, `story.feast`.
 - On screen: the chapter and step sit under the clock (`hud.objective`); a ring on the map shows where to go (`storyObjective(state).marks`).

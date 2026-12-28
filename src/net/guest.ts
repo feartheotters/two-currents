@@ -58,6 +58,7 @@ interface Trace {
   x: number;
   y: number;
   z: number;
+  yaw: number;
   mode: Body['mode'];
 }
 
@@ -285,7 +286,8 @@ export class GuestSession {
     if (player) this.own(world, player, intent, dt, now);
     for (const canoe of Object.values(state.canoes)) {
       const rider = canoe.riderId ? state.agents[canoe.riderId]?.body : null;
-      if (rider) Object.assign(canoe, { x: rider.x, z: rider.z, yaw: rider.yaw });
+      // Someone just ashore has left her where she was, though the word that she is free may still be on its way.
+      if (rider?.mode === 'canoe') Object.assign(canoe, { x: rider.x, z: rider.z, yaw: rider.yaw });
     }
   }
 
@@ -318,13 +320,14 @@ export class GuestSession {
       const id = this.names.get(pose.n);
       if (!id) continue;
       const was = before.get(pose.n) ?? pose;
-      const leap = Math.hypot(pose.x - was.x, pose.z - was.z) > SMOOTH.jump;
+      // In a canoe, the place of the body is the middle of the hull, so getting in or out moves it all at once.
+      const leap = Math.hypot(pose.x - was.x, pose.z - was.z) > SMOOTH.jump || !pose.boat !== !was.boat;
       const start = leap ? pose : was;
       const place = { x: mix(start.x, pose.x) + pose.vx * late, y: mix(start.y, pose.y), z: mix(start.z, pose.z) + pose.vz * late, yaw: start.yaw + angleDelta(start.yaw, pose.yaw) * share };
       const agent = state.agents[id];
       if (agent) {
         if (id === state.playerChar && this.steering) continue;
-        Object.assign(agent.body, place, { vx: mix(start.vx, pose.vx), vy: mix(start.vy, pose.vy), vz: mix(start.vz, pose.vz), mode: pose.mode, grounded: pose.grounded, climb: climbBetween(start, pose, share) });
+        Object.assign(agent.body, place, { vx: mix(start.vx, pose.vx), vy: mix(start.vy, pose.vy), vz: mix(start.vz, pose.vz), mode: pose.mode, grounded: pose.grounded, climb: climbBetween(start, pose, share), boat: boatBetween(start, pose, share) });
         agent.anim = pose.anim;
       } else if (state.combat.animals[id] && state.combat.animals[id].mode !== 'calm') Object.assign(state.combat.animals[id], place);
     }
@@ -376,10 +379,12 @@ export class GuestSession {
         player.body = body;
         const command = wants || body.mode === 'climb' ? steerCommand(world, player, intent) : NO_MOVE;
         stepMotor(body, hampered(world.state, player, command), world.env, STEP / 1000);
-        this.trace.push({ at: this.time, x: body.x, y: body.y, z: body.z, mode: body.mode });
+        this.trace.push({ at: this.time, x: body.x, y: body.y, z: body.z, yaw: body.yaw, mode: body.mode });
       }
       if (this.trace.length > 180) this.trace.splice(0, this.trace.length - 180);
-      player.body = { ...body };
+      // Which canoe they are in is not foreseen here. The host says.
+      const { canoeId } = player.body;
+      player.body = { ...body, canoeId };
       player.anim = chooseAnim(world.state, player);
     }
     const left = Math.exp((-dt * 1000) / SMOOTH.settle);
@@ -418,6 +423,12 @@ export class GuestSession {
       for (const axis of ['x', 'y', 'z'] as const) this.off[axis] += gap[axis];
       return;
     }
+    // The way a boat points decides where it goes next, so that is put right as well.
+    if (body.mode === 'canoe' && pose.mode === 'canoe') {
+      const turn = angleDelta(a.yaw + angleDelta(a.yaw, b.yaw) * share, pose.yaw) * 0.3;
+      body.yaw += turn;
+      for (const entry of this.trace) entry.yaw += turn;
+    }
     if (size < SMOOTH.ignore) return;
     for (const axis of ['x', 'y', 'z'] as const) {
       // Height settles by itself on the ground. It is only wrong in earnest when it is far out.
@@ -437,7 +448,17 @@ function climbBetween(a: Pose, b: Pose, share: number): Body['climb'] {
   return { ...b.climb, angle: a.climb.angle + angleDelta(a.climb.angle, b.climb.angle) * share, height: a.climb.height + (b.climb.height - a.climb.height) * share };
 }
 
+/** A stroke or a step part of the way from one snapshot to the next. */
+function boatBetween(a: Pose, b: Pose, share: number): Body['boat'] {
+  if (!b.boat) return null;
+  if (!a.boat) return b.boat;
+  const step = b.boat.step && a.boat.step && a.boat.step.way === b.boat.step.way ? { ...b.boat.step, t: a.boat.step.t + (b.boat.step.t - a.boat.step.t) * share } : b.boat.step;
+  const same = a.boat.stroke === b.boat.stroke && a.boat.side === b.boat.side && b.boat.phase >= a.boat.phase;
+  if (same) return { ...b.boat, step, phase: a.boat.phase + (b.boat.phase - a.boat.phase) * share };
+  return { ...(share < 0.5 ? a.boat : b.boat), step };
+}
+
 function bodyFrom(pose: Pose, old: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb } = pose;
-  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, airTime: 0, jumpBuffer: 0 };
+  const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb, boat } = pose;
+  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, airTime: 0, jumpBuffer: 0 };
 }

@@ -5,7 +5,8 @@
 
 import * as THREE from 'three';
 import { PORT } from '../data/places';
-import { getLayout } from '../sim/layout';
+import { LADDER } from '../sim/boating';
+import { getLayout, type LadderDef } from '../sim/layout';
 import { groundHeight, type Deck } from '../sim/terrain';
 import { Batch, Surface3, chance, lashing, log, tube, v3, type Rgb } from './geo';
 import { WOOD } from './houses';
@@ -120,10 +121,22 @@ function ropeRail(into: Batch<Stuff>, top: (z: number) => number): void {
   }
 }
 
+/** Two rails and lashed rungs at the edge of a deck, from the river bed to a hand-hold above the boards. */
+function ladder(into: Batch<Stuff>, { x, z, top, outX, outZ }: LadderDef, seed: number): void {
+  const at = (side: number, y: number, out: number = LADDER.off) => v3(x + outX * out - outZ * side, y, z + outZ * out + outX * side);
+  const foot = groundHeight(x, z) - 0.4;
+  for (const side of [-1, 1]) {
+    into.add('timber', log(at(side * LADDER.half, foot), at(side * LADDER.half, top + 0.95), 0.04, { sides: 7, color: WOOD.weathered, bend: 0.01, taper: 0.9, seed: seed + side, ends: WOOD.cut }));
+    into.add('rope', lashing(at(side * LADDER.half, top - 0.1), v3(0, 1, 0), 0.05, 0.12));
+  }
+  for (let y = top - 0.122 - 0.32; y > foot + 0.5; y -= 0.32) into.add('timber', log(at(-LADDER.half - 0.06, y - 0.025), at(LADDER.half + 0.06, y - 0.025), 0.024, { sides: 5, color: WOOD.weathered, bend: 0.01, seed: seed + y, ends: WOOD.cut }));
+}
+
 export function buildDecks(scene: THREE.Scene, materials: Materials): void {
   const heights = new Map<string, (z: number) => number>();
   // One plain slab per deck throws its shadow. Thousands of boards need not.
   const slab = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const { ladders } = getLayout();
   getLayout().decks.forEach((deck, index) => {
     const top = (z: number) => deck.y0 + ((deck.y1 - deck.y0) * (z - deck.z0)) / (deck.z1 - deck.z0);
     heights.set(deck.id, top);
@@ -132,6 +145,7 @@ export function buildDecks(scene: THREE.Scene, materials: Materials): void {
     const kit = new Batch<Stuff>().add('timber', surface.build());
     underside(kit, deck, top, index);
     if (deck.id === 'deck_pier') ropeRail(kit, (z) => (z < PORT.pierStartZ ? heights.get('deck_ramp')?.(z) ?? top(z) : top(z)));
+    for (const one of ladders) if (one.x >= deck.x0 - 0.01 && one.x <= deck.x1 + 0.01 && one.z >= deck.z0 - 0.01 && one.z <= deck.z1 + 0.01 && one.top === top(one.z)) ladder(kit, one, one.x + one.z);
     scene.add(kit.build(materials, () => false));
     const depth = deck.z1 - deck.z0;
     const shade = new THREE.Mesh(new THREE.BoxGeometry(deck.x1 - deck.x0, 0.05, depth).rotateX(-Math.atan2(deck.y1 - deck.y0, depth)).translate((deck.x0 + deck.x1) / 2, (deck.y0 + deck.y1) / 2 - 0.09, (deck.z0 + deck.z1) / 2), slab);

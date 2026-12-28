@@ -42,6 +42,18 @@ export interface TreeDef {
   yaw: number;
 }
 
+/** A ladder down the edge of a high deck, to a canoe moored below. */
+export interface LadderDef {
+  /** On the edge of the deck. */
+  x: number;
+  z: number;
+  /** Height of the deck. */
+  top: number;
+  /** The way out over the water. */
+  outX: number;
+  outZ: number;
+}
+
 export interface CanoeDef {
   id: string;
   x: number;
@@ -60,6 +72,7 @@ export interface Layout {
   /** Doorway centre lines, outside to inside. Nav keeps these open. */
   doors: Array<{ ax: number; az: number; bx: number; bz: number }>;
   canoes: CanoeDef[];
+  ladders: LadderDef[];
   objects: WorldObject[];
   /** Pots, baskets, firewood, looms. Scenery with colliders, not targets. */
   decor: DecorDef[];
@@ -237,6 +250,16 @@ function addStiltHouse(layout: Layout, index: number, side: -1 | 1, z: number): 
   );
 }
 
+/** From the edge of a deck to the middle of a canoe alongside it, and from the ladder to the middle of the hull, toward the bow. */
+const MOORED = { off: 0.86, ahead: 0.6 };
+
+/** Where a canoe lies at the foot of a ladder: along the deck, pointing whichever of the two ways is nearer `yaw`. */
+export function mooringAt(ladder: LadderDef, yaw: number): { x: number; z: number; yaw: number } {
+  const along = Math.atan2(-ladder.outZ, ladder.outX);
+  const heading = Math.cos(yaw - along) >= 0 ? along : along + Math.PI;
+  return { x: ladder.x + ladder.outX * MOORED.off + Math.sin(heading) * MOORED.ahead, z: ladder.z + ladder.outZ * MOORED.off + Math.cos(heading) * MOORED.ahead, yaw: Math.atan2(Math.sin(heading), Math.cos(heading)) };
+}
+
 function addPort(layout: Layout): void {
   const top = PORT.deckHeight;
   const x0 = PORT.pierX - PIER_HALF;
@@ -268,10 +291,15 @@ function addPort(layout: Layout): void {
     makeObject({ ...port, id: 'work_fish', type: 'workspot', label: 'Fishing spot', at: { x: PORT.pierX + 9, z: PORT.pierEndZ + 11 }, stand: { x: PORT.pierX + 9, z: PORT.pierEndZ + 11 }, tag: 'foldArms' }),
     makeObject({ ...port, id: 'work_trade', type: 'workspot', label: 'Trade mats', at: { x: PORT.x - 3, z: PORT.z + 2 }, stand: { x: PORT.x - 3, z: PORT.z + 2 }, tag: 'sit' }),
   );
+  // The deck stands over three metres above the dawn river, so each mooring has its ladder. The last is for visitors.
+  layout.ladders.push(
+    { x: PORT.pierX + PIER_HALF + 12.6, z: 193.6, top, outX: 1, outZ: 0 },
+    { x: PORT.pierX + 12, z: PORT.pierEndZ + 4, top, outX: 1, outZ: 0 },
+    { x: PORT.pierX - 12, z: PORT.pierEndZ + 4, top, outX: -1, outZ: 0 },
+    { x: PORT.pierX - 4, z: PORT.pierEndZ + 12, top, outX: 0, outZ: 1 },
+  );
   layout.canoes.push(
-    { id: 'canoe_port_a', x: PORT.pierX + 16.2, z: 190, yaw: 0 },
-    { id: 'canoe_port_b', x: PORT.pierX + 14, z: PORT.pierEndZ + 6, yaw: 1.2 },
-    { id: 'canoe_port_c', x: PORT.pierX - 14, z: PORT.pierEndZ + 5, yaw: -1.2 },
+    ...['canoe_port_a', 'canoe_port_b', 'canoe_port_c'].map((id, i): CanoeDef => ({ id, ...mooringAt(layout.ladders[i], 0) })),
     { id: 'canoe_bluff', x: -137, z: -22, yaw: 0.2 },
   );
 }
@@ -433,7 +461,7 @@ function addFinds(layout: Layout): void {
 
 function buildLayout(): Layout {
   const random = createRng(WORLD_SEED);
-  const layout: Layout = { buildings: [], decks: [], trees: [], lilies: [], palisade: [], racks: [], doors: [], canoes: [], objects: [], decor: [], colliders: new ColliderField() };
+  const layout: Layout = { buildings: [], decks: [], trees: [], lilies: [], palisade: [], racks: [], doors: [], canoes: [], ladders: [], objects: [], decor: [], colliders: new ColliderField() };
   addBluffTown(layout);
   addPort(layout);
   addIsland(layout);

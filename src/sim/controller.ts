@@ -1,12 +1,14 @@
 /* ================================================================== */
 /*  Character motor. One function moves any body, player or NPC:       */
 /*  acceleration and braking, turning, jump with coyote time and       */
-/*  buffering, slopes and steps, wading, swimming, and paddling.       */
+/*  buffering, slopes and steps, wading and swimming. Canoes are in    */
+/*  boating.ts, and trunks in climb.ts.                                */
 /*  It reads a MoveCommand, never raw input.                           */
 /* ================================================================== */
 
 import { WORLD_HALF } from '../data/places';
 import { MOTOR } from '../data/rules';
+import { stepCanoe } from './boating';
 import { stepClimb } from './climb';
 import { approach, approachAngle, clamp, yawOf } from './math';
 import type { Body, Landing, MoveCommand } from './types';
@@ -78,25 +80,6 @@ function slide(body: Body, env: MotorEnv, dx: number, dz: number): { x: number; 
 }
 
 /* ------------------------------ Modes ------------------------------ */
-
-function stepCanoe(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void {
-  steer(body, cmd, MOTOR.canoeSpeed * (cmd.boost ?? 1), MOTOR.canoeAccel, MOTOR.canoeAccel * 0.6, dt);
-  face(body, cmd, MOTOR.canoeTurnRate, dt);
-  const nx = clamp(body.x + body.vx * dt, -WORLD_HALF + 3, WORLD_HALF - 3);
-  const nz = clamp(body.z + body.vz * dt, -WORLD_HALF + 3, WORLD_HALF - 3);
-  const afloat = env.waterLevel - env.ground(nx, nz) >= MOTOR.canoeDraft;
-  const pushed = env.resolve(nx, nz, 0.9);
-  if (afloat && !pushed.hit) {
-    body.x = nx;
-    body.z = nz;
-  } else {
-    body.vx = 0;
-    body.vz = 0;
-  }
-  body.y = env.waterLevel + 0.08;
-  body.vy = 0;
-  body.grounded = true;
-}
 
 function stepSwim(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void {
   steer(body, cmd, MOTOR.swimSpeed, 6, 4, dt);
@@ -174,6 +157,8 @@ export function stepMotor(body: Body, cmd: MoveCommand, env: MotorEnv, dt: numbe
     stepCanoe(body, cmd, env, dt);
     return null;
   }
+  // However someone left their canoe, they no longer sit in it.
+  if (body.boat) body.boat = null;
   if (body.mode === 'climb') {
     stepClimb(body, cmd.climb, env.waterLevel, dt);
     return null;

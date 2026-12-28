@@ -57,7 +57,7 @@ describe('AI companion movement', () => {
     const world = newWorld('kaue');
     const yara = companionAgent(world.state);
     if (!yara) throw new Error('no companion');
-    run(world, HOUR * 9);
+    run(world, HOUR * 9.5);
     expect(Math.hypot(yara.body.x - ISLAND.x, yara.body.z - ISLAND.z)).toBeLessThan(ISLAND.arriveRadius);
     expect(yara.body.mode).toBe('foot');
   });

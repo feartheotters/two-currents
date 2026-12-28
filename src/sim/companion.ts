@@ -7,9 +7,9 @@
 
 import { ISLAND, ROUTES } from '../data/places';
 import { LOVERS } from '../data/residents';
-import { MOTOR } from '../data/rules';
+import { boardings, getIn, makeForShore } from './boating';
 import { canPlaceClue, discoverCluesNear, isAnchor, placeClue } from './clues';
-import { NO_MOVE, horizontalSpeed } from './controller';
+import { NO_MOVE } from './controller';
 import { findObject, getLayout } from './layout';
 import { clearPath, distanceTo, followPoints, hasPath, steerAlongPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
@@ -89,30 +89,27 @@ function noticeSigns(world: World, agent: AgentState, charId: CharId): void {
 
 function board(world: World, agent: AgentState, canoeId: string, routeId: string): void {
   const canoe = world.state.canoes[canoeId];
-  if (!canoe) return;
+  if (!canoe || canoe.riderId) return;
   canoe.riderId = agent.id;
-  agent.body.mode = 'canoe';
-  agent.body.canoeId = canoeId;
-  agent.body.x = canoe.x;
-  agent.body.z = canoe.z;
-  agent.body.vx = 0;
-  agent.body.vz = 0;
+  getIn(world.state, agent.body, canoeId);
   followPoints(agent, ROUTES[routeId]);
 }
 
-/** Steps out of a canoe onto the nearest ground that can be stood on. */
+/** Seconds a paddler looks for a proper landing before stepping out onto the nearest ground there is. */
+const PATIENCE = 24;
+
+/** Brings a canoe in and steps out of it. Call every tick until it returns true: they are ashore. */
 export function disembark(world: World, agent: AgentState): boolean {
-  const shore = nearestPassable(agent.body.x, agent.body.z, world.state.world.waterLevel, 'foot', 14);
+  const { state } = world;
+  const { body } = agent;
+  if (body.mode !== 'canoe') return true;
+  if (hasPath(agent)) clearPath(agent);
+  if (body.boat?.step || makeForShore(state, body, 22)) return false;
+  agent.stuckFor += 1 / 60;
+  if (agent.stuckFor < PATIENCE) return false;
+  const shore = nearestPassable(body.x, body.z, state.world.waterLevel, 'foot', 24);
   if (!shore) return false;
-  const canoeId = agent.body.canoeId;
-  if (canoeId && world.state.canoes[canoeId]) world.state.canoes[canoeId].riderId = null;
-  agent.body.mode = 'foot';
-  agent.body.canoeId = null;
-  agent.body.x = shore.x;
-  agent.body.z = shore.z;
-  agent.body.y = standingHeight(shore.x, shore.z);
-  agent.body.vx = 0;
-  agent.body.vz = 0;
+  Object.assign(body, { mode: 'foot', canoeId: null, boat: null, x: shore.x, z: shore.z, y: standingHeight(shore.x, shore.z), vx: 0, vz: 0 });
   clearPath(agent);
   return true;
 }
@@ -151,13 +148,15 @@ function stepPaddle(world: World, agent: AgentState, charId: CharId, leg: Extrac
   const canoe = world.state.canoes[leg.canoeId];
   if (!canoe) return advance(world, charId);
   if (agent.body.mode !== 'canoe') {
-    if (Math.hypot(canoe.x - agent.body.x, canoe.z - agent.body.z) < 4.5) return board(world, agent, leg.canoeId, leg.routeId);
-    if (!hasPath(agent) && !walkTo(agent, canoe.x, canoe.z, world.state.world.waterLevel)) wait(world, agent, 6, 'foldArms');
+    // To the head of its ladder, or to the bank beside it.
+    const [way] = boardings(world.state, canoe, agent.body);
+    if (distanceTo(agent, way.x, way.z) < 0.9) return board(world, agent, leg.canoeId, leg.routeId);
+    if (!hasPath(agent) && !walkTo(agent, way.x, way.z, world.state.world.waterLevel)) wait(world, agent, 6, 'foldArms');
     return;
   }
-  const stalled = horizontalSpeed(agent.body) < 0.2;
-  agent.stuckFor = stalled ? agent.stuckFor + 1 / 60 : 0;
-  if ((!hasPath(agent) || agent.stuckFor > 1.5) && disembark(world, agent)) advance(world, charId);
+  if (agent.body.boat?.step?.way === 'in') return;
+  // From here on `updateCompanion` brings the canoe in.
+  if (!hasPath(agent)) advance(world, charId);
 }
 
 /* ------------------------------ Entry ------------------------------ */
@@ -172,6 +171,10 @@ export function updateCompanion(world: World, agent: AgentState, dt: number): Mo
 
   const waiting = agent.task.kind === 'wait' && state.clock.seconds < agent.task.until;
   const done = index >= plan.length;
+  if (agent.body.mode === 'canoe' && plan[index]?.kind !== 'paddle') {
+    disembark(world, agent);
+    return NO_MOVE;
+  }
   if (done) {
     if (!waiting) agent.task = { ...idleTask(agent.body.x, agent.body.z), kind: 'rest', anim: 'sit', until: 1e12 };
     return NO_MOVE;
@@ -191,5 +194,6 @@ export function updateCompanion(world: World, agent: AgentState, dt: number): Mo
   const leg = plan[index];
   if (leg.kind === 'visit') stepVisit(world, agent, charId, leg.objectId, index);
   else stepPaddle(world, agent, charId, leg);
-  return hasPath(agent) ? steerAlongPath(agent, agent.body.mode === 'canoe' ? MOTOR.canoeSpeed : TRAVEL_SPEED, dt) : NO_MOVE;
+  // On the river they paddle hard: it is a long way, and the light goes early.
+  return hasPath(agent) ? { ...steerAlongPath(agent, TRAVEL_SPEED, dt), sprint: agent.body.mode === 'canoe' } : NO_MOVE;
 }

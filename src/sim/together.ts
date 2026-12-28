@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import { ISLAND } from '../data/places';
+import { makeForShore } from './boating';
 import { letGo } from './climb';
 import { companionPlan, disembark, updateCompanion } from './companion';
 import { NO_MOVE } from './controller';
@@ -79,11 +80,12 @@ export function goAlone(world: World, agent: AgentState, dt: number): MoveComman
   const level = state.world.waterLevel;
   const { body } = agent;
   if (body.mode === 'canoe') {
-    if (hasPath(agent) && agent.stuckFor < 1.5) return steerAlongPath(agent, MOTOR.canoeSpeed, dt);
-    if (disembark(world, agent)) state.flags[key] = 0;
-    else if (state.meta.tick % 60 === 0) {
+    if (hasPath(agent)) return steerAlongPath(agent, MOTOR.canoeCruise, dt);
+    if (body.boat?.step || body.boat?.ashore || makeForShore(state, body)) return NO_MOVE;
+    if (state.meta.tick % 60 === 0) {
       const shore = nearestPassable(ISLAND.x, ISLAND.z, level, 'canoe', 48);
-      if (shore) walkTo(agent, shore.x, shore.z, level, 'canoe');
+      // Nowhere to go but the nearest bank, however far.
+      if (!shore || Math.hypot(shore.x - body.x, shore.z - body.z) < 4 || !walkTo(agent, shore.x, shore.z, level, 'canoe')) disembark(world, agent);
     }
     return NO_MOVE;
   }
