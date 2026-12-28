@@ -6,6 +6,9 @@
 
 import { create } from 'zustand';
 import type { ProseMood } from '../data/prose';
+import type { GuestStatus } from '../net/host';
+import type { Refusal } from '../net/messages';
+import type { Trouble } from '../net/peer';
 import { DEFAULT_HEAT } from '../sim/config';
 import type { MoveMode, CharId, EndingId, Heat, Phase } from '../sim/types';
 import type { GraphicsChoice, QualityLevel } from '../view/quality';
@@ -77,6 +80,28 @@ export interface SceneView {
   step: number;
 }
 
+/** What is wrong with a room. `code`: that is not a code. */
+export type CoopTrouble = Trouble | Refusal | 'code';
+
+export interface CoopView {
+  /** `lost`: in a world whose other half cannot be reached. */
+  stage: 'off' | 'opening' | 'waiting' | 'joining' | 'playing' | 'lost';
+  role: 'host' | 'guest' | null;
+  code: string | null;
+  /** The code of the room last played in. */
+  last: string | null;
+  me: CharId | null;
+  partner: GuestStatus;
+  trouble: CoopTrouble | null;
+  searching: boolean;
+  /** The host is in a scene that the world stands still for. */
+  held: boolean;
+  /** Nothing has come over the line for a while. */
+  slow: boolean;
+  theyRest: boolean;
+  iWait: boolean;
+}
+
 export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | 'map' | null;
 
 export interface UiState {
@@ -88,6 +113,8 @@ export interface UiState {
   phase: Phase;
   playerChar: CharId | null;
   hasSave: boolean;
+  /** Playing together: the room, and how the other player is doing. */
+  coop: CoopView;
   heat: Heat;
   /** The graphics setting picked, and the level it comes to on this device. */
   graphics: { choice: GraphicsChoice; level: QualityLevel };
@@ -121,6 +148,7 @@ export const useUi = create<UiState>(() => ({
   phase: 'menu',
   playerChar: null,
   hasSave: false,
+  coop: { stage: 'off', role: null, code: null, last: null, me: null, partner: 'never', trouble: null, searching: false, held: false, slow: false, theyRest: false, iWait: false },
   heat: DEFAULT_HEAT,
   graphics: { choice: 'auto', level: 'low' },
   muted: false,

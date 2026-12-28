@@ -28,7 +28,7 @@ function canTalk(state: GameState, player: AgentState): boolean {
 
 /** Whether a tap on this person greets them, rather than only showing what could be done. */
 export function canHail(state: GameState, player: AgentState, npc: AgentState): boolean {
-  return npc !== player && !isAsleep(npc) && canTalk(state, player) && !inFight(state, npc.id) && within(player, npc, RULES.hailRange);
+  return npc.kind !== 'player' && !isAsleep(npc) && canTalk(state, player) && !inFight(state, npc.id) && within(player, npc, RULES.hailRange);
 }
 
 /** Whether someone already greeted is still near enough to be spoken to, and no blow has come between them. */

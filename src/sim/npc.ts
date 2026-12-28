@@ -14,10 +14,11 @@ import { clamp } from './math';
 import { shuns } from './reactions';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkSpeedFor, walkTo } from './mover';
 import { chance, draw, drawRange, pick } from './rng';
-import { idleTask, playerAgent, standingHeight } from './state';
+import { nearestPlayer } from './players';
+import { idleTask, standingHeight } from './state';
 import { greetingOf, temperamentOf, voiceOf } from './temperament';
 import { hourOfDay, say, type World } from './world';
-import type { AgentState, AnimKey, MoveCommand, Task, WorldObject } from './types';
+import { CHAR_IDS, type AgentState, type AnimKey, type MoveCommand, type Task, type WorldObject } from './types';
 
 const WORK_ANIM: Record<string, AnimKey> = { work: 'work', harvest: 'harvest', sit: 'sit', foldArms: 'foldArms' };
 const AMBIENT_LINES = ['ambient_1', 'ambient_2', 'ambient_3', 'ambient_4', 'ambient_5', 'ambient_6'];
@@ -206,7 +207,7 @@ function stepChat(world: World, agent: AgentState): void {
  * Outgoing people call out from further off and more often. Reserved ones say nothing to someone they hardly know.
  */
 function maybeGreet(world: World, agent: AgentState): void {
-  const player = playerAgent(world.state);
+  const player = nearestPlayer(world.state, agent.body);
   const now = world.state.clock.seconds;
   if (!player || now < agent.greetReadyAt || agent.task.kind === 'sleep' || agent.task.kind === 'chat' || agent.task.kind === 'wait') return;
   const { outgoing } = temperamentOf(agent.id);
@@ -222,6 +223,14 @@ function maybeGreet(world: World, agent: AgentState): void {
 
 /** Remembers where the travelling lover was last seen, for rumours. */
 function noteSighting(world: World, agent: AgentState): void {
+  // Two players: either may come and ask after the other.
+  if (world.state.other) {
+    for (const id of CHAR_IDS) {
+      const { x, z } = world.state.agents[id].body;
+      if (distanceTo(agent, x, z) <= 24) agent.sightings = { ...agent.sightings, [id]: { hours: world.state.clock.hours, x, z } };
+    }
+    return;
+  }
   for (const other of Object.values(world.state.agents)) {
     if (other.kind !== 'companion' || distanceTo(agent, other.body.x, other.body.z) > 24) continue;
     agent.sighting = { hours: world.state.clock.hours, x: other.body.x, z: other.body.z };

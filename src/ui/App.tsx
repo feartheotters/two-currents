@@ -3,6 +3,7 @@
 import { actions } from '../app/game';
 import { useUi } from '../app/store';
 import { UI } from '../data/ui';
+import { LostCard } from './Coop';
 import { Hud } from './Hud';
 import { ImageSlot } from './ImageSlot';
 import { Menu } from './Menu';
@@ -66,6 +67,7 @@ export function App() {
       <Hurt />
       <SceneOverlay />
       {!inScene && <EndCard />}
+      <LostCard />
     </>
   );
 }

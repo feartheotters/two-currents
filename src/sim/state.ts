@@ -130,6 +130,7 @@ export function createInitialState(seed: number): GameState {
     fishing: null,
     story: null,
     combat: emptyCombat(),
+    other: null,
     reactions: {},
   };
 }

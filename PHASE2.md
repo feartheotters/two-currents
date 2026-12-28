@@ -1,6 +1,12 @@
 # Phase Two: Two-Player Co-op — Design
 
-Design only. No code in this phase. It builds on the seam in `src/sim/transport.ts`.
+Built. HANDOFF.md, "Playing together", says how it works now. This is the design it was built from. What came out differently:
+
+- Room codes have six letters and digits, not four, so that nobody guesses one.
+- Snapshots go twenty times a second, not ten. The rest of the state goes as differences ten times a second, not as a digest in each snapshot.
+- The guest does not replay its intents. It compares where it was after an intent with where the host says it was, and moves by the difference.
+- There is no `NetTransport`. The host's session listens to the same `LocalTransport`.
+- The two players' saves are under the room, not the `sessionId`.
 
 ## Goal
 

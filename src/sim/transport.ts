@@ -1,9 +1,8 @@
 /* ================================================================== */
-/*  Transport seam for co-op. Phase one ships only LocalTransport, a   */
-/*  loopback: player intents and world events already travel through   */
-/*  it every tick, so a network transport can replace it later with    */
-/*  no second code path. No signalling, serialisation or               */
-/*  interpolation lives here yet. See PHASE2.md.                       */
+/*  How player intents reach the world and events leave it. It is a    */
+/*  loopback: in a game for one everything stays here, and in a game   */
+/*  for two the host's session listens in and passes things on. See    */
+/*  src/net.                                                           */
 /* ================================================================== */
 
 import type { InputIntent, WorldEvent } from './types';

@@ -30,7 +30,8 @@ import type { AgentState, AnimKey, ClueMeaning, GameState, Settlement } from './
 /* ----------------------------- Helpers ----------------------------- */
 
 export function addJournal(state: GameState, kind: 'note' | 'sign' | 'rumor' | 'event', proseId: string, vars: Record<string, string> = {}): void {
-  state.journal.push({ id: state.meta.journalSeq, hours: state.clock.hours, kind, proseId, vars });
+  const own = state.other?.acting && state.playerChar ? { for: state.playerChar } : {};
+  state.journal.push({ id: state.meta.journalSeq, hours: state.clock.hours, kind, proseId, vars, ...own });
   state.meta.journalSeq += 1;
 }
 
@@ -72,9 +73,32 @@ export function welcomeIn(context: Pick<InteractionContext, 'state' | 'actor'>, 
 
 /* ------------------------------ Social ----------------------------- */
 
+/** The other lover, when someone is playing them: a wave they are told of, and that is all. What they say to each other they leave in signs. */
+function wave(context: InteractionContext, partner: AgentState): void {
+  bumpStat(context.state, context.charId, 'personal.warmth', once(context.state, flagKey(context.charId, 'met_on_trail')) ? 1 : 0);
+  pose(context.state, context.actor, 'gesture', 1.8, partner.id);
+  context.emit({ type: 'social', agentId: partner.id, for: partner.charId ?? undefined, proseId: 'toast_partner_waves', vars: { who: context.actor.name } });
+}
+
+/** What one player gives the other goes from pack to pack. */
+function handOver(context: InteractionContext, partner: AgentState): void {
+  const { state, actor, charId } = context;
+  const pack = state.characters[charId].inventory;
+  const item = findItem(context.arg ?? pack[0] ?? '');
+  if (!item || !partner.charId || !pack.includes(item.id)) return;
+  const vars = { who: actor.name, partner: partner.name, item: item.name };
+  if (packRoom(state, partner.charId) <= 0) return context.emit({ type: 'toast', proseId: 'toast_partner_full', vars });
+  pack.splice(pack.indexOf(item.id), 1);
+  state.characters[partner.charId].inventory.push(item.id);
+  pose(state, actor, 'interact', 1.6, partner.id);
+  context.emit({ type: 'forage', proseId: 'toast_partner_given', vars });
+  context.emit({ type: 'forage', for: partner.charId, proseId: 'toast_partner_gave', vars });
+}
+
 function greet(context: InteractionContext): void {
   const npc = context.target.agent;
   if (!npc) return;
+  if (npc.kind === 'player') return wave(context, npc);
   if (npc.kind === 'companion') return meetCompanion(context, npc);
   if (ownUp(context, npc)) return;
   const lineId = greetingOf(npc, context.charId);
@@ -122,6 +146,7 @@ function ask(context: InteractionContext): void {
 /** A gift. The first gift to each person in the other town raises communityTrust. */
 function give(context: InteractionContext): void {
   const npc = context.target.agent;
+  if (npc?.kind === 'player') return handOver(context, npc);
   const record = context.state.characters[context.charId];
   const item = findItem(context.arg ?? record.inventory[0] ?? '');
   if (!npc || !item || !record.inventory.includes(item.id)) return;

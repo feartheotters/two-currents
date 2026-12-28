@@ -37,6 +37,6 @@ export function healthShare(state: GameState, id: string): number {
 }
 
 export function isPoisoned(state: GameState, id: string): boolean {
-  const poison = id === state.playerChar ? state.combat.playerPoison : state.combat.people[id]?.poison;
+  const poison = id === state.other?.charId ? state.other.poison : id === state.playerChar ? state.combat.playerPoison : state.combat.people[id]?.poison;
   return Boolean(poison && poison.until > state.clock.seconds);
 }

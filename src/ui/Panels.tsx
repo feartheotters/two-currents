@@ -20,7 +20,8 @@ import { flagKey, readStat } from '../sim/stats';
 import { packLimit } from '../sim/pack';
 import { LAYER_IDS, type GameState, Variant } from '../sim/types';
 import { MapPanel } from './MapView';
-import { CoopStub, Settings } from './Menu';
+import { RoomCard } from './Coop';
+import { Settings } from './Menu';
 import { BUTTON, GHOST, HEADING, LABEL, PANEL } from './styles';
 
 function Sheet({ title, children }: { title: string; children: ReactNode }) {
@@ -48,7 +49,7 @@ function Journal({ state }: { state: GameState }) {
     <Sheet title={UI.journal}>
       <p className={LABEL}>{UI.signs}</p>
       <ul className="mt-1 space-y-2">
-        {[...state.journal].reverse().map((entry) => (
+        {state.journal.filter((entry) => !entry.for || entry.for === state.playerChar).reverse().map((entry) => (
           <li key={entry.id} className="rounded-lg bg-earth-soft/70 p-2">
             <div className="font-ui text-[10px] uppercase tracking-widest text-parchment-dark/60">{stamp(entry.hours)} · {entry.kind}</div>
             <div className="font-display text-sm leading-snug">{narrate(entry.proseId, entry.vars)}</div>
@@ -136,6 +137,15 @@ function Pack({ state }: { state: GameState }) {
 }
 
 function Pause() {
+  const together = useUi((ui) => ui.coop.stage === 'playing' || ui.coop.stage === 'lost');
+  if (together) {
+    return (
+      <Sheet title={UI.menu}>
+        <RoomCard />
+        <div className="mt-3"><Settings /></div>
+      </Sheet>
+    );
+  }
   return (
     <Sheet title={UI.menu}>
       <div className="flex flex-wrap gap-2">
@@ -145,7 +155,6 @@ function Pause() {
         <button onClick={() => actions.openPanel('dev')} className={GHOST}>{UI.dev}</button>
       </div>
       <div className="mt-3"><Settings /></div>
-      <div className="mt-3"><CoopStub /></div>
     </Sheet>
   );
 }

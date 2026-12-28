@@ -169,6 +169,8 @@ export interface AgentState {
   stuckFor: number;
   /** Last place and time this agent noticed the companion, for rumours. */
   sighting: { hours: number; x: number; z: number } | null;
+  /** The same for each lover, when both are being played and either may ask after the other. */
+  sightings?: Partial<Record<CharId, { hours: number; x: number; z: number }>>;
 }
 
 /* ------------------------------ World ------------------------------ */
@@ -190,6 +192,8 @@ export interface JournalEntry {
   kind: JournalKind;
   proseId: string;
   vars: Record<string, string>;
+  /** In co-op, the one player whose entry this is. Nobody named: it is for both. */
+  for?: CharId;
 }
 
 export interface CharacterRecord {
@@ -309,6 +313,19 @@ export interface CombatRecord {
   safeUntil: number;
 }
 
+/** The second player's share of what the state otherwise keeps once, for "the player". See sim/players.ts. */
+export interface OtherPlayer {
+  charId: CharId;
+  map: MapRecord;
+  fishing: Fishing | null;
+  engage: string | null;
+  hurtAt: number;
+  poison: Poison | null;
+  safeUntil: number;
+  /** Something is being worked out for one player alone. Only ever true inside `asPlayer`. */
+  acting: boolean;
+}
+
 /** What someone is doing about something they have just seen or heard. Times are clock seconds. */
 export interface Reacting {
   deed: string;
@@ -380,6 +397,8 @@ export interface GameState {
   story: StoryRecord | null;
   /** Weapons in hand, blows, wounds and arrows. */
   combat: CombatRecord;
+  /** The second player, in co-op. Null when one person plays. */
+  other: OtherPlayer | null;
   /** Everyone reacting to something a player did, by their own id. */
   reactions: Record<string, Reacting>;
 }
@@ -420,6 +439,8 @@ export interface InputIntent {
   attack?: boolean;
   /** Take this weapon in hand, or put it away with null. */
   wield?: string | null;
+  /** Content to let the hours run while the other player rests. */
+  agree?: boolean;
 }
 
 export interface WorldEvent {
@@ -432,6 +453,8 @@ export interface WorldEvent {
   sceneId?: string;
   vars?: Record<string, string>;
   value?: number;
+  /** In co-op, the one player this is for. Nobody named: it is for both. */
+  for?: CharId;
   /** A sound made at a place, by its name in data/sounds.ts. */
   sound?: { voice: VoiceId; x: number; y: number; z: number };
 }

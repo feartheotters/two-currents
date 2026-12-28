@@ -13,7 +13,7 @@ import { USES } from '../data/uses';
 import { stepAttention } from './attention';
 import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, SELF, selfTarget, type Target } from './affordances';
 import { climbCommand, fallHarm, letGo, takeHold, trunkAhead, trunkAt } from './climb';
-import { fightCommand, hampered, hurtPerson, playerFight, stepCombat } from './combat';
+import { fightCommand, hampered, hurtPerson, leaveAlone, playerFight, stepCombat } from './combat';
 import { updateCompanion } from './companion';
 import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller';
 import { dueEnding } from './endings';
@@ -26,14 +26,17 @@ import { stepHearsay } from './dealings';
 import { reveal, sightFrom } from './mapping';
 import { createNotice, noteAct, reactionCommand, stepReactions, type Notice } from './reactions';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
+import { addJournal } from './interactions';
 import { updateResident } from './npc';
+import { asPlayer, IDLE_INTENT, isPlayer, newControl, players, type Control } from './players';
 import { bumpStat, flagKey } from './stats';
 import { idleTask, playerAgent, standingHeight } from './state';
+import { goAlone } from './together';
 import { surfaceHeight, groundHeight } from './terrain';
 import { travelCommand, travelTo, type Travel } from './travel';
 import { LocalTransport, type Msg, type Transport } from './transport';
 import { waterLevelAt } from './water';
-import type { AgentState, AnimKey, CharId, GameState, InputIntent, JournalKind, Landing, MoveCommand, Task, WorldEvent } from './types';
+import type { AgentState, AnimKey, CharId, GameState, InputIntent, Landing, MoveCommand, Task, WorldEvent } from './types';
 
 /* ------------------------------ World ------------------------------ */
 
@@ -57,11 +60,15 @@ export interface World {
   travel: Travel | null;
   /** Who the player has greeted and is choosing what to do with, and when their greeting ends. Not saved. */
   attending: { id: string; greetedUntil: number } | null;
+  /** The second player's share of the four above and the inbox, in co-op. */
+  second: Control;
+  /** Players who are watching a scene or have lost their connection. They stand still and come to no harm. */
+  absent: Set<string>;
   /** What people have noticed the players doing. Not saved. */
   notice: Notice;
 }
 
-export const IDLE_INTENT: InputIntent = { move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, jump: false, sprint: false, interact: false, focus: null, affordance: null };
+export { IDLE_INTENT };
 
 function createEnv(state: GameState): MotorEnv {
   const colliders = getLayout().colliders;
@@ -77,9 +84,9 @@ function createEnv(state: GameState): MotorEnv {
 
 /** Wraps a state in a runnable world and wires the transport. */
 export function createWorld(state: GameState, transport: Transport = new LocalTransport()): World {
-  const world: World = { state, transport, env: createEnv(state), inbox: [], held: IDLE_INTENT, events: [], interrupted: new Map(), pendingArgs: new Map(), dryGround: new Map(), travel: null, attending: null, notice: createNotice() };
+  const world: World = { state, transport, env: createEnv(state), inbox: [], held: IDLE_INTENT, events: [], interrupted: new Map(), pendingArgs: new Map(), dryGround: new Map(), travel: null, attending: null, second: newControl(), absent: new Set(), notice: createNotice() };
   transport.onMessage((msg: Msg) => {
-    if (msg.kind === 'intent') world.inbox.push(msg.intent);
+    if (msg.kind === 'intent') (state.other && msg.from === state.other.charId ? world.second : world).inbox.push(msg.intent);
   });
   transport.send({ kind: 'hello', sessionId: state.meta.sessionId });
   return world;
@@ -92,13 +99,13 @@ export function submitIntent(world: World, intent: InputIntent, from = 'local'):
 
 /* ----------------------------- Helpers ----------------------------- */
 
-export function emit(world: World, event: WorldEvent): void {
-  world.events.push(event);
-}
+export { addJournal };
 
-export function addJournal(state: GameState, kind: JournalKind, proseId: string, vars: Record<string, string> = {}): void {
-  state.journal.push({ id: state.meta.journalSeq, hours: state.clock.hours, kind, proseId, vars });
-  state.meta.journalSeq += 1;
+export function emit(world: World, event: WorldEvent): void {
+  const { state } = world;
+  // What is worked out for one player is told to that player. Sounds and voices are there for anyone near.
+  if (state.other?.acting && state.playerChar && !event.sound && event.type !== 'speech') event.for ??= state.playerChar;
+  world.events.push(event);
 }
 
 export function say(world: World, agent: AgentState, proseId: string, vars: Record<string, string> = {}, seconds = 4.5): void {
@@ -249,9 +256,9 @@ function drainInbox(world: World): InputIntent {
   if (world.inbox.length === 0) return world.held;
   const latest = world.inbox[world.inbox.length - 1];
   const acting = world.inbox.find((entry) => entry.affordance !== null || entry.interact);
-  const merged: InputIntent = { ...latest, jump: world.inbox.some((entry) => entry.jump), interact: acting?.interact ?? false, focus: acting?.focus ?? latest.focus, affordance: acting?.affordance ?? null, travel: world.inbox.reduce<InputIntent['travel']>((found, entry) => entry.travel ?? found, null), attack: world.inbox.some((entry) => entry.attack), wield: world.inbox.filter((entry) => entry.wield !== undefined).pop()?.wield };
+  const merged: InputIntent = { ...latest, jump: world.inbox.some((entry) => entry.jump), interact: acting?.interact ?? false, focus: acting?.focus ?? latest.focus, affordance: acting?.affordance ?? null, travel: world.inbox.reduce<InputIntent['travel']>((found, entry) => entry.travel ?? found, null), attack: world.inbox.some((entry) => entry.attack), agree: world.inbox.some((entry) => entry.agree), wield: world.inbox.filter((entry) => entry.wield !== undefined).pop()?.wield };
   world.inbox.length = 0;
-  world.held = { ...merged, interact: false, affordance: null, travel: null, attack: false, wield: undefined };
+  world.held = { ...merged, interact: false, affordance: null, travel: null, attack: false, wield: undefined, agree: false };
   return merged;
 }
 
@@ -260,7 +267,35 @@ function paddled(world: World, player: AgentState, command: MoveCommand): MoveCo
   return world.state.characters[player.charId as CharId].tools.includes('paddle') ? { ...command, boost: USES.paddleBoost } : command;
 }
 
+/** How the player's own steering moves them, on foot, in the water, in a canoe or on a trunk. A guest foresees its own steps with this. */
+export function steerCommand(world: World, player: AgentState, intent: InputIntent): MoveCommand {
+  if (player.body.mode === 'climb') return { ...NO_MOVE, climb: climbCommand(player.body, intent) };
+  const command = intentToCommand(intent);
+  // A jump against a trunk takes hold of it.
+  const trunk = intent.jump && player.body.grounded && player.body.mode === 'foot' ? trunkAhead(player.body, command.dirX, command.dirZ) : null;
+  if (!trunk) return paddled(world, player, command);
+  takeHold(player.body, trunk);
+  // The key is still down, and this press is spent.
+  return { ...NO_MOVE, climb: { up: 0, around: 0, leap: true, yaw: 0 } };
+}
+
+export function isSteering(intent: InputIntent): boolean {
+  return Math.hypot(intent.move.x, intent.move.y) > 0.15 || intent.jump;
+}
+
+/** A player who is watching a scene, or whose connection has gone, stands where they are and nothing touches them. */
+function standAside(world: World, player: AgentState): MoveCommand {
+  world.inbox.length = 0;
+  world.held = IDLE_INTENT;
+  world.travel = null;
+  clearPath(player);
+  player.pending = null;
+  leaveAlone(world);
+  return NO_MOVE;
+}
+
 function playerCommand(world: World, player: AgentState, dt: number): MoveCommand {
+  if (world.absent.has(player.id)) return standAside(world, player);
   const intent = drainInbox(world);
   if (intent.affordance) {
     const { targetId, affordanceId, arg } = intent.affordance;
@@ -270,27 +305,22 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
   }
   stepAttention(world, player, intent.attend ?? null);
   if (intent.travel) travelTo(world, player, intent.travel.x, intent.travel.z);
-  const steering = Math.hypot(intent.move.x, intent.move.y) > 0.15 || intent.jump;
+  if (intent.agree && player.charId) world.state.flags[flagKey(player.charId, 'agrees')] = 1;
+  const steering = isSteering(intent);
   const fighting = playerFight(world, player, intent, steering, dt);
   if (fighting || intent.attack) world.travel = null;
   if (fighting) return fighting;
-  if (player.body.mode === 'climb') return { ...NO_MOVE, climb: climbCommand(player.body, intent) };
+  if (player.body.mode === 'climb') return steerCommand(world, player, intent);
   if (steering) {
     world.travel = null;
     clearPath(player);
     player.pending = null;
     stopResting(world, player);
     if (player.task.kind === 'wait') player.task = idleTask(player.body.x, player.body.z);
-    const command = intentToCommand(intent);
-    // A jump against a trunk takes hold of it.
-    const trunk = intent.jump && player.body.grounded && player.body.mode === 'foot' ? trunkAhead(player.body, command.dirX, command.dirZ) : null;
-    if (trunk) {
-      takeHold(player.body, trunk);
-      hintClimb(world);
-      // The key is still down, and this press is spent.
-      return { ...NO_MOVE, climb: { up: 0, around: 0, leap: true, yaw: 0 } };
-    }
-    return paddled(world, player, command);
+    if (world.state.other) world.state.flags[flagKey(player.id as CharId, 'agrees')] = 0;
+    const command = steerCommand(world, player, intent);
+    if (command.climb) hintClimb(world);
+    return command;
   }
   if (world.travel) return paddled(world, player, travelCommand(world, player, intent.sprint, dt));
   if (hasPath(player)) return steerAlongPath(player, MOTOR.runSpeed, dt);
@@ -371,10 +401,10 @@ function locomotionAnim(agent: AgentState): AnimKey | null {
   return null;
 }
 
-function chooseAnim(world: World, agent: AgentState): AnimKey {
+export function chooseAnim(state: GameState, agent: AgentState): AnimKey {
   const moving = locomotionAnim(agent);
   if (moving) return moving;
-  const holding = agent.task.arrived && (agent.task.until > world.state.clock.seconds || agent.task.kind === 'idle');
+  const holding = agent.task.arrived && (agent.task.until > state.clock.seconds || agent.task.kind === 'idle');
   return holding ? agent.task.anim : 'idle';
 }
 
@@ -414,27 +444,30 @@ function syncCanoes(state: GameState): void {
 
 function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>): void {
   const { state } = world;
-  const player = playerAgent(state);
   const agents = Object.values(state.agents).filter((agent) => !staged?.has(agent.id));
   for (const agent of agents) {
+    const played = isPlayer(state, agent.id);
     let cmd: MoveCommand;
-    if (agent === player) {
-      cmd = playerCommand(world, agent, dt);
-      stepEndurance(world, agent, cmd, dt);
+    if (played) {
+      cmd = asPlayer(world, agent.id, () => {
+        const command = playerCommand(world, agent, dt);
+        stepEndurance(world, agent, command, dt);
+        return command;
+      });
     } else if (agent.charId && state.phase !== 'menu') {
       // Before they have met, each travels alone. After, the other one goes where the player goes.
-      cmd = state.story ? followPartner(state, agent, dt) : updateCompanion(world, agent, dt);
+      cmd = state.story ? followPartner(state, agent, dt) : state.other ? goAlone(world, agent, dt) : updateCompanion(world, agent, dt);
     } else {
       cmd = fightCommand(world, agent, dt) ?? reactionCommand(world, agent, dt) ?? updateResident(world, agent, dt);
     }
     if (agent.body.mode === 'climb' && isDown(state, agent.id)) letGo(agent.body);
     const landing = stepMotor(agent.body, hampered(state, agent, cmd), world.env, dt);
-    if (landing && agent === player) stepLanding(world, agent, landing);
+    if (landing && played) asPlayer(world, agent.id, () => stepLanding(world, agent, landing));
     if (agent.speech && agent.speech.until <= state.clock.seconds) agent.speech = null;
   }
   separate(agents);
-  if (player && !staged?.has(player.id)) performPending(world, player);
-  for (const agent of agents) agent.anim = chooseAnim(world, agent);
+  for (const player of players(state)) if (!staged?.has(player.id)) asPlayer(world, player.id, () => performPending(world, player));
+  for (const agent of agents) agent.anim = chooseAnim(world.state, agent);
   syncCanoes(state);
 }
 
@@ -449,17 +482,31 @@ function once(state: GameState, key: string): boolean {
 /** Story moments set off by the world itself: the causeway drowning, first steps on the island. */
 function stepTriggers(world: World): void {
   const { state } = world;
-  const player = playerAgent(state);
-  if (!player || !player.charId || state.phase !== 'playing') return;
+  if (!state.playerChar || state.phase !== 'playing') return;
   if (state.world.waterLevel >= CAUSEWAY_TOP && once(state, 'world.causeway_drowned')) {
     addJournal(state, 'event', 'causeway_drowns_1');
     emit(world, { type: 'scene', sceneId: 'causeway_drowns' });
   }
+  for (const player of players(state)) if (player.charId) asPlayer(world, player.id, () => stepAshore(world, player, player.charId as CharId));
+}
+
+function stepAshore(world: World, player: AgentState, charId: CharId): void {
   const ashore = player.body.mode === 'foot' && player.body.grounded && Math.hypot(player.body.x - ISLAND.x, player.body.z - ISLAND.z) < ISLAND.arriveRadius - 5;
-  if (ashore && once(state, flagKey(player.charId, 'reached_island'))) emit(world, { type: 'scene', sceneId: 'arrive_island' });
+  if (ashore && once(world.state, flagKey(charId, 'reached_island'))) emit(world, { type: 'scene', sceneId: 'arrive_island' });
 }
 
 const CAUSEWAY_TOP = 0.95;
+
+/** What goes on around each player by themselves: their map, what surprises them, what they have been told, their line in the water. */
+function stepOwn(world: World, cinematic: boolean): void {
+  const { state } = world;
+  const tell = (event: WorldEvent): void => emit(world, event);
+  if (state.meta.tick % 20 === 0) stepMap(world);
+  if (cinematic || world.absent.has(state.playerChar ?? '')) return;
+  if (state.meta.tick % 30 === 0) stepSurprises(state, tell);
+  if (state.meta.tick % 30 === 10) stepHearsay(state, tell);
+  if (state.fishing) stepFishing(state, tell);
+}
 
 /** Fills in the map around the player as they go. */
 function stepMap(world: World): void {
@@ -467,6 +514,19 @@ function stepMap(world: World): void {
   if (!player || world.state.phase === 'menu') return;
   const { x, z } = player.body;
   reveal(world.state.map, x, z, sightFrom(x, z, world.state.world.waterLevel));
+}
+
+/* ----------------------------- Resting ----------------------------- */
+
+/** With two players the hours run only when both let them: one rests, and the other rests too, agrees to it, or is not there. */
+function settleRest(world: World): void {
+  const { state } = world;
+  const set = (id: string, what: string): boolean => (state.flags[flagKey(id as CharId, what)] ?? 0) > 0;
+  const playing = players(state);
+  const resting = playing.some(({ id }) => set(id, 'resting'));
+  const willing = playing.every(({ id }) => set(id, 'resting') || set(id, 'agrees') || world.absent.has(id));
+  if (!resting) for (const { id } of playing) if (set(id, 'agrees')) state.flags[flagKey(id as CharId, 'agrees')] = 0;
+  state.clock.speed = resting && willing ? CLOCK.restSpeed : 1;
 }
 
 /* ------------------------------- Step ------------------------------ */
@@ -499,11 +559,9 @@ export function stepWorld(world: World, dt: number, options: StepOptions = {}): 
   stepCombat(world, dt, options.cinematic ?? false);
   stepReactions(world, dt, options.cinematic ?? false);
   if (!options.cinematic) stepTriggers(world);
-  if (state.meta.tick % 20 === 0) stepMap(world);
-  if (state.meta.tick % 30 === 0 && !options.cinematic) stepSurprises(state, (event) => emit(world, event));
-  if (state.meta.tick % 30 === 10 && !options.cinematic) stepHearsay(state, (event) => emit(world, event));
+  for (const { id } of players(state)) asPlayer(world, id, () => stepOwn(world, options.cinematic ?? false));
   if (state.meta.tick % 15 === 0 && !options.cinematic) stepStory(state, (event) => emit(world, event));
-  if (state.fishing && !options.cinematic) stepFishing(state, (event) => emit(world, event));
+  if (state.other) settleRest(world);
   const ending = options.cinematic ? null : dueEnding(state);
   if (ending) {
     state.ending = ending;
