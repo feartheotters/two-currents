@@ -712,7 +712,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings the new forest, river and sky, and the new animals. The new sounds came after that. High has not been measured on a graphics card yet. See PERF.md.
+- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings the new forest, river and sky, and the new animals. The new sounds came after that. High runs at about 149 fps full screen on an RTX 4060 laptop, and about 111 on the ridge trail. See PERF.md.
 
 ## What was checked, and how
 
