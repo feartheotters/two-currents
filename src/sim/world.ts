@@ -308,6 +308,11 @@ export function isSteering(intent: InputIntent): boolean {
   return Math.hypot(intent.move.x, intent.move.y) > 0.15 || intent.jump;
 }
 
+/** Whether this is only a jump on the way to somewhere already chosen, which does not call the trip off. */
+export function isHop(world: World, player: AgentState, intent: InputIntent): boolean {
+  return intent.jump && Math.hypot(intent.move.x, intent.move.y) <= 0.15 && player.body.mode === 'foot' && (world.travel !== null || hasPath(player));
+}
+
 /** A player who is watching a scene, or whose connection has gone, stands where they are and nothing touches them. */
 function standAside(world: World, player: AgentState): MoveCommand {
   world.inbox.length = 0;
@@ -336,7 +341,8 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
   if (fighting || intent.attack) world.travel = null;
   if (fighting) return fighting;
   if (player.body.mode === 'climb') return steerCommand(world, player, intent);
-  if (steering) {
+  const hop = isHop(world, player, intent);
+  if (steering && !hop) {
     world.travel = null;
     clearPath(player);
     player.pending = null;
@@ -348,8 +354,9 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
     if (command.climb) hintClimb(world);
     return command;
   }
-  if (world.travel) return paddled(world, player, travelCommand(world, player, intent.sprint, dt));
-  if (hasPath(player)) return steerAlongPath(player, MOTOR.runSpeed, dt);
+  const leap = { jump: hop, jumpHeld: hop };
+  if (world.travel) return paddled(world, player, { ...travelCommand(world, player, intent.sprint, dt), ...leap });
+  if (hasPath(player)) return { ...steerAlongPath(player, MOTOR.runSpeed, dt), ...leap };
   return NO_MOVE;
 }
 

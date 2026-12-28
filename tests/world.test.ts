@@ -61,6 +61,33 @@ describe('controller, driven only by intents', () => {
   });
 });
 
+describe('jumping on the move', () => {
+  it.each([['running', false, MOTOR.runSpeed], ['sprinting', true, MOTOR.sprintSpeed]] as const)('leaves the ground %s and keeps its speed until it lands', (_, sprint, speed) => {
+    const world = newWorld('kaue');
+    const body = playerAgent(world.state)!.body;
+    teleport(world.state, 'kaue', { x: -150, z: -152 });
+    const on: InputIntent = { ...IDLE_INTENT, move: { x: 0, y: 1 }, sprint };
+    for (let i = 0; i < 40; i += 1) {
+      submitIntent(world, on);
+      stepWorld(world, 1 / 60);
+    }
+    const from = { x: body.x, y: body.y, z: body.z };
+    let [apex, slowest, aloft] = [body.y, Infinity, 0];
+    for (let i = 0; i < 60; i += 1) {
+      submitIntent(world, { ...on, jump: i < 16 });
+      stepWorld(world, 1 / 60);
+      if (body.grounded) break;
+      aloft += 1;
+      apex = Math.max(apex, body.y);
+      slowest = Math.min(slowest, Math.hypot(body.vx, body.vz));
+    }
+    expect(aloft).toBeGreaterThan(20);
+    expect(apex - from.y).toBeGreaterThan(0.6);
+    expect(slowest).toBeGreaterThan(speed * 0.95);
+    expect(Math.hypot(body.x - from.x, body.z - from.z)).toBeGreaterThan(speed * 0.4);
+  });
+});
+
 describe('transport seam', () => {
   it('carries every intent and every event batch over the local transport', () => {
     const world = newWorld('yara');

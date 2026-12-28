@@ -16,7 +16,7 @@ import { deserialize } from '../sim/save';
 import { playerAgent } from '../sim/state';
 import type { AgentState, Body, GameState, InputIntent, WorldEvent } from '../sim/types';
 import { waterLevelAt } from '../sim/water';
-import { chooseAnim, isSteering, steerCommand, type World } from '../sim/world';
+import { chooseAnim, isHop, isSteering, steerCommand, type World } from '../sim/world';
 import { Joiner, type Link } from './link';
 import { BUILD, readFromHost, type FromGuest, type FromHost, type Order, type Refusal } from './messages';
 import { applyOps } from './patch';
@@ -250,7 +250,7 @@ export class GuestSession {
     // The start and the end of a step or a jump must not be lost. What lies between is said again soon enough.
     const turn = intent.jump !== this.last.jump || moving !== this.last.moving;
     if (!asks && !turn && now - this.sentAt < SMOOTH.intents) return;
-    if (moving || intent.jump || intent.attack) this.going = null;
+    if (moving || intent.attack) this.going = null;
     if (intent.travel) this.going = { ...intent.travel, since: now };
     this.sentAt = now;
     this.last = { jump: intent.jump, moving };
@@ -352,7 +352,7 @@ export class GuestSession {
     const newest = this.buffer[this.buffer.length - 1];
     const pose = newest?.poses.find(({ n }) => this.names.get(n) === player.id);
     if (!newest || !pose) return;
-    const wants = intent !== null && isSteering(intent);
+    const wants = intent !== null && isSteering(intent) && !isHop(world, player, intent);
     const mine = !this.held && this.silence() < 1500 && newest.led !== 'held' && intent !== null && (wants || newest.led === 'free');
     const shown = this.shownAt ?? { x: player.body.x, y: player.body.y, z: player.body.z };
     if (mine && !this.steering) {
