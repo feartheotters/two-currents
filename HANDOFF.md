@@ -447,6 +447,17 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 - To add an effect for High only: a field in `Quality`, a value for each level, and a `setQuality` in the part that draws it. Add new parts to the list in `setQuality` in `engine.ts`.
 - `tests/quality.test.ts` holds which chips get which setting, and that going to High and back leaves Low exactly as it was.
 
+## Automatic sharpness
+
+Both settings draw fewer dots when the graphics chip falls behind, and give them back when it has room. The target is 60 frames a second.
+
+- `src/app/sharpness.ts` decides, once a second. It goes no lower than 0.7 along each side, about half the dots. All its numbers are in `SHARPNESS`.
+- Where the browser tells how long the graphics chip took (Chrome, Edge), `src/app/gpuTimer.ts` reads it, and the picture softens above 13 ms, before a frame is missed.
+- Safari does not tell, so there it goes by missed frames. If fewer dots do not help, as when a phone holds itself to 30 to save power, it goes back to full sharpness and waits a minute or more before trying again.
+- It climbs back a step at a time. A step that proves too much is tried less and less often, so the size does not keep changing.
+- A menu, a scene and the 100-second capture are under it too. The graphics-limit test is not: that sets its own sharpness.
+- An effect that costs graphics time shows up as `gpuP50` and `gpuP95` in a capture. Keep High's `gpuP95` at 13 or less, full screen.
+
 ## Forest, river and sky
 
 Trees stand where the sim puts them (`layout.ts`), because their trunks have colliders. Everything else here is view only.
@@ -659,7 +670,7 @@ Mixamo to ours. The full table, with fingers, is `tools/bone_map.json`. Prefixes
 - `teleport(to, agentId?)` — `to` is a landmark id, object id, agent id or `{ x, z }`.
 - `spawnNpc({ x, z, name, variant, settlement, role })`.
 - `resolveAppearance(charId, { layers, nudity })`.
-- `window.__PERF__` (with `?perf=1`, or once the overlay is on): `snapshot()`, `reset()`, `capture()`, `lastCapture`.
+- `window.__PERF__` (with `?perf=1`, or once the overlay is on): `snapshot()`, `reset()`, `capture()`, `loadTest()`, `lastCapture`.
 - Extras: `setHour(hours)`, `screenOf(targetId)`, `pickAt(x, y)`, `stats()`.
 
 Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock jumps, spawn, scene list, clothes on or off. Body tab: live proportions. Performance tab: overlay and capture.
@@ -693,7 +704,7 @@ Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock 
 
 ## What was checked, and how
 
-- 332 unit tests pass. They cover what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
+- 342 unit tests pass. They cover automatic sharpness, the graphics timer, the graphics-limit test, what residents are like, how they react to a player, which build gets published, loading and retries, buildings and objects, the forest, the animals, every sound and how it carries, the river's map of the land, daylight, the indoor camera, body metrics, garment fit, both bodies and their clips, faces, blinking and talking, the conversation close-up, hair, the detail rule, the draw-call budget, the capture route, flood gating, clue scoring, companion movement, all three endings, `migrateSave` v1 to v2, the map, a use for every object, fishing, mussels, tools, the river's animals, every surprise and what each choice leads to, every chapter of the story after the flood, the falling river, the companion following, scene sequencing, the stage, held poses and the framing of close shots, the two clothing states, `resolveAppearance`, the controller, intents over the transport, going to a place by double tap, greeting, interactions and the resident sim.
 - `tsc --noEmit` is clean in strict mode.
 - The web build was run from a local server at 390x844: a full journey, a server that drops requests at random (it recovers), and one with a file missing (it says which).
 - The detailed buildings were checked in the web build at 390x844 (a full journey, a save, an ending) and in still pictures from 25 places. The forest, river and sky were checked the same way, from about 30 places, day, dusk and night.

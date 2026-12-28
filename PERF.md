@@ -170,7 +170,7 @@ What it asks for is known from software rendering, at 1280 x 720 (Low) and the s
 | Forest trail | 132 / 134 | 615k / 1,062k |
 | River | 102 / 113 | 517k / 672k |
 
-From capture version 6 on, the result says which setting was on (`graphics`).
+From capture version 6 on, the result says which setting was on (`graphics`). From version 7 on, it also gives the time the graphics chip took (`gpuP50`, `gpuP95`, null in Safari) and the lowest sharpness used (`sharpnessMin`). Below 1, the picture was softened to keep up, so the frame times are not those of the full picture.
 
 ### How to run the capture
 
@@ -180,6 +180,15 @@ From capture version 6 on, the result says which setting was on (`graphics`).
 4. Press Copy. The text has every number above, plus the browser, the graphics chip, and whether full detail was on.
 
 To see what the close-up bodies cost, turn off "Full detail up close" in the Body tab and run it again.
+
+### How to find the graphics limit
+
+The capture cannot say how much power a phone has left, because its screen stops at 60. "Find the graphics limit", beside the capture button, can. It stands still at the end of the pier and on the forest trail, and draws 1, 1.25, 1.5 and up to 5 times as many dots until 60 frames a second no longer holds. It takes 72 seconds at most. On a big screen it stops earlier, at 14 million dots, to spare graphics memory.
+
+- `most` is the highest multiple that held. At 2, the graphics chip could do about twice the work at that place.
+- `most: 0` means even the normal picture did not hold 60. On an iPhone, check that Low Power Mode is off.
+- It measures work done for each dot, such as richer materials. It does not measure more objects or triangles.
+- No real device has been measured with it yet.
 
 On a computer: `npm run perf` opens the dev server with the overlay on. The console has `await window.__PERF__.capture()`.
 

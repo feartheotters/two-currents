@@ -44,8 +44,8 @@ const JUMPS: Partial<Record<SegmentId, { x: number; z: number }>> = { pier: { x:
 
 export interface CaptureResult {
   kind: 'two-currents-perf-capture';
-  /** 1: mannequins, three legs. 2: realistic Kauê, pier leg added. 3: everyone realistic. 4: faces blink and talk. 5: forest leg added. 6: says which graphics setting was on. */
-  version: 6;
+  /** 1: mannequins, three legs. 2: realistic Kauê, pier leg added. 3: everyone realistic. 4: faces blink and talk. 5: forest leg added. 6: says which graphics setting was on. 7: time on the graphics chip, and automatic sharpness. */
+  version: 7;
   graphics: QualityLevel;
   /** False if the crowd version was used for everyone, even up close. */
   fullDetail: boolean;
@@ -59,7 +59,18 @@ export interface CaptureResult {
 /** Where the capture starts: on the loop, facing along it. */
 export const CAPTURE_START = { x: BLUFF.x + LOOP_RADIUS, z: BLUFF.z };
 
-export class Capture {
+/** Something that plays by itself in a throwaway world and measures as it goes. */
+export interface Autopilot {
+  /** What it is doing, or null once it has finished. */
+  segmentAt(now: number): { name: string } | null;
+  jump(now: number): { x: number; z: number } | null;
+  intent(state: GameState, now: number, dt: number): InputIntent;
+  record(sample: FrameSample): void;
+  /** The sharpness it wants. Without one, sharpness looks after itself, as in play. */
+  readonly sharpness?: number;
+}
+
+export class Capture implements Autopilot {
   private readonly samples = new Map<SegmentId, FrameSample[]>(SEGMENTS.map((segment) => [segment.id, []]));
   private startedAt: number | null = null;
   private waypoints: Array<{ x: number; z: number }> = [];
@@ -133,6 +144,6 @@ export class Capture {
   result(device: DeviceInfo, heap: number | null, graphics: QualityLevel, fullDetail: boolean): CaptureResult {
     const segments = SEGMENTS.map((segment) => summarise(segment.name, this.samples.get(segment.id) ?? []));
     const all = SEGMENTS.flatMap((segment) => this.samples.get(segment.id) ?? []);
-    return { kind: 'two-currents-perf-capture', version: 6, graphics, fullDetail, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
+    return { kind: 'two-currents-perf-capture', version: 7, graphics, fullDetail, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
   }
 }

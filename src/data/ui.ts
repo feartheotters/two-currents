@@ -112,5 +112,7 @@ export const UI = {
   perfOverlay: 'Frame-time overlay',
   runCapture: 'Run 100-second capture',
   captureHelp: 'Plays a fixed route by itself for 100 seconds in a throwaway world, then puts you back. Your save is not touched.',
-  lastCapture: 'Last capture',
+  runLoadTest: 'Find the graphics limit',
+  loadTestHelp: 'Draws more and more dots at two heavy places until 60 frames a second no longer holds. Takes 72 seconds at most. The picture may stutter at the end of each place.',
+  lastCapture: 'Last result',
 } as const;

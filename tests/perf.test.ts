@@ -17,7 +17,7 @@ const ACTORS = 400;
 const DRAW_CALL_BUDGET = 4000;
 
 function sample(at: number, frameMs: number): FrameSample {
-  return { at, frameMs, cpuMs: 4, calls: 120, tris: 400000, actors: 17, drawn: 8 };
+  return { at, frameMs, cpuMs: 4, gpuMs: null, sharpness: 1, calls: 120, tris: 400000, actors: 17, drawn: 8 };
 }
 
 describe('frame budget', () => {
@@ -91,9 +91,9 @@ describe('perf window', () => {
     for (let t = 0; t < 4000; t += 100) perf.record(sample(t, 100));
     expect(perf.snapshot().p50).toBe(100);
     for (let t = 4000; t < 12000; t += 16) perf.record(sample(t, 16));
-    expect(perf.snapshot()).toEqual({ p50: 16, p95: 16, calls: 120, tris: 400000, actors: 17 });
+    expect(perf.snapshot()).toEqual({ p50: 16, p95: 16, calls: 120, tris: 400000, actors: 17, gpuP50: null });
     perf.reset();
-    expect(perf.snapshot()).toEqual({ p50: 0, p95: 0, calls: 0, tris: 0, actors: 0 });
+    expect(perf.snapshot()).toEqual({ p50: 0, p95: 0, calls: 0, tris: 0, actors: 0, gpuP50: null });
   });
 
   it('splits a capture into its five legs', () => {
