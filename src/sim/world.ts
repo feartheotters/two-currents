@@ -7,7 +7,7 @@
 /* ================================================================== */
 
 import { ISLAND } from '../data/places';
-import { CLOCK, MOTOR, RULES } from '../data/rules';
+import { CLOCK, MOTOR, PAD, RULES } from '../data/rules';
 import { FALL } from '../data/trunks';
 import { USES } from '../data/uses';
 import { stepAttention } from './attention';
@@ -30,6 +30,7 @@ import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover'
 import { addJournal } from './interactions';
 import { updateResident } from './npc';
 import { asPlayer, IDLE_INTENT, isPlayer, newControl, players, type Control } from './players';
+import { besidePad, padAhead, padIndex, padNear, padOf, padUnder, startHaul } from './pads';
 import { reposeOf, seatOf } from './repose';
 import { bumpStat, flagKey } from './stats';
 import { idleTask, playerAgent, standingHeight } from './state';
@@ -81,6 +82,7 @@ function createEnv(state: GameState): MotorEnv {
     ground: groundHeight,
     surface: (x, z, bodyY) => surfaceHeight(x, z, bodyY, MOTOR.stepUp),
     resolve: (x, z, radius) => colliders.resolve(x, z, radius),
+    pads: true,
   };
 }
 
@@ -179,6 +181,12 @@ export function requestAffordance(world: World, actor: AgentState, targetId: str
       emit(world, { type: 'toast', proseId: 'toast_no_way' });
       return false;
     }
+  } else if (affordance.id === 'climb_pad') {
+    if (!goToPad(world, actor, targetId)) {
+      actor.pending = null;
+      emit(world, { type: 'toast', proseId: 'toast_no_way' });
+      return false;
+    }
   } else if (distanceTo(actor, target.standX, target.standZ) > reachOf(affordance) && !atHand(actor, target, affordance) && actor.body.mode !== 'canoe' && !climbing) {
     const stand = target.agent ? approachPoint(actor, target) : { x: target.standX, z: target.standZ };
     if (!walkTo(actor, stand.x, stand.z, world.state.world.waterLevel)) {
@@ -199,6 +207,16 @@ function goToBoard(world: World, actor: AgentState, canoeId: string): boolean {
     if (distanceTo(actor, way.x, way.z) < 0.6 && Math.abs(actor.body.y - way.spot.y) < 1.2) return true;
     return walkTo(actor, way.x, way.z, world.state.world.waterLevel, way.by === 'water' ? 'swim' : 'foot');
   });
+}
+
+/** Swims or wades to the edge of a lily pad, unless they are at it already. */
+function goToPad(world: World, actor: AgentState, id: string): boolean {
+  const level = world.state.world.waterLevel;
+  const pad = padOf(padIndex(id), level);
+  if (!pad || actor.body.mode === 'climb') return false;
+  if (padNear(actor.body.x, actor.body.z, level, PAD.reach)?.index === pad.index) return true;
+  const { x, z } = besidePad(pad, actor.body);
+  return walkTo(actor, x, z, level, 'swim');
 }
 
 /** Arm's length from a person, on the actor's side. */
@@ -240,7 +258,7 @@ function performPending(world: World, actor: AgentState): void {
     return;
   }
   const near = atHand(actor, target, affordance) || distanceTo(actor, target.agent ? target.x : target.standX, target.agent ? target.z : target.standZ) <= reachOf(affordance) + (target.agent ? 0.4 : 0);
-  if (affordance.id === 'board' && hasPath(actor)) return;
+  if ((affordance.id === 'board' || affordance.id === 'climb_pad') && hasPath(actor)) return;
   if (!near) {
     if (hasPath(actor)) return;
     // The walk ended a little short (a wall, a deck edge). Close enough still counts; otherwise say so.
@@ -298,7 +316,12 @@ export function steerCommand(world: World, player: AgentState, intent: InputInte
   const command = intentToCommand(intent);
   // A jump against a trunk takes hold of it.
   const trunk = intent.jump && player.body.grounded && player.body.mode === 'foot' ? trunkAhead(player.body, command.dirX, command.dirZ) : null;
-  if (!trunk) return paddled(world, player, command);
+  if (!trunk) {
+    const pad = intent.jump ? padAhead(player.body, world.state.world.waterLevel, command.dirX, command.dirZ) : null;
+    if (!pad) return paddled(world, player, command);
+    startHaul(player.body, pad);
+    return NO_MOVE;
+  }
   takeHold(player.body, trunk);
   // The key is still down, and this press is spent.
   return { ...NO_MOVE, climb: { up: 0, around: 0, leap: true, yaw: 0 } };
@@ -327,6 +350,8 @@ function standAside(world: World, player: AgentState): MoveCommand {
 function playerCommand(world: World, player: AgentState, dt: number): MoveCommand {
   if (world.absent.has(player.id)) return standAside(world, player);
   const intent = drainInbox(world);
+  // Both hands are busy until they are up.
+  if (player.body.haul) return NO_MOVE;
   if (intent.affordance) {
     const { targetId, affordanceId, arg } = intent.affordance;
     requestAffordance(world, player, targetId, affordanceId, arg ?? null);
@@ -394,7 +419,8 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
     bumpStat(world.state, charId, 'endurance', (fed * RULES.restEndurancePerHour * dt * 24) / CLOCK.dayLengthSec);
   }
   if (player.body.mode !== 'swim') {
-    if (player.body.grounded && world.state.world.waterLevel - player.body.y < 0.3) rememberDryGround(world, player);
+    // A lily pad is no place to be carried back to.
+    if (player.body.grounded && !player.body.haul && world.state.world.waterLevel - player.body.y < 0.3 && !padUnder(player.body, world.state.world.waterLevel)) rememberDryGround(world, player);
     return;
   }
   if (record.stats.endurance <= 0.05) sweepBack(world, player);
@@ -424,6 +450,7 @@ function sweepBack(world: World, player: AgentState): void {
 function locomotionAnim(agent: AgentState): AnimKey | null {
   const body = agent.body;
   const speed = horizontalSpeed(body);
+  if (body.haul) return 'idle';
   if (body.mode === 'canoe') return body.boat?.step ? 'idle' : 'paddle';
   if (body.mode === 'climb') return 'climb';
   if (body.mode === 'swim') return speed > 0.35 ? 'swim' : 'swimIdle';
@@ -452,7 +479,7 @@ function separate(agents: AgentState[]): void {
     for (let j = i + 1; j < agents.length; j += 1) {
       const a = agents[i].body;
       const b = agents[j].body;
-      if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || Math.abs(a.y - b.y) > 1.5) continue;
+      if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || a.haul || b.haul || Math.abs(a.y - b.y) > 1.5) continue;
       // Someone in bed is not in the place beside it.
       if ([settled[i], settled[j]].some((kind) => kind === 'bed' || kind === 'hammock')) continue;
       const dx = b.x - a.x;
@@ -502,6 +529,7 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>): voi
     }
     if (agent.body.mode === 'canoe' && crewStepping(state, agent.id, agent.body)) cmd = NO_MOVE;
     if (agent.body.mode === 'climb' && isDown(state, agent.id)) letGo(agent.body);
+    if (agent.body.haul && isDown(state, agent.id)) Object.assign(agent.body, { haul: null, grounded: false });
     const [wasAboard, wasLanding] = [agent.body.mode === 'canoe', Boolean(agent.body.boat?.ashore)];
     const landing = stepMotor(agent.body, hampered(state, agent, cmd), world.env, dt);
     if (played && wasAboard && agent.body.mode === 'foot') asPlayer(world, agent.id, () => emit(world, { type: 'canoe', proseId: 'toast_landed' }));

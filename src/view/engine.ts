@@ -135,7 +135,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       const exposure = settlements.indoors ? EXPOSURE.indoors : THREE.MathUtils.lerp(EXPOSURE.night, EXPOSURE.outdoors, sky.daylight);
       renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (jump ? 1 : 1 - Math.exp(-EXPOSURE.rate * dt));
       jump = false;
-      flora.update(rig.camera, rig.focus, state.world.waterLevel, time);
+      flora.update(rig.camera, rig.focus, state.world.waterLevel, time, Object.values(state.agents).map(({ body }) => body));
       fish.update(state, time, dt, rig.camera.position);
       fauna.update(state, time, hour, rig.camera.position);
       [level, now] = [state.world.waterLevel, time];

@@ -13,17 +13,19 @@ import { distance, polylineDistance } from '../sim/math';
 import { createRng } from '../sim/rng';
 import { getLayout, type TreeDef } from '../sim/layout';
 import { groundHeight } from '../sim/terrain';
+import type { Body } from '../sim/types';
 import type { Assets } from './assets';
 import { Forest, type Standing } from './forest';
-import { Surface3, merge, placement, rgb, tint, turned } from './geo';
 import { leafMaterial, updateLeaves } from './leafMaterial';
+import { LilyPads } from './lilies';
 import type { Quality } from './quality';
 import { samauma, type TreeKind } from './trees';
 import { Undergrowth } from './undergrowth';
 
 export interface Flora {
   forest: Forest;
-  update(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, waterLevel: number, time: number): void;
+  /** `bodies` are the people who may be on a lily pad and weigh it down. */
+  update(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, waterLevel: number, time: number, bodies?: readonly Body[]): void;
   setQuality(quality: Quality): void;
 }
 
@@ -73,32 +75,6 @@ function addGreatSamauma(scene: THREE.Scene, assets: Assets, tree: TreeDef): voi
   }
 }
 
-/* ------------------------------ Lilies ----------------------------- */
-
-/** A Victoria lily: a ribbed pad with an upturned rim, and a flower beside it. */
-function lilyGeometry(): THREE.BufferGeometry {
-  const surface = new Surface3();
-  const sides = 24;
-  const rings: Array<readonly [number, number, string]> = [[0, 0.02, '#8fa04a'], [0.45, 0.022, '#6f8f3c'], [0.88, 0.02, '#5f8436'], [0.97, 0.035, '#6c8a3a'], [1.0, 0.13, '#8a5a44']];
-  rings.forEach(([r, y, color], ring) => {
-    const tone = rgb(color);
-    for (let i = 0; i <= sides; i += 1) {
-      const a = (i / sides) * Math.PI * 2;
-      const rib = ring > 0 && ring < 4 && i % 2 ? 0.8 : 1;
-      surface.vertex(Math.cos(a) * r, y + (i % 2 ? 0.006 : 0), Math.sin(a) * r, 0, 0, [tone[0] * rib, tone[1] * rib, tone[2] * rib]);
-    }
-  });
-  for (let r = 0; r < rings.length - 1; r += 1) for (let i = 0; i < sides; i += 1) surface.quad(r * (sides + 1) + i, r * (sides + 1) + i + 1, (r + 1) * (sides + 1) + i + 1, (r + 1) * (sides + 1) + i);
-  const petals: THREE.BufferGeometry[] = [];
-  for (const [count, tilt, length, color] of [[9, 0.5, 0.2, '#f3d3dd'], [8, 0.95, 0.17, '#fbeef0'], [5, 1.3, 0.12, '#f6e6c0']] as const) {
-    for (let i = 0; i < count; i += 1) {
-      const petal = turned([[0.001, 0], [0.035, length * 0.4], [0.028, length * 0.75], [0.001, length]], 5).scale(1, 1, 0.35);
-      petals.push(tint(petal, color, 0.85).rotateX(Math.PI / 2 - tilt).rotateY((i / count) * Math.PI * 2).translate(1.2, 0.05, 0.25));
-    }
-  }
-  return merge([surface.build(), ...petals]);
-}
-
 /* ------------------------------ Create ----------------------------- */
 
 export function createFlora(scene: THREE.Scene, assets: Assets, renderer: THREE.WebGLRenderer | null): Flora {
@@ -108,27 +84,15 @@ export function createFlora(scene: THREE.Scene, assets: Assets, renderer: THREE.
   const great = layout.trees.find((tree) => tree.species === 'great_samauma');
   if (great) addGreatSamauma(scene, assets, great);
 
-  const lilies = new THREE.InstancedMesh(lilyGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0, side: THREE.DoubleSide }), layout.lilies.length);
-  lilies.receiveShadow = true;
-  lilies.frustumCulled = false;
-  scene.add(lilies);
-  const grounds = layout.lilies.map((lily) => groundHeight(lily.x, lily.z));
-  let shownLevel = Number.NaN;
+  const lilies = new LilyPads(scene, layout.lilies);
 
   return {
     forest,
-    update(camera, focus, waterLevel, time) {
+    update(camera, focus, waterLevel, time, bodies = []) {
       updateLeaves(time, camera.position, focus);
       forest.update(camera);
       undergrowth.update(camera, waterLevel);
-      // Lilies float on the surface, so they rise with the flood and sit dry until it reaches them.
-      if (Math.abs(waterLevel - shownLevel) < 0.01) return;
-      shownLevel = waterLevel;
-      layout.lilies.forEach((lily, index) => {
-        const afloat = waterLevel - grounds[index] > 0.12;
-        lilies.setMatrixAt(index, placement(lily.x, afloat ? waterLevel + 0.02 : grounds[index] + 0.02, lily.z, index * 1.9, afloat ? 0.7 + (index % 5) * 0.12 : 0.45));
-      });
-      lilies.instanceMatrix.needsUpdate = true;
+      lilies.update(waterLevel, time, bodies);
     },
     setQuality(quality) {
       forest.setQuality(quality);

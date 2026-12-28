@@ -26,6 +26,8 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'board', label: 'Board', glyph: '⛵', targets: ['canoe'], rule: { aboard: false, afloat: true }, interaction: 'board', range: 5.5 },
   { id: 'land', label: 'Land', glyph: '⚓', targets: ['canoe'], rule: { aboard: true }, interaction: 'land', range: 99 },
   /* The river. */
+  { id: 'climb_pad', label: 'Climb on', glyph: '↥', targets: ['lily_pad'], rule: { onPad: false }, interaction: 'climb_pad', range: 2.5 },
+  { id: 'sit_pad', label: 'Sit', glyph: '⌄', targets: ['lily_pad'], rule: { onPad: true }, interaction: 'sit_pad' },
   { id: 'cast', label: 'Fish', glyph: '∝', targets: ['fishing_spot'], rule: { fishingHere: false }, interaction: 'cast', range: 3 },
   { id: 'strike', label: 'Strike!', glyph: '!', targets: ['fishing_spot'], rule: { fishingHere: true }, interaction: 'strike', range: 4 },
   { id: 'gather_shellfish', label: 'Gather mussels', glyph: '◗', targets: ['shell_bed'], interaction: 'gather_shellfish', close: true },

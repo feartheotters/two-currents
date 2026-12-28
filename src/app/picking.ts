@@ -9,12 +9,13 @@ import { affordancesFor, describeTarget, type Target } from '../sim/affordances'
 import { gapTo, targetIdOf, trunkOf, trunksNear } from '../sim/climb';
 import { buildingAt, getLayout, type BuildingDef } from '../sim/layout';
 import { angleDelta } from '../sim/math';
+import { padIndex, padNear, padsNear, padUnder } from '../sim/pads';
 import { standingHeight } from '../sim/state';
 import { CLIMB } from '../data/trunks';
 import type { AgentState, GameState, ObjectType } from '../sim/types';
 import { inDoorway, underRoof } from '../view/roofShape';
 
-const PICK_RADIUS: Partial<Record<ObjectType, number>> = { npc: 0.6, animal: 0.8, canoe: 1.7, hearth: 1.0, hammock: 1.0, acai: 1.3, cacao: 1.2, peach_palm: 1.3, manioc: 0.9, doorframe: 0.9, post: 0.5, flood_marker: 0.5 };
+const PICK_RADIUS: Partial<Record<ObjectType, number>> = { npc: 0.6, animal: 0.8, canoe: 1.7, lily_pad: 0.9, hearth: 1.0, hammock: 1.0, acai: 1.3, cacao: 1.2, peach_palm: 1.3, manioc: 0.9, doorframe: 0.9, post: 0.5, flood_marker: 0.5 };
 const MAX_RANGE = 60;
 /** How far off a place to walk to can be, and how far a click on the sky sends the player. */
 const PLACE_RANGE = 160;
@@ -42,6 +43,10 @@ function candidates(state: GameState, player: AgentState): Target[] {
     const target = describeTarget(state, object.id, standingHeight);
     if (target) targets.push(target);
   }
+  for (const pad of padsNear(player.body.x, player.body.z, state.world.waterLevel, PAD_RANGE)) {
+    const target = describeTarget(state, `pad_${pad.index}`, standingHeight);
+    if (target) targets.push(target);
+  }
   return targets;
 }
 
@@ -51,6 +56,10 @@ function treeHeld(state: GameState, player: AgentState): Target | null {
   const target = trunk && describeTarget(state, targetIdOf(trunk), standingHeight);
   return target && { ...target, y: player.body.y + 2.1 };
 }
+
+/** Lily pads this near can be picked. For the Act key they have to be right there. */
+const PAD_RANGE = 20;
+const PAD_AT_HAND = 1.6;
 
 /** Trees near enough to walk up to are picked by their trunks, all the way up. */
 const TREE_RANGE = 12;
@@ -165,7 +174,9 @@ export function nearestFocus(state: GameState, player: AgentState, cameraYaw: nu
     const dz = target.z - player.body.z;
     // Near the thing, or near where you stand to use it.
     const distance = Math.min(Math.hypot(dx, dz), Math.hypot(target.standX - player.body.x, target.standZ - player.body.z));
-    const aboard = player.body.canoeId === target.id;
+    const onPad = target.type === 'lily_pad' && padUnder(player.body, state.world.waterLevel)?.index === padIndex(target.id);
+    if (target.type === 'lily_pad' && !onPad && padNear(player.body.x, player.body.z, state.world.waterLevel, PAD_AT_HAND)?.index !== padIndex(target.id)) continue;
+    const aboard = player.body.canoeId === target.id || onPad;
     const reach = target.type === 'canoe' ? 6 : 3.4;
     if (distance > reach && !aboard) continue;
     const facing = Math.abs(angleDelta(cameraYaw, Math.atan2(dx, dz)));

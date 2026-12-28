@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/math';
+import { padUnder } from '../sim/pads';
 import { reposeOf, type Repose } from '../sim/repose';
 import { standingHeight } from '../sim/state';
 import type { AgentState, GameState } from '../sim/types';
@@ -49,6 +50,8 @@ export class ReposePose {
   /** Where they were drawn last: the ground under them. */
   private readonly last = new THREE.Vector3();
   private lastYaw = 0;
+  /** They are on a lily pad, which is level and not where the ground is. */
+  private onPad = false;
 
   constructor(private readonly root: THREE.Object3D, private readonly poser: Holder) {}
 
@@ -81,6 +84,7 @@ export class ReposePose {
       this.fromYaw = root.rotation.y;
     }
     this.fresh = false;
+    this.onPad = padUnder(agent.body, state.world.waterLevel) !== null;
     if (this.share === 0 || !this.place) {
       this.place = null;
       this.last.copy(root.position);
@@ -93,6 +97,10 @@ export class ReposePose {
     const hips = this.poser.joint('pelvis');
     this.last.set(hips.x, this.from.y, hips.z);
     this.lastYaw = root.rotation.y;
+  }
+
+  private floorAt(place: Repose, x: number, z: number): number {
+    return this.onPad ? place.y : standingHeight(x, z);
   }
 
   /** Moves the whole body so that the hips are at a point. */
@@ -129,12 +137,12 @@ export class ReposePose {
     for (const [side, way] of SIDES) {
       if (onSeat) {
         const at = hips.clone().addScaledVector(front, 0.43 * size).addScaledVector(left, way * 0.13 * size);
-        at.y = standingHeight(at.x, at.z);
+        at.y = this.floorAt(place, at.x, at.z);
         poser.tread(side, at, front.clone().addScaledVector(left, way * 0.2), new THREE.Vector3(0, -1, 0), front.clone().addScaledVector(Y, 1).addScaledVector(left, way * 0.25), share);
       } else {
         // Shins cross in front, each foot on its outer edge under the other knee.
         const at = hips.clone().addScaledVector(front, (side === 'l' ? 0.33 : 0.23) * size).addScaledVector(left, -way * 0.17 * size);
-        at.y = standingHeight(at.x, at.z) + 0.045 * size;
+        at.y = this.floorAt(place, at.x, at.z) + 0.045 * size;
         poser.tread(side, at, front.clone().multiplyScalar(0.55).addScaledVector(left, -way * 0.8), front.clone().multiplyScalar(0.55).addScaledVector(left, -way * 0.35).addScaledVector(Y, -0.65), left.clone().multiplyScalar(way).addScaledVector(front, 0.45).addScaledVector(Y, 0.12), share);
       }
     }
@@ -154,7 +162,7 @@ export class ReposePose {
     const feet = flat(place.yaw);
     const surface = (point: THREE.Vector3): number => {
       if (hammock) return place.y + hammockSag((point.x - place.x) * feet.x + (point.z - place.z) * feet.z);
-      return place.kind === 'ground' ? standingHeight(point.x, point.z) : place.y;
+      return place.kind === 'ground' ? this.floorAt(place, point.x, point.z) : place.y;
     };
     const hips = new THREE.Vector3(place.x, 0, place.z).addScaledVector(feet, 0.03);
     const nest = hammock ? NEST : 0;
@@ -198,7 +206,7 @@ export class ReposePose {
         // On open ground they step over to where they will lie.
         if (place.kind === 'ground') ground.lerp(new THREE.Vector3(place.x, 0, place.z).addScaledVector(feet, 0.38 * size), lower);
         ground.addScaledVector(new THREE.Vector3(feet.z, 0, -feet.x), way * 0.1);
-        ground.y = standingHeight(ground.x, ground.z);
+        ground.y = this.floorAt(place, ground.x, ground.z);
         poser.tread(side, ground, feet.clone(), new THREE.Vector3(0, -1, 0), feet.clone().addScaledVector(Y, 1), 1 - legs);
       }
     }

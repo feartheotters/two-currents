@@ -250,7 +250,7 @@ export class HostSession {
   }
 
   private poses(state: GameState): Pose[] {
-    const people = Object.values(state.agents).map(({ id, body, anim }): Pose => ({ n: this.nameOf(id), x: body.x, y: body.y, z: body.z, yaw: body.yaw, vx: body.vx, vy: body.vy, vz: body.vz, mode: body.mode, grounded: body.grounded, anim, climb: body.mode === 'climb' ? body.climb ?? null : null, boat: body.mode === 'canoe' ? body.boat ?? null : null }));
+    const people = Object.values(state.agents).map(({ id, body, anim }): Pose => ({ n: this.nameOf(id), x: body.x, y: body.y, z: body.z, yaw: body.yaw, vx: body.vx, vy: body.vy, vz: body.vz, mode: body.mode, grounded: body.grounded, anim, climb: body.mode === 'climb' ? body.climb ?? null : null, boat: body.mode === 'canoe' ? body.boat ?? null : null, haul: body.haul ?? null }));
     const hunted = Object.entries(state.combat.animals)
       .filter(([, { mode }]) => mode !== 'calm' && mode !== 'gone')
       .map(([id, { x, y, z, yaw }]): Pose => ({ n: this.nameOf(id), x, y, z, yaw, vx: 0, vy: 0, vz: 0, mode: 'foot', grounded: true, anim: 'idle', climb: null }));
@@ -261,7 +261,7 @@ export class HostSession {
     const { state, second, absent } = this.world;
     const agent = state.agents[this.charId];
     const move = state.combat.moves[agent.id];
-    if (absent.has(agent.id) || isDown(state, agent.id) || (move?.kind === 'strike' && move.until > state.clock.seconds) || agent.body.boat?.step) return 'held';
+    if (absent.has(agent.id) || isDown(state, agent.id) || (move?.kind === 'strike' && move.until > state.clock.seconds) || agent.body.boat?.step || agent.body.haul) return 'held';
     const busy = hasPath(agent) || Boolean(agent.body.boat?.ashore) || agent.pending !== null || state.other?.engage || second.travel || ((agent.task.kind === 'wait' || agent.task.kind === 'rest') && agent.task.until > state.clock.seconds);
     return busy ? 'led' : 'free';
   }

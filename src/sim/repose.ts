@@ -10,6 +10,7 @@ import { BLUFF } from '../data/places';
 import type { DecorKind } from './decor';
 import { buildingAt, findObject, getLayout } from './layout';
 import { angleDelta, clamp } from './math';
+import { padUnder } from './pads';
 import { idleTask, standingHeight } from './state';
 import type { AgentState, GameState, ObjectType, WorldObject } from './types';
 
@@ -188,6 +189,7 @@ export function groundBed(state: GameState, agent: AgentState): Spot | null {
 
 /** Puts someone down on the nearest clear ground. Where there is none, they lie where they are. */
 export function layOnGround(state: GameState, agent: AgentState): void {
+  if (padUnder(agent.body, state.world.waterLevel)) return;
   const spot = groundBed(state, agent);
   if (!spot) return;
   Object.assign(agent.body, { x: spot.x, z: spot.z, y: standingHeight(spot.x, spot.z), yaw: spot.yaw });
