@@ -409,13 +409,24 @@ To add another body
 2. Add its measurements to `BODIES`. The tests print the measured values if they are wrong.
 3. Load it in `loadAssets`.
 
+## Trading
+
+At the port's trading mats and with residents, the player picks what to give and what to get on one sheet (`src/ui/Trade.tsx`).
+
+- Every item has a `value` in `src/data/items.ts`. A new item needs one. Tools are kept for good and are not traded.
+- The two sides must be comparable: within 15% of the larger, or 1 point (`TRADE` in `src/data/uses.ts`). Until then the Trade button is off, and once one side holds something, only what is comparable, or part of something that is, can be picked on the other.
+- A mat counts everything at its plain value and never runs out. A resident counts what they are given by their `rate` and `likes` (`tradeWorth`), and has one of each of their goods.
+- At most 4 of one kind change hands at once, and the same kind cannot be on both sides.
+- Rules: `src/sim/trading.ts`. The sheet and the handlers both ask `judge`, so a trade that went stale while the sheet was open is refused. The deal travels as the intent's `arg`, such as `dried_fish*2>painted_pot*1`, so a guest in a shared world trades the same way.
+- `tests/trading.test.ts` holds these.
+
 ## What residents are like
 
 Each of the fifteen has a temperament: a row in `TEMPERAMENTS` (`src/data/temperaments.ts`). What they say is in `src/data/prose/voices.prose.ts`, one block each, with ids by convention (`greet_<id>_warm`, `no_<id>`, `tell_<id>` and so on).
 
 - `regard` moves their first feeling toward a lover, `warms` how fast kindness counts, `outgoing` how readily they call out and chat, `talks` how well they must think of you before they sit and talk.
 - `honesty` is how they answer Ask: `plain`, `guarded` (will not say), `muddled` (vague place and hour) or `misleads` (names the wrong place). From the feeling `trusts` up, everyone tells the truth.
-- Trade (`barter`): each carries their own goods, one of each, back after 24 hours. `rate` is how generous they are, `likes` what they prize. The list shows what each thing in the pack would fetch.
+- Trade (`barter`): each carries their own goods, one of each, back after 24 hours. `rate` is how generous they are, `likes` what they prize. How a trade is put together is under "Trading" below.
 - Favour (`favour`): what a friend is good for. A tool, an item, tending, which crossings are open, or where the other lover is now.
 - The wheel shows how they feel about you, and their nature once you have chatted.
 - Rules: `src/sim/temperament.ts` reads, `src/sim/dealings.ts` acts. Memory is in `state.flags` (`caught_`, `favour_`, `sold_`, `false_by`, `false_at`). No new save fields.

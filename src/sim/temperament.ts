@@ -60,7 +60,7 @@ export function answerOf(state: GameState, npc: AgentState, charId: CharId): Hon
 
 /* ------------------------------- Trade ----------------------------- */
 
-const prized = (npcId: string, item: ItemDefinition): boolean => temperamentOf(npcId).likes.includes(item.id);
+export const prized = (npcId: string, item: ItemDefinition): boolean => temperamentOf(npcId).likes.includes(item.id);
 
 /** What a gift of this is worth to them. */
 export function giftWorth(npcId: string, item: ItemDefinition): { worth: number; prized: boolean } {
@@ -80,11 +80,9 @@ export function waresOf(state: GameState, npcId: string): ItemDefinition[] {
     .filter((item) => item !== undefined);
 }
 
-/** The best thing they would hand over for this, or null if it is not worth any of what they have. */
-export function offerFor(state: GameState, npcId: string, item: ItemDefinition): ItemDefinition | null {
-  const purse = giftWorth(npcId, item).worth * temperamentOf(npcId).trade.rate;
-  const fair = waresOf(state, npcId).filter((ware) => ware.id !== item.id && ware.gift <= purse);
-  return fair.reduce<ItemDefinition | null>((best, ware) => (!best || ware.gift > best.gift ? ware : best), null);
+/** What one of these is worth to them in a trade: more if they prize it, more or less by how generous they are. */
+export function tradeWorth(npcId: string, item: ItemDefinition): number {
+  return Math.max(1, Math.round(item.value * (prized(npcId, item) ? DEALINGS.prized : 1) * temperamentOf(npcId).trade.rate));
 }
 
 /* ----------------------------- On screen --------------------------- */

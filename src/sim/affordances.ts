@@ -123,8 +123,8 @@ export interface AffordanceDef {
   rule?: AffordanceRule;
   /** Id of the interaction handler to run on arrival. */
   interaction: string;
-  /** Asks the wheel for a second pick: 'item' lists the pack, 'meaning' lists sign meanings. */
-  ask?: 'item' | 'meaning';
+  /** Asks the wheel for a second pick: 'item' lists the pack, 'meaning' lists sign meanings, 'deal' opens the trade sheet. */
+  ask?: 'item' | 'meaning' | 'deal';
   /** How close the actor must stand. Defaults to the global interact range. */
   range?: number;
   /** It is done with the hands, so the actor walks right up to it first. */
