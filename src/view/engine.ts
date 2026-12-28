@@ -88,14 +88,14 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const fish = createFish(scene, sky, fauna.ripples, (x, y, z) => {
     if (fauna.calls.length < 32) fauna.calls.push({ voice: 'boto_dive', x, y, z });
   });
-  const finds = createFinds(scene, settlements.materials);
+  const finds = createFinds(scene, settlements.materials, settlements.pieces);
   const wonders = createWonders(scene);
   /** The water and the time as this frame draws them, for the rings a swimmer leaves. */
   let [level, now] = [0, 0];
   const characters = new CharacterLayer(scene, (moment, x, z) => {
     fauna.ripples.add(x, z, now, moment === 'surface' ? 0.8 : 1.3, 2.2);
     if (moment === 'kick' && fauna.calls.length < 32) fauna.calls.push({ voice: 'paddle', x, y: level, z });
-  }, settlements.materials);
+  }, settlements.materials, settlements.pieces);
   const shots = new Shots(scene);
 
   let jump = false;
@@ -140,6 +140,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       fauna.update(state, time, hour, rig.camera.position);
       [level, now] = [state.world.waterLevel, time];
       characters.update(state, rig.camera, dt);
+      settlements.pieces.update(state, rig.camera.position);
       shots.update(state);
       skyLight.update(state.clock.hours, time, dt, settlements.indoors);
       if (contact) contact.render(scene, rig.camera, state.world.waterLevel);

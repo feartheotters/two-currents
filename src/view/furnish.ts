@@ -9,7 +9,9 @@ import { findBuilding, getLayout } from '../sim/layout';
 import { standingHeight } from '../sim/state';
 import { Batch, placement } from './geo';
 import type { Materials, Stuff } from './materials';
+import type { Pieces } from './pieces';
 import { fishRack, propKit } from './props';
+import { PROP_USES } from '../data/uses';
 
 /** Beyond this, things in the open are too small to miss. Indoors, walls hide them sooner. */
 const SEEN = { open: 48, indoors: 20 } as const;
@@ -20,9 +22,11 @@ function floorOf(item: DecorDef): number {
   return findBuilding(item.site)?.floorY ?? standingHeight(item.x, item.z);
 }
 
-export function buildDecor(scene: THREE.Scene, materials: Materials): void {
+export function buildDecor(scene: THREE.Scene, materials: Materials, pieces: Pieces): void {
   const layout = getLayout();
   const sites = new Map<string, DecorDef[]>();
+  // The world object each thing is used through, named as in sim/useObjects.ts.
+  const owners = new Map(layout.decor.map((item, index) => [item, `${PROP_USES[item.kind].type}_${index}`]));
   for (const item of layout.decor) {
     const key = `${item.site}:${item.indoors ? 'in' : 'out'}`;
     sites.set(key, [...(sites.get(key) ?? []), item]);
@@ -34,6 +38,7 @@ export function buildDecor(scene: THREE.Scene, materials: Materials): void {
     lod.addLevel(new THREE.Object3D(), indoors ? SEEN.indoors : SEEN.open);
     lod.position.set(x, y, z);
     scene.add(lod);
+    pieces.register(lod);
   };
   sites.forEach((items) => {
     const middle = items.reduce((sum, item) => ({ x: sum.x + item.x / items.length, z: sum.z + item.z / items.length }), { x: 0, z: 0 });
@@ -43,14 +48,14 @@ export function buildDecor(scene: THREE.Scene, materials: Materials): void {
       const kit = propKit(item.kind, item.seed);
       // Hung things hang from the frame, which is level. The rest stand on the ground, which is not.
       const y = item.lift > 0 ? floorOf(item) : standingHeight(item.x, item.z);
-      if (kit) batch.place(kit, placement(item.x - middle.x, y + item.lift - y0, item.z - middle.z, item.yaw));
+      if (kit) batch.place(kit, placement(item.x - middle.x, y + item.lift - y0, item.z - middle.z, item.yaw), owners.get(item));
     }
     drop(batch, middle.x, y0, middle.z, items[0].indoors);
   });
   layout.racks.forEach((rack, index) => {
     const kit = new Batch<Stuff>();
     fishRack(kit, index * 23 + 1);
-    const turned = new Batch<Stuff>().place(kit, placement(0, 0, 0, rack.yaw));
+    const turned = new Batch<Stuff>().place(kit, placement(0, 0, 0, rack.yaw), `drying_rack_${index}`);
     drop(turned, rack.x, rack.y, rack.z, false);
   });
 }

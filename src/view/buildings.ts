@@ -19,6 +19,8 @@ import { buildCanoes } from './canoe';
 import { buildDecks } from './decks';
 import { buildFires, patch, type Fires } from './fires';
 import { buildDecor } from './furnish';
+import { Pieces } from './pieces';
+import { notYet } from '../sim/handling';
 import { Batch, Surface3, chance, instanced, lashing, log, mergeIndexed, placement, rgb, tint, tube, turned, v3, type Rgb } from './geo';
 import { HOUSE_BEAMS, MALOCA_BEAMS, kitFor } from './houses';
 import { createMaterials, type Materials, type Stuff } from './materials';
@@ -38,6 +40,8 @@ export interface Settlements {
   camp: Fires['camp'];
   /** The materials everything here is made of, for other things that stand in the world. */
   materials: Materials;
+  /** The loose things in every pile, for hands to take. */
+  pieces: Pieces;
   setQuality(quality: Quality): void;
 }
 
@@ -283,7 +287,7 @@ function buildHammocks(scene: THREE.Scene, m: Materials): void {
 
 /* ------------------------------- Clues ----------------------------- */
 
-const CLUE_GEOMETRY: Record<Clue['type'], THREE.BufferGeometry> = {
+export const CLUE_GEOMETRY: Record<Clue['type'], THREE.BufferGeometry> = {
   buriti_knot: new THREE.TorusKnotGeometry(0.075, 0.022, 48, 6, 2, 3),
   painted_potsherd: new THREE.CylinderGeometry(0.11, 0.11, 0.018, 7).rotateX(Math.PI / 2),
   bark_spiral: new THREE.TorusGeometry(0.09, 0.016, 5, 20, Math.PI * 3.4),
@@ -321,6 +325,8 @@ class ClueLayer {
       if (!this.meshes.has(clue.id)) this.add(clue);
       const mesh = this.meshes.get(clue.id);
       const unread = !clue.discovered && clue.author !== state.playerChar;
+      // The newest one is still in someone's hand.
+      if (mesh) mesh.visible = clue !== state.clues[state.clues.length - 1] || !notYet(state, clue.anchorId, 'placed');
       if (mesh) (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = unread ? 0.55 + 0.35 * Math.sin(time * 3) : 0;
     }
   }
@@ -337,7 +343,8 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
   buildPosts(scene, m);
   buildSeats(scene, m);
   buildHammocks(scene, m);
-  buildDecor(scene, m);
+  const pieces = new Pieces();
+  buildDecor(scene, m, pieces);
   const fires = buildFires(scene, m);
   const canoes = buildCanoes(scene, m);
   const clues = new ClueLayer(scene);
@@ -353,6 +360,7 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
     },
     camp: fires.camp,
     materials: m,
+    pieces,
     setQuality({ houses: further }) {
       for (const { lod, distances } of fading) lod.levels.forEach((level, i) => (level.distance = distances[i] * further));
     },

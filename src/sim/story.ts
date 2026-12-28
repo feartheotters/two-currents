@@ -12,7 +12,8 @@ import { LOVERS } from '../data/residents';
 import { CLOCK, RULES } from '../data/rules';
 import { registerInteraction, type InteractionContext } from './affordances';
 import { NO_MOVE } from './controller';
-import { addJournal, pose } from './interactions';
+import { handAt, handle } from './handling';
+import { addJournal } from './interactions';
 import { findObject } from './layout';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { nearestPassable } from './nav';
@@ -299,7 +300,7 @@ const build = (flag: string, prose: string) => (context: InteractionContext): vo
   const stage = Math.min(BUILD_STAGES, (state.flags[flag] ?? 0) + 1);
   state.flags[flag] = stage;
   if (stage === BUILD_STAGES && flag === 'story.weir') state.flags.ready_weir = 0;
-  pose(state, context.actor, 'work', 3);
+  handle(state, context.actor, 'build', 'pole', context.target, { other: 'palm_fibre', targetId: context.target.id });
   say(context, `${prose}_${stage}`);
 };
 
@@ -312,7 +313,7 @@ function emptyWeir(context: InteractionContext): void {
   for (let i = 0; i < room; i += 1) state.characters[charId].inventory.push(pick<string>(state.meta, WEIR.catch));
   state.flags.ready_weir = state.clock.hours + WEIR.hours;
   stamp(state, 'weir_catch');
-  pose(state, context.actor, 'harvest', 2.4);
+  handle(state, context.actor, 'take', 'piaba', handAt(context.target, context.actor), { targetId: context.target.id });
   context.emit({ type: 'catch', agentId: context.actor.id, targetId: 'piaba', proseId: 'toast_weir_emptied', vars: { count: String(room) } });
 }
 
@@ -323,7 +324,7 @@ function layFeast(context: InteractionContext): void {
   if (dishes.some((dish) => dish === undefined)) return say(context, 'toast_feast_short');
   for (const dish of dishes) pack.splice(pack.indexOf(dish as string), 1);
   context.state.flags['story.feast'] = 1;
-  pose(context.state, context.actor, 'interact', 2.4);
+  handle(context.state, context.actor, 'lay', dishes[0] as string, handAt(context.target, context.actor), { other: dishes[1], targetId: context.target.id });
   say(context, 'toast_feast_laid');
 }
 
