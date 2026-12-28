@@ -24,6 +24,7 @@ import { followPartner, stepStory } from './story';
 import { stepSurprises } from './surprises';
 import { stepHearsay } from './dealings';
 import { reveal, sightFrom } from './mapping';
+import { createNotice, noteAct, reactionCommand, stepReactions, type Notice } from './reactions';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { addJournal } from './interactions';
 import { updateResident } from './npc';
@@ -63,6 +64,8 @@ export interface World {
   second: Control;
   /** Players who are watching a scene or have lost their connection. They stand still and come to no harm. */
   absent: Set<string>;
+  /** What people have noticed the players doing. Not saved. */
+  notice: Notice;
 }
 
 export { IDLE_INTENT };
@@ -81,7 +84,7 @@ function createEnv(state: GameState): MotorEnv {
 
 /** Wraps a state in a runnable world and wires the transport. */
 export function createWorld(state: GameState, transport: Transport = new LocalTransport()): World {
-  const world: World = { state, transport, env: createEnv(state), inbox: [], held: IDLE_INTENT, events: [], interrupted: new Map(), pendingArgs: new Map(), dryGround: new Map(), travel: null, attending: null, second: newControl(), absent: new Set() };
+  const world: World = { state, transport, env: createEnv(state), inbox: [], held: IDLE_INTENT, events: [], interrupted: new Map(), pendingArgs: new Map(), dryGround: new Map(), travel: null, attending: null, second: newControl(), absent: new Set(), notice: createNotice() };
   transport.onMessage((msg: Msg) => {
     if (msg.kind === 'intent') (state.other && msg.from === state.other.charId ? world.second : world).inbox.push(msg.intent);
   });
@@ -229,7 +232,9 @@ function performPending(world: World, actor: AgentState): void {
   if (!affordancesFor(world.state, actor, target).includes(affordance)) return;
   if (target.type !== 'self' && actor.body.mode !== 'climb') actor.body.yaw = Math.atan2(target.x - actor.body.x, target.z - actor.body.z);
   const handler = getInteraction(affordance.interaction);
+  const [before, since] = [actor.task, world.events.length];
   handler?.({ state: world.state, actor, charId: actor.charId, target, arg: world.pendingArgs.get(actor.id) ?? null, emit: (event) => emit(world, event) });
+  noteAct(world, actor, affordance.id, target, world.events.slice(since), actor.task !== before);
 }
 
 export function stopResting(world: World, actor: AgentState): void {
@@ -453,7 +458,7 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>): voi
       // Before they have met, each travels alone. After, the other one goes where the player goes.
       cmd = state.story ? followPartner(state, agent, dt) : state.other ? goAlone(world, agent, dt) : updateCompanion(world, agent, dt);
     } else {
-      cmd = fightCommand(world, agent, dt) ?? updateResident(world, agent, dt);
+      cmd = fightCommand(world, agent, dt) ?? reactionCommand(world, agent, dt) ?? updateResident(world, agent, dt);
     }
     if (agent.body.mode === 'climb' && isDown(state, agent.id)) letGo(agent.body);
     const landing = stepMotor(agent.body, hampered(state, agent, cmd), world.env, dt);
@@ -552,6 +557,7 @@ export function stepWorld(world: World, dt: number, options: StepOptions = {}): 
   }
   stepAgents(world, dt, options.staged);
   stepCombat(world, dt, options.cinematic ?? false);
+  stepReactions(world, dt, options.cinematic ?? false);
   if (!options.cinematic) stepTriggers(world);
   for (const { id } of players(state)) asPlayer(world, id, () => stepOwn(world, options.cinematic ?? false));
   if (state.meta.tick % 15 === 0 && !options.cinematic) stepStory(state, (event) => emit(world, event));

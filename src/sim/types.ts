@@ -84,6 +84,8 @@ export interface MoveCommand {
   boost?: number;
   /** Top ground speed for this body at full stick. */
   speed: number;
+  /** Keeps facing this way whichever way it moves: a step back, or to the side. */
+  facing?: number;
   /** For a body on a trunk: up, to its own right, and a leap toward `yaw`. */
   climb?: { up: number; around: number; leap: boolean; yaw: number };
 }
@@ -115,7 +117,7 @@ export interface Needs {
 }
 
 export interface Task {
-  kind: 'idle' | 'wander' | 'goto' | 'work' | 'rest' | 'eat' | 'chat' | 'greet' | 'sleep' | 'travel' | 'wait';
+  kind: 'idle' | 'wander' | 'goto' | 'work' | 'rest' | 'eat' | 'chat' | 'greet' | 'sleep' | 'travel' | 'wait' | 'react';
   /** Sim seconds at which the task ends by itself. */
   until: number;
   /** Animation to hold once the agent has arrived. */
@@ -324,6 +326,31 @@ export interface OtherPlayer {
   acting: boolean;
 }
 
+/** What someone is doing about something they have just seen or heard. Times are clock seconds. */
+export interface Reacting {
+  deed: string;
+  response: string;
+  /** Who did it. */
+  by: string;
+  /** Who it was done to, if anyone. */
+  to: string | null;
+  /** They notice at `at`, a moment after it happens. */
+  at: number;
+  until: number;
+  /** Where it happened. */
+  x: number;
+  y: number;
+  z: number;
+  /** They only look: they are in the water, or on their way somewhere that matters more. */
+  stays: boolean;
+  /** What they say as they begin. */
+  line: string | null;
+  begun: boolean;
+  /** Where their feet are taking them. */
+  goal: { x: number; z: number } | null;
+  arrived: boolean;
+}
+
 export interface EndingResolution {
   id: EndingId;
   converged: boolean;
@@ -372,6 +399,8 @@ export interface GameState {
   combat: CombatRecord;
   /** The second player, in co-op. Null when one person plays. */
   other: OtherPlayer | null;
+  /** Everyone reacting to something a player did, by their own id. */
+  reactions: Record<string, Reacting>;
 }
 
 export interface StoryRecord {
@@ -415,8 +444,10 @@ export interface InputIntent {
 }
 
 export interface WorldEvent {
-  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'climb' | 'landing' | 'plunge' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'fight' | 'hurt';
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'climb' | 'landing' | 'plunge' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'fight' | 'hurt' | 'react';
   agentId?: string;
+  /** Who did it, when that is someone other than `agentId`. */
+  byId?: string;
   targetId?: string;
   proseId?: string;
   sceneId?: string;

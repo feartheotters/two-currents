@@ -11,6 +11,7 @@ import { CLOCK, NEEDS, RULES } from '../data/rules';
 import { NO_MOVE } from './controller';
 import { findObject, getLayout } from './layout';
 import { clamp } from './math';
+import { shuns } from './reactions';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkSpeedFor, walkTo } from './mover';
 import { chance, draw, drawRange, pick } from './rng';
 import { nearestPlayer } from './players';
@@ -133,7 +134,7 @@ function wanderTask(world: World, agent: AgentState): Task {
 }
 
 function freeToChat(world: World, other: AgentState): boolean {
-  const busy = other.task.kind === 'sleep' || other.task.kind === 'chat' || other.task.kind === 'wait' || other.task.kind === 'greet';
+  const busy = other.task.kind === 'sleep' || other.task.kind === 'chat' || other.task.kind === 'wait' || other.task.kind === 'greet' || other.task.kind === 'react';
   return other.kind === 'resident' && !busy && !world.interrupted.has(other.id);
 }
 
@@ -213,7 +214,7 @@ function maybeGreet(world: World, agent: AgentState): void {
   if (distanceTo(agent, player.body.x, player.body.z) > RULES.greetRange * (0.6 + 0.7 * outgoing) || Math.abs(player.body.y - agent.body.y) > 1.6) return;
   agent.greetReadyAt = now + RULES.greetCooldownSec * (1.7 - outgoing);
   const feeling = agent.relationships[player.id] ?? 0;
-  if (!player.charId || feeling < -40 || (outgoing < 0.35 && feeling < 10)) return;
+  if (!player.charId || shuns(world.state, agent, player.id) || feeling < -40 || (outgoing < 0.35 && feeling < 10)) return;
   if (!world.interrupted.has(agent.id)) world.interrupted.set(agent.id, agent.task);
   clearPath(agent);
   agent.task = { kind: 'greet', until: now + 2.4, anim: 'gesture', targetId: player.id, x: agent.body.x, z: agent.body.z, arrived: true };
@@ -236,7 +237,8 @@ function noteSighting(world: World, agent: AgentState): void {
   }
 }
 
-function resume(world: World, agent: AgentState): void {
+/** Goes back to whatever was set aside, if there is still time for it. */
+export function resume(world: World, agent: AgentState): void {
   const previous = world.interrupted.get(agent.id);
   world.interrupted.delete(agent.id);
   if (previous && previous.until > world.state.clock.seconds && previous.kind !== 'chat') begin(world, agent, { ...previous, arrived: false });

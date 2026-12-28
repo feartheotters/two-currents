@@ -60,14 +60,14 @@ export function homeOf(context: InteractionContext): Settlement {
 }
 
 /** Which town's ground a point is on, if any. */
-function townAt(x: number, z: number): Settlement | null {
+export function townAt(x: number, z: number): Settlement | null {
   if (Math.hypot(x - BLUFF.x, z - BLUFF.z) < BLUFF.flatRadius + 12) return 'ita_mirim';
   if (Math.hypot(x - PORT.x, z - PORT.z) < 75 || Math.hypot(x - PORT.bayX, z - PORT.bayZ) < 55) return 'igapo_acu';
   return null;
 }
 
 /** True when someone in that town thinks well enough of the actor to vouch for them. */
-export function welcomeIn(context: InteractionContext, town: Settlement): boolean {
+export function welcomeIn(context: Pick<InteractionContext, 'state' | 'actor'>, town: Settlement): boolean {
   return Object.values(context.state.agents).some((agent) => agent.kind === 'resident' && agent.settlement === town && (agent.relationships[context.actor.id] ?? 0) >= 45);
 }
 

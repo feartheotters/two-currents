@@ -233,7 +233,7 @@ function handleEvents(events: WorldEvent[]): void {
     if (cue) sound.cue(cue);
   }
   // Blows come many a second, and nothing in the panels changes with them.
-  if (events.some(({ type }) => type !== 'fight' && type !== 'hurt')) bumpRevision();
+  if (events.some(({ type }) => type !== 'fight' && type !== 'hurt' && type !== 'react')) bumpRevision();
 }
 
 /** What a surprise sounds like, and whether the screen flashes. */

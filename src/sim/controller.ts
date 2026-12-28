@@ -47,6 +47,10 @@ function steer(body: Body, cmd: MoveCommand, topSpeed: number, accel: number, de
 
 function face(body: Body, cmd: MoveCommand, rate: number, dt: number): void {
   if (Math.hypot(cmd.dirX, cmd.dirZ) < 0.05) return;
+  if (cmd.facing !== undefined) {
+    body.yaw = approachAngle(body.yaw, cmd.facing, rate * dt);
+    return;
+  }
   body.yaw = approachAngle(body.yaw, yawOf(cmd.dirX, cmd.dirZ), rate * dt);
 }
 

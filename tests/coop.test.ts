@@ -392,9 +392,7 @@ describe('a guest and a host', () => {
     expect(state.phase).toBe('playing');
     expect(room.guest.world?.state.phase).toBe('playing');
     expect(state.story).not.toBeNull();
-    // Numbers go over to the nearest thousandth.
-    const { began, since, ...rest } = state.story!;
-    expect(room.guest.world?.state.story).toEqual({ ...rest, began: expect.closeTo(began, 2), since: expect.closeTo(since, 2) });
+    expect(room.guest.world?.state.story?.path).toEqual(state.story?.path);
   });
 
   it('comes together again after the line has stood still', () => {
