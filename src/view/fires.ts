@@ -17,6 +17,8 @@ export interface Fires {
   update(camera: THREE.Camera, daylight: number, time: number, playerIndoors: boolean): void;
   /** Lights a camp fire on the ground for a staged scene, and takes the light to it. Null puts it out. */
   camp(at: { x: number; z: number; power: number } | null): void;
+  /** The one light all fires share. It is at the nearest. */
+  light: THREE.PointLight;
 }
 
 /* ------------------------------ Shaders ---------------------------- */
@@ -232,6 +234,7 @@ export function buildFires(scene: THREE.Scene, materials: Materials): Fires {
   const day = new THREE.Color('#c4c0b8');
   const night = new THREE.Color('#2b2a30');
   return {
+    light,
     camp(at) {
       if (camp) {
         camp.group.removeFromParent();
@@ -250,7 +253,7 @@ export function buildFires(scene: THREE.Scene, materials: Materials): Fires {
       light.position.set(nearest.x + Math.sin(time * 7) * 0.03, nearest.y + 0.55, nearest.z + Math.cos(time * 9) * 0.03);
       // A scene looks at skin close to, where the ordinary firelight is too red.
       light.color.set(camp ? '#ffb880' : '#ff9a4a');
-      light.intensity = Math.max((1 - daylight) * 26, playerIndoors ? 7 : 0) * flicker * (camp?.power ?? 1);
+      light.intensity = Math.max((1 - daylight) * 26, playerIndoors ? 4 : 0) * flicker * (camp?.power ?? 1);
       flameMat.uniforms.time.value = time;
       // Firelight looks pale at noon and strong after dark.
       flameMat.uniforms.power.value = 0.9 + (1 - daylight) * 0.25;

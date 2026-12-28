@@ -467,7 +467,17 @@ Everything here is built in code at start-up and skinned with photographed or dr
 
 To add a thing: add its name to `DecorKind`, a builder to `BUILD` in `props.ts`, a collider to `SOLID` if people should not walk through it, and a place for it in `decor.ts`. Decor has its own random stream and is placed last, so it never moves a tree.
 
-The camera indoors (`src/view/cameraRig.ts`) stays below the roof and the beams, and may look in or out only through the door. If it cannot, the roof turns see-through, as before. The picture brightens under a roof, the way eyes adjust (`EXPOSURE` in `engine.ts`).
+The camera indoors (`src/view/cameraRig.ts`) stays below the roof and the beams, and may look in or out only through the door. If it cannot, the roof turns see-through, as before. The picture brightens under a roof, the way eyes adjust (`src/view/eye.ts`): it follows how open the spot is where the player stands and looks, closes a little toward the sun, and takes longer to get used to the dark than to the light.
+
+### Light indoors
+
+Rooms are lit by what gets in, on Low and High (`src/view/roomLight.ts`).
+
+- `src/view/roomField.ts` sends rays from a grid of points in and round each kind of house, against the roof and wall shapes in `roofShape.ts`, and lets the light bounce three times. This runs once at load, about half a second for both kinds on a slow machine. If you move a wall, a door or a roof, it follows by itself, as long as the shape in `walled` is right.
+- The result is one small 3D picture. Each dot near the nearest house looks into it once, and twice under the roof. Only the nearest house has it; it fades in between `NEAR.starts` and `NEAR.full`, so two houses must not be so near that the change shows.
+- The sun on the floor by a door lights the room (`PATCH`), and so does firelight from the walls (`GLOW`). The hearth is one light for the whole world, at the nearest fire.
+- The picture is read a little way off the surface, toward the camera, because a wall is one sheet with two sides. Its triangles must turn the way its normals point, or three.js swaps the light of the two sides. A test in `tests/room.test.ts` holds that.
+- `roomSun` takes the sun away above the doors. The roof's shadow starts too far under the roof to cover the poles tied to it.
 
 ### Sitting and lying down
 
@@ -498,6 +508,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Surface pictures | packed (`src/assets/gpu`) | originals (`src/assets/tex`) |
 | Light from the sky and ground | one colour above, one below | from every side, following the hour |
 | Sky mirrored on smooth things | | skin, wood, pots |
+| Light in rooms | from the doors, the sun on the floor and the fire | the same |
 | Contact shadows | | 16 looks round each dot, at half size |
 
 - `src/view/skyLight.ts` works out the light from all round from the same colours the sky is drawn with. Seen from above it is as bright as the plain light of Low, so set brightness in `KEYS` (sky.ts), for both. `MIRRORED` is how strongly smooth things mirror the sky; rough things mirror nothing.
@@ -536,7 +547,7 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 
 To add a kind of tree: add it to `TreeKind` and `TREES`, and map its species in `kindOf` in `flora.ts`. If it is tall, add its crown to `CROWNS` in `waterMesh.ts` so the river mirrors it.
 
-Night is brighter than a real one, on purpose, so the game can be played on a phone outdoors. The numbers are `EXPOSURE.night` in `engine.ts` and the night rows of `KEYS`.
+Night is brighter than a real one, on purpose, so the game can be played on a phone outdoors. The numbers are `EXPOSURE.night` in `eye.ts` and the night rows of `KEYS`.
 
 Tests in `tests/nature.test.ts` hold these: the forest stays inside its share of draw calls and triangles, near trees are always drawn, small plants keep off trails, and night is never black.
 

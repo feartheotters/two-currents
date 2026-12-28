@@ -15,6 +15,7 @@ import { dotsPerPixel, QUALITY, type Quality, type QualityLevel } from './qualit
 import { createSky, type Sky } from './sky';
 import { createTerrain } from './terrainMesh';
 import { ContactShadows } from './contact';
+import { createRoomLight } from './roomLight';
 import { createSkyLight } from './skyLight';
 import { createWater, type Water } from './waterMesh';
 import { createSettlements, type Settlements } from './buildings';
@@ -24,10 +25,8 @@ import { createFinds } from './finds';
 import { Shots } from './shots';
 import { createFish, type Fish } from './fish';
 import { createWonders } from './wonders';
+import { adjust, exposureFor } from './eye';
 import { gpuName } from './gpu';
-
-/** How much light the camera lets in. Eyes adjust when you step under a roof. */
-const EXPOSURE = { outdoors: 0.92, night: 1.5, indoors: 1.45, rate: 2.2 };
 
 export interface View {
   renderer: THREE.WebGLRenderer;
@@ -58,7 +57,7 @@ export interface View {
 function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = EXPOSURE.outdoors;
+  renderer.toneMappingExposure = exposureFor({ open: 1, daylight: 1, towardSun: 0 });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -79,6 +78,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const rig = new CameraRig(window.innerWidth / window.innerHeight);
   const sky = createSky(scene, assets.clouds);
   const skyLight = createSkyLight(scene, renderer, sky);
+  const roomLight = createRoomLight();
   let contact: ContactShadows | null = null;
   const water = createWater(sky);
   scene.add(createTerrain(assets), water.mesh);
@@ -100,6 +100,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
 
   let jump = false;
   let sharpness = 1;
+  const ahead = new THREE.Vector3();
   let fire: { spot: THREE.Vector3; power: number } | null = null;
   const view: View = {
     renderer,
@@ -132,8 +133,9 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       settlements.update(state, rig.camera, sky.daylight, time);
       finds.update(state, time);
       wonders.update(state, time, rig.camera);
-      const exposure = settlements.indoors ? EXPOSURE.indoors : THREE.MathUtils.lerp(EXPOSURE.night, EXPOSURE.outdoors, sky.daylight);
-      renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (jump ? 1 : 1 - Math.exp(-EXPOSURE.rate * dt));
+      rig.camera.getWorldDirection(ahead);
+      const exposure = exposureFor({ open: roomLight.openness(rig.focus, ahead), daylight: sky.daylight, towardSun: ahead.dot(sky.sunDir) });
+      renderer.toneMappingExposure = jump ? exposure : adjust(renderer.toneMappingExposure, exposure, dt);
       jump = false;
       flora.update(rig.camera, rig.focus, state.world.waterLevel, time);
       fish.update(state, time, dt, rig.camera.position);
@@ -143,6 +145,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       settlements.pieces.update(state, rig.camera.position);
       shots.update(state);
       skyLight.update(state.clock.hours, time, dt, settlements.indoors);
+      roomLight.update(rig.camera.position, sky, settlements.firelight);
       if (contact) contact.render(scene, rig.camera, state.world.waterLevel);
       else renderer.render(scene, rig.camera);
     },
