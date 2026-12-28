@@ -97,7 +97,7 @@ export class ReactPose {
 
   private wanted(agent: AgentState, reaction: Reacting): Gesture {
     // Hands that are busy stay busy.
-    if (reaction.stays || agent.anim === 'work' || agent.body.mode !== 'foot') return 'none';
+    if (reaction.stays || agent.anim === 'work' || agent.task.using || agent.body.mode !== 'foot') return 'none';
     const { gesture } = RESPONSES[reaction.response as ResponseId];
     return gesture === 'offer' && !reaction.arrived ? 'none' : gesture;
   }

@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import type { ShotKind, WeaponId } from '../data/weapons';
-import { Batch, chance, lashing, log, mergeIndexed, tint, tube, v3 } from './geo';
+import { Batch, chance, pieceTag, lashing, log, mergeIndexed, tint, tube, v3 } from './geo';
 import type { Materials, Stuff } from './materials';
 
 type Kit = Batch<Stuff>;
@@ -138,7 +138,7 @@ export function weaponRack(kit: Kit, seed: number): void {
   kit.add('timber', log(v3(-0.96, 1.1, 0.045), v3(0.96, 1.12, 0.045), 0.024, { sides: 7, color: '#8c6f52', ends: '#c09a6a', seed }));
   const lean = (id: Exclude<WeaponId, 'fists'>, x: number, y: number, turn = 0) => {
     const roll = (chance(seed + x * 7) - 0.5) * 0.12;
-    kit.place(weaponKit(id), new THREE.Matrix4().compose(v3(x, y, 0.36), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.26, turn, roll, 'XYZ')), v3(1, 1, 1)));
+    kit.place(weaponKit(id), new THREE.Matrix4().compose(v3(x, y, 0.36), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.26, turn, roll, 'XYZ')), v3(1, 1, 1)), undefined, pieceTag(id));
   };
   lean('spear', -0.66, 0.77);
   lean('spear', -0.5, 0.77);

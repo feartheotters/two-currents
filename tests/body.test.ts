@@ -217,7 +217,7 @@ describe('face slot', () => {
     expect(LAYER_IDS).toContain('face');
     expect(state.agents.yara.appearance.layers.face).toBeNull();
     expect(setLayer(state, 'yara', 'face', 'cotton_wrap')).toBe(false);
-    const test: GarmentDef = { id: 'test_face', layer: 'face', label: 'Test', color: '#fff', roughness: 1, shape: { kind: 'rings', tube: 0.1, lift: 0.4 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.4 } } };
+    const test: GarmentDef = { id: 'test_face', layer: 'face', label: 'Test', color: '#fff', fabric: 'plaited', roughness: 1, shape: { kind: 'rings', tube: 0.1, lift: 0.4 }, fitProfile: { anchors: ['Head'], scales: { headScale: 0.4 } } };
     (GARMENTS as GarmentDef[]).push(test);
     expect(setLayer(state, 'yara', 'face', 'test_face')).toBe(true);
     expect(state.agents.yara.appearance.layers.face).toBe('test_face');

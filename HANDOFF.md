@@ -256,6 +256,20 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - The drumming root on the island: if the other lover is within 330 m, trail resonance goes up, twice a day at most.
 - Feeding a fire with firewood doubles the rest it gives for six hours.
 
+## Handling things
+
+Whatever the player uses is moved by their hands: the person reaches, steps up, bends, takes hold, and the thing goes with the hands.
+
+- The sim says who is doing what. `handle(state, agent, move, thing, at, options)` in `src/sim/handling.ts` writes `task.using`: the move, the thing, a second thing, when it began, how long it takes, and where. It is plain data that stays the same until it ends, so a co-op guest sees it. Walking off ends it.
+- The result still counts at once. Only what is seen waits: `notYet(state, objectId, 'taken' | 'placed')` is true until the hand is there. The moments are shares of the move in `src/data/handling.ts`, which also holds how long each move takes and where on a thing a hand goes (`HAND_AT`, `HAND_NEAR`).
+- `src/view/handling.ts` plays it. `MOVES` gives each move its places for the hands, at shares of its time, and what is carried from when to when. The body bends as far as the hands need, one foot steps up if that is not enough, and both feet stay on the ground.
+- `src/view/things.ts` has a model and a grasp (one hand, two hands, or a pole) for every item and tool. A new item needs a row in `BUILD`, and one in `GRASPS` if it is not small. A test fails without the model.
+- `src/view/pieces.ts` takes single things out of the merged props. Parts wrapped in `loose('carry_basket', parts)` in `props.ts` can be hidden and copied into the hand, with no extra draw call while they lie there. A tool that was taken stays gone from its pile. Things that grow back show again when they do.
+- Actions with `close: true` in `data/affordances.ts` are done from right beside the thing, so the player walks up to it first.
+- To animate a new action: call `handle` (or `doing` in `uses.ts`) in its handler, with a move from the table. For a new move, add its time to `HANDLING` and its places to `MOVES`.
+- Cost: about 0.15 ms a frame for the one who is doing something (Node, on a cloud machine), and a few draw calls for what is in the hands. Not measured on a phone.
+- `tests/handling.test.ts` holds these.
+
 ## Appearance contract
 
 - `createCharacter(variant, opts)` (`src/view/character.ts`) builds any character. `variant` is `'masc' | 'fem'`. `opts` is `{ id, appearance, metrics? }`.
@@ -270,7 +284,10 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
   - `pieces` are the garments to show, in layer order.
   - `under` hides `torso`, `legs`, `feet`. `head`, `face` and `adornment` stay. Layer ids are kept, so dressing again restores them.
 - `character.applyAppearance(record)` rebuilds only the garment meshes.
-- To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`) and a `fitProfile`. No code changes.
+- To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`), a `fabric` and a `fitProfile`. No code changes.
+- `fabric` (`src/view/fabric.ts`) is what it is made of. Cloth, plaited palm and fibre use pictures the houses already load, so they cost no memory. Body paint is a stencil drawn in code, with skin between the lines.
+- `src/view/drape.ts` shapes skirts and headbands. A skirt is one open sheet that wraps past a full turn, with uneven folds. Each point of it follows the leg as much as the skin beneath does, so it lies over the thighs of someone sitting.
+- Every garment mesh needs `uv` and `color`. Without `color` it is drawn black. `tests/look.test.ts` checks this.
 - `shell` garments are cut from the wearer's own surface, straight along the edges of their bands. The mesh does not need edge loops there.
 
 ## Packed pictures for Low
@@ -305,6 +322,14 @@ How a person is drawn
 | Triangles, body with teeth | 29k | 7.5k |
 | Triangles, hair with brows and lashes | 1.6k to 4.7k | 0.7k to 2.2k |
 
+Skin and eyes (`src/view/bodyLook.ts`)
+
+- Light soaks a little way past the edge of a shadow, red furthest. `SOFT_LIGHT` holds how far. More than about 0.2 of red looks like sunburn.
+- Pores and patches of redder or oilier skin come from one small picture made in code (`src/view/skinDetail.ts`).
+- Eyes turn by sliding their picture over the eyeball, so it costs no bones and no draws. `EYES` says where the packer puts them.
+- `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
+- Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid.
+
 Faces
 
 - `src/data/features.ts`: each person is a blend of `broad`, `narrow` and `old`, plus `grey` hair. It is not in the save, so old saves pick up any change.
@@ -336,7 +361,7 @@ The underlayer
 
 - Every body has a fitted cotton underlayer built into both meshes: a brief, and a breast band on the woman's body. The skin under it does not exist.
 - There is no unclothed version and no switch for one. `under` shows the same body as `clad`, without the clothes. A test checks this, and that a made-up value in a save changes nothing. Keep it for any body added later.
-- A close-fitting garment lends its colour to the piece beneath it, so the two read as one.
+- A close-fitting garment lends its colour to the piece beneath it, so the two read as one. Under a skirt the underlayer is a dark shade of the skirt.
 
 Shared clips
 
@@ -739,8 +764,8 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Budgets, as measured
 
-- Web build, shipped: 20.22 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
-- Single file, not shipped: 14.96 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
+- Web build, shipped: 20.26 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- Single file, not shipped: 15.00 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
@@ -767,7 +792,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - The player's own lips stay shut in a conversation: they have no lines.
 - Men share one build and women share another. They differ in face, hair, skin and height only.
 - Hair is a shell of cut-out cards and does not move on its own. It looks a little like a cap up close.
-- The river's animals cannot be seen from under the water, and are not mirrored. A fish on the line is not shown coming up.
+- The river's animals cannot be seen from under the water, and are not mirrored. A catch comes out of the water a few steps from the shore, not from the float.
 - Animals can be hunted and some fight back, but nothing in the story knows they are there. Residents never hunt or fight each other.
 - Fighting: there is no blocking or dodging beyond moving away, no blood or wounds on the body, and arrows are not counted. A shaft that hits someone disappears. The blows are worked-out poses, not recorded movement.
 - Which weapons people used here around 1300 is from general knowledge, not checked against a source. The blowgun is the least certain.

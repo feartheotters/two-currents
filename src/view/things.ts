@@ -1,0 +1,188 @@
+/* ================================================================== */
+/*  Everything a hand can hold, small enough to hold: each item, each  */
+/*  tool, and a few things of the place. Built from the same parts as  */
+/*  the household things. Middle at the origin, the way it is held:    */
+/*  +x to the holder's left, +y up, +z away from them.                 */
+/* ================================================================== */
+
+import * as THREE from 'three';
+import { isWeapon } from '../data/weapons';
+import { CLUE_GEOMETRY } from './buildings';
+import { paddle } from './canoe';
+import { Batch, chance, log, tint, tube, v3 } from './geo';
+import type { Materials, Stuff } from './materials';
+import { basket, BOTTLE, BOWL, COOKPOT, fish, heap, HERB_COLORS, herbs, PAINT, pot, stone } from './props';
+import { weaponKit } from './weaponModels';
+
+type Kit = Batch<Stuff>;
+
+/** `one`: in the right hand. `two`: between both hands. `pole`: both hands on it, one above the other. */
+export type Hold = 'one' | 'two' | 'pole';
+
+export interface Grasp {
+  hold: Hold;
+  /** From its middle to where a palm lies on it, in metres. */
+  half: number;
+  /** Which way its long side should run in the hands: left, up and front. Only for pieces that know their long side. */
+  axis?: readonly [number, number, number];
+  /** Too long for a bag at the waist. It goes over the shoulder. */
+  long?: boolean;
+  /** What comes off a pile is not what is held: a net is gathered up. */
+  gathered?: boolean;
+}
+
+const SMALL: Grasp = { hold: 'one', half: 0.045 };
+const GRASPS: Record<string, Grasp> = {
+  carry_basket: { hold: 'two', half: 0.225 },
+  firewood: { hold: 'two', half: 0.2, axis: [1, 0, 0] },
+  unfired_pot: { hold: 'two', half: 0.145 },
+  painted_pot: { hold: 'two', half: 0.145 },
+  farinha: { hold: 'two', half: 0.115 },
+  cast_net: { hold: 'two', half: 0.13, gathered: true },
+  pirarucu: { hold: 'two', half: 0.2 },
+  grilled_pirarucu: { hold: 'two', half: 0.2 },
+  surubim: { hold: 'two', half: 0.16 },
+  grilled_surubim: { hold: 'two', half: 0.16 },
+  jaguar_pelt: { hold: 'two', half: 0.17 },
+  caiman_hide: { hold: 'two', half: 0.15 },
+  clay: { hold: 'two', half: 0.075 },
+  sleeping_mat: { hold: 'two', half: 0.08, long: true },
+  bark_map: { hold: 'two', half: 0.2 },
+  paddle: { hold: 'pole', half: 0.018, long: true },
+  bow: { hold: 'one', half: 0.018, long: true },
+  club: { hold: 'pole', half: 0.02, long: true },
+  stone_axe: { hold: 'pole', half: 0.02, long: true },
+  spear: { hold: 'pole', half: 0.018, long: true },
+  spear_thrower: { hold: 'one', half: 0.018, long: true },
+  blowgun: { hold: 'pole', half: 0.018, long: true },
+  pole: { hold: 'two', half: 0.32 },
+  pestle: { hold: 'pole', half: 0.036 },
+  adze: { hold: 'pole', half: 0.02, axis: [0, 0.45, 0.9] },
+  dig_stick: { hold: 'pole', half: 0.022 },
+  drum_club: { hold: 'one', half: 0.026, axis: [0, 0.35, 0.94] },
+  stirrer: { hold: 'one', half: 0.014 },
+  blade: { hold: 'one', half: 0.02 },
+  cup: { hold: 'one', half: 0.075 },
+  gourd: { hold: 'one', half: 0.075 },
+  greenstone_bead: { hold: 'one', half: 0.018 },
+  macaw_feather: { hold: 'one', half: 0.01 },
+  palm_fibre: { hold: 'one', half: 0.03 },
+  herbs: { hold: 'one', half: 0.03 },
+  hand_line: { hold: 'one', half: 0.035 },
+};
+
+export const graspOf = (thing: string): Grasp => GRASPS[thing] ?? SMALL;
+
+/* ------------------------------ Shapes ----------------------------- */
+
+const fruit = (count: number, spread: number, size: number, colors: readonly string[], stretch = 1) => heap(count, spread, size, colors, 7, stretch).map((part) => part.translate(0, -spread * 0.3, 0));
+const cooked = (scale: number): THREE.BufferGeometry => fish(3, true).scale(scale, scale, scale * 1.5);
+const fresh = (scale: number, wide = 1): THREE.BufferGeometry => fish(5).scale(scale, scale, scale * wide);
+/** A hank of something thin, bound in the middle. */
+function hank(kit: Kit, stuff: Stuff, color: string, turns: number, reach: number): void {
+  for (let i = 0; i < turns; i += 1) {
+    const off = (chance(i + 3) - 0.5) * 0.035;
+    kit.add(stuff, tube([v3(off, reach, off), v3(0, 0, 0), v3(-off * 1.4, -reach * (0.8 + chance(i) * 0.4), off)], 0.005, { sides: 4, color, seed: i }));
+  }
+  kit.add('rope', new THREE.TorusGeometry(0.022, 0.008, 5, 10).rotateX(Math.PI / 2));
+}
+/** A hide folded over twice. */
+function folded(kit: Kit, color: string, spots: string | null, width: number): void {
+  for (let i = 0; i < 3; i += 1) kit.add('leaf', tint(new THREE.SphereGeometry(1, 12, 6).scale(width - i * 0.012, 0.022, 0.12).translate(0, (i - 1) * 0.03, 0), color, 0.75));
+  if (spots) for (let i = 0; i < 26; i += 1) kit.add('leaf', tint(new THREE.SphereGeometry(0.013, 6, 4).scale(1.2, 0.3, 1).translate((chance(i) - 0.5) * width * 1.5, 0.05, (chance(i + 40) - 0.5) * 0.15), spots));
+}
+function shells(kit: Kit, open: boolean): void {
+  for (let i = 0; i < 4; i += 1) {
+    const [x, z] = [(i % 2 - 0.5) * 0.05, (i < 2 ? -0.5 : 0.5) * 0.045];
+    const half = (tip: number) => new THREE.SphereGeometry(0.036, 9, 5).scale(1.25, 0.34, 0.75).rotateX(tip).rotateY(i * 1.3).translate(x, (i % 3) * 0.008, z);
+    kit.add('rock', tint(half(open ? -0.45 : 0), '#33302c'));
+    if (open) kit.add('leaf', tint(half(0.2).scale(0.9, 1, 0.9), '#e0a050'));
+  }
+}
+
+const BUILD: Record<string, (kit: Kit) => void> = {
+  acai_berries: (kit) => kit.add('leaf', ...fruit(34, 0.055, 0.011, ['#2c1a33', '#3a2240', '#241628'])),
+  cacao_pods: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(0.043, 10, 8).scale(1.9, 1, 1), '#c98a28', 0.6)),
+  peach_palm_fruit: (kit) => kit.add('leaf', ...fruit(9, 0.05, 0.024, ['#d4662a', '#c24a22', '#dd8a34'], 1.2)),
+  manioc_root: (kit) => kit.add('bark', log(v3(-0.15, 0, 0), v3(0.15, 0.01, 0), 0.036, { sides: 7, taper: 0.45, bend: 0.02, color: '#8a6a52', ends: '#d8cbb4', tile: 0.5 })),
+  dried_pirarucu: (kit) => kit.add('leaf', cooked(0.85)),
+  copaiba_oil: (kit) => kit.add('pottery', pot(BOTTLE, PAINT.gourd, 0.5, 12).translate(0, -0.07, 0)),
+  farinha: (kit) => {
+    basket(kit, 0.125, 0.1, 3, '#e8d6b2', -0.05);
+    kit.add('leaf', tint(new THREE.SphereGeometry(0.115, 12, 5, 0, 6.283, 0, 1.571).scale(1, 0.45, 1).translate(0, 0.035, 0), '#ead9ae'));
+  },
+  firewood: (kit) => kit.add('bark', log(v3(-0.42, 0, 0), v3(0.42, 0.01, 0), 0.052, { sides: 7, bend: 0.018, seed: 4, color: '#a8927c', ends: '#c2a27a', tile: 0.8 })),
+  bait: (kit) => kit.add('leaf', fresh(0.3), fresh(0.24).rotateY(0.6).translate(0, 0.02, 0.01)),
+  palm_fibre: (kit) => hank(kit, 'leaf', '#c9b67e', 14, 0.19),
+  clay: (kit) => kit.add('clay', stone(3, 0.085).translate(0, 0, 0)),
+  unfired_pot: (kit) => kit.add('pottery', pot(COOKPOT, PAINT.plain, 0.75, 16).translate(0, -0.1, 0)),
+  painted_pot: (kit) => kit.add('pottery', pot(COOKPOT, PAINT.spirals, 0.75, 16).translate(0, -0.1, 0)),
+  woven_band: (kit) => kit.add('cloth', tint(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 16, 1, true), '#a23a24'), tint(new THREE.CylinderGeometry(0.0505, 0.0505, 0.014, 16, 1, true), '#e6d8b8')),
+  herbs: (kit) => kit.add('leaf', herbs(9, 0, 0.17, 0, HERB_COLORS[2]).scale(0.75, 0.75, 0.75)),
+  remedy: (kit) => kit.add('pottery', pot(BOWL, PAINT.gourd, 0.32, 14).translate(0, -0.02, 0)).add('leaf', tint(new THREE.CircleGeometry(0.055, 12).rotateX(-Math.PI / 2).translate(0, 0.012, 0), '#5f6f38')),
+  mussels: (kit) => shells(kit, false),
+  steamed_mussels: (kit) => shells(kit, true),
+  piaba: (kit) => kit.add('leaf', fresh(0.42)),
+  tucunare: (kit) => kit.add('leaf', fresh(0.85)),
+  surubim: (kit) => kit.add('leaf', fresh(1.15, 1.3)),
+  pirarucu: (kit) => kit.add('leaf', fresh(1.5, 1.3)),
+  grilled_piaba: (kit) => kit.add('leaf', cooked(0.42)),
+  grilled_tucunare: (kit) => kit.add('leaf', cooked(0.8)),
+  grilled_surubim: (kit) => kit.add('leaf', cooked(1.1)),
+  grilled_pirarucu: (kit) => kit.add('leaf', cooked(1.4)),
+  dried_fish: (kit) => kit.add('leaf', cooked(0.62)),
+  game_meat: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(0.06, 10, 7).scale(1.5, 0.8, 0.9), '#8f3a30', 0.7)).add('timber', log(v3(0.05, 0, 0), v3(0.17, 0.02, 0), 0.012, { sides: 6, color: '#e8dcc6' })),
+  roast_meat: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(0.058, 10, 7).scale(1.5, 0.8, 0.9), '#6b3d22', 0.6)).add('timber', log(v3(0.05, 0, 0), v3(0.17, 0.02, 0), 0.012, { sides: 6, color: '#cdbb9c' })),
+  jaguar_pelt: (kit) => folded(kit, '#c08a42', '#2e2017', 0.19),
+  caiman_hide: (kit) => folded(kit, '#4c4f38', '#34372a', 0.165),
+  macaw_feather: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(1, 8, 8).scale(0.017, 0.15, 0.003).translate(0, 0.13, 0), '#b3261e', 0.75)).add('timber', log(v3(0, -0.06, 0), v3(0, 0.2, 0), 0.0025, { sides: 4, color: '#e8dfcc' })),
+  greenstone_bead: (kit) => kit.add('rock', tint(new THREE.TorusGeometry(0.014, 0.008, 8, 14), '#4f8a68')),
+  /* Tools. */
+  bark_map: (kit) => {
+    kit.add('cloth', tint(new THREE.CylinderGeometry(0.052, 0.052, 0.46, 12).rotateZ(Math.PI / 2), '#d2b383'));
+    for (const x of [-0.13, 0.13]) kit.add('cloth', tint(new THREE.CylinderGeometry(0.056, 0.056, 0.035, 12).rotateZ(Math.PI / 2).translate(x, 0, 0), '#9c3320'));
+  },
+  carry_basket: (kit) => basket(kit, 0.235, 0.22, 20, '#c9a070', -0.11),
+  cast_net: (kit) => {
+    for (let i = 0; i < 9; i += 1) kit.add('rope', tint(new THREE.TorusGeometry(0.1 + chance(i) * 0.03, 0.014, 5, 16).rotateX(Math.PI / 2 + (chance(i + 9) - 0.5) * 0.7).translate(0, (i - 4) * 0.012, 0), i % 2 ? '#e8d9b4' : '#cdb98c'));
+    for (let i = 0; i < 6; i += 1) kit.add('clay', tint(new THREE.SphereGeometry(0.018, 6, 5), '#8d6248').translate(Math.cos(i) * 0.12, -0.09 - chance(i) * 0.04, Math.sin(i) * 0.12));
+  },
+  hand_line: (kit) => {
+    for (let i = 0; i < 4; i += 1) kit.add('rope', tint(new THREE.TorusGeometry(0.05, 0.005, 5, 14).rotateX((i - 1.5) * 0.12).translate(0, 0, (i - 1.5) * 0.008), '#e4d3a8'));
+  },
+  paddle: (kit) => kit.add('timber', ...paddle(3).map((part) => part.translate(0, -0.8, 0))),
+  gourd: (kit) => kit.add('pottery', pot(BOTTLE, PAINT.gourd, 0.72, 14).translate(0, -0.09, 0)),
+  sleeping_mat: (kit) => kit.add('weave', tint(new THREE.CylinderGeometry(0.075, 0.08, 1.2, 12), '#d6bb86', 0.7)).add('rope', new THREE.TorusGeometry(0.08, 0.008, 5, 14).rotateX(Math.PI / 2).translate(0, 0.2, 0)),
+  /* Things of the place, and what one works with. */
+  cup: (kit) => kit.add('pottery', pot(BOWL, PAINT.gourd, 0.42, 14).translate(0, -0.027, 0)),
+  blade: (kit) => kit.add('rock', tint(new THREE.SphereGeometry(1, 7, 5).scale(0.006, 0.026, 0.075).translate(0, 0, 0.05), '#6f7468')).add('timber', log(v3(0, 0, -0.06), v3(0, 0, 0.02), 0.014, { sides: 6, color: '#7a5636' })),
+  stirrer: (kit) => kit.add('timber', log(v3(0, 0.16, -0.05), v3(0, -0.3, 0.08), 0.012, { sides: 6, color: '#8a6644', ends: '#c2a27a' })),
+  shuttle: (kit) => kit.add('timber', tint(new THREE.SphereGeometry(1, 10, 6).scale(0.13, 0.012, 0.022), '#7a5636')).add('cloth', tint(new THREE.CylinderGeometry(0.016, 0.016, 0.1, 8).rotateZ(Math.PI / 2), '#a23a24')),
+  pole: (kit) => kit.add('timber', log(v3(-0.8, 0, 0), v3(0.8, 0.02, 0), 0.035, { sides: 7, bend: 0.015, color: '#8a6d50', ends: '#c2a27a' })),
+  pestle: (kit) => kit.add('timber', log(v3(0, -0.5, 0), v3(0, 0.5, 0), 0.036, { sides: 7, color: '#a27c56' })),
+  adze: (kit) => kit.add('timber', log(v3(0, -0.12, -0.2), v3(0, 0.12, 0.25), 0.019, { sides: 6, color: '#8a6644' })).add('rock', stone(2, 0.06).scale(0.7, 0.8, 1.7).translate(0, 0.1, 0.26)),
+  dig_stick: (kit) => kit.add('timber', log(v3(0, -0.45, 0), v3(0, 0.4, 0), 0.022, { sides: 5, color: '#7d6248' })),
+  drum_club: (kit) => kit.add('timber', log(v3(0, -0.12, -0.33), v3(0, 0.12, 0.33), 0.028, { sides: 6, color: '#6f573f' })),
+};
+
+const CLUE_COLORS = { buriti_knot: '#c9b67e', painted_potsherd: '#a9643c', bark_spiral: '#8a6a4a' } as const;
+const kits = new Map<string, Kit>();
+
+/** True for everything a hand can be given. */
+export function hasModel(thing: string): boolean {
+  return thing in BUILD || thing in CLUE_COLORS || (isWeapon(thing) && thing !== 'fists');
+}
+
+/** One to hold. Copies share their shapes. Null for something nobody has made a model of. */
+export function thingModel(thing: string, materials: Materials): THREE.Group | null {
+  if (isWeapon(thing) && thing !== 'fists') return weaponKit(thing).build(materials, (stuff) => stuff === 'timber');
+  let kit = kits.get(thing);
+  if (!kit) {
+    kit = new Batch<Stuff>();
+    if (thing in CLUE_COLORS) kit.add('leaf', tint(CLUE_GEOMETRY[thing as keyof typeof CLUE_COLORS].clone(), CLUE_COLORS[thing as keyof typeof CLUE_COLORS]));
+    else if (BUILD[thing]) BUILD[thing](kit);
+    else return null;
+    kits.set(thing, kit);
+  }
+  return kit.build(materials);
+}

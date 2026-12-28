@@ -175,7 +175,7 @@ describe('the paddler', () => {
     const scene = new THREE.Scene();
     const canoes = buildCanoes(scene, createMaterials(blankSurfaces() as unknown as Assets));
     const heard: string[] = [];
-    const layer = new CharacterLayer(scene, (moment) => heard.push(moment), null, canoes.get);
+    const layer = new CharacterLayer(scene, (moment) => heard.push(moment), null, null, canoes.get);
     const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 900);
     const { body } = me(world);
     steer(world, Math.PI / 2);

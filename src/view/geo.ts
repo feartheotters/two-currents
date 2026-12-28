@@ -217,6 +217,34 @@ export function turned(profile: ReadonlyArray<readonly [number, number]>, sides:
   return geometry;
 }
 
+/* --------------------------- Loose pieces -------------------------- */
+
+/** Marks part of a pile as a thing that can be picked up by itself. See pieces.ts. */
+export interface PieceTag {
+  /** The item or tool it is, or what it is for. */
+  thing: string;
+  /** Parts with one number are one piece. */
+  n: number;
+  /** Which way its long side runs, from the end that is held. */
+  axis?: THREE.Vector3;
+  /** The world object whose pile it is in. Filled in when the pile is put in the world. */
+  owner?: string;
+}
+
+let pieceCount = 0;
+
+export function pieceTag(thing: string, axis?: THREE.Vector3): PieceTag {
+  pieceCount += 1;
+  return { thing, n: pieceCount, ...(axis && { axis }) };
+}
+
+/** Makes these parts one loose piece. They can be of different materials. */
+export function loose<T extends [THREE.BufferGeometry, ...THREE.BufferGeometry[]] | THREE.BufferGeometry[]>(thing: string, parts: T, axis?: THREE.Vector3): T {
+  const tag = pieceTag(thing, axis);
+  parts.forEach((part) => (part.userData.piece = tag));
+  return parts;
+}
+
 /* -------------------------------- Batch ---------------------------- */
 
 /** Merges parts and keeps them indexed, so shared corners are stored once. */
@@ -242,9 +270,14 @@ export class Batch<K extends string> {
     return this;
   }
 
-  /** Copies everything from another batch, moved by `matrix`. */
-  place(other: Batch<K>, matrix: THREE.Matrix4): this {
-    other.parts.forEach((list, material) => this.add(material, ...list.map((geometry) => geometry.clone().applyMatrix4(matrix))));
+  /** Copies everything from another batch, moved by `matrix`. `owner` is the world object that its loose pieces belong to, and `whole` makes all of it one piece. */
+  place(other: Batch<K>, matrix: THREE.Matrix4, owner?: string, whole?: PieceTag): this {
+    other.parts.forEach((list, material) => this.add(material, ...list.map((geometry) => {
+      const copy = geometry.clone().applyMatrix4(matrix);
+      const tag = whole ?? (geometry.userData.piece as PieceTag | undefined);
+      copy.userData = tag ? { piece: { ...tag, axis: tag.axis?.clone().transformDirection(matrix), owner: owner ?? tag.owner } } : {};
+      return copy;
+    })));
     return this;
   }
 
@@ -257,7 +290,17 @@ export class Batch<K extends string> {
   merged(material: K): THREE.BufferGeometry {
     const known = this.whole.get(material);
     if (known) return known;
-    const geometry = mergeIndexed(this.parts.get(material) ?? []);
+    const parts = this.parts.get(material) ?? [];
+    const geometry = mergeIndexed(parts);
+    // Where each loose piece's triangles ended up.
+    let start = 0;
+    const pieces: Array<{ tag: PieceTag; start: number; count: number }> = [];
+    for (const part of parts) {
+      const count = part.index?.count ?? part.attributes.position.count;
+      if (part.userData.piece) pieces.push({ tag: part.userData.piece as PieceTag, start, count });
+      start += count;
+    }
+    if (pieces.length > 0) geometry.userData.pieces = pieces;
     this.whole.set(material, geometry);
     return geometry;
   }

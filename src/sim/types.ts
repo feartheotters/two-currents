@@ -2,6 +2,7 @@
 /*  Shared types for the simulation. No logic lives here.              */
 /* ================================================================== */
 
+import type { HandlingId } from '../data/handling';
 import type { VoiceId } from '../data/sounds';
 
 /* ---------------------------- Identifiers -------------------------- */
@@ -172,6 +173,22 @@ export interface Needs {
   social: number;
 }
 
+/** Something in someone's hands: what they are doing with it, and where. */
+export interface Handling {
+  move: HandlingId;
+  /** An item, a tool, or a thing of the place. Null for bare hands. */
+  thing: string | null;
+  /** What they get for it, or what it turns into. */
+  other: string | null;
+  /** Clock seconds when it began, and how long it takes. */
+  at: number;
+  seconds: number;
+  /** Where the hands go. */
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface Task {
   kind: 'idle' | 'wander' | 'goto' | 'work' | 'rest' | 'eat' | 'chat' | 'greet' | 'sleep' | 'travel' | 'wait' | 'react';
   /** Sim seconds at which the task ends by itself. */
@@ -183,6 +200,8 @@ export interface Task {
   x: number;
   z: number;
   arrived: boolean;
+  /** What their hands are doing, for as long as this task lasts. */
+  using?: Handling;
 }
 
 export interface Speech {

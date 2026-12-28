@@ -11,7 +11,7 @@ import { CLOCK, MOTOR, RULES } from '../data/rules';
 import { FALL } from '../data/trunks';
 import { USES } from '../data/uses';
 import { stepAttention } from './attention';
-import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, SELF, selfTarget, type Target } from './affordances';
+import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, SELF, selfTarget, type AffordanceDef, type Target } from './affordances';
 import { boardings, crewStepping } from './boating';
 import { climbCommand, fallHarm, letGo, takeHold, trunkAhead, trunkAt } from './climb';
 import { fightCommand, hampered, hurtPerson, leaveAlone, playerFight, stepCombat } from './combat';
@@ -179,7 +179,7 @@ export function requestAffordance(world: World, actor: AgentState, targetId: str
       emit(world, { type: 'toast', proseId: 'toast_no_way' });
       return false;
     }
-  } else if (distanceTo(actor, target.standX, target.standZ) > reachOf(affordance) && actor.body.mode !== 'canoe' && !climbing) {
+  } else if (distanceTo(actor, target.standX, target.standZ) > reachOf(affordance) && !atHand(actor, target, affordance) && actor.body.mode !== 'canoe' && !climbing) {
     const stand = target.agent ? approachPoint(actor, target) : { x: target.standX, z: target.standZ };
     if (!walkTo(actor, stand.x, stand.z, world.state.world.waterLevel)) {
       actor.pending = null;
@@ -225,6 +225,11 @@ export function askToWait(world: World, npc: AgentState, toward: AgentState): vo
   npc.task = { kind: 'wait', until: world.state.clock.seconds + 14, anim: 'idle', targetId: toward.id, x: npc.body.x, z: npc.body.z, arrived: true };
 }
 
+/** Close enough to touch it already, whichever side they are on. */
+function atHand(actor: AgentState, target: Target, affordance: AffordanceDef): boolean {
+  return affordance.close === true && distanceTo(actor, target.x, target.z) < 0.95;
+}
+
 function performPending(world: World, actor: AgentState): void {
   const pending = actor.pending;
   if (!pending || !actor.charId) return;
@@ -234,12 +239,12 @@ function performPending(world: World, actor: AgentState): void {
     actor.pending = null;
     return;
   }
-  const near = distanceTo(actor, target.agent ? target.x : target.standX, target.agent ? target.z : target.standZ) <= reachOf(affordance) + (target.agent ? 0.4 : 0);
+  const near = atHand(actor, target, affordance) || distanceTo(actor, target.agent ? target.x : target.standX, target.agent ? target.z : target.standZ) <= reachOf(affordance) + (target.agent ? 0.4 : 0);
   if (affordance.id === 'board' && hasPath(actor)) return;
   if (!near) {
     if (hasPath(actor)) return;
     // The walk ended a little short (a wall, a deck edge). Close enough still counts; otherwise say so.
-    const reach = reachOf(affordance) + 1.6;
+    const reach = (affordance.close ? RULES.interactRange : reachOf(affordance)) + 1.6;
     if (distanceTo(actor, target.x, target.z) > reach && distanceTo(actor, target.standX, target.standZ) > reach) {
       actor.pending = null;
       emit(world, { type: 'toast', proseId: 'toast_no_way' });

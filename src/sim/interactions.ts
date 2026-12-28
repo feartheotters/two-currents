@@ -15,6 +15,7 @@ import { getIn, makeForShore } from './boating';
 import { takeHold, trunkAt } from './climb';
 import { placeClue, unreadClueAt } from './clues';
 import { findBuilding, findObject } from './layout';
+import { between, handAt, handle } from './handling';
 import { clamp } from './math';
 import { MAP_TOOL } from './mapping';
 import { clearPath, walkTo } from './mover';
@@ -81,6 +82,13 @@ function wave(context: InteractionContext, partner: AgentState): void {
   context.emit({ type: 'social', agentId: partner.id, for: partner.charId ?? undefined, proseId: 'toast_partner_waves', vars: { who: context.actor.name } });
 }
 
+/** From one person's hand to another's. Whoever is on their way somewhere is not stopped for it. */
+export function passTo(state: GameState, from: AgentState, to: AgentState, itemId: string): void {
+  const at = between(from, to);
+  handle(state, from, 'give', itemId, at, { targetId: to.id });
+  if (to.kind !== 'player' || to.task.kind === 'idle' || (to.task.kind === 'wait' && state.clock.seconds >= to.task.until)) handle(state, to, 'receive', itemId, at, { targetId: from.id, hold: to.kind === 'player' ? 0 : 3 });
+}
+
 /** What one player gives the other goes from pack to pack. */
 function handOver(context: InteractionContext, partner: AgentState): void {
   const { state, actor, charId } = context;
@@ -91,7 +99,7 @@ function handOver(context: InteractionContext, partner: AgentState): void {
   if (packRoom(state, partner.charId) <= 0) return context.emit({ type: 'toast', proseId: 'toast_partner_full', vars });
   pack.splice(pack.indexOf(item.id), 1);
   state.characters[partner.charId].inventory.push(item.id);
-  pose(state, actor, 'interact', 1.6, partner.id);
+  passTo(state, actor, partner, item.id);
   context.emit({ type: 'forage', proseId: 'toast_partner_given', vars });
   context.emit({ type: 'forage', for: partner.charId, proseId: 'toast_partner_gave', vars });
 }
@@ -161,18 +169,24 @@ function give(context: InteractionContext): void {
     bumpStat(context.state, context.charId, 'communityTrust', 1);
     context.emit({ type: 'stat', proseId: 'toast_trust_up' });
   }
-  pose(context.state, context.actor, 'interact', 1.6, npc.id);
-  pose(context.state, npc, 'gesture', 3, context.actor.id);
+  passTo(context.state, context.actor, npc, item.id);
   speak(context, npc, prized ? 'give_loved' : item.food > 0 ? 'give_thanks_food' : 'give_thanks_gift', { name: context.actor.name, item: item.name }, 4.5);
 }
 
 /* ------------------------------- Signs ----------------------------- */
 
+/** Where a new sign goes: on the near side of the post, a little above or below the other lover's. As in the view of it. */
+function onPost({ charId, target }: InteractionContext): { x: number; y: number; z: number } {
+  const [dx, dz] = [target.standX - target.x, target.standZ - target.z];
+  const far = Math.hypot(dx, dz) || 1;
+  return { x: target.x + (dx / far) * 0.19, y: target.y + (charId === 'yara' ? 0.16 : -0.16), z: target.z + (dz / far) * 0.19 };
+}
+
 function leaveClue(context: InteractionContext): void {
   const meaning = (context.arg ?? LOVERS[context.charId].routeMeaning) as ClueMeaning;
   const clue = placeClue(context.state, context.charId, context.target.id, meaning);
   if (!clue) return;
-  pose(context.state, context.actor, 'interact', 1.4);
+  handle(context.state, context.actor, 'put', clue.type, onPost(context), { targetId: context.target.id });
   context.emit({ type: 'clue_placed', agentId: context.actor.id, targetId: context.target.id, proseId: 'toast_clue_left' });
 }
 
@@ -182,7 +196,7 @@ function readSign(context: InteractionContext): void {
   if (!clue) return;
   clue.discovered = true;
   addJournal(context.state, 'sign', clueProseIdFor(clue.type, clue.meaning));
-  pose(context.state, context.actor, 'interact', 1.2);
+  handle(context.state, context.actor, 'touch', null, handAt(context.target, context.actor), { targetId: context.target.id });
   context.emit({ type: 'scene', sceneId: clueSceneIdFor(clue.type, clue.meaning), targetId: context.target.id });
 }
 
@@ -223,7 +237,7 @@ function eat(context: InteractionContext): void {
   }
   record.inventory.splice(record.inventory.indexOf(item.id), 1);
   bumpStat(context.state, context.charId, 'endurance', item.food);
-  pose(context.state, context.actor, 'eat', 2.4);
+  handle(context.state, context.actor, 'eat', item.id, context.target, { targetId: context.target.id });
   context.emit({ type: 'forage', proseId: 'toast_ate', vars: { item: item.name } });
 }
 
@@ -238,7 +252,7 @@ function forage(context: InteractionContext): void {
   if (packRoom(state, charId) <= 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
   record.inventory.push(item.id);
   state.flags[readyKey] = state.clock.hours + 3;
-  pose(state, context.actor, 'harvest', 1.8);
+  handle(state, context.actor, 'take', item.id, handAt(target, context.actor), { targetId: target.id });
   context.emit({ type: 'forage', proseId: 'toast_foraged', vars: { item: item.name } });
   const town = townAt(target.x, target.z);
   if (town && town !== homeOf(context) && !welcomeIn(context, town) && once(state, flagKey(charId, `trespass_${town}`))) {
@@ -287,7 +301,7 @@ function readFlood(context: InteractionContext): void {
   const level = context.state.world.waterLevel;
   const causeway = routeStatus('causeway', level, 'foot');
   const proseId = !causeway.submerged ? 'flood_marks_dry' : causeway.open ? 'flood_marks_wading' : 'flood_marks_cut';
-  pose(context.state, context.actor, 'interact', 1.4);
+  handle(context.state, context.actor, 'touch', null, handAt(context.target, context.actor), { targetId: context.target.id });
   addJournal(context.state, 'event', proseId);
   context.emit({ type: 'toast', proseId });
 }
@@ -300,7 +314,7 @@ function takeMap(context: InteractionContext): void {
   if (tools.includes(MAP_TOOL)) return;
   tools.push(MAP_TOOL);
   markTaken(context.state, context.target.id);
-  pose(context.state, context.actor, 'pickup', 1.2);
+  handle(context.state, context.actor, 'take', MAP_TOOL, context.target, { targetId: context.target.id });
   addJournal(context.state, 'note', 'journal_map_found');
   context.emit({ type: 'tool', targetId: MAP_TOOL, proseId: 'toast_map_found' });
 }

@@ -7,23 +7,30 @@
 import { CARRIED } from '../data/weapons';
 import { findItem, findTool, ITEMS } from '../data/items';
 import { LOVERS } from '../data/residents';
+import type { HandlingId } from '../data/handling';
 import { BASKET_YIELD, CARVINGS, TRADE_GOODS, USES } from '../data/uses';
 import { getInteraction, registerInteraction, type InteractionContext, type InteractionHandler } from './affordances';
 import { cast, strike } from './fishing';
-import { addJournal, homeOf, once, pose, welcomeIn } from './interactions';
+import { handAt, handle } from './handling';
+import { addJournal, homeOf, once, welcomeIn } from './interactions';
 import { findObject } from './layout';
 import { packRoom } from './pack';
 import { pick } from './rng';
 import { bumpStat, flagKey, partnerOf } from './stats';
 import { stamp } from './story';
 import { groundHeight } from './terrain';
-import type { AnimKey, GameState } from './types';
+import type { GameState } from './types';
 
 /* ----------------------------- Helpers ----------------------------- */
 
 const nameOf = (itemId: string): string => findItem(itemId)?.name ?? itemId;
 const say = (context: InteractionContext, proseId: string, vars: Record<string, string> = {}): void => context.emit({ type: 'toast', proseId, vars });
 const need = (context: InteractionContext, what: string): void => say(context, 'toast_need', { what });
+
+/** The actor's hands on the thing they are using. */
+function doing(context: InteractionContext, move: HandlingId, thing: string | null, other: string | null = null): void {
+  handle(context.state, context.actor, move, thing, handAt(context.target, context.actor), { other, targetId: context.target.id });
+}
 
 /** True if the thing has had time to fill again since it was last used. */
 function isReady(state: GameState, key: string): boolean {
@@ -44,14 +51,14 @@ function spend(context: InteractionContext, itemId: string, count = 1): void {
 }
 
 /** Puts things in the pack, as many as fit. Says so if none did. */
-function gain(context: InteractionContext, itemId: string, count = 1, proseId = 'toast_took', anim: AnimKey = 'pickup'): number {
+function gain(context: InteractionContext, itemId: string, count = 1, proseId = 'toast_took', move: HandlingId = 'take', tool: string | null = null): number {
   const fits = Math.min(count, packRoom(context.state, context.charId));
   if (fits <= 0) {
     say(context, 'toast_pack_full');
     return 0;
   }
   for (let i = 0; i < fits; i += 1) context.state.characters[context.charId].inventory.push(itemId);
-  pose(context.state, context.actor, anim, 1.4);
+  doing(context, move, tool ?? itemId, tool ? itemId : null);
   context.emit({ type: 'forage', proseId, vars: { item: nameOf(itemId), count: String(fits) } });
   return fits;
 }
@@ -61,7 +68,10 @@ function gainTool(context: InteractionContext, toolId: string): void {
   if (tools.includes(toolId)) return;
   tools.push(toolId);
   const tool = findTool(toolId);
-  pose(context.state, context.actor, 'pickup', 1.4);
+  // How many of these have gone from here, so that the pile shows it.
+  const gone = `took_${toolId}_${context.target.id}`;
+  context.state.flags[gone] = (context.state.flags[gone] ?? 0) + 1;
+  doing(context, 'take', toolId);
   context.emit({ type: 'tool', targetId: toolId, proseId: 'toast_tool', vars: { tool: tool?.name ?? toolId, use: tool?.use ?? '' } });
 }
 
@@ -77,11 +87,11 @@ function owe(context: InteractionContext): void {
 }
 
 /** Swaps one thing in the pack for what it turns into. */
-function turnInto(context: InteractionContext, from: string | null, to: string | undefined, anim: AnimKey, proseId: string): boolean {
+function turnInto(context: InteractionContext, from: string | null, to: string | undefined, move: HandlingId, proseId: string): boolean {
   if (!from || !to || !carries(context, from)) return false;
   spend(context, from);
   context.state.characters[context.charId].inventory.push(to);
-  pose(context.state, context.actor, anim, 2.4);
+  doing(context, move, from, to);
   context.emit({ type: 'forage', proseId, vars: { item: nameOf(to) } });
   return true;
 }
@@ -95,7 +105,7 @@ function drink(context: InteractionContext): void {
   bumpStat(state, charId, 'endurance', USES.drinkGain);
   const filled = state.characters[charId].tools.includes('gourd');
   if (filled) state.flags[flagKey(charId, 'gourd')] = USES.gourdDrinks;
-  pose(state, context.actor, 'eat', 1.6);
+  doing(context, 'drink', 'cup');
   say(context, filled ? 'toast_drank_filled' : 'toast_drank');
 }
 
@@ -103,7 +113,7 @@ function cook(context: InteractionContext): void {
   const item = findItem(context.arg ?? '');
   if (!item?.cooksTo) return say(context, 'toast_nothing_to_cook');
   if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
-  if (!turnInto(context, item.id, item.cooksTo, 'work', 'toast_cooked')) return;
+  if (!turnInto(context, item.id, item.cooksTo, 'cook', 'toast_cooked')) return;
   spend(context, 'firewood');
   stamp(context.state, 'cook');
 }
@@ -116,13 +126,13 @@ function feedFire(context: InteractionContext): void {
   if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
   spend(context, 'firewood');
   context.state.flags[`fed_${context.target.id}`] = context.state.clock.hours + USES.fedFireHours;
-  pose(context.state, context.actor, 'interact', 1.6);
+  doing(context, 'drop', 'firewood');
   say(context, 'toast_fire_fed');
 }
 
 function pound(context: InteractionContext): void {
   const item = findItem(context.arg ?? '');
-  if (!turnInto(context, item?.id ?? null, item?.poundsTo, 'work', 'toast_made')) say(context, 'toast_nothing_to_pound');
+  if (!turnInto(context, item?.id ?? null, item?.poundsTo, 'pound', 'toast_made')) say(context, 'toast_nothing_to_pound');
 }
 
 function takeFromBasket(context: InteractionContext): void {
@@ -142,7 +152,7 @@ function takeBait(context: InteractionContext): void {
 
 function takeHerbs(context: InteractionContext): void {
   if (!isReady(context.state, context.target.id)) return say(context, 'toast_picked_clean');
-  if (gain(context, 'herbs', 1, 'toast_took', 'harvest') === 0) return;
+  if (gain(context, 'herbs') === 0) return;
   restock(context.state, context.target.id, USES.herbRefillHours);
   owe(context);
 }
@@ -161,7 +171,7 @@ function hangFish(context: InteractionContext): void {
   spend(context, item.id);
   context.state.flags[`drying_${context.target.id}`] = ITEMS.findIndex((entry) => entry.id === item.driesTo) + 1;
   restock(context.state, `dry_${context.target.id}`, USES.dryingHours);
-  pose(context.state, context.actor, 'interact', 1.6);
+  doing(context, 'put', item.id);
   say(context, 'toast_hung', { item: item.name });
 }
 
@@ -187,7 +197,7 @@ function trade(context: InteractionContext): void {
   const got = pick(context.state.meta, goods);
   spend(context, item.id);
   context.state.characters[context.charId].inventory.push(got);
-  pose(context.state, context.actor, 'interact', 1.8);
+  doing(context, 'swap', item.id, got);
   context.emit({ type: 'forage', proseId: 'toast_traded', vars: { gave: item.name, item: nameOf(got) } });
 }
 
@@ -196,15 +206,15 @@ function weave(context: InteractionContext): void {
   const first = !context.state.characters[context.charId].tools.includes('hand_line');
   spend(context, 'palm_fibre', 2);
   if (first) gainTool(context, 'hand_line');
-  else gain(context, 'woven_band', 1, 'toast_made', 'work');
-  pose(context.state, context.actor, 'work', 3);
+  else gain(context, 'woven_band', 1, 'toast_made');
+  doing(context, 'weave', 'shuttle', first ? 'hand_line' : 'woven_band');
 }
 
 function firePot(context: InteractionContext): void {
   const raw = ['unfired_pot', 'clay'].find((id) => carries(context, id));
   if (!raw) return need(context, `${nameOf('clay')} / ${nameOf('unfired_pot')}`);
   if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
-  if (turnInto(context, raw, 'painted_pot', 'work', 'toast_made')) spend(context, 'firewood');
+  if (turnInto(context, raw, 'painted_pot', 'cook', 'toast_made')) spend(context, 'firewood');
 }
 
 /** A day's help on the canoe the port is building. The first time, the port remembers it. */
@@ -212,7 +222,7 @@ function helpHull(context: InteractionContext): void {
   const { state, charId } = context;
   const day = Math.floor(state.clock.hours / 24);
   if (!once(state, flagKey(charId, `hull_day_${day}`))) return say(context, 'toast_hull_enough');
-  pose(state, context.actor, 'work', 3.2);
+  doing(context, 'chop', 'adze');
   if (once(state, flagKey(charId, 'hull_helped'))) {
     bumpStat(state, charId, 'communityTrust', 1);
     context.emit({ type: 'stat', proseId: 'toast_hull_first' });
@@ -225,7 +235,7 @@ function readCarving(context: InteractionContext): void {
   let sum = 0;
   for (const ch of target.id) sum += ch.charCodeAt(0);
   const proseId = CARVINGS[sum % CARVINGS.length];
-  pose(state, context.actor, 'interact', 1.6);
+  doing(context, 'touch', null);
   say(context, proseId);
   if (!once(state, flagKey(charId, `read_${proseId}`))) return;
   addJournal(state, 'note', proseId);
@@ -242,7 +252,7 @@ function gatherShellfish(context: InteractionContext): void {
   const { state, target } = context;
   if (state.world.waterLevel - groundHeight(target.x, target.z) > 0.95) return say(context, 'toast_bed_too_deep');
   if (!isReady(state, target.id)) return say(context, 'toast_picked_clean');
-  if (gain(context, 'mussels', USES.bedYield, 'toast_took_many', 'harvest') > 0) restock(state, target.id, USES.bedRefillHours);
+  if (gain(context, 'mussels', USES.bedYield, 'toast_took_many') > 0) restock(state, target.id, USES.bedRefillHours);
 }
 
 function seedPen(context: InteractionContext): void {
@@ -250,18 +260,18 @@ function seedPen(context: InteractionContext): void {
   spend(context, 'mussels', USES.penSeed);
   context.state.flags[`pen_${context.target.id}`] = 1;
   restock(context.state, `pen_${context.target.id}`, USES.penHours);
-  pose(context.state, context.actor, 'harvest', 2);
+  doing(context, 'drop', 'mussels');
   say(context, 'toast_pen_seeded');
 }
 
 function gatherPen(context: InteractionContext): void {
   const { state, target } = context;
   if (!isReady(state, `pen_${target.id}`)) return say(context, 'toast_pen_growing');
-  if (gain(context, 'mussels', USES.penYield, 'toast_took_many', 'harvest') > 0) state.flags[`pen_${target.id}`] = 0;
+  if (gain(context, 'mussels', USES.penYield, 'toast_took_many') > 0) state.flags[`pen_${target.id}`] = 0;
 }
 
 function digClay(context: InteractionContext): void {
-  if (gain(context, 'clay', 1, 'toast_took', 'harvest') === 0) return;
+  if (gain(context, 'clay', 1, 'toast_took', 'dig', 'dig_stick') === 0) return;
   // The second time at one bank, the stick finds something that is not clay.
   const key = `digs_${context.target.id}`;
   context.state.flags[key] = (context.state.flags[key] ?? 0) + 1;
@@ -270,18 +280,18 @@ function digClay(context: InteractionContext): void {
 
 function tapCopaiba(context: InteractionContext): void {
   if (!isReady(context.state, context.target.id)) return say(context, 'toast_tree_resting');
-  if (gain(context, 'copaiba_oil', 1, 'toast_took', 'harvest') > 0) restock(context.state, context.target.id, USES.oilRefillHours);
+  if (gain(context, 'copaiba_oil', 1, 'toast_took', 'tap', 'blade') > 0) restock(context.state, context.target.id, USES.oilRefillHours);
 }
 
 function cutFibre(context: InteractionContext): void {
   if (!isReady(context.state, `fibre_${context.target.id}`)) return say(context, 'toast_picked_clean');
-  if (gain(context, 'palm_fibre', 1, 'toast_took', 'harvest') > 0) restock(context.state, `fibre_${context.target.id}`, USES.fibreRefillHours);
+  if (gain(context, 'palm_fibre', 1, 'toast_took', 'cut', 'blade') > 0) restock(context.state, `fibre_${context.target.id}`, USES.fibreRefillHours);
 }
 
 /** The great tree's roots carry a long way over water. If the other lover is near enough to hear, they know where you are. */
 function drum(context: InteractionContext): void {
   const { state, charId, actor } = context;
-  pose(state, actor, 'work', 2.6);
+  doing(context, 'drum', 'drum_club');
   state.flags[flagKey(charId, 'drummed')] = 1;
   stamp(state, 'drum');
   context.emit({ type: 'drum', agentId: actor.id, targetId: context.target.id });
@@ -304,7 +314,7 @@ function eatHere(context: InteractionContext): void {
   if (state.characters[charId].stats.endurance >= 9.95) return say(context, 'toast_not_hungry');
   spend(context, item.id);
   bumpStat(state, charId, 'endurance', item.food);
-  pose(state, context.actor, 'eat', 2.2);
+  doing(context, 'eat', item.id);
   context.emit({ type: 'forage', proseId: 'toast_ate', vars: { item: item.name } });
 }
 
@@ -314,7 +324,7 @@ function drinkGourd(context: InteractionContext): void {
   if ((state.flags[key] ?? 0) <= 0) return say(context, 'toast_gourd_empty');
   state.flags[key] -= 1;
   bumpStat(state, charId, 'endurance', USES.gourdGain);
-  pose(state, context.actor, 'eat', 1.6);
+  doing(context, 'sip', 'gourd');
   say(context, 'toast_drank');
 }
 
@@ -328,7 +338,7 @@ function makeCamp(context: InteractionContext): void {
 
 /** Once you have what a rack was for, it still tells you how the thing is used. */
 function look(context: InteractionContext): void {
-  pose(context.state, context.actor, 'interact', 1.2);
+  doing(context, 'touch', null);
   say(context, `look_${context.target.type}`);
 }
 

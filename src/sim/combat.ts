@@ -11,7 +11,7 @@ import { ANIMAL_HOURS, FIGHT, fighterOf, isWeapon, QUARRY, REMEDIES, WEAPONS, ty
 import { registerInteraction, type InteractionContext } from './affordances';
 import { NO_MOVE } from './controller';
 import { canBeFought, isDown, isPoisoned, weaponOf } from './fighters';
-import { pose } from './interactions';
+import { handle } from './handling';
 import { getLayout } from './layout';
 import { angleDelta, clamp } from './math';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
@@ -702,7 +702,7 @@ function dressGame(context: InteractionContext): void {
   const fits = Math.min(yields.length, packRoom(state, charId));
   if (fits <= 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
   state.characters[charId].inventory.push(...yields.slice(0, fits));
-  pose(state, context.actor, 'work', 2.2);
+  handle(state, context.actor, 'dress', 'blade', { x: animal.x, y: animal.y + 0.25, z: animal.z }, { other: yields[0], targetId: target.id });
   Object.assign(animal, { mode: 'gone', since: state.clock.seconds, endsAt: state.clock.hours + ANIMAL_HOURS.another });
   context.emit({ type: 'forage', proseId: 'toast_hunt_dressed' });
 }
@@ -715,7 +715,7 @@ function tendWounds(context: InteractionContext): void {
   pack.splice(pack.indexOf(arg), 1);
   bumpStat(state, charId, 'health', heals);
   state.combat.playerPoison = null;
-  pose(state, context.actor, 'interact', 1.6);
+  handle(state, context.actor, 'tend', arg, context.target);
   context.emit({ type: 'stat', proseId: 'toast_tended' });
 }
 
