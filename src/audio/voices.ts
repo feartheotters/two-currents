@@ -461,6 +461,35 @@ function grunt(rng: Rng): Float32Array {
   return finish(shape(sum([band(voice, rate, 620, 4), 1], [band(voice, rate, 1080, 5), 0.6], [band(hiss(n, rng), rate, 1500, 1), 0.12]), line([[0, 0], [0.02, 1], [0.12, 0.7], [0.28, 0]], n, rate)), rate);
 }
 
+/** A quick breath in, with a little voice at the end of it. */
+function gasp(rng: Rng): Float32Array {
+  const [rate, n] = [FULL, Math.round(0.42 * FULL)];
+  const air = hiss(n, rng);
+  const open = line([[0, 900], [0.2, 1500], [0.42, 1900]], n, rate);
+  const breath = shape(sum([band(air, rate, open, 3), 1], [band(air, rate, 3100, 2), 0.4]), line([[0, 0], [0.16, 0.8], [0.27, 1], [0.34, 0.12], [0.42, 0]], n, rate));
+  const voice = throat(line([[0, 210], [0.42, 300]], n, rate), rate, 0.2, rng);
+  return finish(sum([breath, 1], [shape(band(voice, rate, 760, 4), line([[0, 0], [0.16, 0], [0.26, 0.4], [0.34, 0]], n, rate)), 0.8]), rate);
+}
+
+/** Ha, ha, ha: short breaths out, each with a push of voice, falling and slowing as the air goes. */
+function laugh(rng: Rng, hz: number, size: number): Float32Array {
+  const rate = FULL;
+  const tape = new Tape(1.75, rate);
+  let at = 0.03;
+  for (let i = 0; i < 7; i += 1) {
+    const long = 0.13 + i * 0.006 + rng() * 0.02;
+    const n = Math.round(long * rate);
+    const top = hz * (i === 0 ? 1.06 : 1.22 - i * 0.055) * (0.97 + rng() * 0.06);
+    const voice = throat(line([[0, top * 1.05], [long * 0.3, top], [long, top * 0.8]], n, rate), rate, 0.18, rng);
+    const air = hiss(n, rng);
+    const mouth = sum([band(voice, rate, 740 * size, 4), 1], [band(voice, rate, 1230 * size, 5), 0.7], [band(voice, rate, 2600 * size, 5), 0.25], [band(air, rate, 1500 * size, 1.2), 0.22]);
+    // The h comes first, then the a.
+    tape.add(shape(mouth, line([[0, 0], [0.025, 0.35], [0.05, 1], [long * 0.6, 0.6], [long, 0]], n, rate)).map((v) => v * (1 - i * 0.1)), at);
+    at += 0.185 + i * 0.012 + rng() * 0.02;
+  }
+  return finish(tape.data, rate);
+}
+
 /* ------------------------------- List -------------------------------- */
 
 const MAKERS: Record<VoiceId, readonly [rate: number, make: (rng: Rng) => Float32Array, loop?: true]> = {
@@ -494,6 +523,9 @@ const MAKERS: Record<VoiceId, readonly [rate: number, make: (rng: Rng) => Float3
   dart_puff: [FULL, dartPuff],
   shaft_stick: [FULL, shaftStick],
   grunt: [FULL, grunt],
+  gasp: [FULL, gasp],
+  laugh_low: [FULL, (rng) => laugh(rng, 150, 0.95)],
+  laugh_high: [FULL, (rng) => laugh(rng, 265, 1.13)],
   step_earth: [FULL, (rng) => step(rng, 'earth')],
   step_leaf: [FULL, (rng) => step(rng, 'leaf')],
   step_wood: [FULL, (rng) => step(rng, 'wood')],
