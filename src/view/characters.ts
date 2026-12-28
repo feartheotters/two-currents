@@ -16,6 +16,7 @@ import { breathAt, KICKS, SURFACES } from './breaststroke';
 import { poseClimber } from './climbPose';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
+import { GazeMotion, turnTo, watched } from './gaze';
 import { Fighting } from './fighting';
 import { HandlingPose } from './handling';
 import type { Materials } from './materials';
@@ -31,6 +32,8 @@ interface Avatar {
   sinceUpdate: number;
   near: boolean;
   face: FaceMotion;
+  /** Made the first time they are seen up close. */
+  gaze?: GazeMotion;
   fighting: Fighting | null;
   reacting: ReactPose;
   handling: HandlingPose | null;
@@ -221,6 +224,10 @@ export class CharacterLayer {
         if (visible) this.strokes(avatar, body);
       }
       if (visible && near) {
+        const other = watched(agent, state);
+        const theirs = other ? this.partAt(other, 'face') : null;
+        avatar.gaze ??= new GazeMotion(agent.id);
+        character.gaze(avatar.gaze.update(theirs && turnTo(character.faceAnchor.matrixWorld, theirs), dt));
         const resting = avatar.face.update(agent, state, dt);
         const moved = staged ? resting : avatar.reacting.express(resting);
         const chewed = { ...moved, open: Math.max(moved.open, avatar.handling?.mouth ?? 0) };

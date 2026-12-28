@@ -24,15 +24,31 @@ const WAYS = ['WEBGL_compressed_texture_etc', 'WEBGL_compressed_texture_astc', '
 export function openPacked(renderer: THREE.WebGLRenderer): PackedPictures | null {
   if (!WAYS.some((way) => renderer.extensions.has(way))) return null;
   const loader = new KTX2Loader().setWorkerLimit(2).detectSupport(renderer);
+  // The loader does not listen for its helpers failing. It would wait for ever, and the page would take it for a failed start.
+  let fail: (reason: Error) => void = () => undefined;
+  const broken = new Promise<never>((_, reject) => (fail = reject));
+  broken.catch(() => undefined);
+  const { workerPool } = loader;
+  const setWorkerCreator = workerPool.setWorkerCreator.bind(workerPool);
+  workerPool.setWorkerCreator = (create) =>
+    setWorkerCreator(() => {
+      const helper = create();
+      helper.addEventListener('error', (event) => {
+        event.preventDefault();
+        fail(new Error(event.message));
+      });
+      return helper;
+    });
   return {
     async load(name) {
       const url = URLS.get(name);
       if (!url) return null;
       try {
         const bytes = await bytesOf(url);
-        return await new Promise<THREE.Texture>((resolve, reject) => {
+        const opened = new Promise<THREE.Texture>((resolve, reject) => {
           loader.parse(bytes, resolve, reject);
         });
+        return await Promise.race([opened, broken]);
       } catch (error) {
         console.info(`The packed picture ${name} did not open. Using the plain one.`, error);
         return null;

@@ -284,7 +284,10 @@ Whatever the player uses is moved by their hands: the person reaches, steps up, 
   - `pieces` are the garments to show, in layer order.
   - `under` hides `torso`, `legs`, `feet`. `head`, `face` and `adornment` stay. Layer ids are kept, so dressing again restores them.
 - `character.applyAppearance(record)` rebuilds only the garment meshes.
-- To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`) and a `fitProfile`. No code changes.
+- To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`), a `fabric` and a `fitProfile`. No code changes.
+- `fabric` (`src/view/fabric.ts`) is what it is made of. Cloth, plaited palm and fibre use pictures the houses already load, so they cost no memory. Body paint is a stencil drawn in code, with skin between the lines.
+- `src/view/drape.ts` shapes skirts and headbands. A skirt is one open sheet that wraps past a full turn, with uneven folds. Each point of it follows the leg as much as the skin beneath does, so it lies over the thighs of someone sitting.
+- Every garment mesh needs `uv` and `color`. Without `color` it is drawn black. `tests/look.test.ts` checks this.
 - `shell` garments are cut from the wearer's own surface, straight along the edges of their bands. The mesh does not need edge loops there.
 
 ## Packed pictures for Low
@@ -319,6 +322,14 @@ How a person is drawn
 | Triangles, body with teeth | 29k | 7.5k |
 | Triangles, hair with brows and lashes | 1.6k to 4.7k | 0.7k to 2.2k |
 
+Skin and eyes (`src/view/bodyLook.ts`)
+
+- Light soaks a little way past the edge of a shadow, red furthest. `SOFT_LIGHT` holds how far. More than about 0.2 of red looks like sunburn.
+- Pores and patches of redder or oilier skin come from one small picture made in code (`src/view/skinDetail.ts`).
+- Eyes turn by sliding their picture over the eyeball, so it costs no bones and no draws. `EYES` says where the packer puts them.
+- `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
+- Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid.
+
 Faces
 
 - `src/data/features.ts`: each person is a blend of `broad`, `narrow` and `old`, plus `grey` hair. It is not in the save, so old saves pick up any change.
@@ -350,7 +361,7 @@ The underlayer
 
 - Every body has a fitted cotton underlayer built into both meshes: a brief, and a breast band on the woman's body. The skin under it does not exist.
 - There is no unclothed version and no switch for one. `under` shows the same body as `clad`, without the clothes. A test checks this, and that a made-up value in a save changes nothing. Keep it for any body added later.
-- A close-fitting garment lends its colour to the piece beneath it, so the two read as one.
+- A close-fitting garment lends its colour to the piece beneath it, so the two read as one. Under a skirt the underlayer is a dark shade of the skirt.
 
 Shared clips
 
@@ -741,8 +752,8 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Budgets, as measured
 
-- Web build, shipped: 20.22 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
-- Single file, not shipped: 14.96 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
+- Web build, shipped: 20.26 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- Single file, not shipped: 15.00 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail.
