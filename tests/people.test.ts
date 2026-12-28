@@ -134,7 +134,7 @@ describe('people', () => {
   it('have faces that really differ: every shape moves the surface, by millimetres and not more', () => {
     for (const variant of VARIANTS) {
       const [body] = ownMeshes(dressed(variant, {}));
-      for (const face of body.geometry.morphAttributes.position) {
+      for (const face of body.geometry.morphAttributes.position!) {
         let most = 0;
         for (let i = 0; i < face.count; i += 1) most = Math.max(most, Math.hypot(face.getX(i), face.getY(i), face.getZ(i)));
         expect(most, `${variant} ${face.name}`).toBeGreaterThan(0.004);
@@ -150,7 +150,7 @@ describe('people', () => {
     const meshes = ownMeshes(createCharacter('fem', { id: 'jurema', appearance: jurema.look }));
     expect(meshes).toHaveLength(2);
     for (const mesh of meshes) {
-      expect(mesh.geometry.morphAttributes.position.map((face) => face.name)).toEqual(['broad', 'narrow', 'old', 'blink', 'open', 'round', 'smile']);
+      expect(mesh.geometry.morphAttributes.position!.map((face) => face.name)).toEqual(['broad', 'narrow', 'old', 'blink', 'open', 'round', 'smile']);
       expect(mesh.morphTargetInfluences).toEqual([broad, narrow, old, 0, 0, 0, 0]);
     }
   });

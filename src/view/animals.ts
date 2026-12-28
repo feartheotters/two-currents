@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Assets } from './assets';
+import { swap } from './shaderEdit';
 
 export type AnimalModel = 'jaguar' | 'caiman' | 'howler' | 'otter' | 'boto' | 'macaw' | 'macaw_perched';
 export const ANIMAL_MODELS: readonly AnimalModel[] = ['jaguar', 'caiman', 'howler', 'otter', 'boto', 'macaw', 'macaw_perched'];
@@ -18,20 +19,18 @@ export function animalMaterial(assets: Assets): THREE.MeshStandardMaterial {
   const { map, data } = assets.animals;
   const material = new THREE.MeshStandardMaterial({ map, normalMap: data, roughness: 1, metalness: 0, alphaTest: 0.5 });
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = texture2D(normalMap, vNormalMapUv).b;')
-      .replace(
-        '#include <normal_fragment_maps>',
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor = texture2D(normalMap, vNormalMapUv).b;'],
+      ['#include <normal_fragment_maps>',
         /* glsl */ `vec2 lean = texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0;
-        normal = normalize(tbn * vec3(lean, sqrt(max(0.05, 1.0 - dot(lean, lean)))));`,
-      )
-      .replace(
-        '#include <lights_physical_fragment>',
+        normal = normalize(tbn * vec3(lean, sqrt(max(0.05, 1.0 - dot(lean, lean)))));`],
+      ['#include <lights_physical_fragment>',
         /* glsl */ `#include <lights_physical_fragment>
         // A dry coat catches light at its edge, where hairs stand out from the body.
         float rim = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
-        material.diffuseColor *= 1.0 + rim * rim * 1.1 * smoothstep(0.55, 0.8, roughnessFactor);`,
-      );
+        material.diffuseColor *= 1.0 + rim * rim * 1.1 * smoothstep(0.55, 0.8, roughnessFactor);`],
+    );
   };
   return material;
 }

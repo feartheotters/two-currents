@@ -9,6 +9,7 @@ import { WORLD_HALF } from '../data/places';
 import { fbm } from '../sim/math';
 import { groundBlend, groundHeight } from '../sim/terrain';
 import { surfaceMaterial, type Assets } from './assets';
+import { swap } from './shaderEdit';
 
 const SEGMENTS = 320;
 const TILE = 5.5;
@@ -45,12 +46,6 @@ function buildGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-/** Swaps one piece of a shader for another, and fails loudly if three.js no longer has that piece. */
-function swap(source: string, from: string, to: string): string {
-  if (!source.includes(from)) throw new Error(`Ground shader: cannot find ${from}`);
-  return source.replace(from, to);
-}
-
 /**
  * Standard PBR material that blends three grounds by the `blend` attribute. Colour, bumps, roughness and shade in the
  * hollows all use the same weights, so mud shines like mud and trodden earth is not embossed with leaves.
@@ -68,11 +63,14 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
       earthArm: { value: earth.arm },
       mudArm: { value: mud.arm },
     });
-    shader.vertexShader = swap(shader.vertexShader, '#include <common>', '#include <common>\nattribute vec2 blend;\nvarying vec2 vBlend;');
-    shader.vertexShader = swap(shader.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend;');
-    let fragment = swap(
+    shader.vertexShader = swap(
+      shader.vertexShader,
+      ['#include <common>', '#include <common>\nattribute vec2 blend;\nvarying vec2 vBlend;'],
+      ['#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend;'],
+    );
+    shader.fragmentShader = swap(
       shader.fragmentShader,
-      '#include <common>',
+      ['#include <common>',
       `#include <common>
        uniform sampler2D earthMap;
        uniform sampler2D mudMap;
@@ -81,24 +79,17 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
        uniform sampler2D earthArm;
        uniform sampler2D mudArm;
        varying vec2 vBlend;
-       vec3 ground(vec3 forest, vec3 earth, vec3 mud) { return mix(mix(forest, mud, vBlend.y), earth, vBlend.x); }`,
-    );
-    fragment = swap(
-      fragment,
-      '#include <map_fragment>',
+       vec3 ground(vec3 forest, vec3 earth, vec3 mud) { return mix(mix(forest, mud, vBlend.y), earth, vBlend.x); }`],
+      ['#include <map_fragment>',
       `vec3 forestTex = mix(texture2D(map, vMapUv).rgb, texture2D(map, vMapUv * 0.23).rgb, 0.35);
        vec3 earthTex = mix(texture2D(earthMap, vMapUv).rgb, texture2D(earthMap, vMapUv * 0.27).rgb, 0.35);
        vec3 mudTex = mix(texture2D(mudMap, vMapUv).rgb, texture2D(mudMap, vMapUv * 0.31).rgb, 0.35);
        diffuseColor.rgb *= ground(forestTex, earthTex, mudTex);
-       vec3 groundArm = ground(texture2D(roughnessMap, vMapUv).rgb, texture2D(earthArm, vMapUv).rgb, texture2D(mudArm, vMapUv).rgb);`,
+       vec3 groundArm = ground(texture2D(roughnessMap, vMapUv).rgb, texture2D(earthArm, vMapUv).rgb, texture2D(mudArm, vMapUv).rgb);`],
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * groundArm.g;'],
+      ['#include <normal_fragment_maps>', swap(THREE.ShaderChunk.normal_fragment_maps, ['vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;'])],
+      ['#include <aomap_fragment>', swap(THREE.ShaderChunk.aomap_fragment, ['texture2D( aoMap, vAoMapUv ).r', 'groundArm.r'])],
     );
-    fragment = swap(fragment, '#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * groundArm.g;');
-    fragment = swap(
-      fragment,
-      '#include <normal_fragment_maps>',
-      swap(THREE.ShaderChunk.normal_fragment_maps, 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;'),
-    );
-    shader.fragmentShader = swap(fragment, '#include <aomap_fragment>', swap(THREE.ShaderChunk.aomap_fragment, 'texture2D( aoMap, vAoMapUv ).r', 'groundArm.r'));
   };
   return material;
 }

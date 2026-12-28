@@ -8,7 +8,7 @@ A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê.
 npm install
 npm run dev          # dev server
 npm run perf         # dev server with the performance overlay on
-npm test             # 332 unit tests (Vitest, headless, no browser needed)
+npm test             # 348 unit tests (Vitest, headless, no browser needed)
 npm run typecheck    # tsc --noEmit, strict
 npm run build        # typecheck + web build in dist/
 npm run build:single # typecheck + one HTML file at dist-single/index.html
@@ -439,6 +439,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Contact shadows | | 16 looks round each dot, at half size |
 
 - `src/view/skyLight.ts` works out the light from all round from the same colours the sky is drawn with. Seen from above it is as bright as the plain light of Low, so set brightness in `KEYS` (sky.ts), for both. `MIRRORED` is how strongly smooth things mirror the sky; rough things mirror nothing.
+- three.js is 0.188. Every change to its shader text goes through `swap` in `src/view/shaderEdit.ts`, which throws when three.js no longer has that text. A new one also goes in the list in `tests/shaders.test.ts`. Before the next upgrade, compare pictures of the plaza, the pier at dusk and the inside of a longhouse, on both settings: 0.188 took out `LightProbe`, mirrored the plain light on all ground, and turned soft shadows to grain, all without an error.
 - `src/view/contact.ts` draws the world into a picture first, then lays the shade over it. Strength and reach are in `QUALITY`. The river has no depth there, so nothing under its level is shaded.
 - Low is what phones drew before there was a choice, so the phone measurements in PERF.md are measurements of Low.
 - The player picks Auto, Low or High under Graphics, on the title screen and in the menu. It is kept in this browser (`src/app/graphics.ts`), not in the save.

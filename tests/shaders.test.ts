@@ -1,0 +1,53 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { animalMaterial } from '../src/view/animals';
+import { createBodyLook } from '../src/view/bodyLook';
+import { impostorMaterial } from '../src/view/impostors';
+import { leafMaterial, leafShadowMaterial } from '../src/view/leafMaterial';
+import { swap } from '../src/view/shaderEdit';
+import '../src/view/skyLight';
+import { groundMaterial } from '../src/view/terrainMesh';
+import type { Assets } from '../src/view/assets';
+import { blankSurfaces } from './viewHelpers';
+
+const { ShaderChunk, ShaderLib } = THREE;
+
+/** Runs a material's own changes on the shader that three.js would hand it. */
+function edited(material: THREE.Material, kind: 'standard' | 'physical' | 'lambert' | 'depth'): { vertexShader: string; fragmentShader: string } {
+  const { vertexShader, fragmentShader } = ShaderLib[kind];
+  const shader = { uniforms: {}, vertexShader, fragmentShader };
+  material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+  return shader;
+}
+
+describe('changes to the shaders of three.js', () => {
+  it('fail loudly when the piece is gone or there twice', () => {
+    expect(swap('a b c', ['b', '$&x'], ['c', 'd'])).toBe('a $&x d');
+    expect(() => swap('a c', ['b', 'x'])).toThrow('found 0');
+    expect(() => swap('b b', ['b', 'x'])).toThrow('found 2');
+  });
+
+  it('all find their piece in this version of three.js', () => {
+    const assets = blankSurfaces() as Assets;
+    const blank = new THREE.Texture();
+    const skin = { map: blank, normalMap: blank, arm: blank, tone: new THREE.Color(1, 1, 1) };
+    const leaf = { sway: 0.1, tall: 3 };
+    for (const [material, kind] of [
+      [groundMaterial(assets), 'standard'],
+      [animalMaterial(assets), 'standard'],
+      [createBodyLook(skin, blank).body, 'physical'],
+      [leafMaterial(assets, leaf), 'lambert'],
+      [leafShadowMaterial(assets, leaf), 'depth'],
+      [impostorMaterial({ texture: blank, sizes: [] }), 'lambert'],
+    ] as const) expect(edited(material, kind)).not.toMatchObject({ vertexShader: ShaderLib[kind].vertexShader, fragmentShader: ShaderLib[kind].fragmentShader });
+  });
+
+  it('light every lit material from all round once, and share one list of colours', () => {
+    expect(ShaderChunk.lights_fragment_begin).toContain('irradiance += skyIrradiance(');
+    expect(ShaderChunk.lights_fragment_maps).not.toContain('getIBLIrradiance');
+    const colours = ShaderLib.standard.uniforms.skyAround.value as Float32Array;
+    for (const kind of ['physical', 'lambert'] as const) expect(ShaderLib[kind].uniforms.skyAround.value).toBe(colours);
+    // three.js copies a material's uniforms when it is first drawn. A copy of this one would never change again.
+    expect(THREE.UniformsUtils.clone(ShaderLib.standard.uniforms).skyAround.value).toBe(colours);
+  });
+});

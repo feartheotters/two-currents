@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import type { SkinMaps } from './assets';
+import { swap } from './shaderEdit';
 
 /** The underlayer's own colour in the texture, as linear light. */
 const COTTON = new THREE.Color(0.52, 0.44, 0.31);
@@ -56,15 +57,15 @@ function bodyMaterial({ map, normalMap, arm }: SkinMaps, tints: Tints): THREE.Me
   });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, tints);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 skinTint;\nuniform vec3 briefTint;\nuniform vec3 bandTint;')
-      .replace(
-        '#include <map_fragment>',
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      ['#include <common>', '#include <common>\nuniform vec3 skinTint;\nuniform vec3 briefTint;\nuniform vec3 bandTint;'],
+      ['#include <map_fragment>',
         `#include <map_fragment>
   vec4 bodyKind = texture2D( roughnessMap, vRoughnessMapUv );
   vec3 clothTint = mix( bandTint, briefTint, step( 0.87, bodyKind.g ) );
-  diffuseColor.rgb *= mix( mix( vec3( 1.0 ), clothTint, step( 0.6, bodyKind.g ) ), skinTint, bodyKind.b );`,
-      );
+  diffuseColor.rgb *= mix( mix( vec3( 1.0 ), clothTint, step( 0.6, bodyKind.g ) ), skinTint, bodyKind.b );`],
+    );
   };
   material.customProgramCacheKey = () => 'body';
   return material;
