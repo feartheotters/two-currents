@@ -64,6 +64,22 @@ describe('going to a place', () => {
     expect(horizontalSpeed(me(world).body)).toBeGreaterThan(MOTOR.runSpeed + 0.5);
   });
 
+  it('goes on through a jump', () => {
+    const world = newWorld('kaue');
+    teleport(world.state, 'kaue', PLAZA);
+    const goal = nearestPassable(-138, -140, world.state.world.waterLevel) as { x: number; z: number };
+    go(world, goal.x, goal.z);
+    run(world, 0.6);
+    const ground = me(world).body.y;
+    submitIntent(world, { ...IDLE_INTENT, jump: true });
+    run(world, 0.2);
+    expect(me(world).body.y - ground).toBeGreaterThan(0.4);
+    expect(world.travel).not.toBeNull();
+    submitIntent(world, IDLE_INTENT);
+    run(world, 10);
+    expect(gap(me(world), goal)).toBeLessThan(0.6);
+  });
+
   it('gives way at once to the player\'s own steering', () => {
     const world = newWorld('kaue');
     teleport(world.state, 'kaue', PLAZA);

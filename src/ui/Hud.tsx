@@ -7,6 +7,7 @@ import { UI } from '../data/ui';
 import { RoomChips } from './Coop';
 import { MiniMap } from './MapView';
 import { CHIP, ROUND } from './styles';
+import { ThumbButton } from './ThumbButton';
 
 function clockText(hour: number): string {
   const whole = Math.floor(hour);
@@ -98,13 +99,13 @@ export function Hud() {
       {touch && !covered && !wheel && (
         <div className="absolute bottom-5 right-3 flex flex-col items-end gap-3">
           <div className="flex items-end gap-3">
-            {hud.armed && <button aria-label={UI.changeWeapon} onClick={() => actions.nextWeapon()} className={`${ROUND} h-12 w-12 text-lg`}>⇄</button>}
-            {(hud.weapon || hud.foes.length > 0) && <button aria-label={UI.attack} onClick={() => actions.attack()} className={`${ROUND} h-14 w-14 border-red-500/80 bg-red-900/70 text-xs font-semibold`}>{UI.attack}</button>}
-            <button aria-label={UI.run} onClick={() => actions.toggleSprint()} className={`${ROUND} h-12 w-12 text-xs ${sprint ? 'border-jade text-jade' : ''}`}>{UI.run}</button>
+            {hud.armed && <ThumbButton label={UI.changeWeapon} onPress={() => actions.nextWeapon()} className={`${ROUND} h-12 w-12 text-lg`}>⇄</ThumbButton>}
+            {(hud.weapon || hud.foes.length > 0) && <ThumbButton label={UI.attack} onPress={() => actions.attack()} className={`${ROUND} h-14 w-14 border-red-500/80 bg-red-900/70 text-xs font-semibold`}>{UI.attack}</ThumbButton>}
+            <ThumbButton label={UI.run} onPress={() => actions.toggleSprint()} className={`${ROUND} h-12 w-12 text-xs ${sprint ? 'border-jade text-jade' : ''}`}>{UI.run}</ThumbButton>
           </div>
           <div className="flex items-end gap-3">
-            <button aria-label={UI.act} disabled={!focus} onClick={() => actions.interact()} className={`${ROUND} h-16 min-w-16 px-3 text-xs font-semibold ${focus ? 'border-terracotta-light bg-terracotta/80' : 'opacity-40'}`}>{focus ? focus.action : UI.act}</button>
-            <button aria-label={UI.jump} onClick={() => actions.jump()} className={`${ROUND} h-16 w-16 text-xs`}>{UI.jump}</button>
+            <ThumbButton label={UI.act} disabled={!focus} onPress={() => actions.interact()} className={`${ROUND} h-16 min-w-16 px-3 text-xs font-semibold ${focus ? 'border-terracotta-light bg-terracotta/80' : 'opacity-40'}`}>{focus ? focus.action : UI.act}</ThumbButton>
+            <ThumbButton label={UI.jump} onPress={() => actions.jump()} className={`${ROUND} h-16 w-16 text-xs`}>{UI.jump}</ThumbButton>
           </div>
         </div>
       )}

@@ -30,6 +30,7 @@ Controls
 - Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, click a person or object for the wheel, double-click a place to go there, J journal, I pack, Esc menu, backquote dev panel.
 - Trees: jump into a trunk, or use Act, to take hold. Forward climbs, back comes down, left and right go round, Jump leaps clear, Act slides down.
 - Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, double-tap a place to go there, Act / Jump / Run buttons. Attack and ⇄ (change weapon) appear once there is a weapon to use.
+- The buttons a thumb plays with are `ThumbButton`s (`src/ui/ThumbButton.tsx`). They act on touch, not on click: a phone sends no click while the other thumb is on the stick.
 
 ## Hosting
 
