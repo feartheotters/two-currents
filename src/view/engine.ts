@@ -16,6 +16,8 @@ import { createSky, type Sky } from './sky';
 import { createTerrain } from './terrainMesh';
 import { ContactShadows } from './contact';
 import { createRoomLight } from './roomLight';
+import { createCanopy } from './canopy';
+import { updateAir } from './air';
 import { createSkyLight } from './skyLight';
 import { createWater, type Water } from './waterMesh';
 import { createSettlements, type Settlements } from './buildings';
@@ -78,10 +80,13 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   initCharacterFactory(assets);
 
   const scene = new THREE.Scene();
+  // It never moves. Left on, this makes three.js work out the place of everything in it on every frame, moved or not.
+  scene.matrixAutoUpdate = false;
   const rig = new CameraRig(window.innerWidth / window.innerHeight);
   const sky = createSky(scene, assets.clouds);
   const skyLight = createSkyLight(scene, renderer, sky);
   const roomLight = createRoomLight();
+  const canopy = createCanopy();
   let contact: ContactShadows | null = null;
   let mirrored: MirroredWorld | null = null;
   const water = createWater(sky);
@@ -125,7 +130,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     setQuality(level) {
       quality = QUALITY[level];
       setAnisotropy(assets, anisotropy());
-      for (const part of [sky, skyLight, water, settlements, flora, fauna, characters]) part.setQuality(quality);
+      for (const part of [sky, skyLight, canopy, water, settlements, flora, fauna, characters]) part.setQuality(quality);
       contact?.dispose();
       contact = quality.contact && new ContactShadows(renderer, quality.contact);
       mirrored?.dispose();
@@ -136,6 +141,8 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     render(state, dt, time) {
       const hour = state.clock.hours % 24;
       sky.update(state.clock.hours, rig.focus, renderer.toneMappingExposure);
+      updateAir(sky, state.clock.hours, state.world.waterLevel, renderer.toneMappingExposure);
+      canopy.update(sky.daylight);
       water.update(state.world.waterLevel, time);
       wetLevel.value = state.world.waterLevel;
       water.mirrorFire(fire?.spot ?? null, (fire?.power ?? 0) * (1 - sky.daylight));
@@ -144,7 +151,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       drops.update(state, rig.camera.position);
       wonders.update(state, time, rig.camera);
       rig.camera.getWorldDirection(ahead);
-      const exposure = exposureFor({ open: roomLight.openness(rig.focus, ahead), daylight: sky.daylight, towardSun: ahead.dot(sky.sunDir) });
+      const exposure = exposureFor({ open: roomLight.openness(rig.focus, ahead), forest: canopy.thickness(rig.focus), daylight: sky.daylight, towardSun: ahead.dot(sky.sunDir) });
       const cut = jump;
       renderer.toneMappingExposure = jump ? exposure : adjust(renderer.toneMappingExposure, exposure, dt);
       jump = false;

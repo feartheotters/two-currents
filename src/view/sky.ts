@@ -79,6 +79,8 @@ export interface Sky {
   /** Everything SKY_GLSL reads. Shared, not copied, so the water always mirrors the sky overhead. */
   uniforms: Record<'clouds' | 'zenith' | 'horizon' | 'cloudLit' | 'cloudShade' | 'sunDir' | 'sunColor' | 'night' | 'cloudTurn', THREE.IUniform>;
   update(hours: number, focus: THREE.Vector3, exposure: number): void;
+  /** Puts a colour through the film curve, for whatever is laid over the finished picture as haze is. */
+  film(color: THREE.Color, exposure: number): THREE.Color;
   setQuality(quality: Quality): void;
 }
 
@@ -170,6 +172,7 @@ export function createSky(scene: THREE.Scene, clouds: THREE.Texture): Sky {
     sunColor,
     daylight: 1,
     uniforms,
+    film: asOnFilm,
     update(hours, focus, exposure) {
       const hourOfDay = hours % 24;
       const next = Math.max(1, KEYS.findIndex((key) => key.hour > hourOfDay));

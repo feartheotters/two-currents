@@ -316,7 +316,7 @@ export function createFish(scene: THREE.Scene, sky: Sky, ripples: Ripples, splas
       const inWater = player !== null && (player.body.mode !== 'foot' || state.world.waterLevel - player.body.y > 0.25);
       const line = state.fishing ? findObject(state.fishing.spotId) : undefined;
       Object.assign(pond, { time, dt: Math.min(dt, 0.1), level: state.world.waterLevel, threat: inWater && player ? { x: player.body.x, z: player.body.z } : null, lure: line ? waterOf(line) : null });
-      river.update(pond);
+      river.update(pond, eye);
       level.value = pond.level;
       clock.value = time;
       for (const { mesh, swim, all } of drawn) {

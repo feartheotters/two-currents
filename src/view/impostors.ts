@@ -6,13 +6,16 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { LEAF_LIGHT } from './leafMaterial';
+import { LEAF_LIGHT, LEAF_TINT } from './leafMaterial';
 import { swap } from './shaderEdit';
 import type { TreeParts } from './trees';
 
 const COLUMNS = 8;
 const ROWS = 2;
 const CELL = [128, 256] as const;
+
+/** Metres from the camera within which a far thicket is not there at all, and beyond which it stands in full. */
+export const THICKET = { gone: 40, grown: 66 };
 
 /** Width and height of each picture in metres, by cell. */
 export interface Pictures {
@@ -90,25 +93,29 @@ export function impostorMaterial(pictures: Pictures): THREE.MeshLambertMaterial 
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = swap(
       shader.vertexShader,
-      ['#include <common>', '#include <common>\nattribute vec4 picture;'],
+      ['#include <common>', `#include <common>\nattribute vec4 picture;\nvarying vec3 vTint;\n${LEAF_TINT}`],
       ['#include <uv_vertex>',
         /* glsl */ `vec2 seat = vec2(mod(picture.x, ${COLUMNS}.0), floor(picture.x / ${COLUMNS}.0));
         vMapUv = (seat + vec2(picture.w > 0.0 ? uv.x : 1.0 - uv.x, uv.y)) / vec2(${COLUMNS}.0, ${ROWS}.0);`],
       ['#include <defaultnormal_vertex>',
         /* glsl */ `vec3 foot = instanceMatrix[3].xyz;
         vec2 toEye = normalize(cameraPosition.xz - foot.xz);
+        vTint = leafTint(foot.xz) * (abs(picture.w) > 1.5 ? 0.5 : 1.0);
         // Round the card's shading a little from side to side, and turn it up to the sky.
         vec3 sideways = vec3(toEye.y, 0.0, -toEye.x);
         vec3 transformedNormal = normalize((viewMatrix * vec4(vec3(toEye.x, 0.0, toEye.y) * 0.45 + sideways * (uv.x - 0.5) * 1.1 + vec3(0.0, 0.35 + 0.6 * uv.y, 0.0), 0.0)).xyz);`],
       ['#include <project_vertex>',
         /* glsl */ `float big = length(instanceMatrix[1].xyz);
+        // Thickets (forest.ts) are only for far away. They sink into the ground as you come nearer.
+        if (abs(picture.w) > 1.5) big *= smoothstep(${THICKET.gone.toFixed(1)}, ${THICKET.grown.toFixed(1)}, distance(cameraPosition.xz, foot.xz));
         vec3 stand = foot + sideways * position.x * picture.y * big + vec3(0.0, position.y * picture.z * big, 0.0);
         vec4 mvPosition = viewMatrix * vec4(stand, 1.0);
         gl_Position = projectionMatrix * mvPosition;`],
     );
     shader.fragmentShader = swap(
       shader.fragmentShader,
-      ['#include <map_fragment>', 'vec4 picture = texture2D(map, vMapUv);\n diffuseColor *= vec4(picture.rgb * picture.rgb, picture.a);'],
+      ['#include <common>', '#include <common>\nvarying vec3 vTint;'],
+      ['#include <map_fragment>', 'vec4 picture = texture2D(map, vMapUv);\n diffuseColor *= vec4(picture.rgb * picture.rgb * vTint, picture.a);'],
     );
   };
   return material;

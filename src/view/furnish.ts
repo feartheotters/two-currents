@@ -10,6 +10,7 @@ import { standingHeight } from '../sim/state';
 import { floatsOf, type Floats } from './afloat';
 import { Batch, placement } from './geo';
 import type { Materials, Stuff } from './materials';
+import { settle } from './thrift';
 import type { Pieces } from './pieces';
 import { fishRack, propKit } from './props';
 import { PROP_USES } from '../data/uses';
@@ -38,7 +39,7 @@ export function buildDecor(scene: THREE.Scene, materials: Materials, pieces: Pie
     lod.addLevel(batch.build(materials, (stuff) => !indoors && BULKY.includes(stuff)), 0);
     lod.addLevel(new THREE.Object3D(), indoors ? SEEN.indoors : SEEN.open);
     lod.position.set(x, y, z);
-    scene.add(lod);
+    scene.add(settle(lod));
     pieces.register(lod);
     floats.register(lod);
   };

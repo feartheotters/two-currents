@@ -28,6 +28,7 @@ import { HOUSE_BEAMS, MALOCA_BEAMS, kitFor, type HouseKit } from './houses';
 import { createMaterials, type Materials, type Stuff } from './materials';
 import type { Quality } from './quality';
 import { HAMMOCK_HALF, hammockSag } from './reposePose';
+import { settle } from './thrift';
 import { underRoof } from './roofShape';
 
 /** Full detail up to here, then leaves and walls only, then a plain shape. */
@@ -72,7 +73,7 @@ function buildHouse(scene: THREE.Scene, b: BuildingDef, m: Materials): BuiltHous
   }
   lod.position.set(b.x, b.floorY, b.z);
   lod.rotation.y = -b.theta;
-  scene.add(lod);
+  scene.add(settle(lod));
   return built;
 }
 
@@ -92,7 +93,7 @@ function buildFloors(scene: THREE.Scene, m: Materials): void {
     lay(b.halfLength + 0.5, b.halfWidth + 0.5, 0.9, 1, 0, 0.02);
     for (const side of [-1, 1]) lay(1.7, 1.9, 0.35, 0.85, side * (b.halfWidth + 0.6), 0.022);
   }
-  scene.add(kit.build(m, () => false));
+  scene.add(settle(kit.build(m, () => false)));
 }
 
 /* ------------------------------- Posts ----------------------------- */
@@ -126,7 +127,7 @@ function buildPalisade(scene: THREE.Scene, m: Materials): void {
       if (i % 3 === 0) rails.add('bark', tint(lashing(inward(p, height), v3(next.x - p.x, 0, next.z - p.z), 0.066, 0.12), '#8f7a56'));
     }
   });
-  scene.add(instanced(stake, m.bark, stakes), rails.build(m, () => false));
+  scene.add(settle(instanced(stake, m.bark, stakes)), settle(rails.build(m, () => false)));
 }
 
 /** Trail and town posts: a carved head, cut rings, and bands of red and black. */
@@ -287,7 +288,7 @@ function buildHammocks(scene: THREE.Scene, m: Materials): void {
     lod.addLevel(new THREE.Object3D(), 34);
     lod.position.set(b.x, b.floorY, b.z);
     lod.rotation.y = -b.theta;
-    scene.add(lod);
+    scene.add(settle(lod));
   });
 }
 

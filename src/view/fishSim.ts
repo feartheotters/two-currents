@@ -415,12 +415,17 @@ function openWater(count: number): Array<{ x: number; z: number }> {
   });
 }
 
+/** Farther off than this, in metres, nobody sees how a fish moves. A school reaches a few metres from its leader. */
+const NOTICED = 100;
+const TURNS = 6;
+
 export class River {
   readonly schools: School[] = [];
   readonly trios: School[] = [];
   readonly pirarucu: Pirarucu[] = [];
   readonly rays: Ray[] = [];
   readonly turtles: Turtle[] = [];
+  private readonly all: ReadonlyArray<School | Pirarucu | Ray | Turtle>;
 
   constructor() {
     const objects = getLayout().objects;
@@ -433,6 +438,7 @@ export class River {
     open.slice(8, 12).forEach((home, i) => this.pirarucu.push(new Pirarucu(home, RANGES.pirarucu, 501 + i * 7)));
     beds.forEach((bed, i) => this.rays.push(new Ray(bed, RANGES.ray, 701 + i * 3)));
     [...stakes.slice(1, 5), ...open.slice(12, 14)].forEach((home, i) => this.turtles.push(new Turtle(home, RANGES.turtle, 901 + i * 5)));
+    this.all = [...this.schools, ...this.trios, ...this.pirarucu, ...this.rays, ...this.turtles];
   }
 
   /** How many animals there are in the water. */
@@ -440,12 +446,16 @@ export class River {
     return [...this.schools, ...this.trios].reduce((sum, school) => sum + school.swimmers.length, 0) + this.pirarucu.length + this.rays.length + this.turtles.length;
   }
 
-  update(pond: Pond): void {
-    for (const school of this.schools) school.update(pond);
-    for (const trio of this.trios) trio.update(pond);
-    for (const fish of this.pirarucu) fish.update(pond);
-    for (const ray of this.rays) ray.update(pond);
-    for (const turtle of this.turtles) turtle.update(pond);
+  private frame = 0;
+
+  /** With an `eye`, those too far from it to be seen move on in turns, some each frame, and make up for the time between. */
+  update(pond: Pond, eye?: { x: number; z: number }): void {
+    this.frame += 1;
+    const slow: Pond = { ...pond, dt: Math.min(pond.dt * TURNS, 0.1) };
+    this.all.forEach((one, i) => {
+      if (!eye || Math.hypot(one.x - eye.x, one.z - eye.z) < NOTICED) one.update(pond);
+      else if ((this.frame + i) % TURNS === 0) one.update(slow);
+    });
   }
 
   /** Every animal of a kind, for drawing. */

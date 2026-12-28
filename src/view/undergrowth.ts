@@ -15,6 +15,11 @@ import { leafMaterial, leafShadowMaterial } from './leafMaterial';
 import { MOST_UNDERGROWTH, QUALITY, type Quality } from './quality';
 import { LEAF, blade, card } from './trees';
 
+/** How far the small plants reach. Beyond it the ground itself turns green where they would stand (terrainMesh.ts). */
+export const plantsReach = { value: QUALITY.low.undergrowth.reach };
+/** Where they grow thick, 0 to 1. Thickets and bare patches, not an even lawn. The same sum works here and in a shader. */
+export const THICK = '0.5 + 0.5 * sin(x * 0.17 + sin(z * 0.11) * 2.0) * cos(z * 0.14 - x * 0.05)';
+
 const SQUARE = 1.35;
 const MOVED = 2;
 
@@ -45,11 +50,9 @@ function build(plant: Plant): THREE.BufferGeometry {
 
 interface Square {
   plant: number;
-  x: number;
   y: number;
-  z: number;
-  scale: number;
-  turn: number;
+  /** Where it stands, how big and which way round, ready to draw. Plants do not move, so it is worked out once. */
+  matrix: Float32Array;
   /** Grows only where plants stand at least this thick. Up to 1 is the usual forest floor. */
   rank: number;
 }
@@ -65,6 +68,8 @@ export class Undergrowth {
   private readonly matrix = new THREE.Matrix4();
   private readonly spin = new THREE.Quaternion();
   private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly place = new THREE.Vector3();
+  private readonly size = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, assets: Assets) {
     const options = { sway: 0.035, tall: 0.8, fade: this.fade, light: new THREE.Color(0.95, 1.02, 1.05) };
@@ -86,6 +91,7 @@ export class Undergrowth {
 
   setQuality({ undergrowth, leafShadows }: Quality): void {
     this.spread = undergrowth;
+    plantsReach.value = undergrowth.reach;
     this.fade.value.set(undergrowth.reach - 8, undergrowth.reach - 1);
     for (const mesh of this.meshes) {
       mesh.castShadow = leafShadows;
@@ -104,7 +110,7 @@ export class Undergrowth {
     const x = (i + chance(seed)) * SQUARE;
     const z = (j + chance(seed + 1)) * SQUARE;
     const { earth, mud } = groundBlend(x, z);
-    // Thickets and bare patches, not an even lawn.
+    // As in THICK.
     const thick = 0.5 + 0.5 * Math.sin(x * 0.17 + Math.sin(z * 0.11) * 2) * Math.cos(z * 0.14 - x * 0.05);
     const room = (0.2 + 0.6 * thick) * (1 - earth * 1.6);
     const grows = room > 0 && deckAt(x, z) === null && getLayout().colliders.clearance(x, z) > 0.05;
@@ -112,7 +118,9 @@ export class Undergrowth {
     if (grows) {
       const roll = chance(seed + 3);
       const plant = mud > 0.5 ? (roll < 0.6 ? 2 : roll < 0.85 ? 1 : 0) : roll < 0.36 ? 0 : roll < 0.58 ? 1 : roll < 0.7 ? 2 : 3;
-      found = { plant, x, y: groundHeight(x, z), z, scale: 0.65 + chance(seed + 4) * 0.8, turn: chance(seed + 5) * 6.28, rank: chance(seed + 2) / room };
+      const y = groundHeight(x, z);
+      this.matrix.compose(this.place.set(x, y - 0.03, z), this.spin.setFromAxisAngle(this.up, chance(seed + 5) * 6.28), this.size.setScalar(0.65 + chance(seed + 4) * 0.8));
+      found = { plant, y, matrix: new Float32Array(this.matrix.elements), rank: chance(seed + 2) / room };
     }
     this.squares.set(key, found);
     return found;
@@ -131,8 +139,7 @@ export class Undergrowth {
         if ((i - ci) ** 2 + (j - cj) ** 2 > span * span) continue;
         const grown = this.square(i, j);
         if (!grown || grown.rank >= this.spread.density || grown.y < waterLevel - 0.12) continue;
-        this.matrix.compose(new THREE.Vector3(grown.x, grown.y - 0.03, grown.z), this.spin.setFromAxisAngle(this.up, grown.turn), new THREE.Vector3(grown.scale, grown.scale, grown.scale));
-        this.matrix.toArray(this.meshes[grown.plant].instanceMatrix.array, counts[grown.plant] * 16);
+        (this.meshes[grown.plant].instanceMatrix.array as Float32Array).set(grown.matrix, counts[grown.plant] * 16);
         counts[grown.plant] += 1;
       }
     }

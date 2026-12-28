@@ -63,6 +63,20 @@ export function standingPlants(): Standing[] {
   return plants;
 }
 
+/** Tall undergrowth among the far trees, where a real forest closes the view. Only ever seen as pictures (impostors.ts). */
+export function farThickets(): Standing[] {
+  const random = createRng(WORLD_SEED + 19);
+  return getLayout().trees.flatMap((tree) => {
+    if (['manioc', 'cacao', 'great_samauma', 'igapo_tree'].includes(tree.species)) return [];
+    const [turn, off, size, roll] = [random() * 6.28, 2 + random() * 4, random(), random()];
+    const [x, z] = [tree.x + Math.cos(turn) * off, tree.z + Math.sin(turn) * off];
+    const h = groundHeight(x, z);
+    if (h < 0.9 || polylineNear(x, z)) return [];
+    const kind = roll < 0.75 ? ('bush' as const) : ('cacao' as const);
+    return [{ kind, x, y: h - 0.3, z, yaw: 0, scale: kind === 'bush' ? 2.2 + size * 1.6 : 1.3 + size * 0.7, far: true }];
+  });
+}
+
 /** The Great Samaúma stands alone and is always drawn in full. */
 function addGreatSamauma(scene: THREE.Scene, assets: Assets, tree: TreeDef): void {
   const parts = samauma(1.68, true);
@@ -79,7 +93,7 @@ function addGreatSamauma(scene: THREE.Scene, assets: Assets, tree: TreeDef): voi
 
 export function createFlora(scene: THREE.Scene, assets: Assets, renderer: THREE.WebGLRenderer | null): Flora {
   const layout = getLayout();
-  const forest = new Forest(scene, assets, renderer, standingPlants());
+  const forest = new Forest(scene, assets, renderer, standingPlants(), farThickets());
   const undergrowth = new Undergrowth(scene, assets);
   const great = layout.trees.find((tree) => tree.species === 'great_samauma');
   if (great) addGreatSamauma(scene, assets, great);

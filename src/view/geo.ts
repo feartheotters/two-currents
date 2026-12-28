@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { chance } from '../sim/math';
+import { forMany, ownShadow } from './thrift';
 
 export type Rgb = readonly [number, number, number];
 
@@ -424,7 +425,7 @@ export function placement(x: number, y: number, z: number, yaw = 0, scale = 1, t
 }
 
 export function instanced(geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], shadows = true, vary = 0): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+  const mesh = ownShadow(new THREE.InstancedMesh(geometry, forMany(material), matrices.length));
   const shade = new THREE.Color();
   matrices.forEach((matrix, index) => {
     mesh.setMatrixAt(index, matrix);

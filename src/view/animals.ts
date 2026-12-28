@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Assets } from './assets';
 import { swap } from './shaderEdit';
+import { ownShadow, restWhileHidden } from './thrift';
 
 export type AnimalModel = 'jaguar' | 'caiman' | 'howler' | 'otter' | 'boto' | 'macaw' | 'macaw_perched';
 export const ANIMAL_MODELS: readonly AnimalModel[] = ['jaguar', 'caiman', 'howler', 'otter', 'boto', 'macaw', 'macaw_perched'];
@@ -44,12 +45,13 @@ export class Rig {
   constructor(assets: Assets, model: AnimalModel, material: THREE.Material) {
     const source = assets.animals.models.getObjectByName(model);
     if (!source) throw new Error(`No model for ${model}`);
-    this.root = clone(source);
+    this.root = restWhileHidden(clone(source));
     this.root.updateMatrixWorld(true);
     this.root.traverse((node) => {
       const mesh = node as THREE.SkinnedMesh;
       if (mesh.isSkinnedMesh) {
         mesh.material = material;
+        ownShadow(mesh);
         mesh.receiveShadow = true;
         // Roomy enough for any pose, so nothing vanishes at the edge of the screen.
         mesh.geometry.computeBoundingSphere();

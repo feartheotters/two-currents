@@ -172,7 +172,7 @@ const FRAGMENT = /* glsl */ `
 const SPREAD = 3.5;
 
 /** How tall things grow, for what the river mirrors: crown radius and height at scale 1. */
-const CROWNS: Record<string, readonly [number, number]> = { canopy: [4.2, 14.5], copaiba: [4.5, 16], igapo_tree: [3.2, 14], samauma: [11, 27], great_samauma: [18, 45], acai: [2.4, 9], peach_palm: [2.6, 9] };
+export const CROWNS: Record<string, readonly [number, number]> = { canopy: [4.2, 14.5], copaiba: [4.5, 16], igapo_tree: [3.2, 14], samauma: [11, 27], great_samauma: [18, 45], acai: [2.4, 9], peach_palm: [2.6, 9] };
 
 /** The land from above: R = ground, G = top of whatever stands there, B = 1 for houses and decks, 0 for trees. */
 export function createLandMap(resolution = 300): THREE.DataTexture {

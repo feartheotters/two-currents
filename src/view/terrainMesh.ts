@@ -10,6 +10,7 @@ import { fbm } from '../sim/math';
 import { groundBlend, groundHeight } from '../sim/terrain';
 import { surfaceMaterial, type Assets } from './assets';
 import { swap } from './shaderEdit';
+import { plantsReach, THICK } from './undergrowth';
 import { soak, wetLevel } from './wet';
 
 const SEGMENTS = 320;
@@ -33,9 +34,9 @@ function buildGeometry(): THREE.BufferGeometry {
     blend[i * 2 + 1] = weights.mud;
     // Slow colour drift hides texture repetition and bakes a little occlusion into hollows.
     const drift = 0.86 + 0.16 * fbm(x * 0.021 + 9, z * 0.021 - 4) + 0.06 * fbm(x * 0.11, z * 0.11);
-    // Moss and seedlings green the forest floor in patches. Trodden earth is paler than the photograph of it.
+    // Moss and seedlings green the forest floor in patches. Trodden earth is paler than the photograph of it, and the forest floor is damp and darker.
     const green = Math.max(0, fbm(x * 0.045 - 7, z * 0.045 + 12) * 1.5 - 0.35) * (1 - weights.earth);
-    const pale = 1 + weights.earth * 0.32;
+    const pale = 0.86 + weights.earth * 0.46;
     tint[i * 3] = drift * pale * (1.12 - green * 0.42);
     tint[i * 3 + 1] = drift * pale * (1.1 + green * 0.12 + weights.earth * 0.05);
     tint[i * 3 + 2] = drift * pale * (1.06 - green * 0.4 + weights.earth * 0.04);
@@ -58,6 +59,7 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       wetLevel,
+      plantsReach,
       earthMap: { value: earth.map },
       mudMap: { value: mud.map },
       earthNormal: { value: earth.normalMap },
@@ -81,13 +83,25 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
        uniform sampler2D mudNormal;
        uniform sampler2D earthArm;
        uniform sampler2D mudArm;
+       uniform float plantsReach;
        varying vec2 vBlend;
-       vec3 ground(vec3 forest, vec3 earth, vec3 mud) { return mix(mix(forest, mud, vBlend.y), earth, vBlend.x); }`],
+       /** How much earth, and mud, lies at this dot. */
+       vec2 laid;
+       vec3 ground(vec3 forest, vec3 earth, vec3 mud) { return mix(mix(forest, mud, laid.y), earth, laid.x); }
+       float thickAt(float x, float z) { return ${THICK}; }`],
       ['#include <map_fragment>',
-      `vec3 forestTex = mix(texture2D(map, vMapUv).rgb, texture2D(map, vMapUv * 0.23).rgb, 0.35);
+      `vec3 forestFine = texture2D(map, vMapUv).rgb; vec3 forestWide = texture2D(map, vMapUv * 0.23).rgb;
+       vec3 forestTex = mix(forestFine, forestWide, 0.35);
        vec3 earthTex = mix(texture2D(earthMap, vMapUv).rgb, texture2D(earthMap, vMapUv * 0.27).rgb, 0.35);
        vec3 mudTex = mix(texture2D(mudMap, vMapUv).rgb, texture2D(mudMap, vMapUv * 0.31).rgb, 0.35);
+       // One ground does not fade into another. Leaves lie over the edge of a path, and earth shows between them.
+       float litter = (forestFine.g - forestWide.g) * 1.6 + (forestWide.g - 0.2) * 0.7;
+       laid = clamp((vBlend - 0.5) * 2.6 + 0.5 - litter * vec2(1.0, 0.6), 0.0, 1.0);
        diffuseColor.rgb *= ground(forestTex, earthTex, mudTex);
+       // Past the last small plant, the ground takes their colour.
+       vec2 spot = vMapUv * ${TILE.toFixed(1)};
+       float plants = smoothstep(plantsReach * 0.55, plantsReach, length(vViewPosition)) * smoothstep(0.3, 0.75, thickAt(spot.x, spot.y) + (forestFine.g - forestWide.g)) * (1.0 - laid.x) * (1.0 - laid.y * 0.7);
+       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.085, 0.022) * (0.6 + 2.4 * forestFine.g), plants * 0.75);
        vec3 groundArm = ground(texture2D(roughnessMap, vMapUv).rgb, texture2D(earthArm, vMapUv).rgb, texture2D(mudArm, vMapUv).rgb);`],
       ['#include <roughnessmap_fragment>', `float roughnessFactor = roughness * groundArm.g;\n${soak(0.42, '(mudTex.g - 0.3) * 0.5')}`],
       ['#include <normal_fragment_maps>', swap(THREE.ShaderChunk.normal_fragment_maps, ['vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;'])],

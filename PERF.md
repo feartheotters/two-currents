@@ -135,6 +135,25 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 - There is little room for more code on the ridge trail: its slow frames already use 7 to 8 ms of the 8 ms allowed.
 - Each step is short, so this does not show a phone that has warmed up.
 
+### Phone, Low with clothing, hair, indoor light and the river: measured 28 December 2026
+
+- The user's iPhone in Safari, 440x796 at 3x. The results do not say which build. They came after the river was live, and before the forest shade and mist.
+- Capture version 7: 100 seconds, Low. Sharpness never dropped.
+
+| Scene | Frame p50 / p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) |
+|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | 17 / 17 | 6 / 9 | 132 (164) | 678k (743k) |
+| Sprint the same loop | 17 / 17 | 7 / 9 | 104 (156) | 585k (709k) |
+| Enter a longhouse and look around | 17 / 17 | 7 / 9 | 107 (156) | 636k (762k) |
+| Turn on the spot in the middle of the pier | 17 / 17 | 4 / 5 | 145 (203) | 678k (808k) |
+| Run the ridge trail through the forest | 17 / 17 | 7 / 9 | 88 (127) | 608k (724k) |
+| Whole capture | 17 / 17 | 6 / 9 | 111 (203) | 636k (808k) |
+
+5,953 frames in 100 seconds. "Find the graphics limit", minutes later: 3 times the dots held 60 at both the pier and the ridge trail, and 3.5 times did not (p95 24 ms). Our code took 5 ms at the pier and 8 to 9 on the trail, p95.
+
+- Graphics have more room than before. Our own code was over its 8 ms in four of the five scenes, so the next change cut it (below).
+- Nothing here shows a phone that has warmed up.
+
 ### Desktop with a graphics card, before Low and High: measured 27 December 2026
 
 - Windows laptop, NVIDIA GeForce RTX 4060 Laptop GPU, Microsoft Edge 159
@@ -317,6 +336,20 @@ About a quarter fewer triangles, because far trees are now pictures. Frame times
 ## Correction
 
 The old fps figure could never read below 10, because it was worked out from a clamped time step. Earlier notes that quoted 10 to 65 fps in software rendering were wrong. The counter now uses the real gap between frames.
+
+## Forest shade, mist and less code, against the build before: 28 December 2026
+
+Our own code on each frame, Low, on the cloud machine. The capture route was played at an even 60 frames a second with drawing left out, twice each, in turn. Both runs are given.
+
+| Scene | Before, p50 / p95 ms | After, p50 / p95 ms |
+|---|---|---|
+| Walk the plaza | 2.6 / 3.7, 2.7 / 3.9 | 2.0 / 2.9, 2.0 / 2.9 |
+| Sprint the same loop | 2.7 / 3.6, 2.4 / 3.2 | 1.9 / 2.5, 1.9 / 2.5 |
+| Enter a longhouse | 2.5 / 3.3, 2.5 / 3.5 | 1.9 / 2.5, 2.0 / 2.6 |
+| Turn on the pier | 2.9 / 4.2, 3.2 / 4.2 | 2.4 / 3.3, 2.5 / 3.5 |
+| Ridge trail | 3.1 / 4.3, 2.4 / 3.7 | 2.0 / 2.8, 2.0 / 2.9 |
+
+About a quarter less. Time to draw the same view in software went up by 4 to 9% on Low and about 4% on High (one view), with the same number of draw calls. No phone or graphics card has run it yet.
 
 ## Texture memory on Low
 

@@ -220,5 +220,6 @@ export class Floats {
     if (!lid) return;
     lid.visible = share > 0.5;
     lid.matrix.makeRotationFromQuaternion(tag.turned).setPosition(lift.x + middle.x, lift.y + middle.y, lift.z + middle.z).multiply(turnBack.makeTranslation(-middle.x, -middle.y, -middle.z));
+    lid.matrixWorldNeedsUpdate = true;
   }
 }

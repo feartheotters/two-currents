@@ -58,7 +58,8 @@ export function createMaterials(assets: Assets): Materials {
     rock: simple('rock'),
     rope: simple('rope', { color: '#b89a6c' }),
     // Blended rather than cut out: thread this thin would vanish a few steps away.
-    net: new THREE.MeshStandardMaterial({ alphaMap: assets.netAlpha, transparent: true, depthWrite: false, vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
+    // In one go: three.js would otherwise draw its back, then its front, and look the shader up again for each.
+    net: new THREE.MeshStandardMaterial({ forceSinglePass: true, alphaMap: assets.netAlpha, transparent: true, depthWrite: false, vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
     leaf: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }),
     floor: patch('floor'),
     ash: patch('ash'),

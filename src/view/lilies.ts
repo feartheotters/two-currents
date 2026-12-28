@@ -107,6 +107,7 @@ export class LilyPads {
       used += 1;
       lid.visible = true;
       lid.matrix.copy(at);
+      lid.matrixWorldNeedsUpdate = true;
     }
     for (let i = used; i < this.lids.length; i += 1) this.lids[i].visible = false;
   }
