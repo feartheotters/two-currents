@@ -19,6 +19,7 @@ import { UI } from '../data/ui';
 import { ASK_FILTER } from '../data/uses';
 import { affordancesFor, getAffordance, SELF, type Target } from '../sim/affordances';
 import { canHail, stillWith } from '../sim/attention';
+import { watched } from '../sim/boating';
 import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
 import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
@@ -837,7 +838,9 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
   }
   const player = playerAgent(current);
   if (!player) return;
-  const follow = new THREE.Vector3(player.body.x, player.body.y, player.body.z);
+  // Someone getting into a canoe is not yet where the canoe is.
+  const { x, y, z } = player.body.boat?.step ? watched(player.body, current.world.waterLevel) : player.body;
+  const follow = new THREE.Vector3(x, y, z);
   const { rig, characters } = live.view;
   rig.update(frameDt, follow, live.input.yaw, live.input.pitch, live.input.distance, current.world.waterLevel);
   talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.yaw, live.input.pitch, frameDt, attended());

@@ -185,7 +185,7 @@ describe('house and yard', () => {
       river.state.clock.hours = 60;
       if (withPaddle) river.state.characters.yara.tools.push('paddle');
       teleport(river.state, 'yara', canoe);
-      act(river, canoe, 'board', undefined, 1);
+      act(river, canoe, 'board', undefined, 9);
       expect(river.state.agents.yara.body.mode).toBe('canoe');
       let fastest = 0;
       for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {

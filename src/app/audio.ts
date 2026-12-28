@@ -253,16 +253,15 @@ export class SoundScape {
       return;
     }
     const speed = Math.hypot(body.vx, body.vz);
-    const walking = body.mode === 'foot';
-    // A swimmer's strokes are heard as the legs kick: see src/view/characters.ts.
-    if (body.mode === 'swim') return;
-    if (speed < 0.6 || (walking && !body.grounded)) return;
+    // A swimmer's strokes are heard as the legs kick, and a paddle as it goes in: see src/view/characters.ts.
+    if (body.mode !== 'foot') return;
+    if (speed < 0.6 || !body.grounded) return;
     this.stride += speed * dt;
-    if (this.stride < (walking ? 0.62 + speed * 0.13 : 3.2)) return;
+    if (this.stride < 0.62 + speed * 0.13) return;
     this.stride = 0;
     this.foot = -this.foot;
-    const id = walking ? stepSound(body.x, body.y, body.z, waterLevel) : 'paddle';
-    const push = walking ? 0.55 + Math.min(1, speed / 6) * 0.5 : 1;
+    const id = stepSound(body.x, body.y, body.z, waterLevel);
+    const push = 0.55 + Math.min(1, speed / 6) * 0.5;
     this.play(id, { gain: SOUNDS[id].level * push * (0.8 + Math.random() * 0.3), pan: this.foot * 0.09, cut: 12000, echo: 0.03 }, 0.9 + Math.random() * 0.2, true);
   }
 }

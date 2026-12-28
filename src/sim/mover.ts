@@ -11,6 +11,8 @@ import type { AgentState, MoveCommand } from './types';
 const WAYPOINT_REACH = 0.5;
 const FINAL_REACH = 0.3;
 const STUCK_AFTER = 1.4;
+/** A canoe takes this long to get going or to come round before it counts as stuck. */
+const AGROUND_AFTER = 5;
 
 export function clearPath(agent: AgentState): void {
   agent.path = [];
@@ -44,6 +46,7 @@ export function followPoints(agent: AgentState, points: ReadonlyArray<{ x: numbe
 
 /** Command toward the next waypoint. Advances along the path; clears it on arrival. */
 export function steerAlongPath(agent: AgentState, speed: number, dt: number): MoveCommand {
+  if (agent.body.mode === 'canoe') return paddleAlongPath(agent, speed, dt);
   while (hasPath(agent)) {
     const last = agent.pathIndex >= agent.path.length - 2;
     const dx = agent.path[agent.pathIndex] - agent.body.x;
@@ -53,6 +56,30 @@ export function steerAlongPath(agent: AgentState, speed: number, dt: number): Mo
       trackStuck(agent, dt);
       const ease = last ? Math.min(1, Math.max(0.35, gap / 1.2)) : 1;
       return { dirX: (dx / gap) * ease, dirZ: (dz / gap) * ease, sprint: false, jump: false, jumpHeld: false, speed };
+    }
+    agent.pathIndex += 2;
+  }
+  clearPath(agent);
+  return NO_MOVE;
+}
+
+/** A canoe cannot turn on the spot, so it is steered past each waypoint rather than onto it, and left to run on at the end. */
+function paddleAlongPath(agent: AgentState, speed: number, dt: number): MoveCommand {
+  const { body, path } = agent;
+  while (hasPath(agent)) {
+    const last = agent.pathIndex >= path.length - 2;
+    const [dx, dz] = [path[agent.pathIndex] - body.x, path[agent.pathIndex + 1] - body.z];
+    const gap = Math.hypot(dx, dz);
+    const passing = gap < 5 && dx * body.vx + dz * body.vz < 0;
+    if (gap > (last ? 1.4 : 2.4) && !passing) {
+      agent.stuckFor = horizontalSpeed(body) < 0.12 ? agent.stuckFor + dt : 0;
+      if (agent.stuckFor > AGROUND_AFTER && !last) {
+        agent.stuckFor = 0;
+        agent.pathIndex += 2;
+        continue;
+      }
+      const ease = last ? Math.min(1, Math.max(0.22, gap / 11)) : 1;
+      return { dirX: (dx / gap) * ease, dirZ: (dz / gap) * ease, sprint: false, jump: false, jumpHeld: false, speed, hold: last };
     }
     agent.pathIndex += 2;
   }

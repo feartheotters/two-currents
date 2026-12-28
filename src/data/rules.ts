@@ -27,12 +27,44 @@ export const MOTOR = {
   wadeDrag: 0.6,
   swimSpeed: 1.7,
   swimSubmerge: 1.28,
+  /** Paddling hard, with Run on. */
   canoeSpeed: 4.6,
-  canoeAccel: 3.4,
-  canoeTurnRate: 1.9,
+  canoeCruise: 3.4,
   canoeDraft: 0.4,
   npcWalkSpeed: 1.45,
   npcHurrySpeed: 3.2,
+} as const;
+
+/**
+ * A dugout is heavy. It gathers way over several strokes, runs on when the paddle rests, and turns only as fast as
+ * strokes on one side can push it round. Metres, seconds and radians.
+ */
+export const BOAT = {
+  /** How the water slows the hull going forward: a share of its speed, and a share of its square. */
+  drag: 0.09,
+  dragSquare: 0.05,
+  /** How fast sliding sideways dies away. The keel is shallow, so a turning boat skids a little. */
+  sideDrag: 1.5,
+  spinDrag: 1.3,
+  /** Push of steady strokes on one side, rad/s². Against `spinDrag`, about 0.7 rad/s at most. */
+  spinPush: 0.95,
+  /** How far a stroke on either side swings the bow while going straight. */
+  sway: 0.1,
+  backPush: 1.1,
+  /** Seconds from one stroke to the next, at ease and at full effort. */
+  stroke: [1.45, 0.92],
+  /** Strokes on one side before changing over, going straight. */
+  each: 2,
+  /** The change of side, as a share of a stroke. */
+  cross: 0.3,
+  /** Off this far from the way asked for, in radians, every stroke goes on the outside of the turn. */
+  sweepFrom: 0.16,
+  /** How close along the side a bank, a deck or a ladder has to be to step out to. */
+  reach: 0.95,
+  /** How far off the paddler looks for somewhere to land. */
+  shore: 14,
+  /** Slow enough to stand up in. */
+  still: 0.4,
 } as const;
 
 export const CAMERA = {
