@@ -110,12 +110,24 @@ function bodySphere(metrics: BodyMetrics): THREE.Sphere {
   return new THREE.Sphere(new THREE.Vector3(0, metrics.height * 0.52, 0), metrics.height * 0.74);
 }
 
-function templateFor(variant: Variant, metrics: BodyMetrics): BodyTemplate {
+const missingModels = new Set<string>();
+
+/** The body to draw for a model key: its own if it was loaded, otherwise the variant's. Says so once. */
+function bodyKeyFor(modelKey: string, variant: Variant, bodies: Assets['bodies']): string {
+  if (Object.hasOwn(bodies, modelKey)) return modelKey;
+  if (!missingModels.has(modelKey)) {
+    missingModels.add(modelKey);
+    console.warn(`No body model "${modelKey}". Using "${variant}".`);
+  }
+  return variant;
+}
+
+function templateFor(bodyKey: string, variant: Variant, metrics: BodyMetrics): BodyTemplate {
   if (!assets) throw new Error('initCharacterFactory must be called before createCharacter');
-  const key = `${variant}|${METRIC_KEYS.map((name) => metrics[name].toFixed(4)).join('|')}`;
+  const key = `${bodyKey}|${METRIC_KEYS.map((name) => metrics[name].toFixed(4)).join('|')}`;
   let template = templates.get(key);
   if (!template) {
-    template = buildTemplate(assets.bodies[variant].scene, metrics, BODIES[variant].eyeLine);
+    template = buildTemplate(assets.bodies[bodyKey]!.scene, metrics, BODIES[variant].eyeLine);
     // Dragging a slider makes many short-lived bodies. Keep the recent ones only.
     if (templates.size >= MAX_TEMPLATES) {
       const [oldest, stale] = templates.entries().next().value as [string, BodyTemplate];
@@ -621,11 +633,15 @@ export interface CharacterOptions {
   appearance: AppearanceRecord;
   /** Body proportions. Defaults to the body's set in data/bodies.ts. */
   metrics?: BodyMetrics;
+  /** Which body model to draw. Defaults to the one the appearance resolves to. */
+  modelKey?: string;
 }
 
 export interface Character {
   root: THREE.Group;
   variant: Variant;
+  /** The model that was asked for, whether or not it was there. */
+  modelKey: string;
   /** The head bone, for speech bubbles and camera framing. */
   head: THREE.Object3D;
   /** `anchor_face`: a bone on the front of the face for face pieces to hang from. */
@@ -655,9 +671,12 @@ export interface Character {
 /** Builds a character. Every person in the world comes from here. */
 export function createCharacter(variant: Variant, opts: CharacterOptions): Character {
   if (!assets) throw new Error('initCharacterFactory must be called before createCharacter');
-  const base = assets.bodies[variant];
+  const modelKey = opts.modelKey ?? resolveAppearance(opts.id, { layers: opts.appearance.layers, nudity: opts.appearance.nudity, variant }).modelKey;
+  const bodyKey = bodyKeyFor(modelKey, variant, assets.bodies);
+  // Clips and both skins, young and old, come with the body, so they follow the same choice.
+  const base = assets.bodies[bodyKey]!;
   const metrics = opts.metrics ?? BODIES[variant].metrics;
-  const template = templateFor(variant, metrics);
+  const template = templateFor(bodyKey, variant, metrics);
   const root = new THREE.Group();
   const rig = SkeletonUtils.clone(base.scene);
   root.add(rig);
@@ -719,6 +738,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
   return {
     root,
     variant,
+    modelKey,
     head,
     faceAnchor,
     get face() {
