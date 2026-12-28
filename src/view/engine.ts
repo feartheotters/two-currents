@@ -14,6 +14,8 @@ import { CharacterLayer } from './characters';
 import { dotsPerPixel, QUALITY, type Quality, type QualityLevel } from './quality';
 import { createSky, type Sky } from './sky';
 import { createTerrain } from './terrainMesh';
+import { ContactShadows } from './contact';
+import { createSkyLight } from './skyLight';
 import { createWater, type Water } from './waterMesh';
 import { createSettlements, type Settlements } from './buildings';
 import { createFlora, type Flora } from './flora';
@@ -70,6 +72,8 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const scene = new THREE.Scene();
   const rig = new CameraRig(window.innerWidth / window.innerHeight);
   const sky = createSky(scene, assets.clouds);
+  const skyLight = createSkyLight(scene, renderer, sky);
+  let contact: ContactShadows | null = null;
   const water = createWater(sky);
   scene.add(createTerrain(assets), water.mesh);
   const settlements = createSettlements(scene, assets);
@@ -107,7 +111,9 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     setQuality(level) {
       quality = QUALITY[level];
       setAnisotropy(assets, anisotropy());
-      for (const part of [sky, water, settlements, flora, fauna, characters]) part.setQuality(quality);
+      for (const part of [sky, skyLight, water, settlements, flora, fauna, characters]) part.setQuality(quality);
+      contact?.dispose();
+      contact = quality.contact && new ContactShadows(renderer, quality.contact);
       view.resize();
     },
     render(state, dt, time) {
@@ -126,7 +132,9 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       fauna.update(state, time, hour, rig.camera.position);
       [level, now] = [state.world.waterLevel, time];
       characters.update(state, rig.camera, dt);
-      renderer.render(scene, rig.camera);
+      skyLight.update(state.clock.hours, time, dt, settlements.indoors);
+      if (contact) contact.render(scene, rig.camera, state.world.waterLevel);
+      else renderer.render(scene, rig.camera);
     },
     camp(at) {
       settlements.camp(at);
@@ -138,6 +146,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     resize() {
       renderer.setPixelRatio(dotsPerPixel(quality, { width: window.innerWidth, height: window.innerHeight, ratio: window.devicePixelRatio }));
       renderer.setSize(window.innerWidth, window.innerHeight, false);
+      contact?.setSize(renderer.domElement.width, renderer.domElement.height);
       rig.resize(window.innerWidth / window.innerHeight);
     },
   };

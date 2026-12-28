@@ -7,6 +7,7 @@ import type { Assets } from '../src/view/assets';
 import { createFlora } from '../src/view/flora';
 import { dotsPerPixel, levelFor, QUALITY, SlowWatch } from '../src/view/quality';
 import { createSky } from '../src/view/sky';
+import { gatherSky } from '../src/view/skyLight';
 import { blankSurfaces } from './viewHelpers';
 
 const RTX = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)';
@@ -84,5 +85,40 @@ describe('what each setting draws', () => {
     sky.setQuality(QUALITY.high);
     expect(sky.sun.shadow.mapSize.x).toBe(4096);
     expect(sky.sun.shadow.camera.right).toBe(80);
+  });
+});
+
+describe('light from the whole sky, for High', () => {
+  const luminance = (c: THREE.Vector3) => 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z;
+  const lightAt = (hours: number) => {
+    const sky = createSky(new THREE.Scene(), new THREE.Texture());
+    sky.update(hours, new THREE.Vector3(), 1);
+    const all = new THREE.SphericalHarmonics3();
+    gatherSky(all, sky, sky.fill);
+    return { sky, on: (facing: THREE.Vector3) => all.getIrradianceAt(facing, new THREE.Vector3()) };
+  };
+
+  it('is as bright from above as the light of Low, at every hour', () => {
+    for (const hours of [0, 5.5, 6.7, 9, 12, 16, 17.6, 19, 22]) {
+      const { sky, on } = lightAt(hours);
+      const { r, g, b } = sky.fill.color;
+      const low = luminance(new THREE.Vector3(r, g, b)) * sky.fill.intensity;
+      const high = luminance(on(new THREE.Vector3(0, 1, 0)));
+      expect(high / low, `at ${hours}`).toBeGreaterThan(0.85);
+      expect(high / low, `at ${hours}`).toBeLessThan(1.15);
+    }
+  });
+
+  it('is brighter on the side toward a low sun', () => {
+    const { sky, on } = lightAt(7);
+    const toward = new THREE.Vector3(sky.sunDir.x, 0, sky.sunDir.z).normalize();
+    expect(luminance(on(toward))).toBeGreaterThan(luminance(on(toward.clone().negate())) * 1.05);
+  });
+
+  it('and contact shadows are left out of Low', () => {
+    expect(QUALITY.low.skyLight).toBe(false);
+    expect(QUALITY.low.contact).toBeNull();
+    expect(QUALITY.high.skyLight).toBe(true);
+    expect(QUALITY.high.contact).not.toBeNull();
   });
 });
