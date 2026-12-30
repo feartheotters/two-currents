@@ -110,7 +110,9 @@ describe('hair', () => {
     const { strand, uv } = geometry.attributes;
     for (let i = 0; i < strand.count; i += 1) {
       const length = Math.hypot(strand.getX(i), strand.getY(i), strand.getZ(i));
-      expect(length).toBeCloseTo(uv.getY(i) >= BROWS ? 0 : 1, 3);
+      // Shorter where the hair lies in the shade of other hair.
+      if (uv.getY(i) >= BROWS) expect(length).toBeCloseTo(0, 3);
+      else expect(length > 0.3 && length < 1.001, String(length)).toBe(true);
     }
   });
 
@@ -140,5 +142,33 @@ describe('merged parts', () => {
     (casters[0].onAfterShadow as unknown as () => void)();
     expect(geometry.drawRange).toEqual({ start: 0, count: 36 });
     expect((group.getObjectByName('clay') as THREE.Mesh).geometry.drawRange).toEqual({ start: 36, count: 36 });
+  });
+});
+
+describe('long hair', () => {
+  /** Yara's hair up close: its corners as rows of numbers. */
+  const hairOf = (id: string) => skinnedMeshes(made(id).root).map(({ geometry }) => geometry).filter(({ attributes }) => attributes.strand).sort((a, b) => b.attributes.position.count - a.attributes.position.count)[0];
+
+  it('is laid over the head in strips that stay on it, off the face and in one mesh', () => {
+    const { position, uv, normal, skinWeight } = hairOf('yara').attributes;
+    const body = skinnedMeshes(made('yara').root)[0].geometry.attributes.position;
+    const tall = Array.from({ length: body.count }, (_, i) => body.getY(i)).reduce((a, b) => Math.max(a, b));
+    let strips = 0;
+    for (let i = 0; i < position.count; i += 1) {
+      for (const value of [position.getX(i), position.getY(i), position.getZ(i), normal.getY(i)]) expect(Number.isFinite(value)).toBe(true);
+      expect(skinWeight.getX(i) + skinWeight.getY(i) + skinWeight.getZ(i) + skinWeight.getW(i)).toBeCloseTo(1, 1);
+      if (uv.getY(i) >= BROWS || uv.getX(i) < 0.15) continue;
+      strips += 1;
+      expect(position.getY(i)).toBeLessThan(tall + 0.03);
+      expect(position.getY(i)).toBeGreaterThan(tall * 0.5);
+      // Eyes, nose and mouth: the front of the face between the brows and the chin.
+      const face = position.getZ(i) > 0.09 && Math.abs(position.getX(i)) < 0.045 && position.getY(i) < tall - 0.09 && position.getY(i) > tall - 0.24;
+      expect(face, [position.getX(i), position.getY(i), position.getZ(i)].join()).toBe(false);
+    }
+    expect(strips).toBeGreaterThan(3000);
+  });
+
+  it('stays within its share of a person', () => {
+    expect((hairOf('yara').index?.count ?? 0) / 3).toBeLessThan(11000);
   });
 });

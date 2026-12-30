@@ -81,7 +81,7 @@ const STRAND_LIGHT = swap(THREE.ShaderChunk.lights_physical_pars_fragment, [
 		float lit = saturate( dot( geometryNormal, directLight.direction ) * 0.8 + 0.2 );
 		float sharp = pow( max( 0.0, 1.0 - first * first ), 110.0 );
 		float wide = pow( max( 0.0, 1.0 - second * second ), 16.0 );
-		reflectedLight.directSpecular += lit * directLight.color * strandTone * ( vec3( 0.05 ) * sharp + ( material.diffuseColor * 0.6 + 0.012 ) * wide );
+		reflectedLight.directSpecular += lit * directLight.color * strandTone * ( vec3( 0.05 ) * sharp + ( material.diffuseColor * 0.6 + 0.008 ) * wide );
 	}`,
 ], [
   'vec3 diffuse = irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - singleScattering - multiScattering );',
@@ -193,6 +193,10 @@ export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture): BodyLook
   strandTone = mix( 1.0, clamp( sampledDiffuseColor.g / max( studio, 0.02 ), 0.35, 1.9 ), isHair );
   sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( ${HAIR_GREY} * mix( 1.0, strandTone, 0.75 ) ), isHair );
   strandAlong = dot( vStrand, vStrand ) > 1e-4 ? normalize( vStrand ) : vec3( 0.0 );
+  // Hair that lies under other hair is in its shade.
+  float open = mix( 1.0, clamp( length( vStrand ) * 1.12, 0.0, 1.0 ), isHair );
+  strandTone *= open;
+  sampledDiffuseColor.rgb *= open;
   diffuseColor *= sampledDiffuseColor;`],
     );
   };

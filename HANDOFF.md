@@ -336,7 +336,7 @@ How a person is drawn
 | | Near | Far |
 |---|---|---|
 | Triangles, body with teeth | 29k | 7.5k |
-| Triangles, hair with brows and lashes | 1.6k to 4.7k | 0.7k to 2.2k |
+| Triangles, hair with brows and lashes | 1.6k to 4.7k, long hair 10.5k | 0.7k to 2.2k |
 
 Skin and eyes (`src/view/bodyLook.ts`)
 
@@ -372,8 +372,10 @@ The close-up (`src/app/talkCamera.ts`)
 Hair
 
 - `hairStyle` picks one of four: `long`, `bun`, `cropped`, `short`. The woman's body has no `short`, so it falls back to `cropped`. No named resident needs it.
-- `src/view/hairStrands.ts` works out which way the strands lie at every point and grows loose locks over the smooth shell, in the same mesh. Short hair gets them only above its hem: the shell goes on below the hair in its picture, and locks there look like crumbs.
+- `src/view/hairStrands.ts` works out which way the strands lie at every point and grows loose locks over the smooth shell of short hair and buns, in the same mesh. Short hair gets them only above its hem: the shell goes on below the hair in its picture, and locks there look like crumbs.
 - `src/view/bodyLook.ts` shines light along the strands. The picture is divided by a blurred copy of itself, because it has the light of its own studio painted in.
+- Long hair is laid in strips up close (`src/view/hairStrips.ts`): four layers from the parting down, darker the deeper they lie (`LAYERS`), and fine short hairs along the hairline. The shell stays underneath, drawn in and dark. From afar there is only the shell.
+- `tools/draw_hair.py` draws the strips strand by strand into the top left of `hair.webp`. Run it after `npm run bodies`, which writes that sheet afresh. Where each strip lies is written in both files.
 - `src/view/hairSway.ts` is one weight on a spring per person, for people in full detail. The shader bends long hair to it. None in water.
 
 Builds (`src/view/build.ts`)
@@ -587,6 +589,8 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/mirror.ts`: on High, the world drawn once more from under the river at half size, and only when there is river within 55 metres in front of the camera. It costs some 30 to 70 draw calls. To turn it down, lower `mirrored.size` in `QUALITY` or set it to null. Things in or on the water, and small things, are marked with `leaveOut`; mark new ones too. Houses use their plainest version in it.
 - `src/view/wet.ts`: earth and wood near the river's level are dark and shiny. It goes by height alone and follows the flood.
 - `tools/draw_foliage.py`: makes the leaf sheet and the cloud map from the CC0 photographs in CREDITS.md.
+
+- One kind, `canopy_round`, has a crown that is grown (`branching` in `trees.ts`): boughs fork into branches, and sprays of leaves sit along them. The others are still clumps of cards (`broadleaf`). A grown crown needs `boughs: true` in `TREES`, so that its bark takes each tree's own shape along with the leaves (`shapeBoughs`).
 
 To add a kind of tree: add it to `TreeKind` and `TREES`, and map its species in `kindOf` in `flora.ts`. If it is tall, add its crown to `CROWNS` in `waterMesh.ts` so the river mirrors it.
 

@@ -2,12 +2,14 @@
 /*  Hair, beyond its smooth shell. Works out which way the strands lie */
 /*  at every point, so light can run along them (view/bodyLook.ts),    */
 /*  and grows loose locks over the shell: they break up its outline,   */
-/*  its hem and the hairline. All of it is added to the shell's own    */
-/*  mesh, so hair is still one thing to draw.                          */
+/*  its hem and the hairline. Long hair is covered in strips instead   */
+/*  (view/hairStrips.ts). All of it is added to the shell's own mesh,  */
+/*  so hair is still one thing to draw.                                */
 /* ================================================================== */
 
 import * as THREE from 'three';
 import type { AppearanceRecord } from '../sim/types';
+import { LONG, layStrips, type Ribbon } from './hairStrips';
 import { seeded } from './skinDetail';
 
 type HairStyle = AppearanceRecord['hairStyle'];
@@ -23,8 +25,7 @@ const LOCKS: ReadonlyArray<readonly [number, number, number, number]> = [
 ];
 
 /** Locks per head, how long and wide they are, how far the tips stand off, and how far they hang past the edge of the shell, in metres on a head of average size. */
-const GROWTH: Record<HairStyle, { locks: number; long: number; wide: number; off: number; past: number }> = {
-  long: { locks: 64, long: 0.24, wide: 0.02, off: 0.003, past: 0.05 },
+const GROWTH: Record<Exclude<HairStyle, 'long'>, { locks: number; long: number; wide: number; off: number; past: number }> = {
   bun: { locks: 90, long: 0.08, wide: 0.01, off: 0.0025, past: 0.004 },
   short: { locks: 170, long: 0.042, wide: 0.013, off: 0.003, past: 0.001 },
   cropped: { locks: 130, long: 0.034, wide: 0.01, off: 0.002, past: 0.001 },
@@ -38,7 +39,7 @@ export interface HeadPlace {
   size: number;
 }
 
-type Flow = (point: THREE.Vector3, normal: THREE.Vector3) => THREE.Vector3;
+export type Flow = (point: THREE.Vector3, normal: THREE.Vector3) => THREE.Vector3;
 
 /** Which way hair lies on the head. Long hair falls from a parting, a bun gathers it in, and short hair grows out from the crown. */
 function flowOf(style: HairStyle, position: THREE.BufferAttribute, own: readonly number[], { middle, size }: HeadPlace): Flow {
@@ -46,7 +47,16 @@ function flowOf(style: HairStyle, position: THREE.BufferAttribute, own: readonly
     way.addScaledVector(normal, -way.dot(normal));
     return way.lengthSq() < 1e-8 ? way.copy(DOWN) : way.normalize();
   };
-  if (style === 'long') return (point, normal) => along(new THREE.Vector3(Math.sign(point.x || 1) * 0.5, -1, -0.15), normal);
+  if (style === 'long') {
+    const { smoothstep } = THREE.MathUtils;
+    return (point, normal) => {
+      const high = (point.y - middle.y) / size;
+      // Off the brow it is combed to the side and back. Below the ears it falls straight.
+      const brow = smoothstep((point.z - middle.z) / size, 0.03, 0.075) * smoothstep(high, -0.01, 0.045);
+      const apart = 0.06 + 0.44 * smoothstep(high, -0.03, 0.06);
+      return along(new THREE.Vector3(Math.sign(point.x || 1) * (apart + brow), -1 + 0.8 * brow, -0.15 - 0.55 * brow), normal);
+    };
+  }
   if (style === 'bun') {
     const knot = new THREE.Vector3();
     const point = new THREE.Vector3();
@@ -91,10 +101,12 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
     lowest = Math.min(lowest, position.getY(i));
   }
   const flow = flowOf(style, position, own, head);
-  const { locks: wanted, long, wide, off, past } = GROWTH[style];
-  const count = locks ? wanted : 0;
+  const strips = style === 'long';
+  const { locks: wanted, long, wide, off, past } = GROWTH[strips ? 'bun' : style];
+  const count = locks && !strips ? wanted : 0;
   const perLock = (PIECES + 1) * 2;
-  const extra = count * perLock;
+  const ribbons: Ribbon[] = locks && strips ? layStrips({ position, normal, own, flow, head, lowest }) : [];
+  const extra = count * perLock + ribbons.reduce((sum, { rows }) => sum + rows.length * 2, 0);
   const total = position.count + extra;
 
   const positions = floats(position, extra);
@@ -110,7 +122,12 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
   const [point, facing] = [new THREE.Vector3(), new THREE.Vector3()];
   for (const i of own) {
     const way = flow(point.fromBufferAttribute(position, i), facing.fromBufferAttribute(normal, i).normalize());
+    // How long the direction is says how deep the hair lies: shorter is darker. Under strips the shell is in their shade.
+    way.multiplyScalar(ribbons.length ? LONG.under : 1);
     strand.set([way.x, way.y, way.z, swing(point.y)], i * 4);
+    // And drawn in a little, so that it does not come through between them.
+    if (ribbons.length) point.addScaledVector(facing, -LONG.inside * head.size).toArray(positions, i * 3);
+    if (strips) uvs[i * 2] = LONG.shell[0] + (LONG.shell[1] - LONG.shell[0]) * Math.min(1, uv.getX(i) * 2);
   }
 
   const random = seeded(style.length * 31 + style.charCodeAt(0));
@@ -135,8 +152,6 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
     const [left, top, right, bottom] = LOCKS[Math.floor(random() * LOCKS.length)];
     const flip = random() < 0.5;
     let root = own[Math.floor(random() * own.length)];
-    // Long hair lies smooth on the crown, where a band may go round it, and comes apart below.
-    for (let tries = 0; style === 'long' && tries < 12 && positions[root * 3 + 1] > head.middle.y + 0.01 * head.size; tries += 1) root = own[Math.floor(random() * own.length)];
     const at = new THREE.Vector3().fromArray(positions, root * 3);
     for (let tries = 0; shortHair && tries < 20 && at.y < hem(at) + 0.02 * head.size; tries += 1) {
       root = own[Math.floor(random() * own.length)];
@@ -183,8 +198,8 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
         facing.fromArray(normals, under * 3).normalize();
         const beside = side.copy(at).sub(surface);
         const above = facing.dot(beside);
-        // Past the edge of the shell a long lock hangs free. A short one ends there: it would look like a loose crumb.
-        free = beside.addScaledVector(facing, -above).length() > (style === 'long' ? 0.016 : 0.007) * head.size;
+        // A lock ends at the edge of the shell. Past it, it would look like a loose crumb.
+        free = beside.addScaledVector(facing, -above).length() > 0.007 * head.size;
         if (free) {
           // Over the face only a wisp of it, so that nobody looks out through a curtain.
           const face = at.z > head.middle.z + 0.03 * head.size;
@@ -195,6 +210,26 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
         skin = under;
       }
     }
+  }
+
+  let next = position.count + count * perLock;
+  for (const { rows, left, right } of ribbons) {
+    rows.forEach(({ edges, normals: facings, way, skin, down }, i) => {
+      for (const edge of [0, 1]) {
+        const v = next + i * 2 + edge;
+        edges[edge].toArray(positions, v * 3);
+        facings[edge].toArray(normals, v * 3);
+        uvs.set([edge ? right : left, down], v * 2);
+        for (let k = 0; k < 4; k += 1) {
+          skinIndex[v * 4 + k] = skinIndex[skin * 4 + k];
+          skinWeight[v * 4 + k] = skinWeight[skin * 4 + k];
+        }
+        strand.set([way.x, way.y, way.z, swing(edges[edge].y)], v * 4);
+      }
+      const v = next + i * 2;
+      if (i + 1 < rows.length) indices.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+    });
+    next += rows.length * 2;
   }
 
   const made = new THREE.BufferGeometry();

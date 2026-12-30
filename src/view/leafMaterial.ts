@@ -43,14 +43,35 @@ export interface LeafOptions {
   tall: number;
   /** Pushes the clumps of a crown about, differently for each tree, by up to this many metres. */
   loose?: number;
+  /** The crown has branches of its own (`shapeBoughs`), which must bend along with the leaves. Near the trunk nothing moves. */
+  boughs?: boolean;
   /** Multiplies the leaves' own colour. */
   light?: THREE.Color;
   /** Shrinks to nothing between these distances from the camera, so plants do not pop in. Can be changed at any time. */
   fade?: { value: THREE.Vector2 };
 }
 
+/** Each tree's own shape, from where it stands. Goes after `root` is known. */
+const looseShape = (loose: number, boughs: boolean): string => /* glsl */ `vec3 bulge = position * 0.27 + vec3(root.x, 0.0, root.z) * 1.7;
+      transformed += vec3(sin(bulge.y * 1.3 + bulge.z * 1.1), 0.75 * sin(bulge.x * 1.2 + bulge.z * 0.9), sin(bulge.x * 1.1 + bulge.y * 1.5)) * ${loose.toFixed(2)} * smoothstep(4.0, 9.0, position.y)${boughs ? ' * smoothstep(0.7, 2.6, length(position.xz))' : ''};`;
+
+/** Bends the boughs of a tree the way its leaves are bent. For the bark and for its shadow. */
+export function shapeBoughs<T extends THREE.Material>(material: T, loose: number): T {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = swap(shader.vertexShader, ['#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec3 root = instanceMatrix[3].xyz;
+      #else
+        vec3 root = modelMatrix[3].xyz;
+      #endif
+      ${looseShape(loose, true)}`]);
+  };
+  material.customProgramCacheKey = () => `boughs:${loose}`;
+  return material;
+}
+
 /** Moves a leaf in the wind and shrinks far plants. The leaves and their shadows share it, or the two would part. */
-function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, tall, loose, fade }: LeafOptions): void {
+function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, tall, loose, boughs = false, fade }: LeafOptions): void {
   shader.uniforms.windTime = wind;
   shader.uniforms.eye = eye;
   if (fade) shader.uniforms.fade = fade;
@@ -64,8 +85,7 @@ function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, ta
       #else
         vec3 root = modelMatrix[3].xyz;
       #endif
-      ${loose ? `vec3 bulge = position * 0.27 + vec3(root.x, 0.0, root.z) * 1.7;
-      transformed += vec3(sin(bulge.y * 1.3 + bulge.z * 1.1), 0.75 * sin(bulge.x * 1.2 + bulge.z * 0.9), sin(bulge.x * 1.1 + bulge.y * 1.5)) * ${loose.toFixed(2)} * smoothstep(4.0, 9.0, position.y);` : ''}
+      ${loose ? looseShape(loose, boughs) : ''}
       float high = clamp(position.y / ${tall.toFixed(1)}, 0.0, 1.0);
       float gust = 0.6 + 0.4 * sin(windTime * 0.31 + root.x * 0.013 + root.z * 0.017);
       transformed.x += (sin(windTime * 0.9 + root.x * 0.21 + root.z * 0.13) + 0.35 * sin(windTime * 2.9 + position.z * 1.9 + root.z)) * high * gust * ${sway.toFixed(3)};
@@ -74,7 +94,7 @@ function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, ta
   );
 }
 
-const programKey = (kind: string, { sway, tall, loose, fade }: LeafOptions): string => `${kind}:${sway}:${tall}:${loose ?? 0}:${fade !== undefined}`;
+const programKey = (kind: string, { sway, tall, loose, boughs = false, fade }: LeafOptions): string => `${kind}:${sway}:${tall}:${loose ?? 0}:${boughs}:${fade !== undefined}`;
 
 /** Draws leaves into the shadow picture where the wind has them. Without it a shadow stays still, at full size. */
 export function leafShadowMaterial(assets: Assets, options: LeafOptions): THREE.MeshDepthMaterial {

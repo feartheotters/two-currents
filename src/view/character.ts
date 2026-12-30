@@ -425,7 +425,7 @@ function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { k
       const y = template.face.y + (metrics.height - template.face.y) * shape.lift;
       const slice = sliceAt(template.geometry, y);
       const centre = new THREE.Vector3(0, y, slice ? (slice.minZ + slice.maxZ) / 2 : 0);
-      const geometry = sharedGeometry(template, `${garment.id}|${style}`, () => headbandGeometry({ head: template.geometry, hair: hairFor(template, style).near, metrics }, { centre, half: radius * shape.tube, radius, color: garment.color, feathers: shape.feathers ?? 0 }));
+      const geometry = sharedGeometry(template, `${garment.id}|${style}`, () => headbandGeometry({ head: template.geometry, hair: strandsFor(template, style).near, metrics }, { centre, half: radius * shape.tube, radius, color: garment.color, feathers: shape.feathers ?? 0, over: style === 'long' ? 0.024 : 0.007 }));
       const band = new THREE.Mesh(geometry, fabrics?.plaited ?? TRIM_MATERIAL);
       attachToBone(bone, band, centre);
       made.push(band);

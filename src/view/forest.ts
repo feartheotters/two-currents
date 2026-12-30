@@ -10,7 +10,7 @@ import { leaveOut } from './leaveOut';
 import { stretchOf } from '../sim/climb';
 import type { Assets } from './assets';
 import { impostorMaterial, photograph, THICKET } from './impostors';
-import { leafMaterial, leafShadowMaterial } from './leafMaterial';
+import { leafMaterial, leafShadowMaterial, shapeBoughs } from './leafMaterial';
 import { QUALITY, type Quality } from './quality';
 import { ownShadow } from './thrift';
 import { seats, TREES, type Bark, type TreeKind, type TreeParts } from './trees';
@@ -48,6 +48,8 @@ interface Stand {
 const MOVED = 1.2;
 const TURNED = 0.9986;
 const SPARE = 5;
+/** How far the crowns of tall trees differ from one another, in metres. */
+const LOOSE = 0.95;
 /** Small plants shrink to nothing over the last of these metres. */
 const FADE = 8;
 
@@ -83,15 +85,19 @@ export class Forest {
       const parts = spec.build(true);
       close.set(kind, parts);
       const fade = { value: new THREE.Vector2() };
-      const leafOptions = { sway: spec.sway, tall: spec.tall, loose: spec.tall > 5 && spec.bark === 'trunk' ? 0.95 : undefined, fade: spec.tall < 2 ? fade : undefined };
+      const loose = spec.tall > 5 && spec.bark === 'trunk' ? LOOSE : undefined;
+      const bark = spec.boughs ? shapeBoughs(barks[spec.bark].clone(), LOOSE) : barks[spec.bark];
+      const barkShadow = spec.boughs ? shapeBoughs(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), LOOSE) : null;
+      const leafOptions = { sway: spec.sway, tall: spec.tall, loose, boughs: spec.boughs, fade: spec.tall < 2 ? fade : undefined };
       const leaves = leafMaterial(assets, leafOptions);
       const leafShadow = leafShadowMaterial(assets, leafOptions);
       const level = (built: TreeParts, casts: boolean): Level => ({
         count: 0,
-        meshes: ([[built.wood, barks[spec.bark]], [built.leaves, leaves]] as const).map(([geometry, material]) => {
+        meshes: ([[built.wood, bark], [built.leaves, leaves]] as const).map(([geometry, material]) => {
           const mesh = ownShadow(new THREE.InstancedMesh(geometry, material, trees.length));
           // Shadows of leaves stay with the leaves.
           if (material === leaves) mesh.customDepthMaterial = leafShadow;
+          else if (barkShadow) mesh.customDepthMaterial = barkShadow;
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           mesh.frustumCulled = false;
           mesh.castShadow = casts;
