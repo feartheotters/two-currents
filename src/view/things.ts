@@ -46,6 +46,7 @@ const GRASPS: Record<string, Grasp> = {
   jaguar_pelt: { hold: 'two', half: 0.17 },
   caiman_hide: { hold: 'two', half: 0.15 },
   clay: { hold: 'two', half: 0.075 },
+  aruma_cane: { hold: 'two', half: 0.03, axis: [1, 0, 0], long: true },
   sleeping_mat: { hold: 'two', half: 0.08, long: true },
   bark_map: { hold: 'two', half: 0.2 },
   paddle: { hold: 'pole', half: 0.018, long: true },
@@ -114,6 +115,13 @@ const BUILD: Record<string, (kit: Kit) => void> = {
   firewood: (kit) => kit.add('bark', log(v3(-0.42, 0, 0), v3(0.42, 0.01, 0), 0.052, { sides: 7, bend: 0.018, seed: 4, color: '#a8927c', ends: '#c2a27a', tile: 0.8 })),
   bait: (kit) => kit.add('leaf', fresh(0.3), fresh(0.24).rotateY(0.6).translate(0, 0.02, 0.01)),
   palm_fibre: (kit) => hank(kit, 'leaf', '#c9b67e', 14, 0.19),
+  aruma_cane: (kit) => {
+    for (let i = 0; i < 7; i += 1) {
+      const [y, z] = [(chance(i) - 0.5) * 0.045, (chance(i + 9) - 0.5) * 0.045];
+      kit.add('leaf', log(v3(-0.55 - chance(i + 4) * 0.08, y, z), v3(0.55, y * 0.8, z * 0.8), 0.009, { sides: 5, color: i % 2 ? '#7f9a4a' : '#93a85a', ends: '#d9d8a8' }));
+    }
+    for (const x of [-0.25, 0.25]) kit.add('rope', new THREE.TorusGeometry(0.034, 0.006, 5, 10).rotateY(Math.PI / 2).translate(x, 0, 0));
+  },
   clay: (kit) => kit.add('clay', stone(3, 0.085).translate(0, 0, 0)),
   unfired_pot: (kit) => kit.add('pottery', pot(COOKPOT, PAINT.plain, 0.75, 16).translate(0, -0.1, 0)),
   painted_pot: (kit) => kit.add('pottery', pot(COOKPOT, PAINT.spirals, 0.75, 16).translate(0, -0.1, 0)),

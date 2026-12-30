@@ -37,6 +37,8 @@ export const HANDLING = {
   cook: { seconds: 4.2, taken: 0.82, placed: 0.22 },
   pound: { seconds: 4, taken: 0.8 },
   weave: { seconds: 3.6 },
+  /** Works a thing between both hands until it is something else. */
+  shape: { seconds: 4.4 },
   chop: { seconds: 3.4 },
   drum: { seconds: 2.8 },
   dig: { seconds: 3.4, taken: 0.72 },

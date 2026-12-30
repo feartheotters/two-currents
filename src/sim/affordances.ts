@@ -98,6 +98,8 @@ export interface AffordanceRule {
   /** The actor has, or does not yet have, this tool. */
   hasTool?: string;
   lacksTool?: string;
+  /** Only this lover knows how. */
+  lover?: CharId;
   /** The actor carries this item. */
   hasItem?: string;
   /** A flag named `<this>_<target id>` is set, or is not. For things that are part-way through something. */
@@ -193,6 +195,7 @@ function storyStepKey(stepId: string): string {
 function rulePasses(state: GameState, actor: AgentState, charId: CharId, target: Target, rule?: AffordanceRule): boolean {
   if (!rule) return true;
   const record = state.characters[charId];
+  if (rule.lover && rule.lover !== charId) return false;
   if (rule.anyItem && record.inventory.length === 0) return false;
   if (rule.clue === 'free' && !canPlaceClue(state, charId, target.id)) return false;
   if (rule.clue === 'unread' && !unreadClueAt(state, charId, target.id)) return false;

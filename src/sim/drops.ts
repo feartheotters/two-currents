@@ -11,7 +11,7 @@ import { PILE_LIFT, registerInteraction, type InteractionContext } from './affor
 import { handAt, handle } from './handling';
 import { getLayout } from './layout';
 import { padUnder } from './pads';
-import { whatFits } from './pack';
+import { whatFits, wouldSpill } from './pack';
 import { standingHeight } from './state';
 import type { AgentState, GameState, ObjectType } from './types';
 
@@ -60,6 +60,7 @@ function putDown(context: InteractionContext, all: boolean): void {
   const at = placeFor(state, actor, item.id);
   if (!at) return context.emit({ type: 'toast', proseId: 'toast_drop_where' });
   const count = all ? inventory.filter((id) => id === item.id).length : 1;
+  if (wouldSpill(state, charId, new Array<string>(count).fill(item.id))) return context.emit({ type: 'toast', proseId: 'toast_holds_things', vars: { item: item.name } });
   for (let i = 0; i < count; i += 1) inventory.splice(inventory.indexOf(item.id), 1);
   const known = Object.entries(state.dropped).find(([, pile]) => pile.item === item.id && pile.x === at.x && pile.z === at.z);
   const id = known?.[0] ?? `drop_${1 + Math.max(0, ...Object.keys(state.dropped).map((key) => Number(key.slice(5))))}`;

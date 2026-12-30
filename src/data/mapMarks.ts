@@ -36,6 +36,8 @@ export const MAP_MARKS: readonly MapMark[] = [
   { type: 'shell_bed', glyph: '◗', label: 'Mussel bed', color: '#1f4a5a' },
   { type: 'shell_pen', glyph: '⊚', label: 'Mussel pen', color: '#1f4a5a' },
   { type: 'clay_bank', glyph: '▱', label: 'Clay bank', color: '#7a4a2a' },
+  { type: 'aruma', glyph: '⫴', label: 'Arumã cane, for baskets', color: '#3f5a26' },
+  { type: 'kiln', glyph: '◒', label: 'Kiln', color: '#7a4a2a' },
   { type: 'copaiba', glyph: '◊', label: 'Copaíba tree, for oil', color: '#3f5a26' },
 ];
 

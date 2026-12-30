@@ -571,7 +571,7 @@ export type ObjectType =
   | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'floor_mat' | 'drying' | 'mats' | 'paddles'
   | 'bow_rack' | 'weapon_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'
   /* Things of the river and the forest. */
-  | 'tree' | 'lily_pad' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'copaiba' | 'drum_root'
+  | 'tree' | 'lily_pad' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'aruma' | 'copaiba' | 'drum_root'
   /* Things the story after the flood has you use and build. */
   | 'driftwood' | 'shelter_site' | 'weir_site' | 'feast_site';
 

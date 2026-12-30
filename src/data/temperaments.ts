@@ -101,7 +101,7 @@ export const TEMPERAMENTS: Record<string, Temperament> = {
   },
   caua: {
     nature: 'a romantic and a gossip', regard: [5, 5], warms: 1.2, outgoing: 1, talks: -60, honesty: 'muddled', trusts: 70,
-    trade: { from: -10, rate: 0.9, goods: ['woven_band', 'palm_fibre'] }, likes: ['palm_fibre', 'macaw_feather'],
+    trade: { from: -10, rate: 0.9, goods: ['carry_basket', 'woven_band', 'palm_fibre'] }, likes: ['aruma_cane', 'palm_fibre', 'macaw_feather'],
     favour: { from: 50, hours: 24, item: 'woven_band' }, close: ['jaci'],
   },
   /* ---------------------------- Igapó-Açu -------------------------- */
@@ -128,7 +128,7 @@ export const TEMPERAMENTS: Record<string, Temperament> = {
   anahi: {
     nature: 'shrewd, nothing for nothing', regard: [0, 5], warms: 0.7, outgoing: 0.8, talks: -30, honesty: 'misleads', trusts: 45,
     trade: { from: -60, rate: 0.8, goods: ['macaw_feather', 'painted_pot', 'woven_band', 'copaiba_oil', 'cacao_pods', 'farinha'] }, likes: ['greenstone_bead', 'painted_pot', 'cacao_pods'],
-    favour: { from: 45, hours: 24, tool: 'carry_basket', otherwise: 'cacao_pods' },
+    favour: { from: 45, hours: 24, item: 'carry_basket' },
   },
   ubirata: {
     nature: 'a joker with tall tales', regard: [5, 5], warms: 1.2, outgoing: 0.9, talks: -60, honesty: 'misleads', trusts: 55,
