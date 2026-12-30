@@ -344,6 +344,7 @@ Skin and eyes (`src/view/bodyLook.ts`)
 - Pores and patches of redder or oilier skin come from one small picture made in code (`src/view/skinDetail.ts`).
 - Eyes turn by sliding their picture over the eyeball, so it costs no bones and no draws. `EYES` says where the packer puts them.
 - `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
+- A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today only Yara does. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points, and must be of someone who does not exist or has agreed.
 - Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid.
 
 Faces
@@ -590,6 +591,7 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/wet.ts`: earth and wood near the river's level are dark and shiny. It goes by height alone and follows the flood.
 - `tools/draw_foliage.py`: makes the leaf sheet and the cloud map from the CC0 photographs in CREDITS.md.
 
+- `tools/draw_twigs.py`: puts branches made from a picture of twigs into two cells of that sheet, `laurel` and `sparse`. Run it after `npm run assets`, then `node scripts/compressTextures.mjs foliage_albedo`. Their stems are at the bottom of the cell, so `branching` lays each card from stem to tip along its twig. The other trees use the same cells.
 - One kind, `canopy_round`, has a crown that is grown (`branching` in `trees.ts`): boughs fork into branches, and sprays of leaves sit along them. The others are still clumps of cards (`broadleaf`). A grown crown needs `boughs: true` in `TREES`, so that its bark takes each tree's own shape along with the leaves (`shapeBoughs`).
 
 To add a kind of tree: add it to `TreeKind` and `TREES`, and map its species in `kindOf` in `flora.ts`. If it is tall, add its crown to `CROWNS` in `waterMesh.ts` so the river mirrors it.

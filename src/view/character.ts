@@ -703,9 +703,9 @@ class Person {
   private style: HairStyle | null = null;
   private near = true;
 
-  constructor(id: string, asset: BodyAsset, hairMap: THREE.Texture, private readonly template: BodyTemplate, private readonly addSkinned: Wearer['addSkinned']) {
+  constructor(id: string, asset: BodyAsset, hairMap: THREE.Texture, face: THREE.Texture | null, private readonly template: BodyTemplate, private readonly addSkinned: Wearer['addSkinned']) {
     this.features = featuresOf(id);
-    this.look = createBodyLook(this.features.old >= OLD_SKIN ? asset.old : asset.young, hairMap);
+    this.look = createBodyLook(this.features.old >= OLD_SKIN ? asset.old : asset.young, hairMap, face);
     this.body = { near: addSkinned(template.geometry, this.look.body, true), far: addSkinned(template.crowd, this.look.body, true) };
     this.shapeFace(this.body.near);
     this.setNear(true);
@@ -832,7 +832,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     holder.add(mesh);
     return mesh;
   };
-  const person = new Person(opts.id, base, assets.hair, template, addSkinned);
+  const person = new Person(opts.id, base, assets.hair, assets.faces[opts.id] ?? null, template, addSkinned);
 
   const find = (name: string) => skeleton.bones.find((bone) => bone.name === name);
   const head = find('Head') ?? rig;

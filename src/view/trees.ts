@@ -365,13 +365,15 @@ function branching(shape: BroadleafShape, close: boolean): TreeParts {
       const sprays = close ? TWIGS.sprays : 2;
       for (let i = 0; i < sprays; i += 1) {
         const n = k + i * 1.71;
-        const at = twig.getPoint(0.42 + (0.6 * (i + 0.5)) / sprays);
-        const aside = v3(-way.z, 0, way.x).multiplyScalar((i % 2 ? 1 : -1) * (0.12 + 0.2 * chance(n)) * reach * (i + 1 === sprays ? 0.2 : 1));
-        at.add(aside).add(v3(0, 0.08 + 0.1 * chance(n + 1), 0));
-        const lie = v3(way.x * 0.45 + aside.x * 0.8 + (chance(n + 2) - 0.5) * 0.9, 0.75, way.z * 0.45 + aside.z * 0.8 + (chance(n + 3) - 0.5) * 0.9).normalize();
-        const right = new THREE.Vector3().crossVectors(lie, v3(Math.cos(n * 5), 0, Math.sin(n * 5))).normalize();
-        const up = new THREE.Vector3().crossVectors(lie, right);
+        const last = i + 1 === sprays;
+        const at = twig.getPoint(0.36 + (0.64 * (i + 0.5)) / sprays).add(v3(0, 0.02 + 0.06 * chance(n + 1), 0));
+        // Sprays stand out to the left and right by turns, and the last one goes on where the twig ends.
+        const aside = v3(-way.z, 0, way.x).multiplyScalar(last ? (chance(n) - 0.5) * 0.4 : (i % 2 ? 1 : -1) * (0.8 + 0.5 * chance(n)));
+        const lie = v3(way.x * 0.35 + aside.x * 0.35 + (chance(n + 2) - 0.5) * 0.9, 0.8, way.z * 0.35 + aside.z * 0.35 + (chance(n + 3) - 0.5) * 0.9).normalize();
+        const up = way.clone().add(aside).projectOnPlane(lie).normalize();
+        const right = new THREE.Vector3().crossVectors(up, lie);
         const half = (close ? TWIGS.size : TWIGS.size * 1.5) * (0.75 + 0.5 * chance(n + 4));
+        at.addScaledVector(up, half * 0.8);
         const [x, y, z] = [(at.x - centre.x) / spanX, (at.y - centre.y) / spanY, (at.z - centre.z) / spanX];
         const normal = v3(x, y * 1.1 + 0.25, z).normalize().multiplyScalar(0.6).addScaledVector(lie, 0.6).normalize();
         const light = (0.45 + 0.55 * Math.min(1, Math.hypot(x, y, z))) * (0.72 + 0.34 * THREE.MathUtils.clamp(y / 2 + 0.5, 0, 1)) * hue * (0.9 + 0.2 * chance(n + 5));
@@ -429,7 +431,7 @@ function palm(stems: PalmStem[], radius: number, color: string, fronds: number, 
 export type TreeKind = 'canopy_round' | 'canopy_tall' | 'canopy_flat' | 'copaiba' | 'igapo' | 'samauma' | 'acai' | 'peach_palm' | 'cacao' | 'manioc' | 'bush' | 'heliconia';
 
 const CANOPY: Record<'canopy_round' | 'canopy_tall' | 'canopy_flat', BroadleafShape> = {
-  canopy_round: { trunk: { ...TRUNKS.canopy_round, color: '#a39a8c', moss: 0.8 }, crown: { wide: 3.7, tall: 2.2, low: 9.4, clumps: 13, radius: 1.65 }, cells: [LEAF.laurel, LEAF.broad], tone: '#eef2e4', branch: 0.13, vines: 2, ferns: 1 },
+  canopy_round: { trunk: { ...TRUNKS.canopy_round, color: '#a39a8c', moss: 0.8 }, crown: { wide: 3.7, tall: 2.2, low: 9.4, clumps: 13, radius: 1.65 }, cells: [LEAF.laurel, LEAF.sparse], tone: '#eef2e4', branch: 0.13, vines: 2, ferns: 1 },
   canopy_tall: { trunk: { ...TRUNKS.canopy_tall, color: '#8f8577', moss: 0.6 }, crown: { wide: 3.1, tall: 3.3, low: 11.0, clumps: 13, radius: 1.6 }, cells: [LEAF.broad], tone: '#dfe9d8', branch: 0.13, vines: 3, ferns: 1 },
   canopy_flat: { trunk: { ...TRUNKS.canopy_flat, color: '#b3a897', moss: 1 }, crown: { wide: 4.6, tall: 1.3, low: 10.2, clumps: 13, radius: 1.6, flat: 1 }, cells: [LEAF.laurel], tone: '#fbfbe6', branch: 0.13, vines: 1, ferns: 2 },
 };

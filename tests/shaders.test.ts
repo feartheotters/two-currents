@@ -39,6 +39,7 @@ describe('changes to the shaders of three.js', () => {
       [soakWood(new THREE.MeshStandardMaterial()), 'standard'],
       [animalMaterial(assets), 'standard'],
       [createBodyLook(skin, blank).body, 'physical'],
+      [createBodyLook(skin, blank, blank).body, 'physical'],
       [leafMaterial(assets, leaf), 'lambert'],
       [leafShadowMaterial(assets, leaf), 'depth'],
       [leafMaterial(assets, { ...leaf, loose: 0.9, boughs: true }), 'lambert'],
