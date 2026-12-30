@@ -26,6 +26,7 @@ const scenes: SceneDefinition[] = [
       { camera: shot('player', 'close', 3), proseId: 'open_yara_2' },
       { camera: shot('player', 'over_shoulder', 3), proseId: 'open_signs' },
       { camera: shot('island', 'orbit', 6), proseId: 'open_goal' },
+      { camera: shot('player', 'medium', 4), proseId: 'open_cord' },
     ],
   },
   {
@@ -39,6 +40,7 @@ const scenes: SceneDefinition[] = [
       { camera: shot('player', 'close', 3), proseId: 'open_kaue_2' },
       { camera: shot('player', 'over_shoulder', 3), proseId: 'open_signs' },
       { camera: shot('island', 'orbit', 6), proseId: 'open_goal' },
+      { camera: shot('player', 'medium', 4), proseId: 'open_cord' },
     ],
   },
   {

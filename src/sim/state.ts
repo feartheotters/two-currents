@@ -129,6 +129,7 @@ export function createInitialState(seed: number): GameState {
     map: emptyMap(),
     fishing: null,
     story: null,
+    goals: { roads: {}, done: {}, follow: {} },
     combat: emptyCombat(),
     other: null,
     reactions: {},

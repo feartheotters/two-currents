@@ -32,7 +32,9 @@ import { unlockScene } from '../sim/gallery';
 import { hasMap, MAP_TOOL, setPin, toPin } from '../sim/mapping';
 import { randomSeed } from '../sim/rng';
 import { AFTER } from '../data/chapters';
-import { beginStory, storyObjective } from '../sim/story';
+import { GOALS, KNOTS } from '../data/goals';
+import { askedNow, follow, knotsTied } from '../sim/goals';
+import { beginStory } from '../sim/story';
 import { isRaining } from '../sim/surprises';
 import { browserStorage, loadGame, saveGame, LATEST_KEY } from '../sim/save';
 import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isChoiceBeat, skipScene, type SceneRunner } from '../sim/scenes';
@@ -172,11 +174,11 @@ function finishScene(current: GameState, finished: SceneRunner): void {
   cinema?.stop();
   useUi.setState({ scene: null });
   if (current.phase === 'ended' && current.ending?.id === finished.sceneId && !finished.replay) {
-    useUi.setState({ ending: { id: current.ending.id, title: finished.title, summary: tell(current, `${finished.sceneId}_summary`) } });
+    useUi.setState({ ending: { id: current.ending.id, title: finished.title, summary: tell(current, `${finished.sceneId}_summary`), knots: knotsTied(current) } });
   }
   // The last scene of the story after the flood has its own card.
   if (finished.sceneId === 'joining' && current.story && !finished.replay) {
-    useUi.setState({ ending: { id: 'joining', title: finished.title, summary: tell(current, `joining_summary_${current.story.path.slice(-1)}`) } });
+    useUi.setState({ ending: { id: 'joining', title: finished.title, summary: tell(current, `joining_summary_${current.story.path.slice(-1)}`), knots: knotsTied(current) } });
   }
   saveNow(false);
   bumpRevision();
@@ -227,7 +229,7 @@ function handleEvents(events: WorldEvent[]): void {
     if ((event.type === 'scene' || event.type === 'ending') && event.sceneId) playScene(event.sceneId);
     // What the story asks next is already on the screen, under the clock. Only its last word needs saying.
     else if (event.type === 'story' && event.targetId !== AFTER) continue;
-    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, event.vars), event.type === 'surprise' || event.type === 'story' ? 11 : 4.5);
+    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, event.vars), event.type === 'surprise' || event.type === 'story' || (event.type === 'goal' && event.value) ? 11 : 4.5);
     if (event.type === 'tool' && isWeapon(event.targetId)) {
       actions.wield(event.targetId);
       pushToast(tell(current, 'hint_weapon', { how: useUi.getState().touch ? UI.howTouch : UI.howKeys }), 8);
@@ -237,7 +239,7 @@ function handleEvents(events: WorldEvent[]): void {
     if (event.type === 'surprise' && event.targetId) wonder(event.targetId);
     if (event.type === 'tool' && event.targetId === MAP_TOOL) window.setTimeout(() => useUi.setState({ panel: 'map', wheel: null }), 900);
     if (event.type === 'landing') sound.sample('body_fall');
-    const cue = EVENT_CUES[event.type];
+    const cue = event.type === 'goal' ? (event.value ? 'chime' : 'sign') : EVENT_CUES[event.type];
     if (cue) sound.cue(cue);
   }
   // Blows come many a second, and nothing in the panels changes with them.
@@ -662,6 +664,15 @@ export const actions = {
     pushToast(narrate(at ? 'toast_pin_set' : 'toast_pin_cleared'), 2);
     bumpRevision();
   },
+  /** Follows a road to a goal: its next step goes under the clock, and its places on the map. */
+  follow(road: string): void {
+    const current = state();
+    if (!current?.playerChar) return;
+    follow(current, current.playerChar, road);
+    coop?.order({ do: 'follow', road });
+    sound.cue('ui');
+    bumpRevision();
+  },
   wear(layer: LayerId, garmentId: string | null): void {
     const current = state();
     if (!current?.playerChar) return;
@@ -720,9 +731,8 @@ export const actions = {
 /* ------------------------------- HUD ------------------------------- */
 
 function objectiveText(current: GameState): HudSnapshot['objective'] {
-  const objective = storyObjective(current);
-  if (!objective) return null;
-  return { title: tell(current, `chapter_${objective.chapterId}_title`), text: tell(current, `step_${objective.stepId}`), progress: objective.progress };
+  const asked = askedNow(current);
+  return asked && { title: tell(current, asked.titleId), text: tell(current, asked.textId), progress: asked.progress };
 }
 
 function weaponName(id: string | undefined): string | null {
@@ -774,6 +784,8 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     yaw: player.body.mode === 'canoe' ? player.body.yaw : live.input.yaw,
     hasMap: hasMap(current, current.playerChar),
     pin: toPin(current.map, player.body.x, player.body.z),
+    knots: { tied: knotsTied(current), needed: KNOTS.needed, total: GOALS.length },
+    before: current.story === null,
     objective: objectiveText(current),
   };
 }
@@ -866,6 +878,7 @@ function onKey(event: KeyboardEvent): void {
   else if (ui.phase === 'menu') return;
   else if (event.code === 'KeyJ') actions.openPanel('journal');
   else if (event.code === 'KeyI') actions.openPanel('pack');
+  else if (event.code === 'KeyG') actions.openPanel('goals');
   else if (event.code === 'KeyM' && useUi.getState().hud?.hasMap) actions.openPanel('map');
   else if (event.code === 'Backquote' && !coop?.together) actions.openPanel('dev');
 }

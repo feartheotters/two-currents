@@ -27,7 +27,7 @@ npm run check        # single file, web build, tests, size limits, in that order
 
 Controls
 
-- Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, click a person or object for the wheel, double-click a place to go there, J journal, I pack, Esc menu, backquote dev panel.
+- Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, click a person or object for the wheel, double-click a place to go there, J journal, I pack, G goals, Esc menu, backquote dev panel.
 - Trees: jump into a trunk, or use Act, to take hold. Forward climbs, back comes down, left and right go round, Jump leaps clear, Act slides down.
 - Lily pads: swim up to one and press Jump or Act to climb on. Act again sits. Walk or jump off.
 - Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, double-tap a place to go there, Act / Jump / Run buttons. Attack and ⇄ (change weapon) appear once there is a weapon to use.
@@ -691,6 +691,27 @@ Things that happen once, when the player is in the right place at the right hour
 - What it looks like: `src/view/wonders.ts` (glow flecks, eyes, rain; three draw calls at most). Rain stops at every roof, the lean-to on the island included once it is up: `src/view/rainCover.ts` hands their heights to the rain's shader. A new kind of roof goes in `allRoofs` there. What it sounds like: `wonder()` in `src/app/game.ts`.
 - To add one: a row in `SURPRISES`, its lines in `src/data/prose/surprises.prose.ts`, and a scene in `src/data/scenes/surprises.scene.ts` if it has a choice.
 
+## The goals
+
+Seven goals, open from the first morning in any order. Each is a knot in the cord the lovers carry. Any 4 (`KNOTS_NEEDED` in `src/data/chapters.ts`) bring both councils to the island, and that feast finishes the game. The three endings at the crest are the middle of the story, not the end of it.
+
+| goal | roads to it |
+| --- | --- |
+| `trail` Find Each Other's Trail | `read` two signs, `leave` three and have one found, `call` with fire and drum from the island |
+| `bluff` An Open Gate at Itá-Mirim | `bluff_friends`, `bluff_hands` (make something, give it to the elders), `bluff_healer` |
+| `port` A Mooring at Igapó-Açu | `port_friends`, `port_hull` (the canoe on the stocks), `port_catch` (land, dry and give fish) |
+| `quarrel` The Salt and the Weirs | `table` (each town eats the other's food), `trade`, `weir` (after the crest) |
+| `fever` The Fever After the Flood | `ready` (until the crest), `cure` and `nurse` (once it has come) |
+| `home` A Place of Your Own | `roof` on the island, `hearth` (trusted at someone's fire), `camp` |
+| `forest` What the Forest Keeps | `carvings`, three `wonders`, `giant` (land a pirarucu and give it away) |
+
+- Data: `src/data/goals.ts`. A road is a run of steps made of the same `Goal`s as the chapters. `from` and `until` say when it is open. `settles` on a step means the steps before it stop mattering once it holds. `closes` is a scene. The head of the file says how to add a road or a goal. Text: `src/data/prose/goals.prose.ts`.
+- Rules: `src/sim/goals.ts`. `stepGoals` runs twice a second and moves every open road on, whichever one is followed. The first road finished ties the knot: 10 endurance and 1 warmth for both, plus what `TIED` gives. Winning over a town makes `welcomeIn` true there for good.
+- What has been done is measured in `src/sim/deeds.ts`. `noteDid` counts only actions that some road asks for (`did`).
+- `state.goals`: `roads` (step and since), `done` (which road, and when), `follow` (the road each lover follows). A save without it is given the knots its old chapters had earned (`adoptOldStory`).
+- The fever comes 6 hours after the crest (`FEVER_AFTER_HOURS`), as flag `story.fever`, unless the fever goal is done.
+- On screen: the card under the clock shows the step being followed (`askedNow`), and opens the panel (`src/ui/Goals.tsx`, key G). In a shared game, following a road is an order (`follow`), and each player follows their own.
+
 ## The story after the flood
 
 Each of the three endings leads on. The ending card's first button is "Go on with their story" (`actions.keepWalking` calls `beginStory`). A save made at an ending is taken up from there when loaded.
@@ -698,20 +719,18 @@ Each of the three endings leads on. The ending card's first button is "Go on wit
 | chapter | follows | what it asks |
 | --- | --- | --- |
 | `other_tide` The Other Tide | C only | reach the island, feed the fire, drum on the root, keep watch till dawn. The other lover arrives. |
-| `roof` A Roof of Our Own | B, C | gather fibre and wood, raise the shelter in three stages, seed a mussel pen, cook a meal |
-| `fever` The Fever | all | gather herbs and copaíba oil, pound two doses, give them to Ubirajara and Yacy. Swift (30 hours) earns more trust. |
+| `cord` The Cord | all | have 4 of the 7 goals done (see The goals) |
 | `quiet` A Night of Your Own | all | rest by the island fire. Closes with the staged scene `river_night`. |
-| `weir` The Shared Weir | all | wait for the river to fall, gather, build the weir at the ford in three stages, empty it, give a fish to Tainá and Yacy |
 | `joining` The Joining | all | bring a grilled fish, steamed mussels and something from the gardens; lay the feast. Closing card. |
 
-- Data: `src/data/chapters.ts`. A chapter is a run of steps. A step is done when all its `Goal`s hold (`carry`, `flag`, `fed`, `stamp`, `dawn`, `resting`, `waterBelow`, `gave`, `at`). Text is by convention: `chapter_<id>_title`, `chapter_<id>`, `chapter_<id>_done`, `step_<id>` in `src/data/prose/chapters.prose.ts`. Scenes: `src/data/scenes/chapters.scene.ts`.
+- Data: `src/data/chapters.ts`. A chapter is a run of steps. A step is done when all its `Goal`s hold (`carry`, `flag`, `fed`, `stamp`, `dawn`, `resting`, `waterBelow`, `gave`, `at`, `knots`, and those listed at the top of the file). Text is by convention: `chapter_<id>_title`, `chapter_<id>`, `chapter_<id>_done`, `step_<id>` in `src/data/prose/chapters.prose.ts`. Scenes: `src/data/scenes/chapters.scene.ts`.
 - Rules: `src/sim/story.ts`. `stepStory` runs twice a second. `state.story` (`StoryRecord`: path, chapter, step, since, began) is null until an ending has been gone on from; old saves load with null. Save format is still v2.
-- `stamp(state, name)` marks a deed for a `stamp` goal (drum, cook, weir_catch). `noteGift` records the hour of each gift in `gave.<item>.<resident>` and `gave.fish.<resident>`. A `gave` goal with `fresh` counts only gifts made since its step began, so an old gift cannot finish `share_catch`.
+- `stamp(state, name)` marks a deed for a `stamp` goal (drum, cook, weir_catch). `noteGift` records the hour of each gift in `gave.<item>.<resident>`, and the same for each of `GIFT_GROUPS` and for `anyone`. A `gave` goal with `fresh` counts only gifts made since its step began, so an old gift cannot finish `share_catch`.
 - Affordance rules added: `story`, `notStory` (the step the story is waiting on), `flagMin`, `flagMax`.
 - The other lover: once `state.story` is set, `followPartner` replaces `updateCompanion`. On foot they keep a few steps behind; in a canoe they climb into the bow seat once the paddler is in, and get out after them; left 44 m behind they catch up. On the C path `story.apart` keeps them away until the reunion.
 - The river: `waterLevelAt` now stands 12 hours at the crest, then falls 0.04 m an hour to 1.2 m (`WATER` in `src/data/rules.ts`). Riderless canoes follow the water down (`floatCanoes`).
 - New places (`src/sim/useObjects.ts`): `island_driftwood`, `island_shelter`, `island_feast`, `shell_pen_island`, `ford_weir`. Drawn in stages by `BUILT` in `src/view/finds.ts`, from `story.roof`, `story.weir`, `story.feast`.
-- On screen: the chapter and step sit under the clock (`hud.objective`); a ring on the map shows where to go (`storyObjective(state).marks`).
+- On screen: the chapter and step sit under the clock (`hud.objective`); a ring on the map shows where to go (`askedNow(state).marks`).
 - To add a chapter: a row in `CHAPTERS`, its lines, and any scene it opens or closes with. `FINISH` in `story.ts` holds what finishing it changes.
 
 ## Sound
@@ -869,6 +888,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Known gaps
 
+- Goals: the lover from the port starts with friends there, and the one from the bluff likewise, so winning over the home town by friendship is the easiest knot. Most roads were walked in tests that set the state for each step; no one has played all of them from start to finish by hand.
 - Playing together: no chat or voice. A phone that is locked or switches app stops its game; if it was the host, the other player is offered to go on. Some work and school networks block the connection.
 - Kapoks and the Great Samaúma are too broad to climb, peach palms have spines and cacao is too small. Nobody can stand on a bough. Residents and the companion do not climb.
 - Eyes blink but do not look around on their own; heads turn. Faces show fear, surprise and anger with the eyelids and mouth only, since the models have no moving brows. People react to players, not to each other's falls or to animals passing by.

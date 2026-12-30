@@ -19,6 +19,7 @@ import { playerAgent } from '../sim/state';
 import { flagKey, readStat } from '../sim/stats';
 import { packLimit, stacksOf } from '../sim/pack';
 import { LAYER_IDS, type GameState, Variant } from '../sim/types';
+import { Goals } from './Goals';
 import { MapPanel } from './MapView';
 import { RoomCard } from './Coop';
 import { Settings } from './Menu';
@@ -343,6 +344,7 @@ export function Panels() {
   if (panel === 'journal') return <Journal state={state} />;
   if (panel === 'pack') return <Pack state={state} />;
   if (panel === 'dev') return <Dev state={state} />;
+  if (panel === 'goals') return <Sheet title={UI.goals}><Goals state={state} /></Sheet>;
   if (panel === 'map') return <MapPanel state={state} />;
   return <Pause />;
 }

@@ -2,8 +2,10 @@
 
 import { actions } from '../app/game';
 import { useUi } from '../app/store';
+import { GOALS, KNOTS } from '../data/goals';
 import { UI } from '../data/ui';
 import { LostCard } from './Coop';
+import { Cord } from './Goals';
 import { Hud } from './Hud';
 import { ImageSlot } from './ImageSlot';
 import { Menu } from './Menu';
@@ -17,11 +19,13 @@ function EndCard() {
   if (!ending) return null;
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/55 p-3">
-      <div className={`${PANEL} w-full max-w-md p-4`}>
+      <div className={`${PANEL} max-h-full w-full max-w-md overflow-y-auto p-4`}>
         <div className="font-ui text-[11px] uppercase tracking-widest text-terracotta-light">{ending.id === 'joining' ? UI.storyTold : UI.endingReached}</div>
         <h2 className="font-display text-2xl">{ending.title}</h2>
         <div className="mt-2 overflow-hidden rounded-xl"><ImageSlot slotId={ending.id === 'joining' ? 'scene_island' : `scene_${ending.id}`} /></div>
         <p className="mt-2 font-display text-base leading-relaxed">{ending.summary}</p>
+        <Cord tied={ending.knots} total={GOALS.length} needed={KNOTS.needed} />
+        <p className="mt-1 font-ui text-xs text-parchment-dark">{UI.knotsOf.replace('{tied}', String(ending.knots)).replace('{total}', String(GOALS.length)).replace('{needed}', String(KNOTS.needed))}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button onClick={() => actions.keepWalking()} className={BUTTON}>{ending.id === 'joining' ? UI.keepWalking : UI.goOn}</button>
           <button onClick={() => actions.toMenu()} className={GHOST}>{UI.newJourney}</button>

@@ -5,6 +5,7 @@
 /*  appears in old saves by itself. Saves are keyed by sessionId.      */
 /* ================================================================== */
 
+import { adoptOldStory } from './goals';
 import { RULES } from '../data/rules';
 import { MOMENTARY, statKey, STATS, type StatDefinition } from '../data/stats';
 import { nudityOf } from './appearance';
@@ -129,6 +130,7 @@ function hydrate(raw: unknown): GameState | null {
   // Whatever the file says, a "right now" stat does not outlive the moment.
   for (const stat of momentary()) for (const bag of bagsOf(state, stat)) bag[statKey(stat.path)] = stat.initial;
   hydrateClothes(state, raw);
+  if (!isRecord(raw.goals)) adoptOldStory(state);
   state.meta.version = SAVE_VERSION;
   return state;
 }
