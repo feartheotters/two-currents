@@ -10,6 +10,7 @@
     "dev": "vite",
     "perf": "vite --open \"/?perf=1\"",
     "assets": "node scripts/buildAssets.mjs",
+    "icons": "node scripts/drawIcons.mjs",
     "bodies": "node scripts/packBodies.mjs",
     "placeholders": "vite-node scripts/generatePlaceholders.ts",
     "typecheck": "tsc --noEmit",

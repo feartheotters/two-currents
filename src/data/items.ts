@@ -3,7 +3,8 @@
 /* ================================================================== */
 
 /** Things of one kind lie on one tab of the pack. A carrier is something to carry other things in. */
-export type ItemKind = 'food' | 'remedy' | 'material' | 'goods' | 'carrier';
+export const ITEM_KINDS = ['food', 'remedy', 'material', 'goods', 'carrier'] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
 
 export interface ItemDefinition {
   id: string;

@@ -77,8 +77,56 @@ export const graspOf = (thing: string): Grasp => GRASPS[thing] ?? SMALL;
 /* ------------------------------ Shapes ----------------------------- */
 
 const fruit = (count: number, spread: number, size: number, colors: readonly string[], stretch = 1) => heap(count, spread, size, colors, 7, stretch).map((part) => part.translate(0, -spread * 0.3, 0));
-const cooked = (scale: number): THREE.BufferGeometry => fish(3, true).scale(scale, scale, scale * 1.5);
 const fresh = (scale: number, wide = 1): THREE.BufferGeometry => fish(5).scale(scale, scale, scale * wide);
+
+/** What tells one river fish from another: its shape, its colours, and dark bars or a coloured tail. */
+interface Species {
+  size: readonly [long: number, deep: number, wide: number];
+  back: string;
+  belly: string;
+  fins: string;
+  bars?: string;
+  /** Colours the hinder part. */
+  tail?: string;
+  whiskers?: boolean;
+}
+const SPECIES = {
+  piaba: { size: [0.42, 0.5, 0.42], back: '#6f7d80', belly: '#e6e3d6', fins: '#b8452c' },
+  tucunare: { size: [0.85, 1.05, 0.95], back: '#6d7434', belly: '#e2c46a', fins: '#c8642c', bars: '#2b2e1c' },
+  surubim: { size: [1.2, 0.72, 1.7], back: '#5b5a55', belly: '#ded8c8', fins: '#6d6a62', bars: '#1f1e1c', whiskers: true },
+  pirarucu: { size: [1.5, 1.05, 1.3], back: '#4c5648', belly: '#a5a288', fins: '#7d2a20', tail: '#a8352a' },
+} satisfies Record<string, Species>;
+
+/** One of them, fresh or off the fire. Over the fire they brown, char in stripes, and are held by the stick. */
+function caught(kit: Kit, name: keyof typeof SPECIES, grilled = false): void {
+  const { size, back, belly, fins, bars, tail, whiskers }: Species = SPECIES[name];
+  const body = fish(5);
+  const [position, colour] = [body.attributes.position, body.attributes.color];
+  const paint = new THREE.Color();
+  // `fish` makes seven rings of nine corners, tail to nose, and then the fins.
+  const rings = 63;
+  for (let i = 0; i < position.count; i += 1) {
+    const ring = Math.floor(i / 9);
+    if (i >= rings) paint.set(fins);
+    else {
+      paint.set(back).lerp(new THREE.Color(belly), 0.5 - 0.5 * Math.cos(((i % 9) / 8) * Math.PI * 2));
+      if (tail && ring < 3) paint.lerp(new THREE.Color(tail), 0.85 - ring * 0.25);
+      if (bars && ring > 0 && ring < 6 && ring % 2 === 1) paint.lerp(new THREE.Color(bars), 0.6);
+    }
+    if (grilled) paint.lerp(new THREE.Color(i < rings && ring % 2 === 0 ? '#4a2712' : '#b06a30'), 0.8);
+    colour.setXYZ(i, paint.r, paint.g, paint.b);
+  }
+  kit.add('leaf', body.scale(...size));
+  if (whiskers) for (const side of [-1, 1]) kit.add('leaf', tube([v3(0.27, -0.01, side * 0.02), v3(0.36, 0.02, side * 0.07), v3(0.44, -0.04, side * 0.1)], 0.004, { sides: 4, color: grilled ? '#4a2712' : '#4b4a46' }));
+  if (grilled) kit.add('timber', log(v3(-0.36 * size[0], -0.01, 0), v3(0.36 * size[0], 0.01, 0), 0.008, { sides: 5, color: '#8a6644', ends: '#c2a27a' }));
+}
+
+/** A fish split down the back and dried flat, pale inside. */
+function split(kit: Kit, long: number, wide: number, color: string): void {
+  kit.add('leaf', tint(new THREE.SphereGeometry(1, 12, 6).scale(0.24 * long, 0.012, 0.085 * wide), color, 0.75));
+  kit.add('leaf', tint(new THREE.CylinderGeometry(0.004, 0.09 * wide, 0.11 * long, 3).scale(1, 1, 0.1).rotateX(Math.PI / 2).rotateY(Math.PI / 2).translate(-0.26 * long, 0, 0), color, 0.6));
+  for (let i = 0; i < 5; i += 1) kit.add('leaf', tint(new THREE.BoxGeometry(0.006, 0.004, 0.12 * wide * (1 - Math.abs(i - 2) * 0.16)).translate((i - 2) * 0.07 * long, 0.013, 0), '#6a4229'));
+}
 /** A hank of something thin, bound in the middle. */
 function hank(kit: Kit, stuff: Stuff, color: string, turns: number, reach: number): void {
   for (let i = 0; i < turns; i += 1) {
@@ -106,8 +154,10 @@ const BUILD: Record<string, (kit: Kit) => void> = {
   cacao_pods: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(0.043, 10, 8).scale(1.9, 1, 1), '#c98a28', 0.6)),
   peach_palm_fruit: (kit) => kit.add('leaf', ...fruit(9, 0.05, 0.024, ['#d4662a', '#c24a22', '#dd8a34'], 1.2)),
   manioc_root: (kit) => kit.add('bark', log(v3(-0.15, 0, 0), v3(0.15, 0.01, 0), 0.036, { sides: 7, taper: 0.45, bend: 0.02, color: '#8a6a52', ends: '#d8cbb4', tile: 0.5 })),
-  dried_pirarucu: (kit) => kit.add('leaf', cooked(0.85)),
-  copaiba_oil: (kit) => kit.add('pottery', pot(BOTTLE, PAINT.gourd, 0.5, 12).translate(0, -0.07, 0)),
+  dried_pirarucu: (kit) => split(kit, 1.1, 1.5, '#b5583a'),
+  copaiba_oil: (kit) =>
+    // Stopped with a twist of leaf, so that it does not spill.
+    kit.add('pottery', pot(BOTTLE, PAINT.plain, 0.5, 12).translate(0, -0.07, 0)).add('leaf', tint(new THREE.ConeGeometry(0.022, 0.055, 7).rotateX(Math.PI).translate(0, 0.075, 0), '#5f8a3a', 0.7)),
   farinha: (kit) => {
     basket(kit, 0.125, 0.1, 3, '#e8d6b2', -0.05);
     kit.add('leaf', tint(new THREE.SphereGeometry(0.115, 12, 5, 0, 6.283, 0, 1.571).scale(1, 0.45, 1).translate(0, 0.035, 0), '#ead9ae'));
@@ -130,15 +180,15 @@ const BUILD: Record<string, (kit: Kit) => void> = {
   remedy: (kit) => kit.add('pottery', pot(BOWL, PAINT.gourd, 0.32, 14).translate(0, -0.02, 0)).add('leaf', tint(new THREE.CircleGeometry(0.055, 12).rotateX(-Math.PI / 2).translate(0, 0.012, 0), '#5f6f38')),
   mussels: (kit) => shells(kit, false),
   steamed_mussels: (kit) => shells(kit, true),
-  piaba: (kit) => kit.add('leaf', fresh(0.42)),
-  tucunare: (kit) => kit.add('leaf', fresh(0.85)),
-  surubim: (kit) => kit.add('leaf', fresh(1.15, 1.3)),
-  pirarucu: (kit) => kit.add('leaf', fresh(1.5, 1.3)),
-  grilled_piaba: (kit) => kit.add('leaf', cooked(0.42)),
-  grilled_tucunare: (kit) => kit.add('leaf', cooked(0.8)),
-  grilled_surubim: (kit) => kit.add('leaf', cooked(1.1)),
-  grilled_pirarucu: (kit) => kit.add('leaf', cooked(1.4)),
-  dried_fish: (kit) => kit.add('leaf', cooked(0.62)),
+  piaba: (kit) => caught(kit, 'piaba'),
+  tucunare: (kit) => caught(kit, 'tucunare'),
+  surubim: (kit) => caught(kit, 'surubim'),
+  pirarucu: (kit) => caught(kit, 'pirarucu'),
+  grilled_piaba: (kit) => caught(kit, 'piaba', true),
+  grilled_tucunare: (kit) => caught(kit, 'tucunare', true),
+  grilled_surubim: (kit) => caught(kit, 'surubim', true),
+  grilled_pirarucu: (kit) => caught(kit, 'pirarucu', true),
+  dried_fish: (kit) => split(kit, 0.8, 0.95, '#d2a468'),
   game_meat: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(0.06, 10, 7).scale(1.5, 0.8, 0.9), '#8f3a30', 0.7)).add('timber', log(v3(0.05, 0, 0), v3(0.17, 0.02, 0), 0.012, { sides: 6, color: '#e8dcc6' })),
   roast_meat: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(0.058, 10, 7).scale(1.5, 0.8, 0.9), '#6b3d22', 0.6)).add('timber', log(v3(0.05, 0, 0), v3(0.17, 0.02, 0), 0.012, { sides: 6, color: '#cdbb9c' })),
   jaguar_pelt: (kit) => folded(kit, '#c08a42', '#2e2017', 0.19),
