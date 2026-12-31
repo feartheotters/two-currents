@@ -14,6 +14,8 @@ import type { BodyPart, Hold } from '../sim/scenes';
 import type { AgentState, CharId, GameState, Variant } from '../sim/types';
 import { breathAt, KICKS, SURFACES } from './breaststroke';
 import { padUnder } from '../sim/pads';
+import { mountOf } from '../sim/riding';
+import { poseRider } from './dolphinPose';
 import { poseClimber } from './climbPose';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
@@ -190,7 +192,7 @@ export class CharacterLayer {
 
   /** The water closes over someone who drops in, and lets go of someone who climbs out. */
   private wade(avatar: Avatar, body: AgentState['body'], visible: boolean): void {
-    const wet = body.mode === 'swim' || (body.haul ? body.haul.t < OUT_OF_WATER : false);
+    const wet = body.mode === 'swim' || body.mode === 'ride' || (body.haul ? body.haul.t < OUT_OF_WATER : false);
     if (wet !== avatar.wet && visible && (body.haul || (wet && !body.grounded))) this.onStroke?.('kick', body.x, body.z);
     avatar.wet = wet;
   }
@@ -236,7 +238,9 @@ export class CharacterLayer {
       const afloat = body.mode === 'swim' ? MOTOR.swimSubmerge - character.floatLine * agent.appearance.scale : 0;
       avatar.buoyancy += (afloat - avatar.buoyancy) * (1 - Math.exp(-6 * dt));
       character.root.position.set(body.x, body.y + avatar.buoyancy, body.z);
-      character.root.rotation.y = avatar.yaw;
+      // A rider's whole body was turned with the dolphin. It is turned anew from upright.
+      if (body.ride) character.root.rotation.set(0, avatar.yaw, 0);
+      else character.root.rotation.y = avatar.yaw;
       // Stepping back from something, still facing it, is the walk played the other way.
       const backward = body.mode === 'foot' && body.vx * Math.sin(body.yaw) + body.vz * Math.cos(body.yaw) < -0.2;
       character.setAnim(agent.anim, horizontalSpeed(body) * (backward ? -1 : 1), avatar.footing?.active ?? false);
@@ -276,8 +280,10 @@ export class CharacterLayer {
           character.root.updateMatrixWorld(true);
           poseClimber(character.poser, body, agent.appearance.scale, avatar.holding);
         }
-        if (body.haul && !staged && visible) poseHaul(character.root, character.poser, body.haul, state.world.waterLevel, agent.appearance.scale);
-        else if (character.root.rotation.x !== 0 && body.mode !== 'canoe' && !avatar.repose.lying) character.root.rotation.x = 0;
+        const mount = body.ride && !staged && visible ? mountOf(body, state.world.waterLevel) : null;
+        if (mount && body.ride) poseRider(character.root, character.poser, mount, body.ride, agent.appearance.scale, state.clock.seconds);
+        else if (body.haul && !staged && visible) poseHaul(character.root, character.poser, body.haul, state.world.waterLevel, agent.appearance.scale);
+        else if (character.root.rotation.x !== 0 && body.mode !== 'canoe' && !avatar.repose.lying) character.root.rotation.set(0, avatar.yaw, 0);
         avatar.sinceUpdate = 0;
         if (visible) this.strokes(avatar, body);
         this.wade(avatar, body, visible);
@@ -285,7 +291,7 @@ export class CharacterLayer {
       if (visible && near) {
         avatar.sway ??= new HairSway();
         // Water carries it, so there it lies as it is.
-        const dry = body.mode !== 'swim';
+        const dry = body.mode !== 'swim' && body.mode !== 'ride';
         avatar.sway.update(dry ? body.vx : 0, dry ? body.vz : 0, avatar.yaw, dt);
         character.sway(avatar.sway.left, avatar.sway.front);
         const other = watched(agent, state);

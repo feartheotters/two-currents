@@ -14,6 +14,8 @@ import type { Call, VoiceId } from '../data/sounds';
 import type { Quarry } from '../data/weapons';
 import type { Sighting } from '../sim/combat';
 import { findBuilding } from '../sim/layout';
+import { riderOf } from '../sim/dolphins';
+import { mountOf, type Mount } from '../sim/riding';
 import { playerAgent } from '../sim/state';
 import { groundHeight } from '../sim/terrain';
 import type { AnimalRecord, GameState } from '../sim/types';
@@ -63,9 +65,14 @@ interface Animal {
   rig: Rig;
   /** Poses the animal. Returns false when it is out of sight for its own reasons. */
   live(now: Moment): boolean;
+  /** Poses a dolphin that someone rides or has called. */
+  tended?(animal: AnimalRecord, mount: Mount | null, now: Moment): boolean;
   /** Its voice carries further than it can be seen, so it lives on out of sight. */
   carries: boolean;
 }
+
+/** What a dolphin does while someone has to do with it. */
+const TENDED: ReadonlySet<AnimalRecord['mode']> = new Set(['carry', 'come', 'stay', 'leave']);
 
 /** Beyond this the haze hides them, so they are neither moved nor drawn. */
 const SEEN = 150;
@@ -277,6 +284,67 @@ function boto(rig: Rig, route: Route, seed: number, place: number): Animal['live
       ripples.add(at.x + sin(at.heading) * (out ? 0.7 : -0.6), at.z + cos(at.heading) * (out ? 0.7 : -0.6), time, 2.4, 3.4);
     }
     above = out;
+    return true;
+  };
+}
+
+/** A dolphin that has to do with someone: under them, or on its way to them, or about them. The sim says where it is. */
+function tended(rig: Rig, seed: number): (animal: AnimalRecord, mount: Mount | null, now: Moment) => boolean {
+  const was = { x: 0, y: 0, z: 0, yaw: 0, time: -1 };
+  let [speed, pitch, roll, stroke, wake] = [0, 0, 0, 0, 0];
+  let [out, high] = [false, false];
+  let blew = -99;
+  return (animal, mount, { time, level, ripples, call }) => {
+    const at = mount ?? animal;
+    const step = time - was.time;
+    const fresh = was.time < 0 || step > 0.5 || step < 0 || Math.hypot(at.x - was.x, at.z - was.z) > 4;
+    if (fresh) Object.assign(was, { x: at.x, y: at.y, z: at.z, yaw: at.yaw });
+    const dt = THREE.MathUtils.clamp(step, 0.001, 0.1);
+    const ease = 1 - Math.exp(-dt * 7);
+    const turned = Math.atan2(sin(at.yaw - was.yaw), cos(at.yaw - was.yaw)) / dt;
+    const gone = Math.hypot(at.x - was.x, at.z - was.z) / dt;
+    if (!fresh) speed += (gone - speed) * ease;
+    // Waiting, it comes up for air every few seconds.
+    const breath = mount || animal.y < level - 0.5 ? 0 : now_and_then(time + seed * 5, 6.5, 1.8);
+    pitch += ((mount ? mount.pitch : -Math.atan2((at.y - was.y) / dt, max(1.5, speed)) * 0.7) - pitch) * (mount ? 1 : ease);
+    roll += ((mount ? mount.roll : THREE.MathUtils.clamp(-turned * 0.2, -0.5, 0.5)) - roll) * (mount ? 1 : ease);
+    Object.assign(was, { x: at.x, y: at.y, z: at.z, yaw: at.yaw, time });
+    const y = at.y + breath * 0.2;
+    rig.root.position.set(at.x, y, at.z);
+    rig.root.rotation.set(pitch - breath * 0.12, at.yaw, roll);
+    stroke += dt * (2.6 + speed * 1.35);
+    const beat = (lag: number): number => sin(stroke - lag);
+    const effort = 0.5 + min(1, speed / 6) * 0.6;
+    const bend = THREE.MathUtils.clamp(turned * 0.07, -0.28, 0.28);
+    rig.turn('neck', -0.02 * beat(0) - breath * 0.12, bend);
+    rig.turn('spine', beat(0) * 0.03 * effort, -bend * 0.4);
+    rig.turn('tail1', beat(0.7) * 0.1 * effort, -bend * 0.7);
+    rig.turn('tail2', beat(1.4) * 0.17 * effort, -bend * 0.7);
+    rig.turn('fluke', beat(2.2) * 0.34 * effort);
+    rig.turnPair('fin', 0.12 * beat(0.5), -0.2, -0.25 - 0.1 * sin(time * 0.8));
+    const [fx, fz] = [sin(at.yaw), cos(at.yaw)];
+    const above = y > level - 0.42;
+    if (above !== out && !fresh) {
+      call(above ? 'boto_blow' : 'boto_dive', rig.root.position);
+      ripples.add(at.x + fx * (above ? 0.7 : -0.5), at.z + fz * (above ? 0.7 : -0.5), time, 2.6, 3);
+    }
+    out = above;
+    // Clear of the water, and back into it with a crash.
+    const flying = y > level + 0.3;
+    if (flying !== high && !fresh) {
+      call('boto_dive', rig.root.position);
+      for (const side of [-0.6, 0, 0.6]) ripples.add(at.x + fz * side, at.z - fx * side, time, flying ? 2 : 3.2, 2.8);
+    }
+    high = flying;
+    wake += dt * min(speed, 8);
+    if (above && !flying && wake > 1.5) {
+      wake = 0;
+      ripples.add(at.x - fx * 0.5, at.z - fz * 0.5, time, 1 + speed * 0.16, 1.9);
+    }
+    if (breath > 0.9 && time - blew > 3) {
+      blew = time;
+      call('boto_blow', rig.root.position);
+    }
     return true;
   };
 }
@@ -665,7 +733,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
     scene.add(rig.root);
     const place = (counts.get(model) ?? 0) + 1;
     counts.set(model, place);
-    animals.push({ id: `${model}_${place}`, model, rig, live, carries: model === 'howler' || model === 'jaguar' });
+    animals.push({ id: `${model}_${place}`, model, rig, live, ...(model === 'boto' ? { tended: tended(rig, place) } : {}), carries: model === 'howler' || model === 'jaguar' });
   };
   const dawn = waterLevelAt(CLOCK.sunrise);
 
@@ -733,10 +801,17 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
       const called = player !== null && player.body.mode === 'canoe' && (state.flags.boto_until ?? 0) > state.clock.seconds;
       const escort = called && player ? { x: player.body.x, z: player.body.z, heading } : null;
       const now: Moment = { time, hour, level: state.world.waterLevel, person: player ? person : null, escort, ripples, call, hunted: null, seconds: state.clock.seconds };
-      for (const { id, model, rig, live, carries } of animals) {
+      for (const { id, model, rig, live, tended, carries } of animals) {
         const { root } = rig;
         const record = state.combat.animals[id];
         now.hunted = record && record.mode !== 'calm' ? record : null;
+        if (now.hunted && tended && TENDED.has(now.hunted.mode)) {
+          const rider = now.hunted.mode === 'carry' ? riderOf(state, id) : null;
+          const mount = rider && mountOf(rider.body, now.level);
+          root.visible = Math.hypot(now.hunted.x - eye.x, now.hunted.z - eye.z) < SEEN && tended(now.hunted, mount, now);
+          rig.shadow = root.visible;
+          continue;
+        }
         if (now.hunted) {
           root.visible = Math.hypot(now.hunted.x - eye.x, now.hunted.z - eye.z) < SEEN && drawHunted(model, rig, now.hunted, now, live);
           rig.shadow = root.visible;

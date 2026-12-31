@@ -32,7 +32,7 @@ export const ANIMALS: readonly AnimalDef[] = [
 
 /** Animals beyond the first valley. Kept apart, because an animal goes by its number among its kind and these come last. */
 export const WILD_ANIMALS: readonly AnimalDef[] = [
-  { species: 'boto', name: 'Pink river dolphin', x: -640, z: 60, range: 30, count: 2 },
+  { species: 'boto', name: 'Pink river dolphin', x: -698, z: 118, range: 12, count: 2 },
   { species: 'otter', name: 'Giant otter', x: -90, z: 330, range: 13, count: 3 },
   { species: 'caiman', name: 'Black caiman', x: -640, z: 60, range: 34, count: 2 },
   { species: 'macaw', name: 'Scarlet macaw', x: 40, z: -620, range: 40, count: 6 },

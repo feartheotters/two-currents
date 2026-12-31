@@ -168,6 +168,7 @@ export function placeAt(state: GameState, player: AgentState, camera: THREE.Came
 export function pickAt(state: GameState, player: AgentState, camera: THREE.Camera, clientX: number, clientY: number): Target | null {
   const ray = aim(camera, clientX, clientY);
   if (player.body.mode === 'climb') return treeUnder(state, player, ray, MAX_RANGE) && treeHeld(state, player);
+  if (player.body.mode === 'ride') return null;
   const limit = groundDistance(ray, state.world.waterLevel) + 1.5;
   let best: Target | null = null;
   let bestT = Infinity;
@@ -201,9 +202,13 @@ export function pickAt(state: GameState, player: AgentState, camera: THREE.Camer
   return best ?? treeUnder(state, player, ray, limit);
 }
 
+/** The dolphin the player is on. Both hands are on its fin. */
+const dolphinHeld = (state: GameState, player: AgentState): Target | null => describeTarget(state, player.body.ride?.dolphin ?? '', standingHeight);
+
 /** The usable target closest to hand, favouring what the camera faces. */
 export function nearestFocus(state: GameState, player: AgentState, cameraYaw: number): Target | null {
   if (player.body.mode === 'climb') return treeHeld(state, player);
+  if (player.body.mode === 'ride') return dolphinHeld(state, player);
   let best: Target | null = null;
   let bestScore = Infinity;
   for (const target of candidates(state, player, FOCUS_RANGE)) {

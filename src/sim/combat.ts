@@ -11,6 +11,7 @@ import { MOTOR } from '../data/rules';
 import { ANIMAL_HOURS, FIGHT, fighterOf, isWeapon, QUARRY, REMEDIES, WEAPONS, type Quarry, type WeaponDef } from '../data/weapons';
 import { registerInteraction, type InteractionContext } from './affordances';
 import { NO_MOVE } from './controller';
+import { betray, stepDolphins } from './dolphins';
 import { canBeFought, isDown, isPoisoned, weaponOf } from './fighters';
 import { handle } from './handling';
 import { getLayout } from './layout';
@@ -19,6 +20,7 @@ import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover'
 import { whatFits } from './pack';
 import { draw, drawRange } from './rng';
 import { asPlayer, isPlayer, nearestPlayer, players } from './players';
+import { letGoOfFin } from './riding';
 import { idleTask, playerAgent, standingHeight } from './state';
 import { bumpStat, setStat } from './stats';
 import { emit, say, stopResting, type World } from './world';
@@ -340,6 +342,7 @@ function fall(world: World, agent: AgentState): void {
   state.combat.moves[agent.id] = { kind: 'down', weapon: '', at: t, until: t + lies, targetId: null, yaw: agent.body.yaw, done: false, side: 0 };
   Object.assign(agent.body, { vx: 0, vz: 0 });
   // Beaten in deep water, the current brings them back to where they last stood.
+  if (agent.body.mode === 'ride') letGoOfFin(agent.body, state.world.waterLevel);
   const dry = agent.body.mode === 'swim' ? world.dryGround.get(agent.id) : undefined;
   if (dry) Object.assign(agent.body, { ...dry, y: standingHeight(dry.x, dry.z), mode: 'foot' });
   sound(world, 'body_fall', agent.body);
@@ -560,6 +563,7 @@ function hurtAnimal(world: World, id: string, animal: AnimalRecord, amount: numb
   animal.hurtAt = now(world);
   // Poison works without a word, many times a second.
   if (by) emit(world, { type: 'hurt', targetId: id, byId: by.id, value: amount });
+  if (species === 'boto' && (by || animal.health <= 0)) betray(state, id, by?.charId ?? null, animal.health <= 0);
   if (animal.health <= 0) {
     animal.poison = null;
     setMode(world, animal, 'down', ANIMAL_HOURS.lies);
@@ -569,7 +573,7 @@ function hurtAnimal(world: World, id: string, animal: AnimalRecord, amount: numb
     return;
   }
   if (by) sound(world, CRY[species], animal);
-  if (animal.mode !== 'calm') {
+  if (animal.mode === 'charge' || animal.mode === 'flee' || animal.mode === 'down' || animal.mode === 'gone') {
     if (animal.mode === 'charge' && animal.health < def.health * 0.22) turnTail(world, animal);
     return;
   }
@@ -683,6 +687,7 @@ export function stepCombat(world: World, dt: number, cinematic: boolean): void {
   for (const shot of combat.shots) if (!shot.stuck) forActor(world, shot.from, () => stepShot(world, shot, dt));
   if (combat.shots.some((shot) => shot.until <= t)) combat.shots = combat.shots.filter((shot) => shot.until > t);
   stepAnimals(world, dt);
+  stepDolphins(world, dt);
   for (const { id } of players(state)) asPlayer(world, id, () => stepOwnWounds(world, dt));
   stepWounds(world, dt);
   stepFallen(world);
