@@ -108,7 +108,7 @@ describe('the goals of the journey', () => {
           expect(mark === 'island' || findObject(mark) || state.agents[mark] || LANDMARKS.some(({ id }) => id === mark), `${step.id}: ${mark}`).toBeTruthy();
         }
         for (const goal of step.goals) {
-          if ('did' in goal) for (const id of goal.did) expect(id === 'weave_basket' || AFFORDANCE_TABLE.some((row) => row.id === id), id).toBe(true);
+          if ('did' in goal) for (const id of goal.did) expect(AFFORDANCE_TABLE.some((row) => row.id === id), id).toBe(true);
           if ('carry' in goal) for (const id of goal.carry) expect(findItem(id), id).toBeDefined();
           if ('tools' in goal) for (const id of goal.tools) expect(findTool(id), id).toBeDefined();
           if ('anyTool' in goal) for (const id of goal.anyTool) expect(findTool(id), id).toBeDefined();
@@ -187,6 +187,17 @@ describe('the goals of the journey', () => {
     at(hull.id);
     act(world, hull.id, 'help_hull', undefined, 8);
     expect(state.goals.roads.port_hull.step).toBe(1);
+  });
+
+  it('counts the craft of each lover: a basket for one, a pot for the other', () => {
+    for (const [me, type, craft, needs] of [['yara', 'loom', 'weave_basket', ['aruma_cane', 'aruma_cane', 'aruma_cane', 'palm_fibre']], ['kaue', 'kiln', 'fire_pot', ['unfired_pot', 'firewood']]] as const) {
+      const world = newWorld(me);
+      const spot = getLayout().objects.find((object) => object.type === type)!;
+      Object.assign(world.state.agents[me].body, { x: spot.standX, z: spot.standZ, y: standingHeight(spot.standX, spot.standZ) });
+      world.state.characters[me].inventory = [...needs];
+      act(world, spot.id, craft, undefined, 8);
+      expect(world.state.goals.roads.bluff_hands.step, craft).toBe(1);
+    }
   });
 
   it('opens a town that has been won over', () => {

@@ -78,6 +78,18 @@ const FIXED: Partial<Record<ObjectType, Maker>> = {
     ['clay', tint(new THREE.SphereGeometry(0.3, 8, 5).scale(1, 0.5, 1).translate(0.45, 0.12, 0.3), '#b3a89c')],
     ['timber', ...loose('dig_stick', [log(v3(-0.5, 0.05, -0.2), v3(-0.25, 0.85, -0.05), 0.022, { sides: 5, color: '#7d6248' })], v3(0.25, 0.8, 0.15).normalize())],
   ],
+  /** Arumã: a stand of straight green stems as tall as a person, each with a few broad leaves at the top. */
+  aruma: (_, seed) =>
+    Array.from({ length: 16 }, (__, i): Array<[Stuff, THREE.BufferGeometry]> => {
+      const [turn, far, tall] = [chance(seed + i) * 6.283, 0.12 + chance(seed + i * 3) * 0.6, 1.5 + chance(seed + i * 5) * 0.8];
+      const [x, z] = [Math.cos(turn) * far, Math.sin(turn) * far];
+      const top = v3(x * 1.35, tall, z * 1.35);
+      const blades = Array.from({ length: 3 }, (___, j): [Stuff, THREE.BufferGeometry] => [
+        'leaf',
+        tint(new THREE.SphereGeometry(1, 8, 4).scale(0.085, 0.006, 0.23).translate(0, 0, 0.2).rotateX(0.25 + chance(seed + i + j * 7) * 0.5).rotateY(turn + (j - 1) * 1.9).translate(top.x, top.y - j * 0.07, top.z), j === 1 ? '#3f6a2a' : '#4d7a32'),
+      ]);
+      return [['leaf', log(v3(x, -0.1, z), top, 0.012, { sides: 5, bend: 0.02, seed: i, color: '#66853c' })], ...blades];
+    }).flat(),
   /** A slanting cut in the bark, and a gourd cup hung under it. */
   copaiba: (object) => {
     const [dx, dz] = [object.standX - object.x, object.standZ - object.z];

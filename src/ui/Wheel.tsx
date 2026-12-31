@@ -3,6 +3,7 @@
 import { actions } from '../app/game';
 import { useUi } from '../app/store';
 import { UI } from '../data/ui';
+import { ItemIcon } from './ItemIcon';
 import { GHOST, PANEL } from './styles';
 import { TradeSheet } from './Trade';
 
@@ -17,11 +18,11 @@ export function Wheel() {
   if (wheel.ask) {
     return (
       <div className="ui absolute inset-0 flex items-center justify-center" onClick={() => actions.closeWheel()}>
-        <div className={`${PANEL} w-72 p-3`} onClick={(event) => event.stopPropagation()}>
+        <div className={`${PANEL} max-h-[84%] w-72 overflow-y-auto p-3`} onClick={(event) => event.stopPropagation()}>
           <div className="font-display text-base">{wheel.ask.title}</div>
           <div className="mt-2 flex flex-col gap-1.5">
             {wheel.ask.choices.map((choice) => (
-              <button key={choice.id} onClick={() => actions.chooseAsk(choice.id)} className={`${GHOST} text-left`}>{choice.label}</button>
+              <button key={choice.id} onClick={() => actions.chooseAsk(choice.id)} className={`${GHOST} flex items-center gap-2 text-left`}><ItemIcon id={choice.id} size="h-9 w-9" />{choice.label}</button>
             ))}
             {wheel.ask.choices.length === 0 && <p className="font-ui text-sm text-parchment-dark">{UI.emptyPack}</p>}
             <button onClick={() => actions.closeWheel()} className="mt-1 font-ui text-xs text-parchment-dark underline">{UI.cancel}</button>

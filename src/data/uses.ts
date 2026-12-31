@@ -53,7 +53,8 @@ export const PROP_USES: Record<DecorKind, PropUse> = {
 /** Numbers that shape how things are used. Hours are game hours. */
 export const USES = {
   packBase: 8,
-  packWithBasket: 12,
+  /** How many of one kind of carrier make room. Any beyond that are goods like the rest, and take a place. */
+  carriersInUse: 3,
   drinkGain: 1.5,
   jarRefillHours: 1,
   gourdDrinks: 2,
@@ -62,6 +63,8 @@ export const USES = {
   baitRefillHours: 2,
   herbRefillHours: 6,
   fibreRefillHours: 4,
+  caneRefillHours: 4,
+  caneYield: 3,
   oilRefillHours: 24,
   dryingHours: 4,
   fedFireHours: 6,
@@ -85,7 +88,7 @@ export const BASKET_YIELD: Record<string, readonly string[]> = {
 };
 
 /** What lies on the trading mats at the port. There is always more of it. */
-export const TRADE_GOODS: readonly string[] = ['painted_pot', 'woven_band', 'copaiba_oil', 'dried_fish', 'farinha', 'cacao_pods', 'herbs', 'manioc_root', 'palm_fibre', 'firewood'];
+export const TRADE_GOODS: readonly string[] = ['painted_pot', 'carry_basket', 'woven_band', 'copaiba_oil', 'dried_fish', 'farinha', 'cacao_pods', 'herbs', 'manioc_root', 'palm_fibre', 'firewood'];
 
 export const TRADE = {
   /** Two sides of a trade are comparable when they differ by no more than this share of the larger, or by `slack`. */

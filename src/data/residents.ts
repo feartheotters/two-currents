@@ -49,12 +49,12 @@ export interface LoverDef extends PersonDef {
 export const LOVERS: Record<CharId, LoverDef> = {
   yara: {
     id: 'yara', name: 'Yara', age: 19, variant: 'fem', settlement: 'igapo_acu', role: 'River-scout and star-navigator', homeId: 'stilt_0_hammock', workId: 'work_hull', shift: 0,
-    strengths: ['Canoe navigation', 'Stealth', 'Water-reading', 'Trade'], routeMeaning: 'by_water',
+    strengths: ['Basket weaving', 'Canoe navigation', 'Stealth', 'Water-reading', 'Trade'], routeMeaning: 'by_water',
     look: look(0, 'long', 0.905, { head: 'palm_fibre_band', torso: 'cotton_wrap', legs: 'fibre_skirt', adornment: 'muiraquita_half' }),
   },
   kaue: {
     id: 'kaue', name: 'Kauê', age: 20, variant: 'masc', settlement: 'ita_mirim', role: 'Ceramicist, healer-apprentice and archer', homeId: 'maloca_2_hammock_b', workId: 'work_kiln', shift: 0,
-    strengths: ['Tracking', 'Archery', 'Herbalism', 'Diplomacy'], routeMeaning: 'by_ridge',
+    strengths: ['Pottery', 'Tracking', 'Archery', 'Herbalism', 'Diplomacy'], routeMeaning: 'by_ridge',
     look: look(1, 'short', 0.935, { torso: 'bark_cloth_sash', legs: 'cotton_kilt', adornment: 'muiraquita_half' }),
   },
 };

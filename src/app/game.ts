@@ -57,6 +57,7 @@ import { LoadTest, type LoadTestResult } from './loadTest';
 import { SharpnessControl } from './sharpness';
 import { Coop } from './coop';
 import { Cinema, MENU_SHOT_SECONDS, MENU_TOUR } from './cinema';
+import { keepPackView, readPackView, type PackView } from './packView';
 import { keepChoice, markSlow, readChoice, resolveLevel } from './graphics';
 import { Input } from './input';
 import { WorldOverlay } from './overlay';
@@ -131,7 +132,6 @@ function sceneView(current: GameState, active: SceneRunner): SceneView {
     text: proseId ? tell(current, proseId) : '',
     mood: (proseId ? getProse(config.content.variantOf(proseId))?.mood : undefined) ?? 'calm',
     choices: availableChoices(active, current).map((choice) => ({ id: choice.id, label: tell(current, choice.labelId) })),
-    imageSlot: active.imageSlot,
     dark: active.current?.dark ?? false,
     step: active.step,
   };
@@ -531,6 +531,10 @@ export const actions = {
     keepChoice(storage, choice);
     applyGraphics(choice);
   },
+  setPackView(packView: PackView): void {
+    keepPackView(storage, packView);
+    useUi.setState({ packView });
+  },
   toggleMute(): void {
     sound.start();
     sound.setMuted(!sound.muted);
@@ -891,7 +895,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
   cinema = new Cinema(view.rig);
   const overlay = new WorldOverlay();
   const mark = new TravelMark(view.scene);
-  useUi.setState({ graphics: { choice: readChoice(storage), level: view.quality } });
+  useUi.setState({ graphics: { choice: readChoice(storage), level: view.quality }, packView: readPackView(storage) });
   coop = new Coop(storage, { adopt: (world) => adoptWorld(world.state, world), current: () => stage.offstage(live.world.state), onEvents: handleEvents, playOpening: (charId) => void playScene(`opening_${charId}`) });
   adoptWorld(live.world.state);
 

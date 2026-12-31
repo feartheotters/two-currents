@@ -5,6 +5,7 @@ import { useUi } from '../app/store';
 import { RULES } from '../data/rules';
 import { UI } from '../data/ui';
 import { RoomChips } from './Coop';
+import { IconBar } from './IconBar';
 import { MiniMap } from './MapView';
 import { CHIP, ROUND } from './styles';
 import { ThumbButton } from './ThumbButton';
@@ -32,6 +33,7 @@ export function Hud() {
   const sprint = useUi((ui) => ui.sprint);
   const wheel = useUi((ui) => ui.wheel);
   const covered = useUi((ui) => ui.ending !== null || ui.panel !== null);
+  const bar = useUi((ui) => ui.packView === 'icons') && !covered && !wheel;
   if (!hud) return null;
   return (
     <>
@@ -98,14 +100,16 @@ export function Hud() {
       </div>
 
       {focus && !wheel && !touch && !covered && (
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2">
+        <div className={`absolute left-1/2 -translate-x-1/2 ${bar ? 'bottom-20' : 'bottom-6'}`}>
           <div className={CHIP}><kbd className="mr-1 rounded border border-earth-line px-1 font-semibold">E</kbd>{focus.action} · {focus.label}</div>
         </div>
       )}
 
+      {bar && <IconBar />}
+
       {/* The open wheel lies over these, so they could not be pressed. */}
       {touch && !covered && !wheel && (
-        <div className="absolute bottom-5 right-3 flex flex-col items-end gap-3">
+        <div className={`absolute right-3 flex flex-col items-end gap-3 ${bar ? 'bottom-[5.25rem] landscape:bottom-5' : 'bottom-5'}`}>
           <div className="flex items-end gap-3">
             {hud.armed && <ThumbButton label={UI.changeWeapon} onPress={() => actions.nextWeapon()} className={`${ROUND} h-12 w-12 text-lg`}>⇄</ThumbButton>}
             {(hud.weapon || hud.foes.length > 0) && <ThumbButton label={UI.attack} onPress={() => actions.attack()} className={`${ROUND} h-14 w-14 border-red-500/80 bg-red-900/70 text-xs font-semibold`}>{UI.attack}</ThumbButton>}

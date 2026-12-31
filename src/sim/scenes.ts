@@ -121,7 +121,6 @@ export interface SceneChoice {
 export interface SceneBeat {
   camera?: CameraBeat;
   proseId?: string;
-  imageSlot?: string;
   /** Puts the lovers on their marks. Stays until another set, or the end of the scene. */
   stage?: StageSet;
   /** Brings the screen to black for this beat. */
@@ -169,7 +168,6 @@ export interface SceneRunner {
   current: SceneBeat | null;
   /** The camera beat in force: the last one seen. */
   camera: CameraBeat | null;
-  imageSlot: string | null;
   /** The set in force: the last one seen. */
   stage: StageSet | null;
   /** Counts beats shown, so the view can tell a new beat from a re-render. */
@@ -200,13 +198,13 @@ function next(runner: SceneRunner, state: GameState): SceneRunner {
     const beat = queue.shift();
     if (!beat || !conditionPasses(state, runner.actor, beat.when)) continue;
     applyEffects(runner, state, beat.effects);
-    return { ...runner, queue, current: beat, camera: beat.camera ?? runner.camera, imageSlot: beat.imageSlot ?? runner.imageSlot, stage: beat.stage ?? runner.stage, step: runner.step + 1 };
+    return { ...runner, queue, current: beat, camera: beat.camera ?? runner.camera, stage: beat.stage ?? runner.stage, step: runner.step + 1 };
   }
   return { ...runner, queue, current: null, finished: true };
 }
 
 export function beginScene(definition: SceneDefinition, state: GameState, actor: CharId, options: { replay?: boolean } = {}): SceneRunner {
-  const runner: SceneRunner = { sceneId: definition.id, title: definition.title, actor, replay: options.replay ?? false, queue: [...definition.beats], current: null, camera: null, imageSlot: null, stage: null, step: 0, finished: false };
+  const runner: SceneRunner = { sceneId: definition.id, title: definition.title, actor, replay: options.replay ?? false, queue: [...definition.beats], current: null, camera: null, stage: null, step: 0, finished: false };
   return next(runner, state);
 }
 

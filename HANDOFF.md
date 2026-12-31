@@ -22,8 +22,8 @@ npm run check        # single file, web build, tests, size limits, in that order
 - A failed download is tried twice more before the game gives up.
 - If the world cannot start (for example, the viewer has no WebGL), the page says so and shows the reason.
 - `npm run assets -- /path/to/raw` rebuilds the textures of the ground, buildings and objects from the raw CC0 downloads (see CREDITS.md). Add names to rebuild only those. `python3 tools/draw_textures.py /path/to/raw/drawn` redraws the two that are drawn rather than photographed: the thatch fringe and the pottery paint.
+- `npm run icons` draws a picture of every item, tool and garment from the game's own models onto `src/assets/icons.webp`, and lists them in `src/data/icons.ts`. Run it after adding a thing or changing how one looks. A test fails if one is missing. It needs Playwright and its Chromium, which are not in package.json.
 - `npm run bodies` packs both bodies from `build/bodies/` into the game. See tools/README.md.
-- `npm run placeholders` rewrites the placeholder image for every slot in the image manifest.
 
 Controls
 
@@ -76,7 +76,7 @@ src/audio/    Makes every sound from numbers, and works out how each is heard. N
 src/ui/       React overlay. Reads the zustand store. Never runs per frame.
 src/data/     Content: places, rules, residents, garments, affordances, stats, prose, scenes, images.
 tests/        Vitest suites.
-scripts/      Asset pipeline and placeholder generator.
+scripts/      Asset pipeline, and the page that takes stills.
 tools/        Blender scripts that generate, retarget and simplify realistic bodies. See tools/README.md.
 build/bodies/ Output of those scripts, before packing. Not in git.
 ```
@@ -195,7 +195,7 @@ Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'` or 
 
 ## Scene format
 
-- A scene is a list of beats. Each beat may have `camera`, `proseId`, `imageSlot`, `choices`, `effects`, `when`, `stage`, `dark`.
+- A scene is a list of beats. Each beat may have `camera`, `proseId`, `choices`, `effects`, `when`, `stage`, `dark`.
 - `camera` is `{ target, framing, duration }`.
   - `target`: `player`, `companion`, an agent id, a world object id, or a place key (`bluff`, `port`, `pier`, `island`, `causeway`, `river`).
   - `framing`: `close`, `medium`, `over_shoulder`, `wide`, `orbit`, `high` (shot table in `src/app/cinema.ts`).
@@ -267,8 +267,12 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - `src/sim/useObjects.ts` turns every prop from `sim/decor.ts` into a target, and adds fishing stakes, mussel beds and pens, clay banks, copaíba trees and the drumming root. All of it is worked out from the terrain.
 - `src/data/affordances.ts` says what can be done with each type. `src/sim/uses.ts` has one small handler for each action.
 - To give a new prop a use: a row in `PROP_USES`, a row in the affordance table, and a handler if it does something new.
-- Tools (`TOOLS` in `src/data/items.ts`): map, carrying basket (12 kinds of thing in the pack instead of 8), fishing bow, cast net, hand line, paddle, water gourd, sleeping mat. Bows, nets, paddles, gourds and mats hang in the houses. The line is woven at the loom from two palm fibres.
+- Tools (`TOOLS` in `src/data/items.ts`): map, fishing bow, cast net, hand line, paddle, water gourd, sleeping mat. Bows, nets, paddles, gourds and mats hang in the houses. The line is woven at the loom from two palm fibres.
 - Items change into others: `cooksTo` (hearth or cooking pots, one firewood), `driesTo` (drying rack or mat, four hours), `poundsTo` (mortar).
+- The pack holds 8 kinds of thing, and 3 more for each basket or pot in it (`room` in `src/data/items.ts`), up to three of each (`USES.carriersInUse`). Those in use take no place themselves; a fourth is goods and does. `wouldSpill` in `src/sim/pack.ts` says whether parting with one would leave things with nothing to carry them in, and dropping, giving and trading ask it first. Each town spares one basket from its stacks. A save from when the basket was a tool turns it into an item.
+- The pack panel (`src/ui/Pack.tsx`) has a tab for each `kind` of item, and one each for tools and clothes. A new item needs a `kind`.
+- `src/ui/ItemIcon.tsx` shows a thing's picture. The pack, the trade sheet and the list of things to give or use all use it.
+- The Pack setting (`packView`, kept in the browser by `src/app/packView.ts`) is `icons` or `words`. With `icons`, `src/ui/IconBar.tsx` keeps a row of what is carried and the tools at the bottom during play. Tapping one opens a small card with what can be done with it. The full pack, with words, opens from the end of the bar, the Pack button or I. With `words` there is no bar. The bar moves its own scrolling, because a browser does not scroll for a second thumb while the first is on the stick.
 - The pack holds kinds of thing, not single things. `inventory` is still a plain list with one entry for each thing, so old saves and co-op need nothing special. `src/sim/pack.ts` groups it: `stacksOf` for showing it, `whatFits(state, charId, coming, going)` before anything is added. There is no limit to how many of one kind fit. Anything that swaps one thing for another has to ask `whatFits` first, because the last of a stack may not be what is leaving.
 - Things can be put down (`src/sim/drops.ts`, drawn by `src/view/drops.ts`). They are kept in `state.dropped`, saved and shared with a guest, and lie there until someone takes them. One pile is one kind of thing, drawn as one mesh per material with five things in it at most. Nothing can be put down in water, in a canoe, up a tree or on a lily pad. What the flood covers can be swum to: light things float where they are, and heavy ones (`SINKS` in `src/data/afloat.ts`) stay on the bottom. Tools cannot be put down; they take no place. Picking up a pile is never theft: its action is `pick_up`, not `take_…`.
 - From the pack: eat, drink from the gourd, unroll the mat and rest, put down. These go through the same affordance system, with the target `self`.
@@ -276,6 +280,8 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - Fishing (`src/sim/fishing.ts`): tap a fishing stake, wait for the float to go under, then Act to strike. Too soon or too late and it is gone. Bow by day, net any time, baited line for the big fish and the night fish. `state.fishing` holds the line.
 - Mussel beds lie at three heights. The flood puts the low ones out of reach. A pen seeded with two mussels gives five, ten hours later.
 - The drumming root on the island: if the other lover is within 330 m, trail resonance goes up, twice a day at most.
+- Each lover has a craft of their own (`src/data/skills.ts`): Yara weaves baskets from 3 arumã cane and 1 palm fibre, anywhere dry, from the pack or at the loom. Kauê shapes a pot from 2 clay at the kiln, then fires it with 1 firewood. The affordance rule `lover` keeps each to its own. `flags['<lover>.made_<item>']` counts what was made. The other's work can be got by trade.
+- Arumã cane grows in six stands on wet ground above the flood (`aruma`). One cut gives three, and it grows back in four hours.
 - Feeding a fire with firewood doubles the rest it gives for six hours.
 
 ## What the flood does to things
@@ -838,7 +844,9 @@ Mixamo to ours. The full table, with fingers, is `tools/bone_map.json`. Prefixes
 
 - `src/data/images.ts` lists every slot as `{ id, ratio, alt }`. Portraits are 3:4, scene art is 16:9.
 - `<ImageSlot slotId>` (`src/ui/ImageSlot.tsx`) is the only way an image reaches the screen. A missing slot or file falls back to a labelled box.
-- Replace `src/assets/slots/<id>.svg` with real art of the same name. Nothing else changes.
+- The files are `src/assets/slots/<id>.webp`, stills from the game on High. `scripts/stills.ts` says where the camera, the light and the people are for each.
+- To retake one: `npm run dev`, open `/scripts/stills.html?still=<id>` in a window of 960x540 (480x640 for a portrait), wait until the page's title says `ready`, take a screenshot, and save it as `.webp` over the old file. Retake them when the look of the game changes much.
+- The menu shows the two portraits. The card at the end of the story shows the rest.
 
 ## Debug handle
 
@@ -885,8 +893,8 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Budgets, as measured
 
-- Web build, shipped: 20.31 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
-- Single file, not shipped: 15.05 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
+- Web build, shipped: 20.67 MB in 132 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- Single file, not shipped: 15.50 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail. Those are from before shadows were merged: the middle of the plaza on Low at 10:00 then took 260 and now takes 200.

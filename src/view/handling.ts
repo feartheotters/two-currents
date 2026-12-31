@@ -131,6 +131,11 @@ const MOVES: Record<HandlingId, readonly Track[]> = {
     { hand: 'r', keys: [[0, REST], [0.08, WAIST], [0.18, beside(0)], [0.72, beside(0)], [0.8, beside(0, -0.2)], [0.9, SHOW], [0.97, WAIST], [1, REST]], carries: [carry('shuttle', 0.06, 0.74, 'pack', 'gone'), carry('other', 0.79, 0.99, 'spot', 'pack')], beat: { from: 0.18, to: 0.72, move: (s) => [0.27 * wave(s, 1.15), 0.03 * wave(s, 0.575), -0.06] } },
     { hand: 'l', bare: 'flat', keys: [[0.06, REST], [0.2, beside(0.26, -0.08)], [0.7, beside(0.26, -0.08)], [0.84, REST]], carries: [], beat: { from: 0.2, to: 0.7, move: (s) => [0, 0.05 * wave(s, 0.575), -0.05] } },
   ],
+  shape: [{
+    keys: [[0, REST], [0.08, WAIST], [0.18, at(0, 1.02, 0.36)], [0.82, at(0, 1.02, 0.36)], [0.88, SHOW], [0.92, SHOW], [0.98, WAIST], [1, REST]],
+    carries: [carry('thing', 0.06, 0.45, 'pack', 'gone'), carry('other', 0.45, 0.99, 'passed', 'pack')],
+    beat: { from: 0.2, to: 0.82, move: (s) => [0.03 * wave(s, 0.8), 0.025 * wave(s, 0.55), 0.03 * wave(s + 0.2, 0.8)], tip: (s) => 0.18 * wave(s, 0.8) },
+  }],
   chop: [{
     keys: [[0, REST], [0.13, spot('thing')], [0.16, spot('thing')], [0.26, at(0, 0.88, 0.66)], [0.86, at(0, 0.88, 0.66)], [0.93, spot('thing')], [1, REST]],
     carries: [carry('thing', 0.14, 0.93, 'spot', 'leave')],

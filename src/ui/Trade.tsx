@@ -5,6 +5,7 @@ import { actions, getGame } from '../app/game';
 import { useUi } from '../app/store';
 import { UI } from '../data/ui';
 import { adjust, canAdd, countOf, judge, offers, wares, worthOf, type Deal, type Lot, type Side, type Verdict } from '../sim/trading';
+import { ItemIcon } from './ItemIcon';
 import { BUTTON, GHOST, HEADING, LABEL, PANEL } from './styles';
 
 const VERDICTS: Record<Verdict, string> = { fair: UI.dealFair, short: UI.dealShort, over: UI.dealOver, full: UI.dealFull, gone: UI.dealShort };
@@ -18,9 +19,12 @@ function Goods({ side, toThem, lots, deal, onPick }: { side: Side; toThem: boole
         const open = canAdd(deal, side, itemId, lots);
         return (
           <li key={itemId} className={`flex items-stretch overflow-hidden rounded-xl border ${picked > 0 ? 'border-terracotta-light bg-terracotta/40' : 'border-earth-line bg-earth-soft/80'}`}>
-            <button disabled={!open} onClick={() => change(itemId, 1)} aria-label={`${side === 'give' ? UI.youGive : UI.youGet}: ${item.name}`} className={`min-h-[48px] min-w-0 flex-1 px-2.5 py-1.5 text-left active:scale-[0.98] ${!open && picked === 0 ? 'opacity-40' : ''}`}>
-              <span className="block font-display text-sm leading-tight">{item.name}{side === 'give' && count > 1 && <span className="font-ui text-xs text-parchment-dark"> × {count}</span>}</span>
-              <span className="block font-ui text-[11px] leading-snug text-parchment-dark/80">{(toThem && side === 'give' ? UI.worthToThem : UI.worth).replace('{value}', String(worth))}{prized && ` · ${UI.prizes}`}</span>
+            <button disabled={!open} onClick={() => change(itemId, 1)} aria-label={`${side === 'give' ? UI.youGive : UI.youGet}: ${item.name}`} className={`flex min-h-[48px] min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left active:scale-[0.98] ${!open && picked === 0 ? 'opacity-40' : ''}`}>
+              <ItemIcon id={itemId} size="h-9 w-9" />
+              <span className="min-w-0">
+                <span className="block font-display text-sm leading-tight">{item.name}{side === 'give' && count > 1 && <span className="font-ui text-xs text-parchment-dark"> × {count}</span>}</span>
+                <span className="block font-ui text-[11px] leading-snug text-parchment-dark/80">{(toThem && side === 'give' ? UI.worthToThem : UI.worth).replace('{value}', String(worth))}{prized && ` · ${UI.prizes}`}</span>
+              </span>
             </button>
             {picked > 0 && (
               <button onClick={() => change(itemId, -1)} aria-label={UI.takeBack.replace('{item}', item.name)} className="flex w-12 shrink-0 flex-col items-center justify-center border-l border-terracotta-light/50 font-ui active:scale-95">

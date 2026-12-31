@@ -224,5 +224,5 @@ export const REACT = {
 } as const;
 
 /** Work that people are glad to see done, by affordance. */
-export const LABOURS: readonly string[] = ['help_hull', 'feed_fire', 'light_fire', 'pound', 'cook', 'weave', 'fire_pot', 'build_shelter', 'build_weir', 'lay_feast', 'seed_pen'];
+export const LABOURS: readonly string[] = ['help_hull', 'feed_fire', 'light_fire', 'pound', 'cook', 'weave', 'weave_basket', 'shape_pot', 'fire_pot', 'build_shelter', 'build_weir', 'lay_feast', 'seed_pen'];
 export const MEALS: readonly string[] = ['eat', 'eat_here'];

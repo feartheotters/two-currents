@@ -11,6 +11,7 @@ import type { Refusal } from '../net/messages';
 import type { Trouble } from '../net/peer';
 import { DEFAULT_HEAT } from '../sim/config';
 import type { MoveMode, CharId, EndingId, Heat, Phase } from '../sim/types';
+import type { PackView } from './packView';
 import type { GraphicsChoice, QualityLevel } from '../view/quality';
 
 export interface HudSnapshot {
@@ -80,7 +81,6 @@ export interface SceneView {
   text: string;
   mood: ProseMood;
   choices: Array<{ id: string; label: string }>;
-  imageSlot: string | null;
   /** The screen is black. */
   dark: boolean;
   step: number;
@@ -124,6 +124,8 @@ export interface UiState {
   heat: Heat;
   /** The graphics setting picked, and the level it comes to on this device. */
   graphics: { choice: GraphicsChoice; level: QualityLevel };
+  /** Whether the pack stays on screen as a bar of icons. */
+  packView: PackView;
   muted: boolean;
   touch: boolean;
   sprint: boolean;
@@ -157,6 +159,7 @@ export const useUi = create<UiState>(() => ({
   coop: { stage: 'off', role: null, code: null, last: null, me: null, partner: 'never', trouble: null, searching: false, held: false, slow: false, theyRest: false, iWait: false },
   heat: DEFAULT_HEAT,
   graphics: { choice: 'auto', level: 'low' },
+  packView: 'icons',
   muted: false,
   touch: false,
   sprint: false,

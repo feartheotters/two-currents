@@ -24,7 +24,7 @@ const scenes: SceneDefinition[] = [
     act: 3,
     title: 'Different Tides, One Shore',
     beats: [
-      { camera: shot('island', 'orbit', 6), proseId: 'reunion_1', imageSlot: 'scene_island' },
+      { camera: shot('island', 'orbit', 6), proseId: 'reunion_1' },
       { camera: shot('companion', 'medium', 4), proseId: 'reunion_2' },
       { camera: shot('player', 'close', 3), proseId: 'reunion_3' },
     ],
@@ -112,7 +112,7 @@ const scenes: SceneDefinition[] = [
     act: 3,
     title: 'The Joining',
     beats: [
-      { camera: shot('island', 'orbit', 6), proseId: 'joining_1', imageSlot: 'scene_island' },
+      { camera: shot('island', 'orbit', 6), proseId: 'joining_1' },
       { camera: shot('island', 'wide', 5), proseId: 'joining_2' },
       // What they have heard: one line for each knot in the cord.
       ...GOALS.map(({ id }, index): SceneBeat => ({ camera: shot(index % 2 ? 'player' : 'island', index % 2 ? 'medium' : 'wide', 4), proseId: `joining_knot_${id}`, when: { stat: `flag.knot_${id}`, min: 1 } })),

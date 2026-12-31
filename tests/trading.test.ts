@@ -121,10 +121,10 @@ describe('at the mat', () => {
     const others = ITEMS.map(({ id }) => id).filter((id) => !TRADE_GOODS.includes(id)).slice(0, USES.packBase - 1);
     const world = worldWith('woven_band', 'woven_band', ...others);
     const before = pack(world);
-    expect(atMat(world, 'woven_band*1>painted_pot*1').map((event) => event.proseId)).toContain('toast_pack_full');
+    expect(atMat(world, 'woven_band*1>copaiba_oil*1').map((event) => event.proseId)).toContain('toast_pack_full');
     expect(pack(world)).toEqual(before);
-    atMat(world, 'woven_band*2>painted_pot*2');
-    expect(pack(world)).toContain('painted_pot');
+    atMat(world, 'woven_band*2>copaiba_oil*2');
+    expect(pack(world)).toContain('copaiba_oil');
   });
 });
 
@@ -158,7 +158,7 @@ describe('with residents', () => {
 describe('the deal on the line', () => {
   it('reads back as it was written, even at its longest', () => {
     const side = (items: typeof ITEMS): Deal['give'] => items.map(({ id }) => ({ itemId: id, count: 4 }));
-    const deal: Deal = { give: side(ITEMS.slice(0, USES.packWithBasket)), get: side(ITEMS.slice(-TRADE_GOODS.length)) };
+    const deal: Deal = { give: side(ITEMS.slice(0, -TRADE_GOODS.length)), get: side(ITEMS.slice(-TRADE_GOODS.length)) };
     const text = writeDeal(deal);
     expect(text.length).toBeLessThan(LONGEST_DEAL);
     const intent = readIntent({ m: [], act: { affordance: { targetId: MAT.id, affordanceId: 'trade', arg: text } } });
