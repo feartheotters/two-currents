@@ -1,12 +1,9 @@
 /* ================================================================== */
-/*  Small plants on the forest floor, only where you are. The ground   */
-/*  is a grid; each square always grows the same plant, so walking     */
-/*  back finds the same fern. Plants shrink away at the edge of the    */
-/*  circle, which hides that there is one.                             */
+/*  Small plants on the forest floor, only where you are (scatter.ts). */
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { nearTo, WORLD_SIZE } from '../data/planet';
+import { WORLD_SIZE } from '../data/planet';
 import { leaveOut } from './leaveOut';
 import { getLayout } from '../sim/layout';
 import { deckAt, groundBlend, groundHeight } from '../sim/terrain';
@@ -14,7 +11,7 @@ import type { Assets } from './assets';
 import { Surface3, chance, v3 } from './geo';
 import { leafMaterial, leafShadowMaterial } from './leafMaterial';
 import { MOST_UNDERGROWTH, QUALITY, type Quality } from './quality';
-import { mod } from './roll';
+import { Scatter, type Strewn } from './scatter';
 import { LEAF, blade, card } from './trees';
 
 /** How far the small plants reach. Beyond it the ground itself turns green where they would stand (terrainMesh.ts). */
@@ -26,11 +23,7 @@ export const THICK = `0.5 + 0.5 * sin(x * ${WAVES[0]} + sin(z * ${WAVES[1]}) * 2
 
 /** Goes evenly into the world. */
 const SQUARE = 1.375;
-const AROUND = WORLD_SIZE / SQUARE;
-/** More squares than this are not remembered. */
-const REMEMBERED = 30000;
 const [AX, AZ, BZ, BX] = WAVES.map(Number);
-const MOVED = 2;
 
 type Plant = 'fern' | 'heart' | 'grass' | 'seedling';
 const PLANTS: readonly Plant[] = ['fern', 'heart', 'grass', 'seedling'];
@@ -57,20 +50,9 @@ function build(plant: Plant): THREE.BufferGeometry {
   return surface.build();
 }
 
-interface Square {
-  plant: number;
-  y: number;
-  /** Where it stands, how big and which way round, ready to draw. Plants do not move, so it is worked out once. */
-  matrix: Float32Array;
-  /** Grows only where plants stand at least this thick. Up to 1 is the usual forest floor. */
-  rank: number;
-}
-
 export class Undergrowth {
   private readonly meshes: THREE.InstancedMesh[];
-  private readonly squares = new Map<number, Square | null>();
-  private readonly last = new THREE.Vector3(Infinity, 0, 0);
-  private lastLevel = Number.NaN;
+  private readonly scatter: Scatter;
   private readonly fade = { value: new THREE.Vector2() };
   private readonly shadow: THREE.MeshDepthMaterial;
   private spread = QUALITY.low.undergrowth;
@@ -84,7 +66,7 @@ export class Undergrowth {
     const options = { sway: 0.035, tall: 0.8, fade: this.fade, light: new THREE.Color(0.95, 1.02, 1.05) };
     const material = leafMaterial(assets, options);
     this.shadow = leafShadowMaterial(assets, options);
-    const most = Math.ceil((Math.PI * MOST_UNDERGROWTH * MOST_UNDERGROWTH) / (SQUARE * SQUARE));
+    const most = Scatter.most(SQUARE, MOST_UNDERGROWTH);
     this.meshes = PLANTS.map((plant) => {
       const mesh = new THREE.InstancedMesh(build(plant), material, most);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -95,6 +77,7 @@ export class Undergrowth {
       scene.add(leaveOut(mesh));
       return mesh;
     });
+    this.scatter = new Scatter(SQUARE, this.meshes, 0.12, (i, j) => this.find(i, j));
     this.setQuality(QUALITY.low);
   }
 
@@ -106,17 +89,11 @@ export class Undergrowth {
       mesh.castShadow = leafShadows;
       mesh.customDepthMaterial = leafShadows ? this.shadow : undefined;
     }
-    // Plants the ground again on the next frame, even if the camera is still.
-    this.last.set(Infinity, 0, 0);
+    this.scatter.again();
   }
 
-  /** What grows in a square. Worked out once: paths, houses and water edges do not move. */
-  private square(across: number, down: number): Square | null {
-    // Counted from the middle of the world, so the same whichever way round you came.
-    const [i, j] = [mod(across + AROUND / 2, AROUND) - AROUND / 2, mod(down + AROUND / 2, AROUND) - AROUND / 2];
-    const key = (i + AROUND / 2) * AROUND + j + AROUND / 2;
-    const known = this.squares.get(key);
-    if (known !== undefined) return known;
+  /** What grows in a square. */
+  private find(i: number, j: number): Strewn | null {
     const seed = i * 57.3 + j * 131.7;
     const x = (i + chance(seed)) * SQUARE;
     const z = (j + chance(seed + 1)) * SQUARE;
@@ -125,46 +102,15 @@ export class Undergrowth {
     const thick = 0.5 + 0.5 * Math.sin(x * AX + Math.sin(z * AZ) * 2) * Math.cos(z * BZ - x * BX);
     const room = (0.2 + 0.6 * thick) * (1 - earth * 1.6);
     const grows = room > 0 && deckAt(x, z) === null && getLayout().colliders.clearance(x, z) > 0.05;
-    let found: Square | null = null;
-    if (grows) {
-      const roll = chance(seed + 3);
-      const plant = mud > 0.5 ? (roll < 0.6 ? 2 : roll < 0.85 ? 1 : 0) : roll < 0.36 ? 0 : roll < 0.58 ? 1 : roll < 0.7 ? 2 : 3;
-      const y = groundHeight(x, z);
-      this.matrix.compose(this.place.set(x, y - 0.03, z), this.spin.setFromAxisAngle(this.up, chance(seed + 5) * 6.28), this.size.setScalar(0.65 + chance(seed + 4) * 0.8));
-      found = { plant, y, matrix: new Float32Array(this.matrix.elements), rank: chance(seed + 2) / room };
-    }
-    this.squares.set(key, found);
-    return found;
+    if (!grows) return null;
+    const roll = chance(seed + 3);
+    const plant = mud > 0.5 ? (roll < 0.6 ? 2 : roll < 0.85 ? 1 : 0) : roll < 0.36 ? 0 : roll < 0.58 ? 1 : roll < 0.7 ? 2 : 3;
+    const y = groundHeight(x, z);
+    this.matrix.compose(this.place.set(x, y - 0.03, z), this.spin.setFromAxisAngle(this.up, chance(seed + 5) * 6.28), this.size.setScalar(0.65 + chance(seed + 4) * 0.8));
+    return { kind: plant, y, matrix: new Float32Array(this.matrix.elements), rank: chance(seed + 2) / room };
   }
 
   update(camera: THREE.Camera, waterLevel: number): void {
-    const { x, z } = camera.position;
-    if (Math.hypot(x - this.last.x, z - this.last.z) < MOVED && Math.abs(waterLevel - this.lastLevel) < 0.05) return;
-    this.last.copy(camera.position);
-    this.lastLevel = waterLevel;
-    if (this.squares.size > REMEMBERED) this.squares.clear();
-    const counts = PLANTS.map(() => 0);
-    const span = Math.ceil(this.spread.reach / SQUARE);
-    const [ci, cj] = [Math.floor(x / SQUARE), Math.floor(z / SQUARE)];
-    for (let i = ci - span; i <= ci + span; i += 1) {
-      for (let j = cj - span; j <= cj + span; j += 1) {
-        if ((i - ci) ** 2 + (j - cj) ** 2 > span * span) continue;
-        const grown = this.square(i, j);
-        if (!grown || grown.rank >= this.spread.density || grown.y < waterLevel - 0.12) continue;
-        const array = this.meshes[grown.plant].instanceMatrix.array as Float32Array;
-        const from = counts[grown.plant] * 16;
-        array.set(grown.matrix, from);
-        array[from + 12] = nearTo(array[from + 12], x);
-        array[from + 14] = nearTo(array[from + 14], z);
-        counts[grown.plant] += 1;
-      }
-    }
-    this.meshes.forEach((mesh, plant) => {
-      mesh.count = counts[plant];
-      mesh.visible = counts[plant] > 0;
-      mesh.instanceMatrix.clearUpdateRanges();
-      mesh.instanceMatrix.addUpdateRange(0, counts[plant] * 16);
-      mesh.instanceMatrix.needsUpdate = true;
-    });
+    this.scatter.update(camera, waterLevel, this.spread);
   }
 }

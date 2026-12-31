@@ -14,6 +14,7 @@ import { CharacterLayer } from './characters';
 import { Splashes } from './splash';
 import { dotsPerPixel, QUALITY, type Quality, type QualityLevel } from './quality';
 import { createSky, type Sky } from './sky';
+import { setStoneQuality } from './stone';
 import { createTerrain } from './terrainMesh';
 import { ContactShadows } from './contact';
 import { createRoomLight } from './roomLight';
@@ -136,6 +137,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     setQuality(level) {
       quality = QUALITY[level];
       setAnisotropy(assets, anisotropy());
+      setStoneQuality(quality);
       for (const part of [sky, skyLight, canopy, water, settlements, flora, fauna, characters]) part.setQuality(quality);
       contact?.dispose();
       contact = quality.contact && new ContactShadows(renderer, quality.contact);

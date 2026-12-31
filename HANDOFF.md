@@ -573,6 +573,8 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Leaf shadows | near trees | lighter trees and small plants too |
 | Small plants | to 30 m, half as thick again as at first | to 60 m, twice as thick as at first |
 | Shade under trees, haze and morning mist | yes | the same |
+| Fallen leaves and pebbles | to 12 m, seven in ten | to 20 m |
+| Stone at a slant | softer | sharp |
 | Houses and household things | | keep their detail 1.9 times as far |
 | People in full detail | 5 within 15 m | 12 within 30 m |
 | River reflections | 10 steps | 22 steps |
@@ -621,13 +623,16 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/leafMaterial.ts`: how leaves take light, glow with the sun behind them and move in the wind. Leaves between the camera and the player dissolve.
 - `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/impostors.ts` takes the far pictures once, at start-up.
 - `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses. Beyond their reach the ground itself turns green where they would stand (`THICK`, in `terrainMesh.ts`).
+- `src/view/litter.ts`: fallen leaves, twigs and pebbles near the camera, as small shapes laid flat on the ground as it is drawn. Leaves under the trees, pebbles along paths, banks and rocks, next to nothing in the swept towns. `litterAt` decides. It shares its grid with the small plants (`src/view/scatter.ts`).
+- `src/view/stone.ts`: bare stone, for boulders and cliffs. The picture is thrown at a stone from the sides instead of wrapped round it, so no face is streaked. `terrainMesh.ts` adds stains and broken ledges, and shows stone wherever the ground is too steep to hold earth.
+- The ground shader reads 15 pictures on Low and 16 on High, and 16 is all that WebGL promises. To add one, take one out first.
 - `src/view/canopy.ts`: how much forest stands over each spot, drawn from the crowns as a small picture that follows the camera (`landWindow.ts`). Every lit material reads it once for each dot: less and greener light from the sky, and no sun past the reach of the shadows. The camera opens in it (`SHADE` in `eye.ts`), or faces on a trail cannot be made out. It works through text put into three.js's own shaders, as `roomLight.ts` does.
 - `src/view/air.ts`: haze and mist, in place of three.js's fog, for every material. It glows toward the sun and is dark and green among trees. `MIST` and `MORNING` are how thick mist lies and when.
 - Far thickets (`thicket` in `planting.ts`): pictures of bushes, 5 m or so tall, that close the gaps between far trunks. They are in the same draw as the far trees and shrink away between 66 and 40 m, so nobody meets one.
 - Each tree has its own green (`LEAF_TINT`) and its own shape (`loose` in `LeafOptions`), both worked out from where it stands. Its shadow and its far picture use the same sums.
 - `src/view/flora.ts`: puts it all together, with the bushes, the Great Samaúma and the lilies.
 - `src/view/sky.ts`: the colours for each hour (`KEYS`), the clouds, the sun and the haze. `SKY_GLSL` is the sky as a function, so the river mirrors the same sky.
-- `src/view/waterMesh.ts`: the river. It reads a map of the land from above (ground, tree tops, roofs) to know its own depth and what to mirror. Clouds are mirrored from a soft copy of their picture (`CLOUD_BLUR`), or their edges look torn in moving water.
+- `src/view/waterMesh.ts`: the river. It reads a map of the land from above (ground, tree tops, roofs) to know its own depth and what to mirror. `muddy` is how much silt hangs in it: most along the banks and in a high flood, half as much in the clear river, so the line between the two currents still shows. Clouds are mirrored from a soft copy of their picture (`CLOUD_BLUR`), or their edges look torn in moving water.
 - `src/view/mirror.ts`: on High, the world drawn once more from under the river at half size, and only when there is river within 55 metres in front of the camera. It costs some 30 to 70 draw calls. To turn it down, lower `mirrored.size` in `QUALITY` or set it to null. Things in or on the water, and small things, are marked with `leaveOut`; mark new ones too. Houses use their plainest version in it.
 - `src/view/wet.ts`: earth and wood near the river's level are dark and shiny. It goes by height alone and follows the flood.
 - `tools/draw_foliage.py`: makes the leaf sheet and the cloud map from the CC0 photographs in CREDITS.md.

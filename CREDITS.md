@@ -25,7 +25,7 @@ Textures (up to 1024 px: colour, normal, and for the larger ones AO/roughness/me
 - `patterned_clay_plaster` — kiln, and the grain of the pots
 - `dirt_floor` — swept earth indoors
 - `burned_ground_01` — ash under fires
-- `rock_2` — hearth stones
+- `rock_2` — hearth stones, boulders and cliffs
 - `fern_02` — ferns (cut out and rearranged)
 
 Sky photograph from Poly Haven. CC0.

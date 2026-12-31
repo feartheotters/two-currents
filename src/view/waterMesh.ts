@@ -42,6 +42,7 @@ const FRAGMENT = /* glsl */ `
   uniform float time;
   uniform vec3 blackWater;
   uniform vec3 clearWater;
+  uniform vec3 silt;
   uniform vec2 confluence;
   uniform vec2 flowDir;
   uniform vec3 fireAt;
@@ -70,6 +71,8 @@ const FRAGMENT = /* glsl */ `
 
   // Every wave goes a whole number of times into the world, so the ripples do not jump at the seam.
   const vec2 RIPPLES = vec2(${(23 / WORLD_STEP).toFixed(8)}, ${(91 / WORLD_STEP).toFixed(8)});
+
+  const vec2 CLOUDS = vec2(${(11 / WORLD_STEP).toFixed(8)}, ${(29 / WORLD_STEP).toFixed(8)});
 
   const vec3 FIRELIGHT = vec3(1.0, 0.42, 0.13);
 
@@ -152,9 +155,13 @@ const FRAGMENT = /* glsl */ `
 
     // Looking down into it: tea-dark in the black river, green and deeper-seeing in the clear one.
     float light = 0.16 + 0.84 * (1.0 - night);
-    vec3 body = mix(blackWater, clearWater, clearness) * (horizon * 0.8 + sunColor * 0.6) * light;
+    // Silt hangs in the water: thick where it stirs along the banks, in slow clouds farther out, and everywhere once the flood
+    // has washed over the land. The clear river carries less, so the line between the two still shows.
+    float cloud = texture2D(waves, p * CLOUDS.x + vec2(0.0011, 0.0007) * time).b + texture2D(waves, p.yx * CLOUDS.y - vec2(0.0009, 0.0014) * time).b - 0.9;
+    float muddy = clamp(0.32 + 0.5 * exp(-max(depth, 0.0) * 0.8) + 0.3 * smoothstep(0.5, 4.0, level) + 0.5 * cloud, 0.0, 1.0) * mix(1.0, 0.5, clearness);
+    vec3 body = mix(mix(blackWater, clearWater, clearness), silt, muddy) * (horizon * 0.8 + sunColor * 0.6) * light;
     float lap = 0.5 + 0.5 * sin(time * 1.3 + vWorld.x * ${around(123)} + sin(vWorld.z * ${around(158)}) * 2.0 + a.x * 9.0);
-    float murk = mix(1.7, 0.75, clearness);
+    float murk = mix(1.7, 0.75, clearness) + 1.6 * muddy;
     float sight = depth / max(0.25, facing);
     float hides = 1.0 - exp(-sight * murk);
 
@@ -347,6 +354,7 @@ export function createWater(sky: Sky): Water {
       time: { value: 0 },
       blackWater: { value: new THREE.Color('#1c120a') },
       clearWater: { value: new THREE.Color('#28504a') },
+      silt: { value: new THREE.Color('#64502c') },
       confluence: { value: new THREE.Vector2((ISLAND.x + BASIN.x) / 2 - 30, (ISLAND.z + BASIN.z) / 2 - 30) },
       flowDir: { value: new THREE.Vector2(1, 1).normalize() },
       fireAt: { value: new THREE.Vector3() },

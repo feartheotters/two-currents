@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { surfaceMaterial, type Assets, type PlainName } from './assets';
+import { boulderMaterial } from './stone';
 import { soakWood } from './wet';
 
 export type Stuff =
@@ -18,6 +19,7 @@ export type Stuff =
   | 'cloth'
   | 'pottery'
   | 'clay'
+  /** Worked stone, and stones small enough to carry. */
   | 'rock'
   | 'rope'
   | 'net'
@@ -30,6 +32,7 @@ export type Stuff =
 export type Materials = Record<Stuff, THREE.MeshStandardMaterial> & {
   /** The roof over the player's head, when the camera is outside looking in. */
   thatchGhost: THREE.MeshStandardMaterial;
+  boulder: THREE.MeshStandardMaterial;
 };
 
 const TWO_SIDED = { vertexColors: true, side: THREE.DoubleSide } as const;
@@ -56,6 +59,7 @@ export function createMaterials(assets: Assets): Materials {
     pottery: new THREE.MeshStandardMaterial({ map: assets.pottery, normalMap: potteryGrain, normalScale: new THREE.Vector2(0.5, 0.5), vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide }),
     clay: simple('clay', { roughness: 1, side: THREE.DoubleSide }),
     rock: simple('rock'),
+    boulder: boulderMaterial(plain.rock),
     rope: simple('rope', { color: '#b89a6c' }),
     // Blended rather than cut out: thread this thin would vanish a few steps away.
     // In one go: three.js would otherwise draw its back, then its front, and look the shader up again for each.
