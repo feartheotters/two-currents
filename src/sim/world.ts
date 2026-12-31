@@ -14,7 +14,7 @@ import { FALL } from '../data/trunks';
 import { USES } from '../data/uses';
 import { driftOf } from './afloat';
 import { stepAttention } from './attention';
-import { affordancesFor, describeTarget, getAffordance, getInteraction, reachOf, SELF, selfTarget, type AffordanceDef, type Target } from './affordances';
+import { affordancesFor, describeTarget, getAffordance, getInteraction, isCutOff, reachOf, SELF, selfTarget, type AffordanceDef, type Target } from './affordances';
 import { boardings, crewStepping, HULL, onHull, overHull } from './boating';
 import { climbCommand, fallHarm, letGo, takeHold, trunkAhead, trunkAt } from './climb';
 import { fightCommand, hampered, hurtPerson, leaveAlone, playerFight, stepCombat } from './combat';
@@ -299,7 +299,8 @@ function performPending(world: World, actor: AgentState): void {
     actor.pending = null;
     return;
   }
-  const near = atHand(actor, target, affordance) || distanceTo(actor, target.agent ? target.x : target.standX, target.agent ? target.z : target.standZ) <= reachOf(affordance) + (target.agent ? 0.4 : 0);
+  const cutOff = isCutOff(world.state, actor, target);
+  const near = !cutOff && (atHand(actor, target, affordance) || distanceTo(actor, target.agent ? target.x : target.standX, target.agent ? target.z : target.standZ) <= reachOf(affordance) + (target.agent ? 0.4 : 0));
   if ((affordance.id === 'board' || affordance.id === 'climb_pad') && hasPath(actor)) return;
   if (!near && affordance.id === 'hold_fin') return chase(world, actor, target);
   if (!near && affordance.interaction === 'mount') return chaseSteed(world, actor, target);
@@ -307,7 +308,7 @@ function performPending(world: World, actor: AgentState): void {
     if (hasPath(actor)) return;
     // The walk ended a little short (a wall, a deck edge). Close enough still counts; otherwise say so.
     const reach = (affordance.close ? RULES.interactRange : reachOf(affordance)) + 1.6;
-    if (distanceTo(actor, target.x, target.z) > reach && distanceTo(actor, target.standX, target.standZ) > reach) {
+    if (cutOff || (distanceTo(actor, target.x, target.z) > reach && distanceTo(actor, target.standX, target.standZ) > reach)) {
       actor.pending = null;
       emit(world, { type: 'toast', proseId: 'toast_no_way' });
       return;
