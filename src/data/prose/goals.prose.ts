@@ -46,7 +46,7 @@ const entries: ProseEntry[] = [
   note('step_bluff_elder', 'Win the good opinion of Tainá, elder of the council. She prizes dried pirarucu and red macaw feathers.'),
   line('knot_bluff_friends', 'hopeful', 'Tainá says before the whole plaza that you may come and go by the gate. She says it sternly, so that nobody will think she likes you.'),
   note('route_bluff_hands', 'The work of your hands'),
-  note('step_make_craft', 'Make something with your own hands: a pot at the kiln, weaving at the loom, or a basket.'),
+  note('step_make_craft', 'Make something with your own hands. Anyone can weave a band at the loom. Yara also weaves baskets from arumã cane, and Kauê fires pots at the kiln.'),
   note('step_craft_to_bluff', 'Give a pot, a woven band or a basket to Tainá, elder of the council.'),
   note('step_craft_to_moacir', 'Give another to Moacir, the elder who stands by the ban.'),
   line('knot_bluff_hands', 'hopeful', 'Moacir turns your gift over twice, looking for the fault in it. He does not find one. The gate of Itá-Mirim is open to you.'),
