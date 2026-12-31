@@ -9,12 +9,13 @@ import { takeHold, trunksNear } from '../src/sim/climb';
 import { noteAnimals } from '../src/sim/combat';
 import { tapirBelow } from '../src/sim/herd';
 import { getLayout } from '../src/sim/layout';
+import { nearestPassable } from '../src/sim/nav';
 import { mountOf, pushFor } from '../src/sim/riding';
 import { deserialize, serialize } from '../src/sim/save';
 import { standingHeight } from '../src/sim/state';
 import { peakWaterLevel } from '../src/sim/water';
 import type { InputIntent, WorldEvent } from '../src/sim/types';
-import { IDLE_INTENT, stepWorld, submitIntent, type World } from '../src/sim/world';
+import { createWorld, IDLE_INTENT, stepWorld, submitIntent, type World } from '../src/sim/world';
 import { decode, encode, type Snapshot } from '../src/net/snapshot';
 import { readIntent } from '../src/net/messages';
 import type { Assets } from '../src/view/assets';
@@ -331,6 +332,111 @@ describe('calling them', () => {
     play(world, 0.1, () => ({ ...IDLE_INTENT, whistle: true }));
     play(world, 40, undefined, () => tapirBelow(state, state.agents.yara) !== null);
     expect(tapirBelow(state, state.agents.yara)).toBe(TAPIR_1.id);
+  });
+});
+
+describe('getting off', () => {
+  // A tap of the button on a phone holds the jump for about a quarter of a second.
+  const tapOff = (world: World, held = 0.27): WorldEvent[] => play(world, held, () => ({ ...IDLE_INTENT, jump: true }));
+
+  it('leaves them standing beside a tapir, however long the press', () => {
+    for (const held of [0.05, 0.27, 1.5]) {
+      const world = newWorld();
+      const { body } = world.state.agents.yara;
+      tame(world, TAPIR_1);
+      beside(world, TAPIR_1, { x: 120, z: 5 });
+      getOn(world, TAPIR_1);
+      play(world, 1);
+      const from = standingHeight(body.x, body.z);
+      let highest = 0;
+      const events = tapOff(world, held);
+      events.push(...play(world, 1.5, undefined, () => { highest = Math.max(highest, body.y - from); return false; }));
+      expect(body.mode, `${held} s`).toBe('foot');
+      expect(body.grounded).toBe(true);
+      expect(highest).toBeLessThan(0.3);
+      expect(says(events, 'toast_leapt_tame')).toBe(false);
+      expect(world.state.combat.animals[TAPIR_1.id].mode).toBe('stay');
+      // The next press is a jump like any other, and does not end on its back.
+      tapOff(world);
+      expect(body.grounded).toBe(false);
+      play(world, 1.5);
+      expect(body.mode).toBe('foot');
+    }
+  });
+
+  it('is the same on an eagle that stands on the ground', () => {
+    const world = newWorld();
+    const { body } = world.state.agents.yara;
+    tame(world, EAGLE_1, TAPIR_1);
+    beside(world, TAPIR_1, { x: EAGLE_1.x + 1.5, z: EAGLE_1.z });
+    beside(world, EAGLE_1);
+    getOn(world, EAGLE_1);
+    ask(world, EAGLE_1.id, 'dismount');
+    stepWorld(world, STEP);
+    tapOff(world);
+    play(world, 1.5);
+    expect(body.mode).toBe('foot');
+    expect(body.grounded).toBe(true);
+  });
+});
+
+describe('an animal that is tame already', () => {
+  const call = (world: World): WorldEvent[] => play(world, 0.1, () => ({ ...IDLE_INTENT, whistle: true }));
+
+  it('answers from under its rider', () => {
+    for (const steed of [TAPIR_1, EAGLE_1]) {
+      const world = newWorld();
+      tame(world, steed);
+      beside(world, steed);
+      getOn(world, steed);
+      const events = call(world);
+      expect(says(events, 'toast_whistle_nobody'), steed.id).toBe(false);
+      expect(says(events, 'toast_whistle_under'), steed.id).toBe(true);
+      expect(world.state.agents.yara.body.mode).toBe('ride');
+    }
+  });
+
+  it('comes to a rider who got off and walked away, and still does after a reload', () => {
+    const world = newWorld();
+    const { body } = world.state.agents.yara;
+    tame(world, TAPIR_1);
+    beside(world, TAPIR_1, { x: 120, z: 5 });
+    getOn(world, TAPIR_1);
+    play(world, 1);
+    play(world, 0.27, () => ({ ...IDLE_INTENT, jump: true }));
+    play(world, 5, () => push(2.4));
+    expect(apart(world.state.combat.animals[TAPIR_1.id], body)).toBeGreaterThan(10);
+    const again = createWorld(deserialize(serialize(world.state))!);
+    for (const each of [world, again]) {
+      const events = call(each);
+      events.push(...play(each, 20, undefined, () => each.state.combat.animals[TAPIR_1.id].mode === 'stay'));
+      expect(says(events, 'toast_whistle_nobody')).toBe(false);
+      expect(says(events, 'toast_tapir_here')).toBe(true);
+      expect(apart(each.state.combat.animals[TAPIR_1.id], each.state.agents.yara.body)).toBeLessThan(5);
+    }
+  });
+
+  it('comes to wherever anyone can stand around its home', () => {
+    let [asked, came] = [0, 0];
+    const missed: string[] = [];
+    for (const steed of TAPIRS) {
+      for (let a = 0; a < 6.2; a += 1.57) {
+        const world = newWorld();
+        const { state } = world;
+        const { body } = state.agents.yara;
+        const at = nearestPassable(steed.x + Math.cos(a) * 35, steed.z + Math.sin(a) * 35, state.world.waterLevel, 'foot', 10);
+        if (!at) continue;
+        tame(world, steed);
+        Object.assign(body, { ...at, y: standingHeight(at.x, at.z), mode: 'foot', grounded: true });
+        asked += 1;
+        call(world);
+        play(world, 46, undefined, () => state.combat.animals[steed.id]?.mode === 'stay');
+        if (state.combat.animals[steed.id]?.mode === 'stay') came += 1;
+        else missed.push(`${steed.id} at ${Math.round(at.x)},${Math.round(at.z)}: ${state.combat.animals[steed.id]?.mode}`);
+      }
+    }
+    expect(asked).toBeGreaterThan(8);
+    expect(missed, `${came} of ${asked}`).toEqual([]);
   });
 });
 
