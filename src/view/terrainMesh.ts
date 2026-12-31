@@ -3,16 +3,17 @@
 /*  you see is exactly what bodies collide with. It is made in patches */
 /*  as the camera moves: fine ones near it, coarse ones to the         */
 /*  horizon. Scanned ground textures are blended per vertex: forest    */
-/*  floor, red earth, mud, and earth again bleached to sand or stone.  */
+/*  floor, red earth, mud, earth again bleached to sand, and stone.    */
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { roundFbm } from '../sim/math';
+import { roundFbm, smoothstep } from '../sim/math';
 import { GROUND_CELL, groundBlend, groundHeight } from '../sim/terrain';
 import { PATCH } from '../sim/woods';
 import { surfaceMaterial, type Assets } from './assets';
 import { edgeOf, PatchWindow, Roll, spend, type Patch } from './roll';
 import { swap } from './shaderEdit';
+import { STONE_GLSL, stoneUniforms } from './stone';
 import { plantsReach, THICK } from './undergrowth';
 import { soak, wetLevel } from './wet';
 
@@ -111,6 +112,9 @@ class Layer {
     const [dx, dz] = [(heights[at - 1] - heights[at + 1]) / (2 * cell), (heights[at - n - 2] - heights[at + n + 2]) / (2 * cell)];
     const long = Math.hypot(dx, 1, dz);
     const weights = groundBlend(x, z, heights[at]);
+    // No earth lies on a face this steep, so stone shows. Going by the steepest side takes the stone right down to its foot.
+    const steepest = Math.max(...[-1, 1, -n - 2, n + 2].map((to) => Math.abs(heights[at + to] - heights[at]))) / cell;
+    const rock = Math.max(weights.rock, smoothstep(1.1, 1.7, steepest));
     // Slow colour drift hides texture repetition and bakes a little occlusion into hollows.
     const drift = 0.86 + 0.16 * roundFbm(x, z, 48, 9) + 0.06 * roundFbm(x, z, 9, 5);
     // Moss and seedlings green the forest floor in patches. Trodden earth is paler than the photograph of it, and the forest floor is damp and darker.
@@ -120,7 +124,7 @@ class Layer {
       position.setXYZ(k, x, y, z);
       normal.setXYZ(k, dx / long, 1 / long, dz / long);
       uv.setXY(k, x / TILE, z / TILE);
-      blend.setXYZW(k, weights.earth, weights.mud, weights.pale, weights.rock);
+      blend.setXYZW(k, weights.earth, weights.mud, weights.pale, rock);
       color.setXYZ(k, drift * pale * (1.12 - green * 0.42), drift * pale * (1.1 + green * 0.12 + weights.earth * 0.05), drift * pale * (1.06 - green * 0.4 + weights.earth * 0.04));
     };
     put(first + j * n + i, heights[at]);
@@ -154,12 +158,13 @@ class Layer {
  * Standard PBR material that blends three grounds by the `blend` attribute. Colour, bumps, roughness and shade in the
  * hollows all use the same weights, so mud shines like mud and trodden earth is not embossed with leaves.
  */
-export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStandardMaterial {
+export function groundMaterial(assets: Pick<Assets, 'surfaces' | 'plain'>): THREE.MeshStandardMaterial {
   const { forest, earth, mud } = assets.surfaces;
   // Nothing on the ground is metal. Leaving that map out saves a read.
   const material = surfaceMaterial(forest, { vertexColors: true, metalnessMap: null, metalness: 0 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
+      ...stoneUniforms(assets.plain.rock),
       wetLevel,
       plantsReach,
       earthMap: { value: earth.map },
@@ -171,8 +176,8 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
     });
     shader.vertexShader = swap(
       shader.vertexShader,
-      ['#include <common>', '#include <common>\nattribute vec4 blend;\nvarying vec4 vBlend;\nvarying vec3 vCliff;'],
-      ['#include <begin_vertex>', `#include <begin_vertex>\nvBlend = blend;\n// How high up a dot is, in pictures, and which way a cliff faces.\nvCliff = vec3(position.y / ${TILE.toFixed(1)}, normal.xz);`],
+      ['#include <common>', '#include <common>\nattribute vec4 blend;\nvarying vec4 vBlend;\nvarying vec3 vPlace;\nvarying vec3 vFacing;'],
+      ['#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend;\nvPlace = position;\nvFacing = normal;'],
     );
     shader.fragmentShader = swap(
       shader.fragmentShader,
@@ -187,12 +192,9 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
        uniform sampler2D mudArm;
        uniform float plantsReach;
        varying vec4 vBlend;
-       varying vec3 vCliff;
-       vec3 onCliff(sampler2D picture, vec2 across, float size) {
-         vec2 side = abs(vCliff.yz) / max(0.001, abs(vCliff.y) + abs(vCliff.z));
-         side = smoothstep(0.35, 0.65, side);
-         return texture2D(picture, vec2(across.y, vCliff.x) * size).rgb * side.x + texture2D(picture, vec2(across.x, vCliff.x) * size).rgb * side.y;
-       }
+       varying vec3 vPlace;
+       varying vec3 vFacing;
+       ${STONE_GLSL}
        /** How much earth, and mud, lies at this dot. */
        vec2 laid;
        vec3 ground(vec3 forest, vec3 earth, vec3 mud) { return mix(mix(forest, mud, laid.y), earth, laid.x); }
@@ -201,25 +203,40 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
       `vec3 forestFine = texture2D(map, vMapUv).rgb; vec3 forestWide = texture2D(map, vMapUv * 0.23).rgb;
        vec3 forestTex = mix(forestFine, forestWide, 0.35);
        vec3 earthTex = mix(texture2D(earthMap, vMapUv).rgb, texture2D(earthMap, vMapUv * 0.27).rgb, 0.35);
-       // Sand and salt are earth with the red washed out of it. Stone is earth gone grey, in broad stains.
-       // Laid flat, the picture would smear down a cliff. There it is hung up instead.
-       float steep = vBlend.w * smoothstep(0.45, 0.75, length(vCliff.yz));
-       if (steep > 0.0) earthTex = mix(earthTex, mix(onCliff(earthMap, vMapUv, 1.0), onCliff(earthMap, vMapUv, 0.27), 0.35), steep);
+       // Sand and salt are earth with the red washed out of it.
        float grain = dot(earthTex, vec3(0.4, 0.4, 0.2));
        earthTex = mix(earthTex, vec3(0.7, 0.645, 0.54) * (0.5 + 1.5 * grain), vBlend.z);
-       earthTex = mix(earthTex, vec3(0.36, 0.33, 0.3) * (0.35 + 2.0 * grain) * (0.6 + 1.1 * mix(texture2D(mudMap, vMapUv * 0.09).rgb, onCliff(mudMap, vMapUv, 0.13), steep).g) * (1.0 + 0.1 * steep * sin(vCliff.x * 6.0 + 16.0 * texture2D(mudMap, vMapUv * 0.021).g + 4.0 * grain)), vBlend.w);
        vec3 mudTex = mix(texture2D(mudMap, vMapUv).rgb, texture2D(mudMap, vMapUv * 0.31).rgb, 0.35);
        // One ground does not fade into another. Leaves lie over the edge of a path, and earth shows between them.
        float litter = (forestFine.g - forestWide.g) * 1.6 + (forestWide.g - 0.2) * 0.7;
        laid = clamp((vBlend.xy - 0.5) * 2.6 + 0.5 - litter * vec2(1.0, 0.6), 0.0, 1.0);
-       diffuseColor.rgb *= ground(forestTex, earthTex, mudTex);
+       vec3 groundTex = ground(forestTex, earthTex, mudTex);
+       // Leaves lie over the edge of bare stone too.
+       vec3 facing = normalize(vFacing);
+       float bare = clamp((vBlend.w - 0.5) * 2.6 + 0.5 - litter * 1.5, 0.0, 1.0);
+       Stone stone = Stone(vec3(0.0), vec3(0.0));
+       // Outside the branch: inside it, a chip may not know how they change from dot to dot.
+       vec3 across = dFdx(vPlace), down = dFdy(vPlace);
+       if (bare > 0.0) {
+         stone = stoneAt(vPlace, facing, across, down);
+         // Weathered darker in broad stains. Its beds stand out here and there as broken ledges.
+         float stain = textureLod(mudMap, vec2(vPlace.x + vPlace.z, vPlace.y) * 0.02, 5.0).g;
+         float bed = vPlace.y * 1.3 + 2.2 * sin(vPlace.y * 0.41 + vPlace.x * 0.05) + stain * 16.0 + 1.6 * sin(vPlace.x * 0.13 + vPlace.y * 0.2) + 1.6 * sin(vPlace.z * 0.15 - vPlace.y * 0.23);
+         stone.lean.y += 0.3 * smoothstep(0.0, 1.0, cos(bed)) * smoothstep(-0.4, 0.8, sin(vPlace.x * 0.31 + vPlace.y * 0.27) + sin(vPlace.z * 0.27 - vPlace.y * 0.33)) * (1.0 - facing.y);
+         stone.color *= mix(vec3(0.5, 0.47, 0.44), vec3(0.98, 0.84, 0.68), smoothstep(0.12, 0.34, stain));
+         // Bumps finer than a dot would glitter along the skyline.
+         stone.lean *= 1.0 - 0.85 * smoothstep(6.0, 40.0, length(vViewPosition) * (1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal)))));
+         groundTex = mix(groundTex, stone.color, bare);
+       }
+       diffuseColor.rgb *= groundTex;
        // Past the last small plant, the ground takes their colour.
        vec2 spot = vMapUv * ${TILE.toFixed(1)};
-       float plants = smoothstep(plantsReach * 0.55, plantsReach, length(vViewPosition)) * smoothstep(0.3, 0.75, thickAt(spot.x, spot.y) + (forestFine.g - forestWide.g)) * (1.0 - laid.x) * (1.0 - laid.y * 0.7);
+       float plants = smoothstep(plantsReach * 0.55, plantsReach, length(vViewPosition)) * smoothstep(0.3, 0.75, thickAt(spot.x, spot.y) + (forestFine.g - forestWide.g)) * (1.0 - laid.x) * (1.0 - laid.y * 0.7) * (1.0 - bare);
        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.085, 0.022) * (0.6 + 2.4 * forestFine.g), plants * 0.75);
-       vec3 groundArm = ground(texture2D(roughnessMap, vMapUv).rgb, texture2D(earthArm, vMapUv).rgb, texture2D(mudArm, vMapUv).rgb);`],
+       vec3 groundArm = ground(texture2D(roughnessMap, vMapUv).rgb, texture2D(earthArm, vMapUv).rgb, texture2D(mudArm, vMapUv).rgb);
+       groundArm = mix(groundArm, vec3(1.0, 0.93, 0.0), bare);`],
       ['#include <roughnessmap_fragment>', `float roughnessFactor = roughness * groundArm.g;\n${soak(0.42, '(mudTex.g - 0.3) * 0.5')}`],
-      ['#include <normal_fragment_maps>', swap(THREE.ShaderChunk.normal_fragment_maps, ['vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;\n mapN.xy *= 1.0 - steep;'])],
+      ['#include <normal_fragment_maps>', `${swap(THREE.ShaderChunk.normal_fragment_maps, ['vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;\n mapN.xy *= 1.0 - bare;'])}\nnormal = normalize(normal + (viewMatrix * vec4(stone.lean * bare, 0.0)).xyz);`],
       ['#include <aomap_fragment>', swap(THREE.ShaderChunk.aomap_fragment, ['texture2D( aoMap, vAoMapUv ).r', 'groundArm.r'])],
     );
   };
@@ -232,7 +249,7 @@ export interface Terrain {
   update(camera: { x: number; z: number }): void;
 }
 
-export function createTerrain(assets: Pick<Assets, 'surfaces'>): Terrain {
+export function createTerrain(assets: Pick<Assets, 'surfaces' | 'plain'>): Terrain {
   const material = groundMaterial(assets);
   const [fine, coarse] = [new Layer(FINE.squares, FINE.reach, material), new Layer(COARSE.squares, COARSE.reach, material)];
   fine.mesh.name = 'terrain';

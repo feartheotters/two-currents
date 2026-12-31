@@ -7,6 +7,7 @@ import { deckAt, groundHeight } from '../src/sim/terrain';
 import type { Assets } from '../src/view/assets';
 import { createFlora, type Flora } from '../src/view/flora';
 import { createSky } from '../src/view/sky';
+import { drawnGround, litterAt } from '../src/view/litter';
 import { groundMaterial } from '../src/view/terrainMesh';
 import { TREES, type TreeKind } from '../src/view/trees';
 import { createLandMap } from '../src/view/waterMesh';
@@ -53,7 +54,8 @@ describe('forest', () => {
       }
     }
     expect(most.calls, JSON.stringify(most)).toBeLessThanOrEqual(80);
-    expect(most.tris, JSON.stringify(most)).toBeLessThanOrEqual(420000);
+    // The vines people swing on are about 6000 of these.
+    expect(most.tris, JSON.stringify(most)).toBeLessThanOrEqual(426000);
   });
 
   it('draws every tree that stands near you in full, whichever way you face', () => {
@@ -74,6 +76,33 @@ describe('forest', () => {
         for (const tree of close) expect(drawn.has(`${tree.x.toFixed(1)},${tree.z.toFixed(1)}`), `${tree.species} at ${tree.x},${tree.z}`).toBe(true);
       }
     }
+  });
+
+  it('strews leaves and pebbles flat on the ground as it is drawn, and none on decks or in houses', () => {
+    const matrix = new THREE.Matrix4();
+    const lying: Record<string, number> = {};
+    for (const [x, z] of [[BLUFF.x, BLUFF.z], [-150, -80], [-165, 200], [-60, -150]]) {
+      look(camera, x, z, 0);
+      lookAtForest(flora, camera);
+      for (const mesh of instanced().filter(({ name }) => name.startsWith('litter'))) {
+        for (let i = 0; i < mesh.count; i += 1) {
+          mesh.getMatrixAt(i, matrix);
+          const [px, py, pz] = [12, 13, 14].map((at) => matrix.elements[at]);
+          expect(deckAt(px, pz)).toBeNull();
+          expect(getLayout().colliders.clearance(px, pz)).toBeGreaterThan(0.3);
+          expect(Math.abs(py - drawnGround(px, pz).y)).toBeLessThan(0.01);
+          lying[mesh.name] = (lying[mesh.name] ?? 0) + 1;
+        }
+      }
+    }
+    for (const kind of ['litter_drift', 'litter_loose', 'litter_pebbles']) expect(lying[kind], kind).toBeGreaterThan(20);
+  });
+
+  it('lays leaves in the forest, sweeps the towns and leaves bare stone bare', () => {
+    const share = (x: number, z: number) => litterAt(x, z, 0.99).share;
+    expect(share(-60, -150)).toBeGreaterThan(0.6);
+    expect(share(BLUFF.x, BLUFF.z)).toBeLessThan(0.1);
+    expect(share(40, -620)).toBeLessThan(0.2);
   });
 
   it('keeps small plants off the trails, the decks and out of the houses', () => {
@@ -136,13 +165,13 @@ describe('the ground', () => {
   it('gives each kind of ground its own colour, bumps, roughness and shade', () => {
     const kind = () => ({ map: new THREE.Texture(), normalMap: new THREE.Texture(), arm: new THREE.Texture() });
     const [forest, earth, mud] = [kind(), kind(), kind()];
-    const material = groundMaterial({ surfaces: { ...blankSurfaces().surfaces, forest, earth, mud } });
+    const material = groundMaterial({ ...blankSurfaces(), surfaces: { ...blankSurfaces().surfaces, forest, earth, mud } });
     const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
     const bound = new Set(Object.values(shader.uniforms).map((uniform) => uniform.value));
     for (const texture of [earth.map, earth.normalMap, earth.arm, mud.map, mud.normalMap, mud.arm]) expect(bound.has(texture)).toBe(true);
     // Every map that is sent is also read.
-    for (const [name, { value }] of Object.entries(shader.uniforms)) if (value instanceof THREE.Texture) expect(shader.fragmentShader, name).toContain(`texture2D(${name}, `);
+    for (const [name, { value }] of Object.entries(shader.uniforms)) if (value instanceof THREE.Texture) expect(shader.fragmentShader, name).toMatch(new RegExp(`(texture2D|READ_STONE)\\(${name}, `));
     expect([material.map, material.normalMap, material.roughnessMap, material.aoMap]).toEqual([forest.map, forest.normalMap, forest.arm, forest.arm]);
   });
 });

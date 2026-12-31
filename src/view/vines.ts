@@ -24,7 +24,7 @@ import { card, LEAF } from './trees';
 /** Length of the shape everything is made from. Each vine stretches it a little. */
 const LONG = 8;
 /** How far off vines are drawn, and how near they are drawn even behind the camera, for their shadows. */
-const REACH = { low: 48, high: 66 };
+const REACH = { low: 42, high: 62 };
 const BEHIND = 14;
 const ROOM = 128;
 /** Points in the chain of a vine in use, and the seconds between its steps. */
@@ -42,8 +42,8 @@ interface Shape {
 function hangingShape(): Shape {
   const wander = (s: number): THREE.Vector3 => v3(Math.sin(s * 1.7) * 0.022 + Math.sin(s * 4.3) * 0.008, -s, Math.cos(s * 1.4 + 1) * 0.022);
   const stem = Array.from({ length: 17 }, (_, i) => wander((i / 16) * LONG));
-  const wound = Array.from({ length: 36 }, (_, i) => {
-    const s = (i / 35) * LONG * 0.93;
+  const wound = Array.from({ length: 28 }, (_, i) => {
+    const s = (i / 27) * LONG * 0.93;
     return wander(s).add(v3(Math.cos(s * 3.1) * 0.036, 0, Math.sin(s * 3.1) * 0.036));
   });
   const leaves = new Surface3();
@@ -63,16 +63,16 @@ function hangingShape(): Shape {
     const [a, tall] = [i * 1.25 + 0.4, 0.75 + chance(i * 7) * 0.6];
     card(leaves, { centre: v3(0, -tall + 0.1, 0), right: out(a).multiplyScalar(0.3), up: v3(0, tall, 0), cell: LEAF.vines, tone: [0.8, 0.84, 0.72], normal: out(a + 1.57).add(v3(0, 0.8, 0)).normalize(), fold: 0.12 });
   }
-  return { wood: mergeIndexed([tube(stem, 0.031, { sides: 6, taper: 0.72, seed: 2, color: STEM, tile: 0.5 }), tube(wound, 0.014, { sides: 3, taper: 0.7, seed: 5, color: YOUNG, tile: 0.4 })]), leaves: leaves.build() };
+  return { wood: mergeIndexed([tube(stem, 0.031, { sides: 5, taper: 0.72, seed: 2, color: STEM, tile: 0.5 }), tube(wound, 0.014, { sides: 3, taper: 0.7, seed: 5, color: YOUNG, tile: 0.4 })]), leaves: leaves.build() };
 }
 
 /** The liana it hangs from: along x from -0.5 to 0.5, and as thick as it will be once it is ten metres long. */
 function strungShape(): Shape {
   const at = (x: number): THREE.Vector3 => v3(x, -VINES.sag * (1 - 4 * x * x), 0);
   const line = Array.from({ length: 15 }, (_, i) => at(i / 14 - 0.5));
-  const wound = Array.from({ length: 34 }, (_, i) => {
-    const x = i / 33 - 0.5;
-    return at(x).add(v3(0, Math.cos(x * 34) * 0.0042, Math.sin(x * 34) * 0.0042));
+  const wound = Array.from({ length: 26 }, (_, i) => {
+    const x = i / 25 - 0.5;
+    return at(x).add(v3(0, Math.cos(x * 27) * 0.0042, Math.sin(x * 27) * 0.0042));
   });
   // Where the other is tied to it, it goes round a few times.
   const knot = Array.from({ length: 26 }, (_, i) => at(0).add(v3((i / 25 - 0.5) * 0.016, Math.cos(i * 0.9) * 0.0052, Math.sin(i * 0.9) * 0.0052)));
@@ -256,7 +256,8 @@ export class Vines {
         const mesh = new THREE.InstancedMesh(geometry, many[i], ROOM);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.frustumCulled = false;
-        mesh.castShadow = i === 0;
+        // One high up between two crowns is in their shade already.
+        mesh.castShadow = i === 0 && name === 'vines';
         mesh.receiveShadow = true;
         mesh.count = 0;
         mesh.name = name;

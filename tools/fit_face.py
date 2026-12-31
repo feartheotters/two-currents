@@ -6,7 +6,7 @@ but four times finer. view/bodyLook.ts lays it over that sheet for one person (`
 
 The pictures are bent until eyes, brows, nose, mouth and jaw lie on those of the model, their light is taken out, and
 their colour is brought to that of the sheet, so a person's tone still comes from the game. Hair, eyeballs and all that
-turns away from the camera are left out. The points below were set by hand for these two pictures.
+turns away from the camera are left out. The points below were set by hand for each pair of pictures.
 Needs bpy, opencv-python, numpy and scipy.
 """
 
@@ -23,32 +23,68 @@ SHEET = (1024, 1280)
 FACE = (752, 400, 232, 256)  # Left, top, width and height in the sheet, in dots.
 FINE = 4
 VIEW = 1000  # The head is seen in a square this large; the points are in it, first on the model, then in the picture.
-SCALE, EYE_LEVEL = 6400, 0.838
+SCALE = 6400
 
 
 def both(points):
     return points + [((VIEW - a, b), (VIEW - c, d)) for (a, b), (c, d) in points if a != 500]
 
 
-FRONT = both([
-    ((465, 417), (445, 378)), ((372, 400), (348, 357)), ((318, 436), (299, 386)),  # Brow
-    ((440, 455), (433, 446)), ((356, 452), (338, 437)), ((398, 434), (385, 416)), ((398, 464), (385, 456)),  # Eye
-    ((442, 580), (433, 580)), ((500, 600), (500, 600)), ((500, 455), (500, 442)), ((500, 560), (500, 552)),  # Nose
-    ((425, 668), (407, 681)), ((500, 642), (500, 651)), ((500, 722), (500, 723)), ((500, 673), (500, 681)), ((460, 642), (457, 648)),  # Mouth
-    ((500, 812), (500, 830)), ((280, 610), (272, 610)), ((340, 735), (325, 740)), ((262, 450), (258, 450)),  # Outline
-    ((500, 250), (500, 220)), ((330, 250), (325, 225)),
-])
-TURNED = [
-    ((222, 455), (425, 447)), ((300, 452), (513, 437)), ((262, 434), (462, 417)), ((235, 392), (470, 350)), ((343, 438), (560, 388)),
-    ((200, 590), (405, 590)), ((107, 580), (281, 580)), ((220, 670), (440, 683)), ((112, 665), (280, 681)), ((170, 805), (395, 825)),
-    ((520, 608), (690, 617)), ((540, 470), (695, 455)), ((300, 250), (490, 215)),
-]
+# Body, height of the eyes on it, the points for the two pictures, and where eyes (middle, half width) and mouth are in each.
+PEOPLE = {
+    "yara": {
+        "body": "fem",
+        "eye_level": 0.838,
+        "front": both([
+            ((465, 417), (445, 378)), ((372, 400), (348, 357)), ((318, 436), (299, 386)),  # Brow
+            ((440, 455), (433, 446)), ((356, 452), (338, 437)), ((398, 434), (385, 416)), ((398, 464), (385, 456)),  # Eye
+            ((442, 580), (433, 580)), ((500, 600), (500, 600)), ((500, 455), (500, 442)), ((500, 560), (500, 552)),  # Nose
+            ((425, 668), (407, 681)), ((500, 642), (500, 651)), ((500, 722), (500, 723)), ((500, 673), (500, 681)), ((460, 642), (457, 648)),  # Mouth
+            ((500, 812), (500, 830)), ((280, 610), (272, 610)), ((340, 735), (325, 740)), ((262, 450), (258, 450)),  # Outline
+            ((500, 250), (500, 220)), ((330, 250), (325, 225)),
+        ]),
+        "turned": [
+            ((222, 455), (425, 447)), ((300, 452), (513, 437)), ((262, 434), (462, 417)), ((235, 392), (470, 350)), ((343, 438), (560, 388)),
+            ((200, 590), (405, 590)), ((107, 580), (281, 580)), ((220, 670), (440, 683)), ((112, 665), (280, 681)), ((170, 805), (395, 825)),
+            ((520, 608), (690, 617)), ((540, 470), (695, 455)), ((300, 250), (490, 215)),
+        ],
+        "front_eyes": [(398, 449, 42), (602, 449, 42)],
+        "front_mouth": ((500, 682), (88, 46)),
+        "turned_eyes": [(261, 449, 40), (110, 449, 30)],
+        "turned_mouth": ((160, 682), (70, 46)),
+    },
+    "kaue": {
+        "body": "masc",
+        "eye_level": 0.8475,
+        "front": both([
+            ((462, 420), (460, 408)), ((380, 403), (385, 393)), ((312, 425), (300, 405)),  # Brow
+            ((434, 454), (439, 466)), ((351, 444), (339, 460)), ((392, 432), (387, 436)), ((392, 459), (390, 469)),  # Eye
+            ((439, 580), (421, 600)), ((468, 595), (460, 610)), ((500, 608), (500, 628)), ((500, 455), (500, 448)), ((500, 560), (500, 578)),  # Nose
+            ((424, 692), (397, 716)), ((500, 654), (500, 683)), ((470, 652), (470, 678)), ((500, 689), (500, 714)), ((500, 736), (500, 756)), ((450, 730), (447, 748)),  # Mouth
+            ((500, 845), (500, 878)), ((272, 610), (262, 640)), ((320, 740), (312, 765)), ((252, 450), (250, 455)),  # Outline
+            ((500, 250), (500, 215)), ((330, 250), (330, 225)),
+        ]),
+        "turned": [
+            ((222, 455), (461, 467)), ((288, 446), (560, 461)), ((245, 433), (510, 437)), ((245, 459), (513, 469)),
+            ((180, 418), (430, 410)), ((250, 402), (510, 391)), ((345, 428), (600, 404)),
+            ((196, 585), (462, 600)), ((158, 596), (410, 612)), ((97, 575), (375, 578)), ((210, 692), (489, 717)), ((112, 689), (373, 714)), ((115, 737), (378, 757)),
+            ((145, 835), (395, 878)), ((535, 600), (718, 640)), ((540, 470), (712, 490)), ((440, 750), (690, 768)), ((300, 250), (540, 225)),
+        ],
+        "front_eyes": [(393, 446, 42), (607, 446, 42)],
+        "front_mouth": ((500, 694), (84, 46)),
+        "turned_eyes": [(256, 446, 38), (100, 446, 26)],
+        "turned_mouth": ((155, 694), (66, 46)),
+    },
+}
+NAME = sys.argv[3]
+WHO = PEOPLE[NAME]
+EYE_LEVEL = WHO["eye_level"]
 
 
 def head():
     """Corners of the head's triangles: place in the sheet (dots), position and normal."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(ROOT / "src/assets/models/fem.glb"))
+    bpy.ops.import_scene.gltf(filepath=str(ROOT / f"src/assets/models/{WHO['body']}.glb"))
     mesh = bpy.data.objects["full_body"].data
     mesh.calc_loop_triangles()
     at = np.array([v.co[:] for v in mesh.vertices])
@@ -58,7 +94,7 @@ def head():
     loops = np.array([t.loops[:] for t in mesh.loop_triangles])
     left, top, wide, tall = FACE
     place = uv[loops]
-    inside = (at[corners][:, :, 2].min(1) > 0.76) & (place[:, :, 0].max(1) > left) & (place[:, :, 0].min(1) < left + wide) & (place[:, :, 1].max(1) > top) & (place[:, :, 1].min(1) < top + tall)
+    inside = (at[corners][:, :, 2].min(1) > EYE_LEVEL - 0.078) & (place[:, :, 0].max(1) > left) & (place[:, :, 0].min(1) < left + wide) & (place[:, :, 1].max(1) > top) & (place[:, :, 1].min(1) < top + tall)
     return (place[inside] - (left, top)) * FINE, at[corners[inside]], out[corners[inside]]
 
 
@@ -152,8 +188,8 @@ def main():
     place, at, out = head()
     sheet, known = spread(place, at, out)
     at, out = sheet[:, :, :3], sheet[:, :, 3:] / np.maximum(np.linalg.norm(sheet[:, :, 3:], axis=2, keepdims=True), 1e-6)
-    straight = unlit(bent(sys.argv[1], FRONT, 2), [(398, 449, 42), (602, 449, 42)], ((500, 682), (88, 46)))
-    turned = unlit(bent(sys.argv[2], TURNED, 20), [(261, 449, 40), (110, 449, 30)], ((160, 682), (70, 46)))
+    straight = unlit(bent(sys.argv[1], WHO["front"], 2), WHO["front_eyes"], WHO["front_mouth"])
+    turned = unlit(bent(sys.argv[2], WHO["turned"], 20), WHO["turned_eyes"], WHO["turned_mouth"])
     mirrored = at * (-1, 1, 1)
     sums, weights = np.zeros_like(at), np.zeros(at.shape[:2], np.float32)
     angle = np.degrees(np.arctan2(np.abs(at[:, :, 0]), -at[:, :, 1] - 0.0))
@@ -167,16 +203,16 @@ def main():
         weights += w.astype(np.float32)
     level = sums / weights[:, :, None]
     # Let go at the ears, under the jaw and at the crown.
-    cover = np.clip(weights, 0, 1) * np.clip((88 - angle) / 14, 0, 1) * np.clip(np.maximum((0.62 + out[:, :, 2]) / 0.25, (at[:, :, 2] - 0.796) / 0.006), 0, 1) * np.clip((at[:, :, 2] - 0.786) / 0.006, 0, 1) * known
+    cover = np.clip(weights, 0, 1) * np.clip((88 - angle) / 14, 0, 1) * np.clip(np.maximum((0.62 + out[:, :, 2]) / 0.25, (at[:, :, 2] - EYE_LEVEL + 0.042) / 0.006), 0, 1) * np.clip((at[:, :, 2] - EYE_LEVEL + 0.052) / 0.006, 0, 1) * known
     edge = np.minimum.reduce(np.meshgrid(np.r_[0:cover.shape[1] // 2, cover.shape[1] // 2:0:-1], np.r_[0:cover.shape[0] // 2, cover.shape[0] // 2:0:-1])) / 90
     cover = cv2.GaussianBlur((cover * np.clip(edge, 0, 1)).astype(np.float32), (0, 0), 3)
-    own = cv2.imread(str(ROOT / "src/assets/bodies/fem_albedo.webp")).astype(np.float32) / 255
+    own = cv2.imread(str(ROOT / f"src/assets/bodies/{WHO['body']}_albedo.webp")).astype(np.float32) / 255
     own = cv2.resize(own[FACE[1]:FACE[1] + FACE[3], FACE[0]:FACE[0] + FACE[2]], cover.shape[::-1], interpolation=cv2.INTER_CUBIC)
     tone = (own * cover[:, :, None]).sum((0, 1)) / cover.sum()
     colour = np.clip(level * tone, 0, 1)
     colour = np.where(cover[:, :, None] > 0.02, colour, tone)
     done = np.dstack([colour, cover])
-    path = ROOT / f"src/assets/bodies/{sys.argv[3]}_face.webp"
+    path = ROOT / f"src/assets/bodies/{NAME}_face.webp"
     cv2.imwrite(str(path), (done * 255 + 0.5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 84])
     print(path.name, done.shape, path.stat().st_size // 1024, "KB")
 

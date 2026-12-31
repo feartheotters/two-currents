@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import type { AppearanceRecord } from '../sim/types';
-import { LONG, layStrips, type Ribbon } from './hairStrips';
+import { LONG, layStrips, SHORT, type Ribbon } from './hairStrips';
 import { seeded } from './skinDetail';
 
 type HairStyle = AppearanceRecord['hairStyle'];
@@ -24,12 +24,19 @@ const LOCKS: ReadonlyArray<readonly [number, number, number, number]> = [
   [0.932, 0.216, 0.957, 0.375],
 ];
 
-/** Locks per head, how long and wide they are, how far the tips stand off, and how far they hang past the edge of the shell, in metres on a head of average size. */
-const GROWTH: Record<Exclude<HairStyle, 'long'>, { locks: number; long: number; wide: number; off: number; past: number }> = {
+/** Of a bun and of cropped hair: locks per head, how long and wide they are, how far the tips stand off, and how far they hang past the edge of the shell, in metres on a head of average size. */
+const GROWTH = {
   bun: { locks: 90, long: 0.08, wide: 0.01, off: 0.0025, past: 0.004 },
-  short: { locks: 170, long: 0.042, wide: 0.013, off: 0.003, past: 0.001 },
   cropped: { locks: 130, long: 0.034, wide: 0.01, off: 0.002, past: 0.001 },
 };
+/** Where the picture of short hair ends: how far in front of the middle of the skull, and how high over it. From the nape past the ear to the brow. */
+const HEM: ReadonlyArray<readonly [number, number]> = [[-0.09, -0.088], [-0.06, -0.083], [-0.04, -0.068], [-0.02, -0.03], [0.005, -0.01], [0.03, -0.02], [0.055, 0], [0.078, 0.023], [0.1, 0.03]];
+function hemAt(front: number): number {
+  const next = HEM.findIndex(([at]) => at >= front);
+  if (next <= 0) return HEM[next < 0 ? HEM.length - 1 : 0][1];
+  const [[from, low], [to, high]] = [HEM[next - 1], HEM[next]];
+  return low + ((high - low) * (front - from)) / (to - from);
+}
 const PIECES = 5;
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -40,6 +47,8 @@ export interface HeadPlace {
 }
 
 export type Flow = (point: THREE.Vector3, normal: THREE.Vector3) => THREE.Vector3;
+
+const crownOf = ({ middle, size }: HeadPlace): THREE.Vector3 => middle.clone().add(new THREE.Vector3(0.01, 0.1, -0.055).multiplyScalar(size));
 
 /** Which way hair lies on the head. Long hair falls from a parting, a bun gathers it in, and short hair grows out from the crown. */
 function flowOf(style: HairStyle, position: THREE.BufferAttribute, own: readonly number[], { middle, size }: HeadPlace): Flow {
@@ -73,8 +82,13 @@ function flowOf(style: HairStyle, position: THREE.BufferAttribute, own: readonly
       return along(toKnot.length() < 0.042 * size ? toKnot.cross(out) : toKnot, normal);
     };
   }
-  const crown = middle.clone().add(new THREE.Vector3(0.01, 0.1, -0.055).multiplyScalar(size));
-  return (point, normal) => along(point.clone().sub(crown).addScaledVector(DOWN, 0.02 * size), normal);
+  const crown = crownOf({ middle, size });
+  return (point, normal) => {
+    const out = point.clone().sub(crown);
+    // Close to the crown it turns, as hair does.
+    const whorl = 0.9 * (1 - THREE.MathUtils.smoothstep(out.length() / size, 0.015, 0.07));
+    return along(out.clone().addScaledVector(new THREE.Vector3().crossVectors(normal, out), whorl).addScaledVector(DOWN, 0.02 * size), normal);
+  };
 }
 
 function floats(attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, extra: number): Float32Array {
@@ -101,11 +115,17 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
     lowest = Math.min(lowest, position.getY(i));
   }
   const flow = flowOf(style, position, own, head);
-  const strips = style === 'long';
-  const { locks: wanted, long, wide, off, past } = GROWTH[strips ? 'bun' : style];
+  const strips = style === 'long' || style === 'short';
+  const { locks: wanted, long, wide, off, past } = GROWTH[style === 'cropped' ? 'cropped' : 'bun'];
   const count = locks && !strips ? wanted : 0;
+  // The shell of short and cropped hair goes on below the hair in its picture, which is cut away there. Strands on that part would float.
+  const hem = (at: THREE.Vector3): number => {
+    const front = (at.z - head.middle.z) / head.size;
+    return head.middle.y + (style === 'short' ? hemAt(front) : -0.015 + 0.075 * THREE.MathUtils.smoothstep(front, -0.01, 0.06)) * head.size;
+  };
+  const short = style === 'short' ? { look: SHORT, hem, crown: crownOf(head) } : undefined;
   const perLock = (PIECES + 1) * 2;
-  const ribbons: Ribbon[] = locks && strips ? layStrips({ position, normal, own, flow, head, lowest }) : [];
+  const ribbons: Ribbon[] = locks && strips ? layStrips({ position, normal, own, flow, head, lowest, short }) : [];
   const extra = count * perLock + ribbons.reduce((sum, { rows }) => sum + rows.length * 2, 0);
   const total = position.count + extra;
 
@@ -126,8 +146,8 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
     way.multiplyScalar(ribbons.length ? LONG.under : 1);
     strand.set([way.x, way.y, way.z, swing(point.y)], i * 4);
     // And drawn in a little, so that it does not come through between them.
-    if (ribbons.length) point.addScaledVector(facing, -LONG.inside * head.size).toArray(positions, i * 3);
-    if (strips) uvs[i * 2] = LONG.shell[0] + (LONG.shell[1] - LONG.shell[0]) * Math.min(1, uv.getX(i) * 2);
+    if (ribbons.length) point.addScaledVector(facing, -(short ? SHORT.inside : LONG.inside) * head.size).toArray(positions, i * 3);
+    if (style === 'long') uvs[i * 2] = LONG.shell[0] + (LONG.shell[1] - LONG.shell[0]) * Math.min(1, uv.getX(i) * 2);
   }
 
   const random = seeded(style.length * 31 + style.charCodeAt(0));
@@ -139,10 +159,6 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
     }
     return best;
   };
-  // The shell of short hair goes on below the hair in its picture, which is cut away there. Locks on that part would float.
-  const shortHair = style === 'short' || style === 'cropped';
-  const hem = (at: THREE.Vector3): number =>
-    head.middle.y + (-0.015 + 0.075 * THREE.MathUtils.smoothstep((at.z - head.middle.z) / head.size, -0.01, 0.06)) * head.size;
   const side = new THREE.Vector3();
   for (let n = 0; n < count; n += 1) {
     const length = long * head.size * (0.65 + 0.7 * random());
@@ -153,7 +169,7 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
     const flip = random() < 0.5;
     let root = own[Math.floor(random() * own.length)];
     const at = new THREE.Vector3().fromArray(positions, root * 3);
-    for (let tries = 0; shortHair && tries < 20 && at.y < hem(at) + 0.02 * head.size; tries += 1) {
+    for (let tries = 0; style === 'cropped' && tries < 20 && at.y < hem(at) + 0.02 * head.size; tries += 1) {
       root = own[Math.floor(random() * own.length)];
       at.fromArray(positions, root * 3);
     }
@@ -188,7 +204,7 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
         indices.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
         at.addScaledVector(way, step).addScaledVector(side, drift * step * 0.35);
         if (free) continue;
-        if (shortHair && at.y < hem(at)) {
+        if (style === 'cropped' && at.y < hem(at)) {
           step = 0;
           free = true;
           continue;
