@@ -68,7 +68,7 @@ export const UI = {
   pack: 'Pack',
   openPack: 'Open the pack',
   packViews: { icons: 'Icons only', words: 'Icons with words' },
-  packViewHelp: { icons: 'A slim bar at the bottom while you play. Swipe it for more.', words: 'No bar. The Pack button opens the pack, with names.' },
+  packViewHelp: { icons: 'A slim bar while you play, and a pack without words. Tap an icon for its name.', words: 'No bar. The Pack button opens the pack, with names.' },
   attire: 'Attire',
   dev: 'Dev',
   menu: 'Menu',
