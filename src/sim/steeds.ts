@@ -37,7 +37,7 @@ export function takeSeat(body: Body, mount: string, trust: number, at: { x: numb
   const ride = newRide(mount, trust, { x: gap(body.x - at.x), z: gap(body.z - at.z) }, 0);
   ride.speed = 0;
   ride.deep = clamp(at.y + seatOf(ride) - body.y, -2, 3);
-  Object.assign(body, { mode: 'ride', ride, yaw: at.yaw, vx: 0, vy: 0, vz: 0, grounded: true, airTime: 0, jumpBuffer: 0, canoeId: null, boat: null, haul: null, leap: null });
+  Object.assign(body, { mode: 'ride', ride, yaw: at.yaw, vx: 0, vy: 0, vz: 0, grounded: true, airTime: 0, jumpBuffer: 0, canoeId: null, boat: null, haul: null, leap: null, dive: null });
 }
 
 /** How far a fit of temper has it over, or under, where it would be. */

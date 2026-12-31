@@ -32,6 +32,7 @@ Controls
 - Rock: jump at a boulder or a cliff of bare stone, or use Act, to take hold. Forward climbs the face the camera looks at, and goes down one it looks away from. Left and right go across, Jump leaps clear, Act slides down. Walk over an edge and you turn and hold on; run and you go over.
 - Dolphins: E or the on-screen button takes hold of a fin, V or Whistle calls a tame one. See "Riding dolphins".
 - Tapirs and the giant eagle: E or the on-screen button gets on. On the eagle, hold Space or "Up" to rise and C or "Down" to come down and land. See "Riding tapirs and the giant eagle".
+- Diving: Jump toward water at least 1.35 m deep goes in head first. In a canoe, alone, Jump dives over the side. Hold Jump in the air, off a tree or a bird, to turn the fall into a dive.
 - Lily pads: swim up to one and press Jump or Act to climb on. Act again sits. Walk or jump off.
 - Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, double-tap a place to go there, Act / Jump / Run buttons. Attack and ⇄ (change weapon) appear once there is a weapon to use.
 - The buttons a thumb plays with are `ThumbButton`s (`src/ui/ThumbButton.tsx`). They act on touch, not on click: a phone sends no click while the other thumb is on the stick.
@@ -739,13 +740,24 @@ The numbers are `BOAT` and `MOTOR.canoeCruise`/`canoeSpeed` in `src/data/rules.t
 Any floating pad holds a person. `src/sim/pads.ts` has the rules, and `PAD` in `src/data/rules.ts` the numbers.
 
 - **Getting on**: Jump beside one, Act, the wheel, or a double tap from further off, which swims there first. All of them end in `startHaul`. `body.haul` then runs for three seconds in mode `foot`, and `stepHaul` moves the body from the water to where it will stand. From water shallow enough to step out of, they just walk on.
-- **On it** they walk, jump, sit (`sit_pad`) and rest as on a deck. `padUnder(body, level)` says which pad someone is on. Walking or jumping off the edge drops them in. The motor gets the leaf as a floor from `padFloor`, not from `surfaceHeight`, because canoes must not take a leaf for a deck.
+- **On it** they walk, jump, sit (`sit_pad`) and rest as on a deck. `padUnder(body, level)` says which pad someone is on. Walking off the edge drops them in, and a jump with the stick held toward open water dives. A jump without a direction is a hop on the pad. The motor gets the leaf as a floor from `padFloor`, not from `surfaceHeight`, because canoes must not take a leaf for a deck.
 - **In the water** a leaf is solid: swimmers and waders are turned aside at its edge (`skirtPads`). A fall of more than about two metres goes through it. Canoes still pass over pads.
 - A pad is never the dry ground a tired swimmer is carried back to.
 - `src/view/haulPose.ts` holds the climb as eight moments: palms on the leaf, press up, one knee, the other, a foot, stand. `src/view/lilies.ts` draws the leaves and tips a loaded one. A lid in the depth buffer keeps the river from being drawn on a leaf that is pressed below it, as in the canoes.
 - Real giant lily leaves carry about a child's weight unless it is spread out. Holding a grown person is a liberty of the game.
 - Residents and the companion do not use them.
 - `tests/pads.test.ts` holds these.
+
+## Diving
+
+Any jump that would come down in water deep enough becomes a dive. `src/sim/dive.ts` moves the body, `src/view/divePose.ts` poses it, `src/view/splash.ts` throws the drops. The numbers are `DIVE` in `data/rules.ts`.
+
+- **Setting off**: `tryDive` (from a floor), `diveFromAir` (Jump held while falling, after letting go of the press that got them off a tree or an animal) and `diveFromBoat` work out the whole flight first, and look for things in the way, pads, canoes and depth along the glide. If none of the ways they try is clear, it stays an ordinary jump. A dive from higher up asks for deeper water.
+- **On the run** the push comes within `DIVE.edge` of the edge. Jump pressed up to 0.6 s too early waits for it (`divesSoon`).
+- **On the way**: `body.dive` goes through `gather`, `fly` and `under`. The mode stays `foot` until the hands touch, then it is `swim`. `stepDive` returns the landing on that tick. Anything that takes hold of a body (mounting, falling down in a fight, a scene) sets `body.dive` to null.
+- **The pose** is worked out on top of the `idle` clip, blending from the pose before and into the first swimming stroke. From high up the arms open wide and close before the water.
+- **The camera** stays above the edge and turns down after the diver, then comes down once it is clear of the pier or bank (`CameraRig.lookDown`, `CAMERA.dive`).
+- **Playing together**: the dive is part of the body in each snapshot, and the guest works out their own with the same motor.
 
 ## Weapons and fighting
 

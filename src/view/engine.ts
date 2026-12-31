@@ -11,6 +11,7 @@ import { loadAssets, setAnisotropy, type Assets } from './assets';
 import { CameraRig } from './cameraRig';
 import { initCharacterFactory } from './character';
 import { CharacterLayer } from './characters';
+import { Splashes } from './splash';
 import { dotsPerPixel, QUALITY, type Quality, type QualityLevel } from './quality';
 import { createSky, type Sky } from './sky';
 import { createTerrain } from './terrainMesh';
@@ -105,8 +106,10 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const wonders = createWonders(scene);
   /** The water and the time as this frame draws them, for the rings a swimmer leaves. */
   let [level, now] = [0, 0];
+  const splashes = new Splashes(scene);
   const characters = new CharacterLayer(scene, (moment, x, z) => {
-    fauna.ripples.add(x, z, now, { surface: 0.8, kick: 1.3, dip: 0.7, lift: 0.5 }[moment], moment === 'kick' || moment === 'surface' ? 2.2 : 1.7);
+    fauna.ripples.add(x, z, now, { surface: 0.8, kick: 1.3, dip: 0.7, lift: 0.5, plunge: 1.9, dive: 1.6 }[moment], { surface: 2.2, kick: 2.2, dip: 1.7, lift: 1.7, plunge: 3.2, dive: 3 }[moment]);
+    if (moment === 'plunge' || moment === 'dive') splashes.add(x, level, z, now, moment === 'dive' ? 0.85 : 1.2);
     if ((moment === 'kick' || moment === 'dip') && fauna.calls.length < 32) fauna.calls.push({ voice: 'paddle', x, y: level, z });
   }, settlements.materials, settlements.pieces, settlements.boat, fauna.steed);
   const shots = new Shots(scene);
@@ -167,6 +170,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       fauna.update(state, time, hour, rig.camera.position);
       [level, now] = [state.world.waterLevel, time];
       characters.update(state, rig.camera, dt);
+      splashes.update(time);
       fauna.settle((id) => characters.shoulderOf(id));
       settlements.pieces.update(state, rig.camera.position);
       shots.update(state);

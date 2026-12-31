@@ -21,7 +21,7 @@ export { pushFor, sayOf } from './temper';
 export function takeFin(body: Body, mount: string, trust: number, at: { x: number; y: number; z: number; yaw: number }, off: { x: number; z: number }, level: number): void {
   const deep = clamp(level - RIDE.swimsAt - at.y, 0, 2);
   const ride = newRide(mount, trust, off, deep);
-  Object.assign(body, { mode: 'ride', ride, yaw: at.yaw, vx: 0, vy: 0, vz: 0, grounded: false, airTime: 0, jumpBuffer: 0, canoeId: null, boat: null, haul: null });
+  Object.assign(body, { mode: 'ride', ride, yaw: at.yaw, vx: 0, vy: 0, vz: 0, grounded: false, airTime: 0, jumpBuffer: 0, canoeId: null, boat: null, haul: null, dive: null });
 }
 
 /** How high it is over its ordinary place at the surface: under it in a dive, out of the water in a leap. */

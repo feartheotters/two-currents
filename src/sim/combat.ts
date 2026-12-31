@@ -346,6 +346,7 @@ function fall(world: World, agent: AgentState): void {
   state.combat.moves[agent.id] = { kind: 'down', weapon: '', at: t, until: t + lies, targetId: null, yaw: agent.body.yaw, done: false, side: 0 };
   Object.assign(agent.body, { vx: 0, vz: 0 });
   // Beaten in deep water, the current brings them back to where they last stood.
+  agent.body.dive = null;
   if (agent.body.mode === 'ride') letGoOfMount(agent.body, state.world.waterLevel);
   const dry = agent.body.mode === 'swim' ? world.dryGround.get(agent.id) : undefined;
   if (dry) Object.assign(agent.body, { ...dry, y: standingHeight(dry.x, dry.z), mode: 'foot' });

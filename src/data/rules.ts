@@ -36,6 +36,50 @@ export const MOTOR = {
 } as const;
 
 /**
+ * Diving in head first. The fall is slower than an ordinary jump's, so that there is time to turn over.
+ * Metres, seconds and radians.
+ */
+export const DIVE = {
+  gravity: 12,
+  /** Speed upward off the feet, from a stand and on the run. */
+  up: { stand: 3.6, run: 3.3 },
+  /** Speed forward: never less, never more. When that falls short of the water, these are tried. */
+  speed: [2.7, 5.2],
+  tries: [3.3, 4, 4.8],
+  /** Faster than this it is a running dive, off one foot. */
+  runs: 2,
+  /** Asked for this much too early, in seconds, a running dive waits for the edge. */
+  runUp: [0.15, 0.3, 0.45, 0.6],
+  /** On the run, the edge is no further than this from where the foot pushes off, in metres. */
+  edge: 1.1,
+  /** Seconds before the feet leave the ground, and how long the push at the end of that lasts. */
+  gather: { stand: 0.5, run: 0.1, boat: 0.95 },
+  push: 0.2,
+  /** Height of the hips over the feet, and from the hips to the hands with the arms stretched ahead. */
+  hips: 0.93,
+  reach: 1.1,
+  /** Lean of the body as the feet leave the ground, and the steepest it goes in. */
+  lean: 0.62,
+  steepest: 2.95,
+  /** Water this deep will do for a dive from its own level. Each metre up asks for more, as far as `deepest`. */
+  shallowest: 1.35,
+  deeper: 0.14,
+  deepest: 2.6,
+  /** From water over the knees nobody dives. */
+  wades: 0.4,
+  /** In the air already, this much time is needed to turn over. */
+  time: 0.5,
+  /** How deep the hips go, at least and at most, and how far they stay off the bottom. */
+  under: 0.85,
+  lowest: 2.2,
+  offBottom: 0.5,
+  /** Seconds from the hands touching to swimming, how quickly the water slows them, and the speed left at the end. */
+  glide: 1.7,
+  drag: 0.55,
+  after: 1.15,
+} as const;
+
+/**
  * A dugout is heavy. It gathers way over several strokes, runs on when the paddle rests, and turns only as fast as
  * strokes on one side can push it round. Metres, seconds and radians.
  */
@@ -105,6 +149,8 @@ export const CAMERA = {
   mouseSensitivity: 0.0026,
   touchSensitivity: 0.0052,
   indoorDistance: 2.6,
+  /** Someone who dives in: at most this far above them it stays, turning down after them by this share of it, and then comes down. Rates a second. */
+  dive: { above: 3, turn: 0.85, eases: 9, down: 1.6, clear: 2 },
   /** The close-up on someone answering the player. Angles in radians, lengths in metres, times in seconds. */
   talk: { distance: 1.12, angle: 0.5, rise: 0.06, aim: -0.02, reach: 4, easeIn: 0.55, easeOut: 0.7 },
 } as const;

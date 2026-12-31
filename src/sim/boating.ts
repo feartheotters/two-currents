@@ -45,6 +45,13 @@ export function onHull({ x, z, yaw }: Place, left: number, ahead: number): { x: 
   return { x: x + c * left + s * ahead, z: z - s * left + c * ahead };
 }
 
+/** Whether a point is over the hull of a canoe, or within a hand's width of it. */
+export function overHull(place: Place, x: number, z: number): boolean {
+  const [dx, dz] = [gap(x - place.x), gap(z - place.z)];
+  const [s, c] = [Math.sin(place.yaw), Math.cos(place.yaw)];
+  return Math.abs(dx * s + dz * c) < HULL.half + 0.3 && Math.abs(dx * c - dz * s) < 0.75;
+}
+
 export function newBoating(): Boating {
   return { seat: 'stern', stroke: 'rest', side: 1, phase: 0, sweep: 0, count: 0, spin: 0, step: null, ashore: null };
 }
