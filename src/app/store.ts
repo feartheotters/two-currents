@@ -38,6 +38,8 @@ export interface HudSnapshot {
   armed: boolean;
   /** Who the player is fighting, and how much health they have left, 0 to 1. */
   foes: Array<{ id: string; name: string; health: number }>;
+  /** What is hunting the player: what to do, how bold it is, 0 to 1, and the answers there are to it. */
+  danger: { id: string; name: string; advice: string; nerve: number | null; answers: Array<{ id: string; label: string }> } | null;
   resonance: number;
   trust: number;
   longing: number;

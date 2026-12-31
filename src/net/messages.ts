@@ -6,7 +6,6 @@
 import { WORLD_HALF } from '../data/planet';
 import { LAYER_IDS, type InputIntent, type LayerId, type WorldEvent } from '../sim/types';
 import type { Sighting } from '../sim/combat';
-import type { Quarry } from '../data/weapons';
 import { LONGEST_DEAL } from '../sim/trading';
 import type { Op } from './patch';
 
@@ -96,7 +95,7 @@ function readOrder(raw: unknown): Order | null {
   return raw.do === 'wear' && layer ? { do: 'wear', layer, garment: name(raw.garment) } : null;
 }
 
-const SPECIES: readonly Quarry[] = ['jaguar', 'caiman', 'otter', 'boto', 'howler', 'macaw'];
+const SPECIES: ReadonlyArray<Sighting['species']> = ['jaguar', 'caiman', 'otter', 'boto', 'howler', 'macaw', 'morpho'];
 
 function readAnimals(raw: unknown): Sighting[] {
   if (!Array.isArray(raw)) return [];

@@ -628,7 +628,7 @@ Tests in `tests/nature.test.ts` hold these: the forest stays inside its share of
 
 ## Animals
 
-Seven models, one shared material and one shared pair of pictures. They live in the view only.
+Seven models, one shared material and one shared pair of pictures. Left alone they live in the view only. What they do with people is under "Animals and people".
 
 - `tools/gen_animals.py`: each animal's shape, skeleton and coat. `tools/sculpt.py` is the kit it uses, `tools/glb.py` writes the file. It takes about a minute. How to run it is in tools/README.md.
 - `src/data/species.ts`: which animals there are, how many and where. Also the tame macaws on roofs (`ROOF_MACAWS`) and where caimans lie in the sun (`BASKING`).
@@ -648,6 +648,29 @@ What they do
 - Morphos: on the ridge and east of the bluff, by day.
 
 Tests in `tests/fauna.test.ts` hold these: every bone the code names exists, nothing swims aground, the jaguar's paws do not slide or sink and it never walks through a tree.
+
+## Animals and people
+
+Each kind has its own dealings with the lovers. Two are dangerous, the rest help. Dolphins have their own section.
+
+| Animal | What happens | How to do it |
+| --- | --- | --- |
+| Jaguar | Hunts someone on foot, at night, within 19 m. By day only if walked into. | Do not run. Stand still and she loses her nerve, or Stand tall to hurry it. Fire within 10 m, a village, a house, deep water or a canoe ends it, and so does a thrown fish or meat. Whoever runs is chased and bitten twice at most. |
+| Black caiman | Hunts whoever swims or wades within 9.5 m. On the bank it hisses at whoever is within 3.2 m. One bite, after a warning of about 3 seconds. | Get out, step back, or throw it a fish. Canoes and dolphin riders are safe. |
+| Giant otters | Share a fish, and the family leads the way by water to a fishing stake. It waits for stragglers. There the fish bite sooner and one more comes up for 8 hours, and they leave a tucunaré. | While they are about, no caiman comes near. |
+| Tame macaw (roofs) | Offer fruit, and it sits on a shoulder for half a day. It gives a feather once a day, says where the other lover is, and screams at a jaguar or caiman within 32 m. | It flies home from someone who swims, climbs or rides. |
+| Wild macaws | See where it flies: the way to the nearest place not yet found, with a pin if there is a map and no pin on it. | |
+| Howlers | Listen: which way the nearest jaguar keeps her ground, marked on the map for a day. Wait for fruit: açaí, or dung. | |
+| Blue morpho | Follow it to fallen fruit, two of a kind, once every 3 hours. | |
+
+- `src/data/wildlife.ts`: every number, and what each eats.
+- `src/sim/wildlife.ts`: the rules. An animal in one of the modes `stalk`, `feed`, `lead`, `come`, `perch`, `stay` or `leave` is moved here. Taking its record away gives it back to the view, so end on something that is out of sight.
+- `src/sim/combat.ts` runs the bites. A record with `bites` is a hunt that nobody has struck back at. Once it is hurt it is a full fight.
+- In `src/data/affordances.ts`, `urgent` is what the Act key does at once, and `afar` is what can be done from out of reach. The words are in `prose/wildlife.prose.ts`.
+- `DangerCard` in `src/ui/Hud.tsx` is the red card with the answers as buttons.
+- A new jaguar: add it at the end of `WILD_ANIMALS`.
+
+What is known and what is made up. Known: giant otters live in families and drive off caimans; tame macaws were kept for their feathers; morphos drink from fallen fruit; howlers may foul whoever stands under them; the usual advice for a big cat is to face it and not run. Made up: otters and butterflies that lead people, howlers that point out a jaguar, and all distances and times. Tests: `tests/wildlife.test.ts`.
 
 ## Riding dolphins
 

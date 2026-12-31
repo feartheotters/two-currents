@@ -167,6 +167,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       fauna.update(state, time, hour, rig.camera.position);
       [level, now] = [state.world.waterLevel, time];
       characters.update(state, rig.camera, dt);
+      fauna.settle((id) => characters.shoulderOf(id));
       settlements.pieces.update(state, rig.camera.position);
       shots.update(state);
       skyLight.update(state.clock.hours, time, dt, settlements.indoors);

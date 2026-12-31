@@ -16,10 +16,12 @@ import { LOVERS } from '../data/residents';
 import { CLOCK, RULES } from '../data/rules';
 import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
+import { JAGUAR } from '../data/wildlife';
+import { hunterOf } from '../sim/wildlife';
 import { ASK_FILTER } from '../data/uses';
 import { stacksOf } from '../sim/pack';
 import { writeDeal, type Deal } from '../sim/trading';
-import { affordancesFor, getAffordance, SELF, type Target } from '../sim/affordances';
+import { affordancesFor, describeTarget, getAffordance, SELF, type Target } from '../sim/affordances';
 import { canHail, stillWith } from '../sim/attention';
 import { watched } from '../sim/boating';
 import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
@@ -28,7 +30,7 @@ import '../sim/content';
 import { foesOf, noteAnimals } from '../sim/combat';
 import { spawnNpc, teleport } from '../sim/debug';
 import { stageOf, tameOnes } from '../sim/dolphins';
-import { angleDelta } from '../sim/math';
+import { angleDelta, clamp } from '../sim/math';
 import { pushFor } from '../sim/riding';
 import { findDolphin } from '../data/dolphins';
 import { healthShare } from '../sim/fighters';
@@ -601,8 +603,14 @@ export const actions = {
     if (useUi.getState().wheel) return actions.closeWheel();
     if (!focus) return;
     const options = affordancesFor(current, player, focus);
-    if (options.length === 1 && !options[0].ask) game.input.chooseAffordance(focus.id, options[0].id);
+    const urgent = options.find((option) => option.urgent && !option.ask);
+    if (urgent && current.combat.animals[focus.id]?.mode === 'stalk') game.input.chooseAffordance(focus.id, urgent.id);
+    else if (options.length === 1 && !options[0].ask) game.input.chooseAffordance(focus.id, options[0].id);
     else openWheel(focus);
+  },
+  /** One of the answers to an animal that is hunting the player. */
+  face(targetId: string, affordanceId: string): void {
+    if (game && !runner) game.input.chooseAffordance(targetId, affordanceId);
   },
   jump(): void {
     game?.input.pressJump();
@@ -760,6 +768,27 @@ function foeBars(current: GameState): HudSnapshot['foes'] {
   return [...people, ...animals].slice(0, 3);
 }
 
+/** What is hunting the player, and what they can do about it. */
+function dangerNow(current: GameState, player: AgentState): HudSnapshot['danger'] {
+  const hunter = hunterOf(current, player.charId);
+  const target = hunter && describeTarget(current, hunter.id, standingHeight);
+  if (!hunter || !target) return null;
+  const jaguar = hunter.animal.species === 'jaguar';
+  return {
+    id: hunter.id,
+    name: target.label,
+    advice: jaguar ? UI.facingJaguar : player.body.mode === 'swim' || hunter.animal.y < current.world.waterLevel ? UI.caimanInWater : UI.caimanOnBank,
+    nerve: jaguar ? clamp((hunter.animal.nerve ?? 0) / JAGUAR.chases, 0, 1) : null,
+    answers: affordancesFor(current, player, target).filter(({ urgent }) => urgent).map(({ id, label }) => ({ id, label })),
+  };
+}
+
+/** The animal that leads the player, for the name over it. */
+function guideNow(current: GameState): { x: number; y: number; z: number; text: string } | null {
+  const guide = Object.values(current.combat.animals).find((animal) => animal.mode === 'lead' && animal.with === current.playerChar);
+  return guide ? { x: guide.x, y: guide.y + 0.35, z: guide.z, text: UI.followIt } : null;
+}
+
 function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
   const player = playerAgent(current);
   const companion = companionAgent(current);
@@ -776,6 +805,7 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     weapon: weaponName(current.combat.wielding[current.playerChar]),
     armed: record.tools.some(isWeapon),
     foes: foeBars(current),
+    danger: dangerNow(current, player),
     resonance: current.world.trailResonance,
     trust: current.world.communityTrust,
     longing: record.personal.longing,
@@ -1016,7 +1046,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const ui = useUi.getState();
     // The pad under someone's own feet needs no name in front of them.
     const onIt = focus?.type === 'lily_pad' && padUnder(playerAgent(current)!.body, current.world.waterLevel) !== null;
-    const marker = focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null;
+    const guide = ui.wheel || ui.panel || ui.ending ? null : guideNow(current);
+    const marker = guide ?? (focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null);
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
     sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls, rain: isRaining(current) });
 
