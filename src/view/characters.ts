@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { appearanceKey } from '../sim/appearance';
 import { horizontalSpeed } from '../sim/controller';
-import { angleDelta } from '../sim/math';
+import { angleDelta, smoothstep } from '../sim/math';
 import { MOTOR } from '../data/rules';
 import type { BodyMetrics } from '../data/bodies';
 import type { BodyPart, Hold } from '../sim/scenes';
@@ -15,10 +15,11 @@ import type { AgentState, CharId, GameState, Variant } from '../sim/types';
 import { breathAt, KICKS, SURFACES } from './breaststroke';
 import { padUnder } from '../sim/pads';
 import { mountOf } from '../sim/riding';
-import { poseRider } from './dolphinPose';
+import { Trailing } from './dolphinPose';
+import type { Rig } from './animals';
 import { DivePose } from './divePose';
 import { DIVE_SPLASH } from './splash';
-import { poseAstride } from './steedPose';
+import { Astride } from './steedPose';
 import { mountKind } from '../sim/bonds';
 import { poseClimber } from './climbPose';
 import { createCharacter, type Character } from './character';
@@ -38,6 +39,15 @@ import { ReactPose } from './reactPose';
 import { ReposePose } from './reposePose';
 import { restWhileHidden } from './thrift';
 
+interface Leaving {
+  from: THREE.Vector3;
+  /** 0 to 1. */
+  t: number;
+}
+
+/** Seconds from an animal's back to the ground. */
+const SLIDES = 0.34;
+
 interface Avatar {
   character: Character;
   look: string;
@@ -49,6 +59,12 @@ interface Avatar {
   gaze?: GazeMotion;
   footing?: FootingPose;
   sway?: HairSway;
+  astride?: Astride;
+  trailing?: Trailing;
+  /** Getting off an animal: where the hips were, then how far they still are from where they will be. */
+  leaving?: Leaving;
+  /** They were on an animal when last seen. */
+  rode?: boolean;
   fighting: Fighting | null;
   reacting: ReactPose;
   handling: HandlingPose | null;
@@ -57,7 +73,7 @@ interface Avatar {
   /** Speed downward last frame, for the size of the splash. */
   falling: number;
   /** The feet have still to follow the hands into the water. */
-  trailing: boolean;
+  feetFollow: boolean;
   riding: BoatPose;
   /** How far the hands and feet have gone to the bark of a tree, 0 to 1. */
   holding: number;
@@ -110,6 +126,8 @@ export class CharacterLayer {
     private readonly materials: Materials | null = null,
     private readonly pieces: Pieces | null = null,
     private readonly boats: ((id: string) => Boat | undefined) | null = null,
+    /** An animal as it is drawn, for whoever sits on it. */
+    private readonly steeds: ((id: string) => Rig | null) | null = null,
   ) {}
 
   /** Tries out proportions on everyone with this body. Null goes back to data/bodies.ts. Not saved. */
@@ -187,7 +205,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(restWhileHidden(character.root));
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, wet: agent.body.mode === 'swim', dipped: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), diving: new DivePose(character.root, character.poser), falling: 0, trailing: false, riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, wet: agent.body.mode === 'swim', dipped: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), diving: new DivePose(character.root, character.poser), falling: 0, feetFollow: false, riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -197,6 +215,24 @@ export class CharacterLayer {
     this.avatars.get(agentId)?.handling?.dispose();
     this.avatars.get(agentId)?.character.dispose();
     this.avatars.delete(agentId);
+  }
+
+  /** The sim has someone beside the animal at once. Here they swing off its back and down, in a third of a second. */
+  private slideOff(avatar: Avatar, dt: number, skip: boolean): void {
+    const leaving = avatar.leaving as Leaving;
+    const { root, poser } = avatar.character;
+    root.updateMatrixWorld(true);
+    const [first, now] = [leaving.t === 0, poser.joint('pelvis')];
+    if (first) leaving.from.sub(now);
+    leaving.t += dt / SLIDES;
+    if (skip || leaving.t >= 1 || leaving.from.length() > 2.5) {
+      avatar.leaving = undefined;
+      return;
+    }
+    const left = 1 - smoothstep(0, 1, leaving.t);
+    root.position.addScaledVector(leaving.from, left);
+    root.position.y += Math.sin(leaving.t * Math.PI) * 0.12;
+    root.updateMatrixWorld(true);
   }
 
   /** Tells of the moments a swimmer's stroke has passed since the last frame. */
@@ -216,10 +252,10 @@ export class CharacterLayer {
     if (wet !== avatar.wet && visible && body.dive) {
       // The hands make the hole, and the rest of the body goes in after them.
       this.onStroke?.('dive', ...ahead(DIVE_SPLASH.hands));
-      avatar.trailing = true;
+      avatar.feetFollow = true;
     } else if (wet !== avatar.wet && visible && (body.haul || (wet && !body.grounded))) this.onStroke?.(avatar.falling > DIVE_SPLASH.plunge ? 'plunge' : 'kick', body.x, body.z);
-    if (avatar.trailing && (body.dive?.t ?? 1) > DIVE_SPLASH.feetAfter) {
-      avatar.trailing = false;
+    if (avatar.feetFollow && (body.dive?.t ?? 1) > DIVE_SPLASH.feetAfter) {
+      avatar.feetFollow = false;
       if (visible) this.onStroke?.('kick', ...ahead(-0.1));
     }
     avatar.falling = -body.vy;
@@ -268,9 +304,10 @@ export class CharacterLayer {
       const afloat = body.mode === 'swim' ? MOTOR.swimSubmerge - character.floatLine * agent.appearance.scale : 0;
       avatar.buoyancy += (afloat - avatar.buoyancy) * (1 - Math.exp(-6 * dt));
       character.root.position.set(body.x, body.y + avatar.buoyancy, body.z);
-      // A rider's whole body was turned with the animal. It is turned anew from upright.
-      if (body.ride) character.root.rotation.set(0, avatar.yaw, 0);
+      // A rider's whole body was turned with the animal. It is turned anew from upright, and once more when they are off it.
+      if (body.ride || avatar.rode) character.root.rotation.set(0, avatar.yaw, 0);
       else character.root.rotation.y = avatar.yaw;
+      avatar.rode = Boolean(body.ride);
       // Stepping back from something, still facing it, is the walk played the other way.
       const backward = body.mode === 'foot' && body.vx * Math.sin(body.yaw) + body.vz * Math.cos(body.yaw) < -0.2;
       character.setAnim(agent.anim, horizontalSpeed(body) * (backward ? -1 : 1), avatar.footing?.active ?? false);
@@ -310,11 +347,18 @@ export class CharacterLayer {
           character.root.updateMatrixWorld(true);
           poseClimber(character.poser, body, agent.appearance.scale, avatar.holding);
         }
+        character.gather(Boolean(body.ride) && !staged && !onDolphin(body));
         const mount = body.ride && !staged && visible ? mountOf(body, state.world.waterLevel) : null;
         if (avatar.diving.active && !staged && visible) avatar.diving.update(body, state.world.waterLevel, agent.appearance.scale, avatar.sinceUpdate);
-        else if (mount && body.ride) (onDolphin(body) ? poseRider : poseAstride)(character.root, character.poser, mount, body.ride, agent.appearance.scale, state.clock.seconds);
+        else if (mount && body.ride) {
+          if (onDolphin(body)) avatar.trailing ??= new Trailing();
+          else avatar.astride ??= new Astride();
+          (onDolphin(body) ? avatar.trailing : avatar.astride)?.pose(character.root, character.poser, mount, body.ride, agent.appearance.scale, state.clock.seconds, avatar.sinceUpdate, this.steeds?.(body.ride.mount) ?? null);
+          avatar.leaving = { from: character.poser.joint('pelvis'), t: 0 };
+        }
         else if (body.haul && !staged && visible) poseHaul(character.root, character.poser, body.haul, state.world.waterLevel, agent.appearance.scale);
         else if (character.root.rotation.x !== 0 && body.mode !== 'canoe' && !avatar.repose.lying) character.root.rotation.set(0, avatar.yaw, 0);
+        if (!mount && avatar.leaving) this.slideOff(avatar, avatar.sinceUpdate, staged || !visible);
         avatar.sinceUpdate = 0;
         if (visible) this.strokes(avatar, body);
         this.wade(avatar, body, visible);

@@ -111,7 +111,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     fauna.ripples.add(x, z, now, { surface: 0.8, kick: 1.3, dip: 0.7, lift: 0.5, plunge: 1.9, dive: 1.6 }[moment], { surface: 2.2, kick: 2.2, dip: 1.7, lift: 1.7, plunge: 3.2, dive: 3 }[moment]);
     if (moment === 'plunge' || moment === 'dive') splashes.add(x, level, z, now, moment === 'dive' ? 0.85 : 1.2);
     if ((moment === 'kick' || moment === 'dip') && fauna.calls.length < 32) fauna.calls.push({ voice: 'paddle', x, y: level, z });
-  }, settlements.materials, settlements.pieces, settlements.boat);
+  }, settlements.materials, settlements.pieces, settlements.boat, fauna.steed);
   const shots = new Shots(scene);
 
   let jump = false;

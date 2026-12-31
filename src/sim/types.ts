@@ -62,6 +62,8 @@ export interface Body {
   leap?: Leap | null;
   /** The highest it has been since it last stood on something. What a landing costs is counted from here. */
   peak?: number;
+  /** The jump press that got them off an animal has not ended yet, and does nothing more. */
+  spent?: boolean;
 }
 
 /** Someone in a canoe. The body's own place is the middle of the hull; where they sit is worked out in sim/boating.ts. */

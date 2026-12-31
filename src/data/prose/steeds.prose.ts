@@ -21,6 +21,8 @@ const entries: ProseEntry[] = [
   line('toast_tapir_here', 'hopeful', '{name} pushes out of the leaves and waits for you.'),
   line('toast_eagle_here', 'hopeful', '{name} folds its wings and waits for you.'),
   line('toast_eagle_no_room', 'calm', '{name} circles above, but there is no room to land. Whistle where the ground is open.'),
+  line('toast_tapir_no_way', 'calm', '{name} whistles back from far off, but there is no way through to you here. Whistle where the ground is open.'),
+  line('toast_whistle_under', 'hopeful', '{name} answers. You are already on its back. Get off, go where you like, and whistle: it will come to you.'),
   line('toast_leapt_tame', 'hopeful', 'You land on {name}\'s back, and it hardly stumbles.'),
   line('toast_leapt_wild', 'tense', 'You land on the tapir\'s back, and it runs! Hold on.'),
   line('journal_leapt', 'hopeful', 'I leapt from high up onto a tapir\'s back, and stayed there. Nobody at home will believe it.'),

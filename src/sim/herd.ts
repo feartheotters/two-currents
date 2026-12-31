@@ -12,6 +12,7 @@ import { CALLED, EAGLE, findSteed, LEAP, TAPIR, type SteedKind } from '../data/s
 import { registerInteraction, type InteractionContext, type Target } from './affordances';
 import { canHold, isTame, learn, mountKind, nameFor, riderOf, setTrust, tameOnes, trustOf } from './bonds';
 import { letGo as letGoOfTrunk, trunkOf } from './climb';
+import { floorBetween } from './floors';
 import { addJournal } from './interactions';
 import { buildingAt, getLayout } from './layout';
 import { angleDelta, approach, clamp } from './math';
@@ -93,7 +94,7 @@ export function tapirBelow(state: GameState, { body }: AgentState): string | nul
   for (const [id, animal] of Object.entries(state.combat.animals)) {
     if (animal.species !== 'tapir' || !['calm', 'stay', 'come'].includes(animal.mode)) continue;
     const [drop, away] = [body.y - animal.y - TAPIR.seat, apart(body, animal)];
-    if (drop < LEAP.drop || away >= nearest || away > reach * fallTime(LEAP.up, drop)) continue;
+    if (drop < LEAP.drop || away >= nearest || away > reach * fallTime(LEAP.up, drop) || floorBetween(body, animal)) continue;
     // Not through the trunk they are holding.
     if (body.climb && Math.cos(angleDelta(Math.atan2(gap(animal.z - body.z), gap(animal.x - body.x)), body.climb.angle)) < 0.05) continue;
     [best, nearest] = [id, away];
@@ -117,7 +118,8 @@ export function leapOnto(state: GameState, actor: AgentState, id: string): void 
 /** Whether a falling body is coming down on a tapir's back by itself. */
 function tapirUnder(state: GameState, actor: AgentState, dt: number): string | null {
   const { body } = actor;
-  if (body.mode !== 'foot' || body.grounded || body.vy > -2 || (body.peak ?? body.y) - body.y < 0.6) return null;
+  // Higher than anyone jumps from beside it: a jump next to a tapir is only a jump.
+  if (body.mode !== 'foot' || body.grounded || body.vy > -2 || (body.peak ?? body.y) - body.y < LEAP.drop) return null;
   const found = Object.entries(state.combat.animals).find(([id, animal]) => animal.species === 'tapir' && canHold(state, actor, id) && apart(body, animal) < LEAP.lands && Math.abs(body.y - animal.y - TAPIR.seat) < Math.max(0.35, -body.vy * dt * 1.5));
   return found?.[0] ?? null;
 }
@@ -217,7 +219,7 @@ function nearestFree(state: GameState, player: AgentState, charId: CharId, kind:
   return tameOnes(state, charId, kind).filter((id) => !animals[id] || FREE.includes(animals[id].mode)).sort((a, b) => away(a) - away(b))[0] ?? null;
 }
 
-/** Calls the tame tapir and the tame eagle, wherever they are. True if either comes. */
+/** Calls the tame tapir and the tame eagle, wherever they are. True if either answers. */
 export function callSteeds(world: World, player: AgentState): boolean {
   const { state } = world;
   const { body } = player;
@@ -242,6 +244,9 @@ export function callSteeds(world: World, player: AgentState): boolean {
       animals[tapir].way = way;
       cry(world, 'tapir', animals[tapir]);
       comes = true;
+    } else {
+      emit(world, { type: 'toast', proseId: 'toast_tapir_no_way', vars: { name: findSteed(tapir)?.name ?? '' } });
+      comes = true;
     }
   }
 
@@ -262,7 +267,18 @@ export function callSteeds(world: World, player: AgentState): boolean {
     emit(world, { type: 'toast', proseId: 'toast_eagle_no_room', vars: { name: findSteed(eagle)?.name ?? '' } });
     comes = true;
   }
-  return comes;
+  if (comes) return true;
+  // The one they are on hears it too, and it is there already.
+  const under = riding && isTame(state, body.ride!.mount, charId) ? animals[body.ride!.mount] : null;
+  if (under && riding !== 'boto') {
+    const { mount: id } = body.ride!;
+    cry(world, riding as SteedKind, under);
+    emit(world, { type: 'ride', targetId: id, proseId: 'toast_whistle_under', vars: { name: findSteed(id)?.name ?? '' } });
+    return true;
+  }
+  const kept = [...tameOnes(state, charId, 'tapir'), ...tameOnes(state, charId, 'eagle')].map(findSteed).find(Boolean);
+  if (kept) emit(world, { type: 'toast', proseId: 'toast_whistle_busy', vars: { name: kept.name } });
+  return Boolean(kept);
 }
 
 /* ------------------------- What they do alone ---------------------- */

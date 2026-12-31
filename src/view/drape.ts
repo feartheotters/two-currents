@@ -137,6 +137,8 @@ export interface Hang {
   flare: number;
   /** Fibre hangs in many fine ridges. Cloth falls in a few deep folds, with one edge wrapped over. */
   fibre: boolean;
+  /** Drawn in round someone who sits astride, with shallow folds. */
+  close?: boolean;
 }
 
 /** One corner of a skirt. `t` runs from the waist, 0, to the hem, 1. */
@@ -164,7 +166,7 @@ function fold(angle: number, fibre: boolean): number {
 }
 
 /** The corners of a skirt, ring by ring from the waist, and its triangles. The sheet is open and overlaps itself, as a wrapped cloth does. */
-export function hangSkirt({ top, length, halfX, halfZ, centreZ, flare, fibre }: Hang): { corners: Corner[]; indices: number[] } {
+export function hangSkirt({ top, length, halfX, halfZ, centreZ, flare, fibre, close = false }: Hang): { corners: Corner[]; indices: number[] } {
   const { around, down } = SKIRT;
   const corners: Corner[] = [];
   const indices: number[] = [];
@@ -174,7 +176,7 @@ export function hangSkirt({ top, length, halfX, halfZ, centreZ, flare, fibre }: 
     const t = r / (down - 1);
     // Gathered at the waist, hanging nearly straight below the hips.
     const grow = 1 + (flare - 1) * (0.35 * t + 0.65 * Math.sin((t * Math.PI) / 2));
-    const deep = size * (fibre ? 0.05 : 0.15) * (0.1 + 0.9 * t ** 0.8);
+    const deep = size * (fibre ? 0.05 : 0.15) * (close ? 0.3 : 1) * (0.1 + 0.9 * t ** 0.8);
     for (let s = 0; s <= around; s += 1) {
       const share = s / around;
       const turn = share * (1 + WRAP.over);

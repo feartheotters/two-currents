@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decode, encode } from '../src/net/snapshot';
 import { DIVE, MOTOR } from '../src/data/rules';
+import { EAGLES } from '../src/data/steeds';
 import { createBody, NO_MOVE, stepMotor, type MotorEnv } from '../src/sim/controller';
 import { diveLean } from '../src/sim/dive';
 import { getLayout } from '../src/sim/layout';
+import { getOffSteed, takeSeat } from '../src/sim/steeds';
 import { playerAgent } from '../src/sim/state';
 import type { Body, CharId, Landing, MoveCommand } from '../src/sim/types';
 import { IDLE_INTENT, stepWorld, submitIntent, type World } from '../src/sim/world';
@@ -48,6 +50,32 @@ function onPier(id: CharId, back = 0.5): { world: World; body: Body } {
 }
 
 describe('diving', () => {
+  it('off the eagle takes a press of its own, not the one that got them off', () => {
+    const { world, body } = onPier('yara');
+    const level = world.env.waterLevel;
+    const off = (): void => {
+      Object.assign(body, { dive: null, x: -169, y: level + 9, z: 262 });
+      takeSeat(body, EAGLES[0].id, 1, { x: -169, y: level + 9, z: 262, yaw: 0 });
+      getOffSteed(body, body.ride!);
+    };
+    const hold = (jump: boolean, seconds: number): boolean => {
+      let dived = false;
+      for (let t = 0; t < seconds; t += DT) {
+        submitIntent(world, { ...IDLE_INTENT, jump });
+        stepWorld(world, DT);
+        dived ||= body.dive !== null;
+      }
+      return dived;
+    };
+    off();
+    expect(hold(true, 3)).toBe(false);
+    hold(false, 0.5);
+    off();
+    expect(hold(false, 0.1)).toBe(false);
+    expect(hold(true, 5)).toBe(true);
+    expect(body).toMatchObject({ mode: 'swim', dive: null });
+  });
+
   it('turns a jump at the water into a dive, and ends swimming', () => {
     const { path, landings } = play(createBody(0, 1.2, -0.4), pier(1.2, 4), JUMP);
     const stages = path.map(({ dive }) => dive?.stage ?? 'none').filter((stage, i, all) => stage !== all[i - 1]);

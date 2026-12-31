@@ -332,6 +332,7 @@ Whatever the player uses is moved by their hands: the person reaches, steps up, 
 - `fabric` (`src/view/fabric.ts`) is what it is made of. Cloth, plaited palm and fibre use pictures the houses already load, so they cost no memory. Body paint is a stencil drawn in code, with skin between the lines.
 - `src/view/drape.ts` shapes skirts and headbands. A skirt is one open sheet that wraps past a full turn, with uneven folds. Each point of it follows the leg as much as the skin beneath does, so it lies over the thighs of someone sitting.
 - Every garment mesh needs `uv` and `color`. Without `color` it is drawn black. `tests/look.test.ts` checks this.
+- A `pendant` is skinned: each point of its cord moves with the skin it lies on. The cord is laid where a line from inside the neck leaves the skin, because the bodies have a mouth and throat inside that would otherwise be met first.
 - `shell` garments are cut from the wearer's own surface, straight along the edges of their bands. The mesh does not need edge loops there.
 
 ## Packed pictures for Low
@@ -685,7 +686,7 @@ Six river dolphins live in the world, two in each of three stretches (`src/data/
 - `src/sim/riding.ts`: the ride. The rider is a body in mode `ride`, and `mountOf` says where the dolphin is from the rider, so the two never part. What it does next comes from the ride itself, not from the world's dice, so a guest foresees the same lurch as the host.
 - `src/sim/dolphins.ts`: trust, the whistle and what a dolphin does between rides. Record modes `carry`, `come`, `stay` and `leave` belong to the sim. Deleting the record gives the dolphin back to its own route in `src/view/fauna.ts`.
 - `src/sim/waterways.ts`: whether deep water joins two places at today's level, and the way there. The whistle works wherever it finds a way from the dolphin's home, so a dry ford can cut one off.
-- `src/view/dolphinPose.ts`: the rider's pose.
+- `src/view/dolphinPose.ts`: the rider's pose. Each beat of the tail goes through them from the hips to the feet, and the legs swing late round a turn.
 - New dolphins: add a pod at the end of `WILD_ANIMALS` in `src/data/species.ts`, so that the ids of the others stay as saves know them, and names at the end of the list in `src/data/dolphins.ts`. Its home needs water 1.6 m deep at dawn, or it is not drawn.
 
 ## Riding tapirs and the giant eagle
@@ -703,9 +704,10 @@ Five tapirs and three giant harpy eagles (the uiraçu of the stories) can be rid
 - Taming takes about 45 seconds on a tapir and 75 on the eagle, in as many rides as it takes. Push the way the arrow points to stay on. A tapir's rider slides off. The eagle comes down low first, so losing hold never hurts.
 - The eagle: hold Space or "Up" to rise, C or "Down" to sink and land, Run to go faster. It hovers when nothing is pushed. It keeps clear of ground, trunks and houses by itself. "Get off" is refused more than `LEAP.dares` metres up, unless there is deep water below.
 - Leaping: when a tapir is in reach below, the button and the marker say so. One press does it (E on the eagle, Space or "Leap" in a tree). The way through the air is worked out so that it always lands. The tapir stands still for it, and there is no fall damage. Someone who simply falls onto a tapir lands on it too. A leap onto a wild one counts toward taming it.
-- V or "Whistle" calls the tame ones of every kind. The tapir comes from about 40 m off, and waits under a rider who is flying. The eagle lands where there is room within 22 m.
+- V or "Whistle" calls the tame ones of every kind. The tapir comes from about 40 m off, and waits under a rider who is flying. The eagle lands where there is room within 22 m. A tame one that is being ridden answers from where it is.
+- The jump press that gets someone off an animal does nothing more until it is let go (`body.spent`, `unspent` in `src/sim/world.ts`). Only a fall of `LEAP.drop` or more lands on a tapir's back by itself.
 - All the numbers are in `src/data/steeds.ts`. `src/sim/steeds.ts` has the two rides and the leap, `src/sim/herd.ts` getting on and off, calling and going home, `src/sim/temper.ts` the fight to stay on (dolphins use it too), and `src/sim/bonds.ts` trust.
-- `src/view/steeds.ts` moves the animals and `src/view/steedPose.ts` seats the rider. `EAGLE.stands` is the height of the eagle's middle over its feet, and must change with the model.
+- `src/view/steeds.ts` moves the animals and `src/view/steedPose.ts` seats the rider. A ridden animal says how it is moving (`rig.tell`, `Stride`), and the rider's hips, back, head, arms and legs go with that. `SEATS` is where hips, knees, feet and hands go, in metres from the animal's middle. `Spring` makes a body late to start, stop and turn. A skirt has a second shape, drawn in round the thighs, for sitting astride (`gather`). Getting off is eased in `characters.ts` (`SLIDES`), since the sim puts the rider on the ground at once. `EAGLE.stands` is the height of the eagle's middle over its feet, and must change with the model.
 - Someone flying over the island has not reached it until they land. New places are found from the air, and the map fills in further out the higher they are.
 - New ones: add a row at the end of `WILD_ANIMALS` in `src/data/species.ts`. A tapir needs a trunk more than 8 m tall within 6 m, and the eagle 3 m of open ground. `tests/steeds.test.ts` checks both.
 
@@ -738,7 +740,7 @@ Any floating pad holds a person. `src/sim/pads.ts` has the rules, and `PAD` in `
 
 Any jump that would come down in water deep enough becomes a dive. `src/sim/dive.ts` moves the body, `src/view/divePose.ts` poses it, `src/view/splash.ts` throws the drops. The numbers are `DIVE` in `data/rules.ts`.
 
-- **Setting off**: `tryDive` (from a floor), `diveFromAir` (Jump held while falling) and `diveFromBoat` work out the whole flight first, and look for things in the way, pads, canoes and depth along the glide. If none of the ways they try is clear, it stays an ordinary jump. A dive from higher up asks for deeper water.
+- **Setting off**: `tryDive` (from a floor), `diveFromAir` (Jump held while falling, after letting go of the press that got them off a tree or an animal) and `diveFromBoat` work out the whole flight first, and look for things in the way, pads, canoes and depth along the glide. If none of the ways they try is clear, it stays an ordinary jump. A dive from higher up asks for deeper water.
 - **On the run** the push comes within `DIVE.edge` of the edge. Jump pressed up to 0.6 s too early waits for it (`divesSoon`).
 - **On the way**: `body.dive` goes through `gather`, `fly` and `under`. The mode stays `foot` until the hands touch, then it is `swim`. `stepDive` returns the landing on that tick. Anything that takes hold of a body (mounting, falling down in a fight, a scene) sets `body.dive` to null.
 - **The pose** is worked out on top of the `idle` clip, blending from the pose before and into the first swimming stroke. From high up the arms open wide and close before the water.
@@ -835,6 +837,13 @@ Each of the three endings leads on. The ending card's first button is "Go on wit
 - New places (`src/sim/useObjects.ts`): `island_driftwood`, `island_shelter`, `island_feast`, `shell_pen_island`, `ford_weir`. Drawn in stages by `BUILT` in `src/view/finds.ts`, from `story.roof`, `story.weir`, `story.feast`.
 - On screen: the chapter and step sit under the clock (`hud.objective`); a ring on the map shows where to go (`askedNow(state).marks`).
 - To add a chapter: a row in `CHAPTERS`, its lines, and any scene it opens or closes with. `FINISH` in `story.ts` holds what finishing it changes.
+
+## The bars at the top
+
+The river, health and endurance bars open a panel when tapped: what the bar is, how it stands, ways to raise it, and what brings it down. The river cannot be raised, so its panel says so, and shows which crossings are open.
+
+- Words: `src/data/meters.ts`. Numbers in them come from the rules. `tests/meters.test.ts` checks the claims about crossings, food, remedies and places. If a rule changes what helps or harms, change the words too.
+- Bars and panels: `src/ui/Meters.tsx`. A bar takes taps a little way past what is drawn (`reach`), so the layout stays as it was. Tapping the same bar again closes the panel.
 
 ## Sound
 

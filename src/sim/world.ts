@@ -50,7 +50,7 @@ import { surfaceHeight, groundHeight } from './terrain';
 import { travelCommand, travelTo, type Travel } from './travel';
 import { LocalTransport, type Msg, type Transport } from './transport';
 import { canWade, waterLevelAt } from './water';
-import type { AgentState, AnimKey, CharId, GameState, InputIntent, Landing, MoveCommand, Task, WorldEvent } from './types';
+import type { AgentState, AnimKey, Body, CharId, GameState, InputIntent, Landing, MoveCommand, Task, WorldEvent } from './types';
 import { distance } from './math';
 
 /* ------------------------------ World ------------------------------ */
@@ -351,13 +351,22 @@ function drainInbox(world: World): InputIntent {
   return merged;
 }
 
+/** The same intent, without a jump press that has already done something. */
+function unspent(body: Body, intent: InputIntent): InputIntent {
+  if (!body.spent) return intent;
+  if (intent.jump) return { ...intent, jump: false };
+  body.spent = false;
+  return intent;
+}
+
 /** A paddle of one's own makes a canoe quicker. */
 function paddled(world: World, player: AgentState, command: MoveCommand): MoveCommand {
   return world.state.characters[player.charId as CharId].tools.includes('paddle') ? { ...command, boost: USES.paddleBoost } : command;
 }
 
 /** How the player's own steering moves them, on foot, in the water, in a canoe or on a trunk. A guest foresees its own steps with this. */
-export function steerCommand(world: World, player: AgentState, intent: InputIntent): MoveCommand {
+export function steerCommand(world: World, player: AgentState, given: InputIntent): MoveCommand {
+  const intent = unspent(player.body, given);
   if (player.body.mode === 'climb') return { ...NO_MOVE, climb: climbCommand(player.body, intent) };
   const command = intentToCommand(intent);
   if (player.body.mode === 'ride') return command;
@@ -410,7 +419,7 @@ function standAside(world: World, player: AgentState): MoveCommand {
 
 function playerCommand(world: World, player: AgentState, dt: number): MoveCommand {
   if (world.absent.has(player.id)) return standAside(world, player);
-  const intent = drainInbox(world);
+  const intent = unspent(player.body, drainInbox(world));
   // Both hands are busy until they are up.
   if (player.body.haul || player.body.leap) return NO_MOVE;
   if (player.body.dive) return steerCommand(world, player, intent);
