@@ -17,7 +17,8 @@ export type Order =
   | { do: 'pin'; at: { x: number; z: number } | null }
   | { do: 'wear'; layer: LayerId; garment: string | null }
   | { do: 'undress'; on: boolean }
-  | { do: 'goOn' };
+  | { do: 'goOn' }
+  | { do: 'follow'; road: string };
 
 export type FromGuest =
   | { k: 'hello'; build: string; token: string }
@@ -88,6 +89,7 @@ function readOrder(raw: unknown): Order | null {
   if (raw.do === 'pin') return { do: 'pin', at: spot(raw.at) };
   if (raw.do === 'undress') return { do: 'undress', on: raw.on === true };
   if (raw.do === 'goOn') return { do: 'goOn' };
+  if (raw.do === 'follow') return { do: 'follow', road: name(raw.road) ?? '' };
   const layer = LAYER_IDS.find((id) => id === raw.layer);
   return raw.do === 'wear' && layer ? { do: 'wear', layer, garment: name(raw.garment) } : null;
 }

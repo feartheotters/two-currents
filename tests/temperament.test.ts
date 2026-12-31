@@ -123,7 +123,7 @@ describe('asking after the other lover', () => {
       state.agents[id].relationships.yara = -20;
     }
     expect(answerOf(state, state.agents.anahi, 'yara')).toBe('misleads');
-    state.story = { path: 'ending_a', chapter: 'fever', step: 0, since: 80, began: 80 };
+    state.story = { path: 'ending_a', chapter: 'cord', step: 0, since: 80, began: 80 };
     for (const { id } of RESIDENTS) expect(answerOf(state, state.agents[id], 'yara'), id).not.toBe('misleads');
   });
 
@@ -242,7 +242,8 @@ describe('the story and the save', () => {
   it('lets every gift the story asks for be given, however little someone likes the giver', () => {
     const world = newWorld('yara');
     const { state } = world;
-    state.story = { path: 'ending_a', chapter: 'fever', step: 2, since: state.clock.hours, began: state.clock.hours };
+    state.story = { path: 'ending_a', chapter: 'cord', step: 0, since: state.clock.hours, began: state.clock.hours };
+    state.flags['story.fever'] = state.clock.hours;
     for (const [gift, id] of [['remedy', 'ubirajara'], ['copaiba_oil', 'ubirajara'], ['remedy', 'yacy'], ['tucunare', 'taina'], ['tucunare', 'yacy']]) {
       feel(world, id, -100);
       state.characters.yara.inventory = [gift];

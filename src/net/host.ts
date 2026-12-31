@@ -12,6 +12,7 @@ import { setPin } from '../sim/mapping';
 import { hasPath } from '../sim/mover';
 import { asPlayer, fromOtherSide, IDLE_INTENT } from '../sim/players';
 import { deserialize, serialize } from '../sim/save';
+import { follow } from '../sim/goals';
 import { beginStory } from '../sim/story';
 import { handBack, settleScene, takeOver } from '../sim/together';
 import type { CharId, GameState, WorldEvent } from '../sim/types';
@@ -226,6 +227,7 @@ export class HostSession {
     if (order.do === 'pin') setPin(state.map, order.at);
     else if (order.do === 'undress') setUndressed(state, this.charId, order.on);
     else if (order.do === 'goOn') beginStory(state);
+    else if (order.do === 'follow') follow(state, this.charId, order.road);
     else if (order.garment) setLayer(state, this.charId, order.layer, order.garment);
     else clearLayer(state, this.charId, order.layer);
   }

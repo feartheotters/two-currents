@@ -145,8 +145,8 @@ export function stepHearsay(state: GameState, emit: (event: WorldEvent) => void)
 
 /* ------------------------------- Trade ----------------------------- */
 
-/** The healer and the port elder have the fever themselves, for as long as that chapter lasts. */
-const laidLow = (state: GameState, npcId: string): boolean => state.story?.chapter === 'fever' && (npcId === 'ubirajara' || npcId === 'yacy');
+/** The healer and the port elder have the fever themselves, until it is broken. */
+const laidLow = (state: GameState, npcId: string): boolean => (state.flags['story.fever'] ?? 0) > 0 && !state.goals.done.fever && (npcId === 'ubirajara' || npcId === 'yacy');
 
 function sayFevered(context: InteractionContext, npc: AgentState): void {
   pose(context.state, npc, 'idle', 4, context.actor.id);
