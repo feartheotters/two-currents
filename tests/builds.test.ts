@@ -162,8 +162,8 @@ describe('merged parts', () => {
   });
 });
 
-describe('long hair', () => {
-  /** Yara's hair up close: its corners as rows of numbers. */
+describe('hair in strips', () => {
+  /** A person's hair up close: its corners as rows of numbers. */
   const hairOf = (id: string) => skinnedMeshes(made(id).root).map(({ geometry }) => geometry).filter(({ attributes }) => attributes.strand).sort((a, b) => b.attributes.position.count - a.attributes.position.count)[0];
 
   it('is laid over the head in strips that stay on it, off the face and in one mesh', () => {
@@ -185,7 +185,26 @@ describe('long hair', () => {
     expect(strips).toBeGreaterThan(3000);
   });
 
+  it('covers a short-haired head from the crown to the hem and leaves the face free', () => {
+    const { position, uv } = hairOf('kaue').attributes;
+    const body = skinnedMeshes(made('kaue').root)[0].geometry.attributes.position;
+    const tall = Array.from({ length: body.count }, (_, i) => body.getY(i)).reduce((a, b) => Math.max(a, b));
+    let [strips, low, high] = [0, Infinity, -Infinity];
+    for (let i = 0; i < position.count; i += 1) {
+      const y = position.getY(i);
+      expect(Number.isFinite(position.getX(i) + y + position.getZ(i))).toBe(true);
+      // The short strips are in the corner of the sheet between the long ones and the shell's own picture.
+      if (uv.getX(i) > 0.115 || uv.getY(i) < 0.4 || uv.getY(i) > 0.49) continue;
+      strips += 1;
+      [low, high] = [Math.min(low, y), Math.max(high, y)];
+      expect(position.getZ(i) > 0.09 && Math.abs(position.getX(i)) < 0.045 && y < tall - 0.11, [position.getX(i), y, position.getZ(i)].join()).toBe(false);
+    }
+    expect(strips).toBeGreaterThan(1500);
+    expect(high).toBeGreaterThan(tall - 0.01);
+    expect(low).toBeLessThan(tall - 0.16);
+  });
+
   it('stays within its share of a person', () => {
-    expect((hairOf('yara').index?.count ?? 0) / 3).toBeLessThan(11000);
+    for (const id of ['yara', 'kaue']) expect((hairOf(id).index?.count ?? 0) / 3, id).toBeLessThan(11000);
   });
 });

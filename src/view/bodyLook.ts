@@ -84,7 +84,7 @@ const STRAND_LIGHT = swap(THREE.ShaderChunk.lights_physical_pars_fragment, [
 		float lit = saturate( dot( geometryNormal, directLight.direction ) * 0.8 + 0.2 );
 		float sharp = pow( max( 0.0, 1.0 - first * first ), 110.0 );
 		float wide = pow( max( 0.0, 1.0 - second * second ), 16.0 );
-		reflectedLight.directSpecular += lit * directLight.color * strandTone * ( vec3( 0.05 ) * sharp + ( material.diffuseColor * 0.6 + 0.008 ) * wide );
+		reflectedLight.directSpecular += lit * directLight.color * strandTone * ( vec3( 0.034 ) * sharp + ( material.diffuseColor * 0.6 + 0.004 ) * wide );
 	}`,
 ], [
   'vec3 diffuse = irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - singleScattering - multiScattering );',
