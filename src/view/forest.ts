@@ -14,12 +14,12 @@ import { getLayout } from '../sim/layout';
 import { PATCH, treesNear } from '../sim/woods';
 import type { Assets } from './assets';
 import { impostorMaterial, photograph, THICKET } from './impostors';
-import { leafMaterial, leafShadowMaterial, shapeBoughs } from './leafMaterial';
+import { leafMaterial, leafShadowMaterial, loosened, shapeBoughs } from './leafMaterial';
 import { growPatch, matrixOf, SMALL, standingTree, type Standing } from './planting';
 import { QUALITY, type Quality } from './quality';
 import { edgeOf, inWorld, PatchWindow, Roll, spend, type Patch } from './roll';
 import { ownShadow } from './thrift';
-import { seats, TREES, type Bark, type TreeKind, type TreeParts } from './trees';
+import { seats, thickened, TREES, type Bark, type TreeKind, type TreeParts } from './trees';
 
 interface Level {
   meshes: THREE.InstancedMesh[];
@@ -132,7 +132,7 @@ export class Forest {
     // Pictures of the kinds that are still worth seeing far away.
     const distant = kinds.filter((kind) => THICKET_KINDS.includes(kind) || !SMALL.includes(kind));
     const pictures = renderer
-      ? photograph(renderer, distant.map((kind) => ({ parts: close.get(kind) as TreeParts, bark: { map: assets.plain[TREES[kind].bark].map, light: barks[TREES[kind].bark].color } })), assets.foliage)
+      ? photograph(renderer, distant.map((kind) => ({ parts: THICKET_KINDS.includes(kind) ? thickened(kind) : (close.get(kind) as TreeParts), bark: { map: assets.plain[TREES[kind].bark].map, light: barks[TREES[kind].bark].color } })), assets.foliage)
       : { texture: new THREE.Texture(), sizes: distant.map(() => [1, 1] as const) };
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     quad.setAttribute('picture', new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4).setUsage(THREE.DynamicDrawUsage));
@@ -313,7 +313,7 @@ export class Forest {
       if (!tree || options.length === 0) continue;
       const { at, along } = options[tree.nth % options.length];
       const way = along.clone().transformDirection(matrixOf(tree, matrix));
-      found.push({ away, at: at.clone().applyMatrix4(matrix), along: Math.atan2(way.x, way.z) });
+      found.push({ away, at: loosened(at, tree.x, tree.z, LOOSE).applyMatrix4(matrix), along: Math.atan2(way.x, way.z) });
     }
     return found.sort((a, b) => a.away - b.away).slice(0, count);
   }
