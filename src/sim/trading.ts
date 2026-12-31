@@ -10,7 +10,7 @@
 
 import { findItem, type ItemDefinition } from '../data/items';
 import { TRADE, TRADE_GOODS } from '../data/uses';
-import { stacksOf, whatFits, type Stack } from './pack';
+import { stacksOf, whatFits, wouldSpill, type Stack } from './pack';
 import { prized, tradeWorth, waresOf } from './temperament';
 import type { CharId, GameState } from './types';
 
@@ -33,7 +33,7 @@ export interface Lot extends Stack {
 }
 
 /** The longest a written deal can be. Anything longer from the other player's game is not one. */
-export const LONGEST_DEAL = 600;
+export const LONGEST_DEAL = 1400;
 
 /* ----------------------------- On the mat -------------------------- */
 
@@ -110,8 +110,8 @@ export function judge(state: GameState, charId: CharId, traderId: string, deal: 
   if (!has('give') || !has('get') || deal.give.some(({ itemId }) => countOf(deal.get, itemId) > 0)) return 'gone';
   const [given, gotten] = [worthOf(deal.give, lots.give), worthOf(deal.get, lots.get)];
   if (deal.give.length === 0 || deal.get.length === 0 || !comparable(given, gotten)) return given < gotten ? 'short' : 'over';
-  const coming = spread(deal.get);
-  return whatFits(state, charId, coming, spread(deal.give)).length === coming.length ? 'fair' : 'full';
+  const [coming, going] = [spread(deal.get), spread(deal.give)];
+  return whatFits(state, charId, coming, going).length === coming.length && !wouldSpill(state, charId, going, coming) ? 'fair' : 'full';
 }
 
 /** Moves the goods. Only for a deal that `judge` calls fair. */

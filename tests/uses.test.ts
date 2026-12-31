@@ -65,7 +65,7 @@ describe('everything in the world is for something', () => {
     state.world.waterLevel = 2;
     // With everything in hand, only the stake the map was taken from is bare.
     for (const object of objects()) if (object.type !== 'map_roll') expect(affordancesFor(state, state.agents.yara, target(state, object.id)).length, object.id).toBeGreaterThan(0);
-    expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here', 'drink_gourd', 'make_camp', 'sit_here', 'drop', 'drop_all']);
+    expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here', 'drink_gourd', 'make_camp', 'sit_here', 'drop', 'drop_all', 'weave_basket']);
   });
 
   it('has somewhere to stand by every thing, close by and on the same footing', () => {
@@ -137,7 +137,7 @@ describe('house and yard', () => {
     const home = (type: string) => ofType(type).find((object) => object.settlement === 'igapo_acu') ?? ofType(type)[0];
     expect(packLimit(state, 'yara')).toBe(USES.packBase);
     use(world, objects().find((object) => object.tag === 'stack' && object.settlement === 'igapo_acu') as WorldObject, 'take_from_basket');
-    expect(packLimit(state, 'yara')).toBe(USES.packWithBasket);
+    expect(packLimit(state, 'yara')).toBe(USES.packBase + (findItem('carry_basket')?.room ?? 0));
     for (const [type, action, tool] of [['bow_rack', 'take_bow', 'bow'], ['net_frame', 'take_net', 'cast_net'], ['paddles', 'take_paddle', 'paddle'], ['gourds', 'take_gourd', 'gourd'], ['mats', 'take_mat', 'sleeping_mat']] as const) {
       const events = use(world, home(type), action);
       expect(tools).toContain(tool);
@@ -174,7 +174,7 @@ describe('house and yard', () => {
     state.characters.yara.stats.endurance = 4;
     act(world, SELF, 'eat_here', 'acai_berries', 2);
     expect([state.characters.yara.stats.endurance, has(state, 'acai_berries')]).toEqual([6, 0]);
-    expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here', 'sit_here']);
+    expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here', 'sit_here', 'weave_basket']);
     state.characters.yara.tools.push('sleeping_mat');
     teleport(state, 'yara', 'island');
     act(world, SELF, 'make_camp', undefined, 0.5);

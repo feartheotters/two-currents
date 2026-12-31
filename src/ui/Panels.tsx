@@ -1,42 +1,26 @@
-/* Side panels: journal, pack and attire, pause, and the dev panel. */
+/* Side panels: journal, pause, and the dev panel. The pack is in Pack.tsx. */
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { actions, getGame } from '../app/game';
 import { useUi } from '../app/store';
 import { BODIES, METRIC_KEYS, type BodyMetrics } from '../data/bodies';
-import { findGarment, garmentsFor } from '../data/garments';
-import { findItem, findTool } from '../data/items';
 import { LANDMARKS } from '../data/places';
 import { SOUNDS, type VoiceId } from '../data/sounds';
 import { STATS } from '../data/stats';
 import { UI } from '../data/ui';
-import { isWeapon, REMEDIES } from '../data/weapons';
 import { isUndressed } from '../sim/appearance';
 import { narrate } from '../sim/config';
 import { listGallery } from '../sim/gallery';
 import { listScenes } from '../sim/scenes';
 import { playerAgent } from '../sim/state';
-import { flagKey, readStat } from '../sim/stats';
-import { packLimit, stacksOf } from '../sim/pack';
-import { LAYER_IDS, type GameState, Variant } from '../sim/types';
+import { readStat } from '../sim/stats';
+import type { GameState, Variant } from '../sim/types';
 import { MapPanel } from './MapView';
+import { Pack } from './Pack';
+import { Sheet } from './Sheet';
 import { RoomCard } from './Coop';
 import { Settings } from './Menu';
-import { BUTTON, GHOST, HEADING, LABEL, PANEL } from './styles';
-
-function Sheet({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="absolute inset-x-0 bottom-0 flex justify-center p-2 sm:inset-y-0 sm:left-auto sm:right-0 sm:items-start sm:pt-14">
-      <div className={`${PANEL} flex max-h-[72vh] w-full max-w-md flex-col sm:max-h-[84vh] sm:w-96`}>
-        <div className="flex items-center justify-between border-b border-earth-line/60 px-4 py-2">
-          <h2 className={HEADING}>{title}</h2>
-          <button onClick={() => actions.openPanel(null)} className="font-ui text-sm text-parchment-dark underline">{UI.close}</button>
-        </div>
-        <div className="overflow-y-auto px-4 py-3">{children}</div>
-      </div>
-    </div>
-  );
-}
+import { BUTTON, GHOST, LABEL } from './styles';
 
 function stamp(hours: number): string {
   const hour = hours % 24;
@@ -66,84 +50,6 @@ function Journal({ state }: { state: GameState }) {
           </li>
         ))}
       </ul>
-    </Sheet>
-  );
-}
-
-/** A small button on a thing in the pack. */
-const SMALL = `${GHOST} !px-2.5 !py-2 text-xs`;
-
-function Pack({ state }: { state: GameState }) {
-  const player = playerAgent(state);
-  if (!player || !state.playerChar) return null;
-  const { inventory: pack, tools } = state.characters[state.playerChar];
-  const hurt = state.characters[state.playerChar].stats.health < 100;
-  const gourd = state.flags[flagKey(state.playerChar, 'gourd')] ?? 0;
-  const inHand = state.combat.wielding[state.playerChar];
-  /** What can be done with a tool from here, if anything. */
-  const toolUse: Record<string, { label: string; run: () => void } | undefined> = {
-    bark_map: { label: UI.openIt, run: () => actions.openPanel('map') },
-    gourd: gourd > 0 ? { label: `${UI.drink} (${gourd})`, run: () => actions.useOnSelf('drink_gourd') } : undefined,
-    sleeping_mat: { label: UI.restHere, run: () => actions.useOnSelf('make_camp') },
-  };
-  const stacks = stacksOf(pack);
-  return (
-    <Sheet title={`${UI.pack} · ${stacks.length}/${packLimit(state, state.playerChar)}`}>
-      {pack.length === 0 && <p className="font-ui text-sm text-parchment-dark">{UI.emptyPack}</p>}
-      <ul className="grid grid-cols-2 gap-1.5">
-        {stacks.map(({ itemId, count }) => {
-          const item = findItem(itemId);
-          const uses = [item?.cooksTo && UI.cooks, item?.driesTo && UI.dries, item?.poundsTo && UI.pounds].filter(Boolean).join(' · ');
-          const name = item?.name ?? itemId;
-          return (
-            <li key={itemId} className="flex flex-col rounded-lg bg-earth-soft/70 p-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-display text-sm">{name}</span>
-                {count > 1 && <span className="shrink-0 font-ui text-xs font-semibold text-parchment">× {count}</span>}
-              </div>
-              <div className="font-ui text-[11px] leading-snug text-parchment-dark/80">{item && item.food > 0 ? `${UI.food} +${item.food}` : item && item.gift >= 6 ? UI.gift : UI.material}{uses && ` · ${uses}`}</div>
-              <div className="mt-auto flex flex-wrap gap-1.5 pt-1.5">
-                {item && item.food > 0 && <button onClick={() => actions.useOnSelf('eat_here', item.id)} className={SMALL}>{UI.eat}</button>}
-                {hurt && REMEDIES[itemId] && <button onClick={() => actions.useOnSelf('tend_wounds', itemId)} className={SMALL}>{UI.tendWounds}</button>}
-                <button onClick={() => actions.drop(itemId, false)} aria-label={`${count > 1 ? UI.dropOne : UI.drop}: ${name}`} className={SMALL}>{count > 1 ? UI.dropOne : UI.drop}</button>
-                {count > 1 && <button onClick={() => actions.drop(itemId, true)} aria-label={`${UI.dropAll}: ${name}`} className={SMALL}>{UI.dropAll}</button>}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      {tools.length > 0 && <p className={`${LABEL} mt-4`}>{UI.tools}</p>}
-      <ul className="mt-1 space-y-1.5">
-        {tools.map((toolId) => {
-          const tool = findTool(toolId);
-          const use = isWeapon(toolId) ? { label: inHand === toolId ? UI.putAway : UI.hold, run: () => actions.wield(inHand === toolId ? null : toolId) } : toolUse[toolId];
-          return (
-            <li key={toolId} className="flex items-center justify-between gap-2 rounded-lg bg-earth-soft/70 px-2 py-1.5">
-              <div>
-                <div className="font-display text-sm">{tool?.name ?? toolId}</div>
-                <div className="font-ui text-[11px] leading-snug text-parchment-dark/80">{tool?.use}</div>
-              </div>
-              {use && <button onClick={use.run} className={`${GHOST} shrink-0 px-2 py-1 text-xs`}>{use.label}</button>}
-            </li>
-          );
-        })}
-      </ul>
-      <p className={`${LABEL} mt-4`}>{UI.attire}</p>
-      <div className="mt-1 space-y-2">
-        {LAYER_IDS.filter((layer) => garmentsFor(layer).length > 0).map((layer) => (
-          <div key={layer}>
-            <div className="font-ui text-xs text-parchment-dark">{UI.layers[layer]}</div>
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              <button onClick={() => actions.wear(layer, null)} aria-pressed={player.appearance.layers[layer] === null} className={`${GHOST} ${player.appearance.layers[layer] === null ? 'border-terracotta-light' : ''}`}>{UI.nothing}</button>
-              {garmentsFor(layer).map((garment) => (
-                <button key={garment.id} onClick={() => actions.wear(layer, garment.id)} aria-pressed={player.appearance.layers[layer] === garment.id} className={`${GHOST} ${player.appearance.layers[layer] === garment.id ? 'border-terracotta-light' : ''}`}>
-                  {findGarment(garment.id)?.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
     </Sheet>
   );
 }

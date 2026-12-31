@@ -19,7 +19,7 @@ import { between, handAt, handle } from './handling';
 import { clamp, distance } from './math';
 import { MAP_TOOL } from './mapping';
 import { clearPath, followPoints, walkTo } from './mover';
-import { whatFits } from './pack';
+import { whatFits, wouldSpill } from './pack';
 import { padIndex, padOf, padTop, padUnder, startHaul } from './pads';
 import { bedTaken, lieDown } from './repose';
 import { bumpStat, flagKey, markTaken, partnerOf } from './stats';
@@ -98,6 +98,7 @@ function handOver(context: InteractionContext, partner: AgentState): void {
   if (!item || !partner.charId || !pack.includes(item.id)) return;
   const vars = { who: actor.name, partner: partner.name, item: item.name };
   if (whatFits(state, partner.charId, [item.id]).length === 0) return context.emit({ type: 'toast', proseId: 'toast_partner_full', vars });
+  if (wouldSpill(state, charId, [item.id])) return context.emit({ type: 'toast', proseId: 'toast_holds_things', vars });
   pack.splice(pack.indexOf(item.id), 1);
   state.characters[partner.charId].inventory.push(item.id);
   passTo(state, actor, partner, item.id);
@@ -160,6 +161,7 @@ function give(context: InteractionContext): void {
   const record = context.state.characters[context.charId];
   const item = findItem(context.arg ?? record.inventory[0] ?? '');
   if (!npc || !item || !record.inventory.includes(item.id)) return;
+  if (wouldSpill(context.state, context.charId, [item.id])) return context.emit({ type: 'toast', proseId: 'toast_holds_things', vars: { item: item.name } });
   record.inventory.splice(record.inventory.indexOf(item.id), 1);
   noteGift(context.state, item.id, npc.id);
   const { worth, prized } = giftWorth(npc.id, item);

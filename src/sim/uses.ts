@@ -8,6 +8,7 @@ import { CARRIED } from '../data/weapons';
 import { findItem, findTool, ITEMS } from '../data/items';
 import { LOVERS } from '../data/residents';
 import type { HandlingId } from '../data/handling';
+import { SKILLS, type CraftStep } from '../data/skills';
 import { BASKET_YIELD, CARVINGS, USES } from '../data/uses';
 import { getInteraction, registerInteraction, type InteractionContext, type InteractionHandler } from './affordances';
 import { cast, strike } from './fishing';
@@ -15,7 +16,7 @@ import { isLit } from './fires';
 import { handAt, handle } from './handling';
 import { addJournal, homeOf, once, welcomeIn } from './interactions';
 import { findObject } from './layout';
-import { whatFits } from './pack';
+import { packLimit, whatFits } from './pack';
 import { pick } from './rng';
 import { bumpStat, flagKey, partnerOf } from './stats';
 import { stamp } from './story';
@@ -66,14 +67,23 @@ function gain(context: InteractionContext, itemId: string, count = 1, proseId = 
   return fits;
 }
 
+/** How many of these have gone from here, so that the pile shows it. */
+function leaveGap(context: InteractionContext, thing: string): void {
+  const gone = `took_${thing}_${context.target.id}`;
+  context.state.flags[gone] = (context.state.flags[gone] ?? 0) + 1;
+}
+
+/** After a basket or a pot has come into the pack: how much fits in it now. */
+function tellRoom(context: InteractionContext, itemId: string): void {
+  if (findItem(itemId)?.room) say(context, 'toast_room', { count: String(packLimit(context.state, context.charId)) });
+}
+
 function gainTool(context: InteractionContext, toolId: string): void {
   const { tools } = context.state.characters[context.charId];
   if (tools.includes(toolId)) return;
   tools.push(toolId);
   const tool = findTool(toolId);
-  // How many of these have gone from here, so that the pile shows it.
-  const gone = `took_${toolId}_${context.target.id}`;
-  context.state.flags[gone] = (context.state.flags[gone] ?? 0) + 1;
+  leaveGap(context, toolId);
   doing(context, 'take', toolId);
   context.emit({ type: 'tool', targetId: toolId, proseId: 'toast_tool', vars: { tool: tool?.name ?? toolId, use: tool?.use ?? '' } });
 }
@@ -151,7 +161,16 @@ function pound(context: InteractionContext): void {
 function takeFromBasket(context: InteractionContext): void {
   const { state, target } = context;
   const tag = findObject(target.id)?.tag ?? '';
-  if (tag === 'stack') return state.characters[context.charId].tools.includes('carry_basket') ? say(context, 'toast_have_basket') : (gainTool(context, 'carry_basket'), owe(context));
+  if (tag === 'stack') {
+    // Each town spares one. After that a basket is made, or traded for.
+    const had = flagKey(context.charId, `basket_from_${findObject(target.id)?.settlement ?? 'wild'}`);
+    if ((state.flags[had] ?? 0) > 0) return say(context, 'toast_have_basket');
+    state.flags[had] = 1;
+    leaveGap(context, 'carry_basket');
+    gain(context, 'carry_basket');
+    tellRoom(context, 'carry_basket');
+    return owe(context);
+  }
   if (!isReady(state, target.id)) return say(context, 'toast_picked_clean');
   if (gain(context, pick(state.meta, BASKET_YIELD[tag] ?? BASKET_YIELD.fruit)) === 0) return;
   restock(state, target.id, USES.basketRefillHours);
@@ -224,13 +243,22 @@ function weave(context: InteractionContext): void {
   doing(context, 'weave', 'shuttle', first ? 'hand_line' : 'woven_band');
 }
 
-function firePot(context: InteractionContext): void {
-  const raw = ['unfired_pot', 'clay'].find((id) => carries(context, id));
-  if (!raw) return need(context, `${nameOf('clay')} / ${nameOf('unfired_pot')}`);
-  if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
-  if (!hasPlace(context, 'painted_pot', [raw, 'firewood'])) return;
-  if (turnInto(context, raw, 'painted_pot', 'cook', 'toast_made')) spend(context, 'firewood');
-}
+/** One step of a lover's own craft: spends what it needs and puts what is made in the pack. */
+const craft = (step: CraftStep): InteractionHandler => (context) => {
+  const { state, charId, actor, target } = context;
+  if (SKILLS[charId].steps.every(({ id }) => id !== step.id)) return say(context, `look_${target.type}`);
+  if (target.type === 'self' && (actor.body.mode !== 'foot' || state.world.waterLevel - actor.body.y > 0.05)) return say(context, 'toast_make_where');
+  const missing = step.needs.filter(([itemId, count]) => !carries(context, itemId, count));
+  if (missing.length > 0) return need(context, missing.map(([itemId, count]) => `${count} × ${nameOf(itemId)}`).join(', '));
+  if (!hasPlace(context, step.makes, step.needs.flatMap(([itemId, count]) => new Array<string>(count).fill(itemId)))) return;
+  for (const [itemId, count] of step.needs) spend(context, itemId, count);
+  state.characters[charId].inventory.push(step.makes);
+  const made = flagKey(charId, `made_${step.makes}`);
+  state.flags[made] = (state.flags[made] ?? 0) + 1;
+  doing(context, step.move, step.needs[0][0], step.makes);
+  context.emit({ type: 'forage', proseId: 'toast_made', vars: { item: nameOf(step.makes) } });
+  tellRoom(context, step.makes);
+};
 
 /** A day's help on the canoe the port is building. The first time, the port remembers it. */
 function helpHull(context: InteractionContext): void {
@@ -303,6 +331,11 @@ function cutFibre(context: InteractionContext): void {
   if (gain(context, 'palm_fibre', 1, 'toast_took', 'cut', 'blade') > 0) restock(context.state, `fibre_${context.target.id}`, USES.fibreRefillHours);
 }
 
+function cutCane(context: InteractionContext): void {
+  if (!isReady(context.state, context.target.id)) return say(context, 'toast_picked_clean');
+  if (gain(context, 'aruma_cane', USES.caneYield, 'toast_took_many', 'cut', 'blade') > 0) restock(context.state, context.target.id, USES.caneRefillHours);
+}
+
 /** The great tree's roots carry a long way over water. If the other lover is near enough to hear, they know where you are. */
 function drum(context: InteractionContext): void {
   const { state, charId, actor } = context;
@@ -362,8 +395,9 @@ export function registerUses(): void {
     drink, cook, take_firewood: takeFirewood, feed_fire: feedFire, light_fire: feedFire, pound, take_from_basket: takeFromBasket, take_bait: takeBait, take_herbs: takeHerbs,
     take_pot: takePot, hang_fish: hangFish, take_dried: takeDried, take_mat: takeTool('sleeping_mat'), take_paddle: takeTool('paddle'), take_bow: takeTool('bow'),
     ...Object.fromEntries(CARRIED.filter((id) => id !== 'bow').map((id) => [`take_${id}`, takeTool(id)])),
-    take_gourd: takeTool('gourd'), take_net: takeTool('cast_net'), trade, weave, fire_pot: firePot, help_hull: helpHull, read_carving: readCarving,
-    gather_shellfish: gatherShellfish, seed_pen: seedPen, gather_pen: gatherPen, dig_clay: digClay, tap_copaiba: tapCopaiba, cut_fibre: cutFibre, drum,
+    take_gourd: takeTool('gourd'), take_net: takeTool('cast_net'), trade, weave, help_hull: helpHull, read_carving: readCarving,
+    gather_shellfish: gatherShellfish, seed_pen: seedPen, gather_pen: gatherPen, dig_clay: digClay, tap_copaiba: tapCopaiba, cut_fibre: cutFibre, cut_cane: cutCane, drum,
+    ...Object.fromEntries(Object.values(SKILLS).flatMap(({ steps }) => steps.map((step) => [step.id, craft(step)]))),
     look, eat_here: eatHere, drink_gourd: drinkGourd, make_camp: makeCamp, cast, strike,
   };
   for (const [id, handler] of Object.entries(handlers)) registerInteraction(id, handler);

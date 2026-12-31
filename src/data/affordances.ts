@@ -36,6 +36,7 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'dig_clay', label: 'Dig clay', glyph: '▱', targets: ['clay_bank'], interaction: 'dig_clay', close: true },
   /* The forest. */
   { id: 'cut_fibre', label: 'Cut fibre', glyph: '≋', targets: ['acai', 'peach_palm'], interaction: 'cut_fibre', close: true },
+  { id: 'cut_cane', label: 'Cut cane', glyph: '⫴', targets: ['aruma'], interaction: 'cut_cane', close: true },
   { id: 'tap_copaiba', label: 'Tap for oil', glyph: '◊', targets: ['copaiba'], interaction: 'tap_copaiba', close: true },
   { id: 'drum', label: 'Drum on the root', glyph: '♪', targets: ['drum_root'], interaction: 'drum', close: true },
   { id: 'climb', label: 'Climb', glyph: '↥', targets: ['tree', 'acai', 'copaiba'], rule: { climbing: false }, interaction: 'climb', range: 2.4 },
@@ -73,7 +74,9 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'take_pot', label: 'Take a pot', glyph: '◡', targets: ['pots'], interaction: 'take_pot', close: true },
   { id: 'trade', label: 'Trade', glyph: '⇄', targets: ['trade_mat'], rule: { dry: true }, interaction: 'trade', ask: 'deal', close: true },
   { id: 'weave', label: 'Weave', glyph: '#', targets: ['loom'], interaction: 'weave', close: true },
-  { id: 'fire_pot', label: 'Fire a pot', glyph: '♨', targets: ['kiln'], interaction: 'fire_pot', close: true },
+  { id: 'shape_pot', label: 'Shape a pot', glyph: '◡', targets: ['kiln'], rule: { lover: 'kaue' }, interaction: 'shape_pot', close: true },
+  { id: 'fire_pot', label: 'Fire a pot', glyph: '♨', targets: ['kiln'], rule: { lover: 'kaue' }, interaction: 'fire_pot', close: true },
+  { id: 'look_kiln', label: 'Look', glyph: '◌', targets: ['kiln'], rule: { lover: 'yara' }, interaction: 'look' },
   { id: 'help_hull', label: 'Work on the hull', glyph: '⚒', targets: ['hull'], rule: { dry: true }, interaction: 'help_hull', close: true },
   { id: 'read_carving', label: 'Read the carving', glyph: '◈', targets: ['carved_post'], interaction: 'read_carving', close: true },
   /* The story after the flood. */
@@ -93,6 +96,7 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'sit_here', label: 'Sit down', glyph: '⌄', targets: ['self'], interaction: 'sit' },
   { id: 'drop', label: 'Put it down', glyph: '↓', targets: ['self'], rule: { anyItem: true }, interaction: 'drop', ask: 'item' },
   { id: 'drop_all', label: 'Put them all down', glyph: '⇊', targets: ['self'], rule: { anyItem: true }, interaction: 'drop_all', ask: 'item' },
+  { id: 'weave_basket', label: 'Weave a basket', glyph: '◒', targets: ['loom', 'self'], rule: { lover: 'yara' }, interaction: 'weave_basket' },
   { id: 'pick_up', label: 'Pick up', glyph: '↑', targets: ['dropped'], interaction: 'pick_up', close: true },
   { id: 'take_map', label: 'Take the map', glyph: '▤', targets: ['map_roll'], rule: { lacksTool: 'bark_map' }, interaction: 'take_map', close: true },
   { id: 'read_flood', label: 'Read Marks', glyph: '≈', targets: ['flood_marker'], interaction: 'read_flood', close: true },
