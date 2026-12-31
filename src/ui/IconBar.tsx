@@ -8,8 +8,7 @@ import { UI } from '../data/ui';
 import { stacksOf } from '../sim/pack';
 import { flagKey } from '../sim/stats';
 import { ItemIcon } from './ItemIcon';
-import { aboutItem, ItemActions, toolUse } from './Pack';
-import { GHOST } from './styles';
+import { ThingCard } from './Pack';
 
 /** Moves shorter than this are a tap, not a swipe. */
 const SLOP = 8;
@@ -105,7 +104,7 @@ export function IconBar() {
   const state = getGame()?.world.state;
   const charId = state?.playerChar;
   if (!state || !charId) return null;
-  const { inventory, tools, stats } = state.characters[charId];
+  const { inventory, tools } = state.characters[charId];
   const stacks = stacksOf(inventory);
   const things = [
     ...ITEM_KINDS.flatMap((kind) => stacks.filter(({ itemId }) => findItem(itemId)?.kind === kind)).map(({ itemId, count }) => ({ id: itemId, name: findItem(itemId)?.name ?? itemId, count, tool: false })),
@@ -113,23 +112,13 @@ export function IconBar() {
   ];
   const inHand = state.combat.wielding[charId];
   const chosen = things.find(({ id }) => id === open);
-  const item = chosen && !chosen.tool ? findItem(chosen.id) : null;
-  const use = chosen?.tool ? toolUse(state, charId, chosen.id) : undefined;
   const fade = `linear-gradient(to right, ${more.left ? 'transparent' : 'black'}, black 1.75rem, black calc(100% - 1.75rem), ${more.right ? 'transparent' : 'black'})`;
   return (
     // Held sideways, a phone has the stick on one side of the bar and the buttons on the other.
     <div ref={bar} className={`absolute left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1.5 ${touch ? 'w-[calc(100vw-1rem)] landscape:w-[44vw]' : 'w-[calc(100vw-1rem)] sm:w-auto sm:max-w-[60vw]'}`} style={{ bottom: 'max(0.4rem, calc(env(safe-area-inset-bottom) - 0.6rem))' }}>
       {chosen && (
         <div role="dialog" aria-label={chosen.name} className="ui w-64 max-w-full rounded-xl border border-earth-line/70 bg-earth p-2 text-parchment shadow-xl">
-          <div className="flex items-center gap-2">
-            <ItemIcon id={chosen.id} />
-            <div className="min-w-0">
-              <div className="font-display text-sm leading-tight">{chosen.name}{!chosen.tool && chosen.count > 1 && <span className="font-ui text-xs font-semibold"> × {chosen.count}</span>}</div>
-              <div className="font-ui text-[11px] leading-snug text-parchment-dark/80">{item ? aboutItem(item, chosen.count) : findTool(chosen.id)?.use}</div>
-            </div>
-          </div>
-          {item && <ItemActions item={item} count={chosen.count} hurt={stats.health < 100} onUse={() => setOpen(null)} />}
-          {use && <button onClick={() => { use.run(); setOpen(null); }} className={`${GHOST} mt-1.5 !px-2.5 !py-2 text-xs`}>{use.label}</button>}
+          <ThingCard state={state} charId={charId} id={chosen.id} onUse={() => setOpen(null)} />
         </div>
       )}
       <div className="ui flex max-w-full items-center rounded-2xl border border-earth-line/70 bg-earth/75 p-1 backdrop-blur-sm">
