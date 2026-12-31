@@ -5,6 +5,7 @@
 /* ================================================================== */
 
 import { create } from 'zustand';
+import type { MeterId } from '../data/meters';
 import type { ProseMood } from '../data/prose';
 import type { GuestStatus } from '../net/host';
 import type { Refusal } from '../net/messages';
@@ -126,7 +127,7 @@ export interface CoopView {
   iWait: boolean;
 }
 
-export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | 'map' | 'goals' | null;
+export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | 'map' | 'goals' | MeterId | null;
 
 export interface UiState {
   ready: boolean;

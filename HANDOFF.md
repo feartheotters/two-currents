@@ -824,6 +824,13 @@ Each of the three endings leads on. The ending card's first button is "Go on wit
 - On screen: the chapter and step sit under the clock (`hud.objective`); a ring on the map shows where to go (`askedNow(state).marks`).
 - To add a chapter: a row in `CHAPTERS`, its lines, and any scene it opens or closes with. `FINISH` in `story.ts` holds what finishing it changes.
 
+## The bars at the top
+
+The river, health and endurance bars open a panel when tapped: what the bar is, how it stands, ways to raise it, and what brings it down. The river cannot be raised, so its panel says so, and shows which crossings are open.
+
+- Words: `src/data/meters.ts`. Numbers in them come from the rules. `tests/meters.test.ts` checks the claims about crossings, food, remedies and places. If a rule changes what helps or harms, change the words too.
+- Bars and panels: `src/ui/Meters.tsx`. A bar takes taps a little way past what is drawn (`reach`), so the layout stays as it was. Tapping the same bar again closes the panel.
+
 ## Sound
 
 There are no sound files. 44 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.

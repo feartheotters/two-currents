@@ -37,6 +37,17 @@ export function floodPeakHours(): number {
   return (WATER.peakDay - 1) * 24 + WATER.riseEndHour;
 }
 
+export type RiverTrend = 'rising' | 'night' | 'crest' | 'falling' | 'low';
+
+/** What the river is doing at a time. */
+export function riverTrend(hours: number): RiverTrend {
+  const change = waterLevelAt(hours + 0.05) - waterLevelAt(hours);
+  if (change > 1e-6) return 'rising';
+  if (change < -1e-6) return 'falling';
+  if (hours < floodPeakHours()) return 'night';
+  return hours < floodPeakHours() + WATER.standHours ? 'crest' : 'low';
+}
+
 /* ------------------------------ Depth ------------------------------ */
 
 export function depthAt(x: number, z: number, level: number): number {

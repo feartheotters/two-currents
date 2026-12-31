@@ -7,20 +7,13 @@ import { UI } from '../data/ui';
 import { RoomChips } from './Coop';
 import { IconBar } from './IconBar';
 import { MiniMap } from './MapView';
+import { Meter, MeterButton } from './Meters';
 import { CHIP, ROUND } from './styles';
 import { ThumbButton } from './ThumbButton';
 
 function clockText(hour: number): string {
   const whole = Math.floor(hour);
   return `${String(whole).padStart(2, '0')}:${String(Math.floor((hour - whole) * 60)).padStart(2, '0')}`;
-}
-
-function Meter({ value, max, tone }: { value: number; max: number; tone: string }) {
-  return (
-    <span className="inline-block h-1.5 w-16 overflow-hidden rounded-full bg-earth-line/60 align-middle">
-      <span className={`block h-full ${tone}`} style={{ width: `${Math.max(0, Math.min(1, value / max)) * 100}%` }} />
-    </span>
-  );
 }
 
 /** What someone on an animal's back needs to see: how firm their hold is, which way to push, and how well it knows them. */
@@ -91,13 +84,13 @@ export function Hud() {
       <div className="absolute left-2 top-2 flex max-w-[70vw] flex-col items-start gap-1.5">
         <div className={CHIP}>
           <span className="font-semibold">{UI.day} {hud.day}</span> · {clockText(hud.hour)}
-          <span className="ml-2 text-river-light">≈</span> <Meter value={hud.waterLevel} max={hud.waterPeak} tone="bg-river-light" />
+          <MeterButton id="river" hud={hud} className="ml-2" reach="before:-bottom-2 before:-left-2 before:-right-3 before:-top-3" />
         </div>
         <div className={CHIP}>
           <span title="Trail resonance">◆ {hud.resonance}/{RULES.resonanceGoal}</span>
           <span className="ml-2" title="Community trust">♥ {hud.trust}</span>
-          <span className="ml-2" title={UI.health}>✚ <Meter value={hud.health} max={100} tone={hud.health < 35 ? 'bg-red-600' : 'bg-terracotta-light'} /></span>
-          <span className="ml-2" title="Endurance">⚡ <Meter value={hud.endurance} max={10} tone={hud.endurance < 3 ? 'bg-terracotta-light' : 'bg-jade'} /></span>
+          <MeterButton id="health" hud={hud} className="ml-2" reach="before:-bottom-2.5 before:-left-1 before:-right-1 before:-top-2" />
+          <MeterButton id="endurance" hud={hud} className="ml-2" reach="before:-bottom-2.5 before:-left-1 before:-right-3 before:-top-2" />
         </div>
         <div className={`${CHIP} hidden sm:block`}>
           {hud.routes.map((route) => (
