@@ -59,12 +59,19 @@ export function Hud() {
             {!touch && <span className="hidden text-parchment-dark sm:inline"> · <kbd className="font-semibold">F</kbd> {UI.attackHelp} · <kbd className="font-semibold">R</kbd> {UI.changeHelp}</span>}
           </div>
         )}
-        {hud.objective && !covered && (
-          <div className="max-w-[17rem] rounded-xl border border-terracotta-light/50 bg-earth/85 px-2.5 py-1.5 shadow-lg backdrop-blur-sm">
-            <div className="font-ui text-[10px] uppercase tracking-widest text-terracotta-light">{hud.objective.title}</div>
-            <div className="font-display text-[13px] leading-snug text-parchment">{hud.objective.text}</div>
-            {hud.objective.progress && <div className="mt-0.5 font-ui text-[11px] text-jade">{hud.objective.progress}</div>}
-          </div>
+        {!covered && (
+          <button aria-label={UI.goals} onClick={() => actions.openPanel('goals')} className="max-w-[17rem] rounded-xl border border-terracotta-light/50 bg-earth/85 px-2.5 py-1.5 text-left shadow-lg backdrop-blur-sm transition hover:border-terracotta-light active:scale-[0.98]">
+            {hud.objective && (
+              <>
+                <span className="block font-ui text-[10px] uppercase tracking-widest text-terracotta-light">{hud.objective.title}</span>
+                <span className="block font-display text-[13px] leading-snug text-parchment">{hud.objective.text}</span>
+                {hud.objective.progress && <span className="mt-0.5 block font-ui text-[11px] text-jade">{hud.objective.progress}</span>}
+              </>
+            )}
+            <span className="mt-0.5 block font-ui text-[11px] text-parchment-dark">
+              {UI.goals} · {UI.knots.replace('{tied}', String(hud.knots.tied)).replace('{needed}', String(hud.knots.needed))}{hud.before && ` · ${UI.meetBy}`} ›
+            </span>
+          </button>
         )}
         <div className="px-1 font-ui text-[11px] text-parchment/80 drop-shadow">{hud.place}{hud.mode !== 'foot' ? ` · ${hud.mode}` : ''}</div>
       </div>
@@ -79,7 +86,8 @@ export function Hud() {
         {hud.hasMap && hud.pin && !covered && <div className={CHIP}>⚑ {Math.round(hud.pin.distance)} m</div>}
       </div>
 
-      <div className="absolute left-1/2 top-14 flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col items-center gap-1.5" aria-live="polite">
+      {/* On a phone the goal card takes up the top left, so the messages go under it. */}
+      <div className={`absolute left-1/2 flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col items-center gap-1.5 ${covered ? 'top-14' : 'top-52 sm:top-14'}`} aria-live="polite">
         {!covered && hud.foes.map((foe) => (
           <div key={foe.id} className={CHIP}>
             {foe.name} <Meter value={foe.health} max={1} tone="bg-red-600" />

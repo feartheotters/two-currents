@@ -15,7 +15,7 @@ import { LOVERS } from '../data/residents';
 import { UI } from '../data/ui';
 import { findObject, getLayout } from '../sim/layout';
 import { isSeen, isSeenCell, MAP_CELL, MAP_CELLS, seenShare } from '../sim/mapping';
-import { storyObjective } from '../sim/story';
+import { askedNow } from '../sim/goals';
 import { partnerOf } from '../sim/stats';
 import { groundHeight } from '../sim/terrain';
 import { isLit } from '../sim/fires';
@@ -280,7 +280,7 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
   }
 
   // Where the story is asking you to go: a ring, on the rim of the small map if it is off the edge.
-  for (const mark of storyObjective(state)?.marks ?? []) {
+  for (const mark of askedNow(state)?.marks ?? []) {
     const [dx, dz] = [gap(mark.x - win.cx), gap(mark.z - win.cz)];
     const out = Math.max(Math.abs(dx), Math.abs(dz)) / (win.span / 2 - 6 / k);
     const [mx, mz] = out > 1 ? [win.cx + dx / out, win.cz + dz / out] : [mark.x, mark.z];
