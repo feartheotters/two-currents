@@ -140,7 +140,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       setStoneQuality(quality);
       for (const part of [sky, skyLight, canopy, water, settlements, flora, fauna, characters]) part.setQuality(quality);
       contact?.dispose();
-      contact = quality.contact && new ContactShadows(renderer, quality.contact);
+      contact = quality.contact && new ContactShadows(renderer, quality.contact, quality.shafts);
       mirrored?.dispose();
       mirrored = quality.mirrored && new MirroredWorld(renderer, quality.mirrored.size);
       if (!mirrored) water.mirrorWorld(null);
@@ -163,7 +163,8 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       drops.update(state, rig.camera.position);
       wonders.update(state, time, rig.camera);
       rig.camera.getWorldDirection(ahead);
-      const exposure = exposureFor({ open: roomLight.openness(rig.focus, ahead), forest: canopy.thickness(rig.focus), daylight: sky.daylight, towardSun: ahead.dot(sky.sunDir) });
+      const forest = canopy.thickness(rig.focus);
+      const exposure = exposureFor({ open: roomLight.openness(rig.focus, ahead), forest, daylight: sky.daylight, towardSun: ahead.dot(sky.sunDir) });
       const cut = jump;
       renderer.toneMappingExposure = jump ? exposure : adjust(renderer.toneMappingExposure, exposure, dt);
       jump = false;
@@ -179,7 +180,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       skyLight.update(state.clock.hours, time, dt, settlements.indoors);
       roomLight.update(rig.camera.position, sky, settlements.firelight);
       mirrored?.render(scene, rig.camera, water, state.world.waterLevel, cut ? 1 : dt);
-      if (contact) contact.render(scene, rig.camera, state.world.waterLevel);
+      if (contact) contact.render(scene, rig.camera, state.world.waterLevel, sky, forest);
       else renderer.render(scene, rig.camera);
       if (mirrored) {
         renderer.info.render.calls += mirrored.drawn.calls;

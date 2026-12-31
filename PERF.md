@@ -351,6 +351,17 @@ Our own code on each frame, Low, on the cloud machine. The capture route was pla
 
 About a quarter less. Time to draw the same view in software went up by 4 to 9% on Low and about 4% on High (one view), with the same number of draw calls. No phone or graphics card has run it yet.
 
+## Sun shafts, glow and film colours, against the build before: 31 December 2026
+
+Software renderer, 640 x 360, one run each. These say nothing about a real graphics card; the shafts and glow still need a capture on High.
+
+| View | High before | High after | Low before | Low after |
+|---|---|---|---|---|
+| Forest, toward the sun | 5354 ms | 5492 ms | 537 ms | 538 ms |
+| Two people on the plaza | 2252 ms | 2162 ms | 402 ms | 399 ms |
+
+High makes one more small pass. Low gains one matrix in the shader and nothing in our own code.
+
 ## Texture memory on Low
 
 Added up on 28 December 2026 from what the game gives the graphics chip in the test browser, with every smaller copy, not read from a device. Shadow maps and the canvas are not counted.

@@ -13,6 +13,7 @@ import { getLayout } from '../sim/layout';
 import { groundHeight, riverSide } from '../sim/terrain';
 import { PATCH, treesNear } from '../sim/woods';
 import { BEND } from './curve';
+import { OFF_FILM_GLSL } from './film';
 import { LandWindow } from './landWindow';
 import { leaveOut } from './leaveOut';
 import { QUALITY, type Quality } from './quality';
@@ -52,9 +53,9 @@ const FRAGMENT = /* glsl */ `
     uniform mat4 worldPlace;
     uniform float worldShare;
     uniform float worldExposure;
-    /** Takes the film curve of three.js (ACESFilmicToneMapping) off again, so what is mirrored can be mixed as light. */
+    /** Takes the film (film.ts) off again, so what is mirrored can be mixed as light. */
     vec3 asLight(vec3 seen) {
-      const mat3 fromOutput = mat3(vec3(0.64304, 0.05927, 0.00596), vec3(0.31119, 0.93144, 0.06393), vec3(0.04578, 0.00929, 0.93012));
+      const mat3 fromOutput = ${OFF_FILM_GLSL};
       const mat3 fromInput = mat3(vec3(1.76474, -0.14703, -0.03634), vec3(-0.67578, 1.16025, -0.16244), vec3(-0.08896, -0.01322, 1.19877));
       vec3 y = min(fromOutput * seen, vec3(0.97));
       vec3 a = 1.0 - 0.983729 * y;

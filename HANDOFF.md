@@ -585,10 +585,14 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | World mirrored in the river | | people, canoes, piers, houses, animals, tall trees |
 | Light in rooms | from the doors, the sun on the floor and the fire | the same |
 | Contact shadows | | 16 looks round each dot, at half size |
+| Shafts of sun in the air | | 22 looks along each line of sight, at half size |
+| Glow round bright things, crisper edges, film grain | | yes |
+| Film colours | yes | the same |
 
 - `src/view/skyLight.ts` works out the light from all round from the same colours the sky is drawn with. Seen from above it is as bright as the plain light of Low, so set brightness in `KEYS` (sky.ts), for both. `MIRRORED` is how strongly smooth things mirror the sky; rough things mirror nothing.
 - three.js is 0.188. Every change to its shader text goes through `swap` in `src/view/shaderEdit.ts`, which throws when three.js no longer has that text. A new one also goes in the list in `tests/shaders.test.ts`. Before the next upgrade, compare pictures of the plaza, the pier at dusk and the inside of a longhouse, on both settings: 0.188 took out `LightProbe`, mirrored the plain light on all ground, and turned soft shadows to grain, all without an error.
-- `src/view/contact.ts` draws the world into a picture first, then lays the shade over it. Strength and reach are in `QUALITY`. The river has no depth there, so nothing under its level is shaded.
+- `src/view/contact.ts` draws the world into a picture first, then lays the shade over it. Strength and reach are in `QUALITY`. The river has no depth there, so nothing under its level is shaded. The shafts of sun ride in the second channel of the same half-size pictures: they ask the sun's shadow map which air is lit, so they only show where trees break the light up, looking toward a low sun. `SHAFTS` is how strong they are.
+- `src/view/film.ts` is the colour of everything: the ACES curve of three.js, then `GRADE`. Change `GRADE` only there. The haze (`asOnFilm`) and the river's reflections (`OFF_FILM_GLSL`) follow it, and each of its rows must add up to 1 or greys take on a tint.
 - Low is what phones drew before there was a choice, so the phone measurements in PERF.md are measurements of Low.
 - The player picks Auto, Low or High under Graphics, on the title screen and in the menu. It is kept in this browser (`src/app/graphics.ts`), not in the save.
 - Auto gives High to graphics cards it knows by name (`CARDS`) and Low to everything else, touch devices included.
