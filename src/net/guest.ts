@@ -260,7 +260,7 @@ export class GuestSession {
     this.sent.push({ seq: this.seq, at: this.time });
     if (this.sent.length > 120) this.sent.shift();
     const round = (value: number): number => Math.round(value * 1000) / 1000;
-    const m: [number, number, number, number, number] = [round(intent.move.x), round(intent.move.y), round(intent.look.yaw), round(intent.look.pitch), (intent.jump ? 1 : 0) | (intent.sprint ? 2 : 0)];
+    const m: [number, number, number, number, number] = [round(intent.move.x), round(intent.move.y), round(intent.look.yaw), round(intent.look.pitch), (intent.jump ? 1 : 0) | (intent.sprint ? 2 : 0) | (intent.sink ? 4 : 0)];
     const attend = intent.attend ? { attend: intent.attend } : {};
     if (asks || turn) this.say({ k: 'act', s: this.seq, m, ...attend, act: acts });
     else this.link.quick(JSON.stringify({ k: 'i', s: this.seq, m, ...attend } satisfies FromGuest));
@@ -453,7 +453,7 @@ function climbBetween(a: Pose, b: Pose, share: number): Body['climb'] {
 /** A ride part of the way from one snapshot to the next. */
 function rideBetween(a: Pose, b: Pose, share: number): Body['ride'] {
   if (!b.ride) return null;
-  if (!a.ride || a.ride.dolphin !== b.ride.dolphin || a.ride.count !== b.ride.count || a.ride.fit !== b.ride.fit) return { ...b.ride };
+  if (!a.ride || a.ride.mount !== b.ride.mount || a.ride.count !== b.ride.count || a.ride.fit !== b.ride.fit) return { ...b.ride };
   const mix = (key: 'at' | 'turn' | 'deep' | 'offX' | 'offZ' | 'speed' | 'grip' | 't'): number => a.ride![key] + (b.ride![key] - a.ride![key]) * share;
   return { ...b.ride, at: mix('at'), turn: mix('turn'), deep: mix('deep'), offX: mix('offX'), offZ: mix('offZ'), speed: mix('speed'), grip: mix('grip'), t: mix('t') };
 }

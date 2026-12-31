@@ -207,13 +207,13 @@ export function pickAt(state: GameState, player: AgentState, camera: THREE.Camer
   return best ?? treeUnder(state, player, ray, limit);
 }
 
-/** The dolphin the player is on. Both hands are on its fin. */
-const dolphinHeld = (state: GameState, player: AgentState): Target | null => describeTarget(state, player.body.ride?.dolphin ?? '', standingHeight);
+/** The animal the player is on. Both hands are holding on to it. */
+const mountHeld = (state: GameState, player: AgentState): Target | null => describeTarget(state, player.body.ride?.mount ?? '', standingHeight);
 
 /** The usable target closest to hand, favouring what the camera faces. */
 export function nearestFocus(state: GameState, player: AgentState, cameraYaw: number): Target | null {
   if (player.body.mode === 'climb') return treeHeld(state, player);
-  if (player.body.mode === 'ride') return dolphinHeld(state, player);
+  if (player.body.mode === 'ride') return mountHeld(state, player);
   // Nothing else matters while something hunts them, if there is anything they can do about it.
   const hunter = hunterOf(state, player.charId);
   const danger = hunter && describeTarget(state, hunter.id, standingHeight);

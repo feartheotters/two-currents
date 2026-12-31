@@ -10,15 +10,16 @@ import { CHAPTERS } from '../data/chapters';
 import { ARMS_REACH } from '../data/handling';
 import { RULES } from '../data/rules';
 import { findItem } from '../data/items';
-import { ANIMALS } from '../data/species';
+import { ANIMALS, WILD_ANIMALS } from '../data/species';
 import { beastOf, TREATS, type Beast } from '../data/wildlife';
 import { QUARRY, type Quarry } from '../data/weapons';
 import { driftOf, pileHeight } from './afloat';
 import { treeObject, trunkAt } from './climb';
 import { canPlaceClue, unreadClueAt } from './clues';
-import { canHold, holdsOn, nameFor, stageOf, trustOf } from './dolphins';
+import { canHold, carriesPeople, holdsOn, nameFor, stageOf, trustOf } from './bonds';
 import { canBeFought, inFight } from './fighters';
 import { isLit } from './fires';
+import { tapirBelow } from './herd';
 import { findObject } from './layout';
 import { padIndex, padObject, padUnder } from './pads';
 import { standingHeight } from './state';
@@ -53,8 +54,8 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
   const animal = state.combat.animals[id];
   if (animal && animal.mode !== 'gone') {
     const kind = animal.species as Quarry;
-    const knows = kind === 'boto' && animal.mode !== 'down' ? stageOf(trustOf(state, id, state.playerChar)) : '';
-    return { id, type: 'animal', label: nameFor(state, id, state.playerChar) ?? ANIMALS.find((entry) => entry.species === kind)?.name ?? kind, sublabel: animal.mode === 'stalk' ? 'Hunting you' : knows, x: animal.x, y: animal.y + (QUARRY[kind]?.middle ?? 0), z: animal.z, standX: animal.x, standZ: animal.z, agent: null };
+    const knows = carriesPeople(kind) && animal.mode !== 'down' ? stageOf(trustOf(state, id, state.playerChar)) : '';
+    return { id, type: 'animal', label: nameFor(state, id, state.playerChar) ?? [...ANIMALS, ...WILD_ANIMALS].find((entry) => entry.species === kind)?.name ?? kind, sublabel: animal.mode === 'stalk' ? 'Hunting you' : knows, x: animal.x, y: animal.y + (QUARRY[kind]?.middle ?? 0), z: animal.z, standX: animal.x, standZ: animal.z, agent: null };
   }
   const pad = padObject(id, state.world.waterLevel);
   if (pad) return { id, type: pad.type, label: pad.label, sublabel: '', x: pad.x, y: state.world.waterLevel + pad.lift, z: pad.z, standX: pad.standX, standZ: pad.standZ, agent: null };
@@ -131,8 +132,10 @@ export interface AffordanceRule {
   doing?: ReadonlyArray<AnimalRecord['mode']>;
   /** The actor carries something it would eat. */
   treat?: keyof typeof TREATS;
-  /** Whether the actor is on this very dolphin. If not, it has to be one they could take hold of. */
+  /** Whether the actor is on this very animal. If not, it has to be one they could get on. */
   riding?: boolean;
+  /** There is, or is not, a tapir under them that they could leap onto. While there is, one press does it. */
+  leap?: boolean;
 }
 
 export interface AffordanceDef {
@@ -235,13 +238,15 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.fallen && state.combat.animals[target.id]?.mode !== 'down') return false;
   if (rule.beast) {
     const animal = state.combat.animals[target.id];
-    if (!animal || !rule.beast.includes(beastOf(animal.species, target.id)) || !(rule.doing ?? ['calm']).includes(animal.mode)) return false;
+    // One that can be ridden is asked about by `riding`, whatever it is doing.
+    if (!animal || !rule.beast.includes(beastOf(animal.species, target.id)) || (rule.riding === undefined && !(rule.doing ?? ['calm']).includes(animal.mode))) return false;
   }
   if (rule.treat && !TREATS[rule.treat].some((id) => record.inventory.includes(id))) return false;
   if (rule.hurt && record.stats.health >= 100) return false;
   if (rule.climbing !== undefined && (actor.body.mode === 'climb' && actor.body.climb?.tree === trunkAt(target.x, target.z)?.index) !== rule.climbing) return false;
   if (rule.onPad !== undefined && (actor.body.mode === 'canoe' || Boolean(actor.body.haul) || (padUnder(actor.body, state.world.waterLevel)?.index === padIndex(target.id)) !== rule.onPad)) return false;
   if (rule.riding !== undefined && !(rule.riding ? holdsOn(actor, target.id) : canHold(state, actor, target.id))) return false;
+  if (rule.leap !== undefined && rule.leap !== (tapirBelow(state, actor) !== null)) return false;
   if (rule.fishingHere !== undefined && (state.fishing?.charId === charId && state.fishing.spotId === target.id) !== rule.fishingHere) return false;
   return true;
 }
@@ -250,8 +255,8 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
 export function affordancesFor(state: GameState, actor: AgentState, target: Target): AffordanceDef[] {
   const charId = actor.charId;
   if (!charId) return [];
-  // Both hands are on the fin.
-  if (actor.body.mode === 'ride' && target.type !== 'self') return listAffordances().filter(({ rule }) => rule?.riding && holdsOn(actor, target.id));
+  // Both hands are busy holding on.
+  if (actor.body.mode === 'ride' && target.type !== 'self') return listAffordances().filter(({ rule }) => rule?.riding && rulePasses(state, actor, charId, target, rule));
   // Nobody chats in the middle of a fight, or flat on their back.
   const fighting = target.agent !== null && inFight(state, target.id);
   // The other lover, played by someone: a wave or a gift. They have their own words.

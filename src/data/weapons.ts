@@ -136,8 +136,8 @@ export interface QuarryDef {
   /** Size of the body a blow has to find, in metres, and how high its middle is above its root. */
   radius: number;
   middle: number;
-  /** What it does when hurt: comes at you, goes under, takes wing, or clings on where it is. */
-  temper: 'charge' | 'dive' | 'fly' | 'cling';
+  /** What it does when hurt: comes at you, goes under, takes wing, runs, or clings on where it is. */
+  temper: 'charge' | 'dive' | 'fly' | 'cling' | 'run';
   speed: number;
   /** Health its own bite takes, how near it must be, and seconds between bites. */
   bite: { damage: number; reach: number; every: number } | null;
@@ -154,6 +154,8 @@ export const QUARRY: Record<Quarry, QuarryDef> = {
   boto: { health: 110, hide: 'animal', radius: 0.6, middle: 0, temper: 'dive', speed: 5, bite: null, leash: 0, yields: [] },
   howler: { health: 34, hide: 'animal', radius: 0.4, middle: 0.35, temper: 'cling', speed: 0, bite: null, leash: 0, yields: ['game_meat'] },
   macaw: { health: 10, hide: 'animal', radius: 0.42, middle: 0, temper: 'fly', speed: 8, bite: null, leash: 0, yields: ['macaw_feather'] },
+  tapir: { health: 160, hide: 'animal', radius: 0.7, middle: 0.75, temper: 'run', speed: 7, bite: null, leash: 0, yields: ['game_meat', 'game_meat', 'game_meat'] },
+  eagle: { health: 150, hide: 'animal', radius: 0.9, middle: 0.2, temper: 'fly', speed: 12, bite: null, leash: 0, yields: [] },
 };
 
 /** Hours a body lies before the forest takes it, before another of its kind comes, and before one that fled is back. */

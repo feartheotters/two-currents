@@ -29,7 +29,7 @@ const COLOUR = /_albedo$/;
 /** Red earth fills half the screen in town, and the usual packing gives it green and pink specks. The finer one is five times the download. */
 const FINE = ['earth_albedo'];
 /** Laid out for glTF, from the top. The rest start at the bottom, and a packed picture cannot be turned over later. */
-const FROM_TOP = /^animals_/;
+const FROM_TOP = /^(animals|steeds)_/;
 
 const pictures = readdirSync('src/assets/tex')
   .map((file) => basename(file, '.webp'))

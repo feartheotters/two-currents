@@ -15,7 +15,7 @@ import type { Quarry } from '../data/weapons';
 import type { Sighting } from '../sim/combat';
 import { findBuilding } from '../sim/layout';
 import { MORPHO as FOLLOWED } from '../data/wildlife';
-import { riderOf } from '../sim/dolphins';
+import { riderOf } from '../sim/bonds';
 import { mountOf, type Mount } from '../sim/riding';
 import { playerAgent } from '../sim/state';
 import { groundHeight } from '../sim/terrain';
@@ -28,6 +28,8 @@ import { chance } from './geo';
 import { QUALITY, type Quality } from './quality';
 import { Ripples } from './ripples';
 import { HOUSE, MALOCA } from './roofShape';
+import { drift, glance, now_and_then, pawAt, smooth, type Gait } from './gait';
+import { eagle, tapir } from './steeds';
 import { airRoute, landRoute, waterRoute, type Route } from './routes';
 import { swap } from './shaderEdit';
 
@@ -46,7 +48,7 @@ export interface Fauna {
 }
 
 /** What an animal knows each frame. */
-interface Moment {
+export interface Moment {
   time: number;
   hour: number;
   level: number;
@@ -76,6 +78,8 @@ interface Animal {
 
 /** What an animal does while someone has to do with it. */
 const TENDED: ReadonlySet<AnimalRecord['mode']> = new Set(['carry', 'come', 'stay', 'leave', 'lead', 'perch']);
+/** These run or fly from someone the way they do everything else. */
+const STEEDS: ReadonlySet<AnimalModel> = new Set(['tapir', 'eagle']);
 
 /** Beyond this the haze hides them, so they are neither moved nor drawn. */
 const SEEN = 150;
@@ -85,17 +89,6 @@ const EARSHOT = 600;
 const HUNTED = 48;
 
 const { sin, cos, PI, max, min } = Math;
-const smooth = (a: number, b: number, x: number): number => {
-  const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
-/** Slow restless movement, -1 to 1, that does not repeat in a way you would notice. */
-const drift = (t: number, seed: number): number => (sin(t + seed * 7.1) + sin(t * 0.61 + seed * 3.7) + sin(t * 0.37 + seed)) / 3;
-/** Something that happens now and then: rises to 1 and back over `length` seconds, every `every` seconds. */
-const now_and_then = (t: number, every: number, length: number): number => {
-  const at = THREE.MathUtils.euclideanModulo(t, every);
-  return at < length ? smooth(0, length * 0.2, at) * smooth(length, length * 0.8, at) : 0;
-};
 
 /** Tells you the moment something begins, once each time. */
 const onset = (): ((on: boolean) => boolean) => {
@@ -109,16 +102,6 @@ const onset = (): ((on: boolean) => boolean) => {
 /** Seconds into a cycle that repeats `every` seconds. */
 const into = (t: number, every: number): number => THREE.MathUtils.euclideanModulo(t, every);
 
-/** How far to turn the head, left and up, to look at someone. Fades out past `range`. */
-function glance(root: THREE.Object3D, head: number, person: THREE.Vector3 | null, range: number): { yaw: number; pitch: number; keen: number } {
-  if (!person) return { yaw: 0, pitch: 0, keen: 0 };
-  const [dx, dy, dz] = [person.x - root.position.x, person.y - root.position.y - head, person.z - root.position.z];
-  const away = Math.hypot(dx, dz);
-  const yaw = Math.atan2(sin(Math.atan2(dx, dz) - root.rotation.y), cos(Math.atan2(dx, dz) - root.rotation.y));
-  const keen = smooth(range, range * 0.7, away) * smooth(2.6, 1.9, Math.abs(yaw));
-  return { yaw: THREE.MathUtils.clamp(yaw, -1.1, 1.1) * keen, pitch: THREE.MathUtils.clamp(-Math.atan2(dy, away), -0.6, 0.6) * keen, keen };
-}
-
 /* ----------------------------- When hunted ------------------------- */
 
 /** Up and back once, `length` seconds long, from the moment something happened. */
@@ -131,6 +114,8 @@ const DEAD: Record<AnimalModel, { lift: number; roll: number }> = {
   howler: { lift: 0.16, roll: 1.45 },
   otter: { lift: 0.08, roll: 2.6 },
   boto: { lift: 0.0, roll: 1.9 },
+  tapir: { lift: 0.3, roll: 1.5 },
+  eagle: { lift: 0.4, roll: 2.7 },
   macaw: { lift: 0.07, roll: 2.7 },
   macaw_perched: { lift: 0.07, roll: 2.7 },
 };
@@ -264,7 +249,7 @@ function drawHunted(model: AnimalModel, rig: Rig, animal: AnimalRecord, now: Mom
     rig.root.rotation.set(0, animal.yaw, 0.25 * sin(now.time * 19));
     return true;
   }
-  return model === 'howler' ? live(now) : bolt(model, rig, animal, now.time);
+  return model === 'otter' || model === 'boto' ? bolt(model, rig, animal, now.time) : live(now);
 }
 
 /* ------------------------------- Boto ------------------------------ */
@@ -667,15 +652,6 @@ const LIE = 0.315;
 
 /** At a gallop the hind feet push off together, then the forefeet land. */
 const GALLOP = { down: 0.36, stride: 0.86, lift: 0.2, start: { hind_l: 0, hind_r: 0.09, fore_l: 0.46, fore_r: 0.56 } } as const;
-type Gait = typeof GAIT | typeof GALLOP;
-
-/** Where a paw is at a moment of the stride, and how far through its push it is. */
-function pawAt(phase: number, { down, stride, lift }: Gait): Side & { push: number; swing: number } {
-  const p = THREE.MathUtils.euclideanModulo(phase, 1);
-  if (p < down) return { y: 0, z: stride * (0.5 - p / down), push: p / down, swing: 0 };
-  const s = (p - down) / (1 - down);
-  return { y: lift * sin(s * PI), z: stride * (-0.5 + smooth(0, 1, s)), push: 1 - s, swing: sin(s * PI) };
-}
 
 function jaguar(rig: Rig, route: Route): Animal['live'] {
   const side = (name: string): Side => ({ y: rig.rest(name).y, z: rig.rest(name).z });
@@ -848,12 +824,13 @@ function createMorphos(scene: THREE.Scene, assets: Assets): Morphos {
 /* ------------------------------ Create ----------------------------- */
 
 export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest): Fauna {
-  const material = animalMaterial(assets);
+  const material = animalMaterial(assets.animals);
+  const steedMaterial = animalMaterial(assets.steeds);
   const ripples = new Ripples(scene);
   const animals: Animal[] = [];
   const counts = new Map<AnimalModel, number>();
   const add = (model: AnimalModel, bring: (rig: Rig) => Animal['live'] | null, tend?: (rig: Rig) => Animal['tended']): void => {
-    const rig = new Rig(assets, model, material);
+    const rig = new Rig(assets, model, model === 'tapir' || model === 'eagle' ? steedMaterial : material);
     const live = bring(rig);
     if (!live) return;
     scene.add(rig.root);
@@ -878,6 +855,11 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
       if (def.species === 'caiman') add('caiman', (rig) => caiman(rig, def, i));
       if (def.species === 'howler' && seats[i]) add('howler', (rig) => howler(rig, seats[i], seed));
       if (def.species === 'macaw') add('macaw', (rig) => flyingMacaw(rig, def, i));
+      if (def.species === 'tapir' || def.species === 'eagle') {
+        const make = def.species === 'tapir' ? tapir : eagle;
+        let steed: ReturnType<typeof make> | null = null;
+        add(def.species, (rig) => (steed = make(rig, def, seed)).live, () => (record, mount, now) => steed?.tended(record, mount, now) ?? false);
+      }
       if (def.species === 'jaguar') add('jaguar', (rig) => jaguar(rig, landRoute(def.x, def.z, def.range * 0.7, seed, 0.75)));
     }
   };
@@ -974,7 +956,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
         const { root } = rig;
         const record = state.combat.animals[id];
         now.hunted = record && record.mode !== 'calm' ? record : null;
-        if (now.hunted && tended && TENDED.has(now.hunted.mode)) {
+        if (now.hunted && tended && (TENDED.has(now.hunted.mode) || (STEEDS.has(model) && now.hunted.mode === 'flee'))) {
           const rider = now.hunted.mode === 'carry' ? riderOf(state, id) : null;
           const mount = rider && mountOf(rider.body, now.level);
           root.visible = Math.hypot(now.hunted.x - eye.x, now.hunted.z - eye.z) < SEEN && tended(now.hunted, mount, now);

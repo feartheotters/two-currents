@@ -6,63 +6,34 @@
 /*  itself is in riding.ts, the numbers in data/dolphins.ts.           */
 /* ================================================================== */
 
-import { DOLPHINS, findDolphin, RIDE, TRUST_STAGES, WHISTLE } from '../data/dolphins';
+import { findDolphin, RIDE, WHISTLE } from '../data/dolphins';
 import { apart, gap, wrap } from '../data/planet';
 import { registerInteraction, type InteractionContext, type Target } from './affordances';
+import { canHold, isTame, learn, mountKind, riderOf, setTrust, tameOnes, trustOf } from './bonds';
+import { callSteeds } from './herd';
 import { addJournal } from './interactions';
 import { getLayout } from './layout';
 import { angleDelta, approach, clamp } from './math';
 import { clearPath, distanceTo, hasPath, walkTo } from './mover';
 import { players } from './players';
-import { letGoOfFin, mountOf, takeFin } from './riding';
+import { letGoOfMount, mountOf, takeFin } from './riding';
 import { flagKey } from './stats';
 import { groundHeight } from './terrain';
 import type { AgentState, AnimalRecord, CharId, GameState } from './types';
 import { deepNear, headingTo, lastOf, waterway } from './waterways';
 import { emit, type World } from './world';
 
-/* ------------------------------ Trust ------------------------------ */
-
-export function trustOf(state: GameState, id: string, charId: CharId | null): number {
-  return (charId && state.bonds[id]?.[charId]) || 0;
-}
-
-export const isTame = (state: GameState, id: string, charId: CharId | null): boolean => trustOf(state, id, charId) >= 1;
-export const tameOnes = (state: GameState, charId: CharId | null): string[] => DOLPHINS.filter(({ id }) => isTame(state, id, charId)).map(({ id }) => id);
-
-export function stageOf(trust: number): string {
-  return TRUST_STAGES.reduce((text, stage) => (trust >= stage.from ? stage.text : text), '');
-}
-
-function setTrust(state: GameState, id: string, charId: CharId, trust: number): void {
-  state.bonds[id] = { ...state.bonds[id], [charId]: clamp(trust, 0, 1) };
-}
-
-/** What a dolphin is called by someone: by its name once it is tame. */
-export const nameFor = (state: GameState, id: string, charId: CharId | null): string | null => (isTame(state, id, charId) ? findDolphin(id)?.name ?? null : null);
-
-export const riderOf = (state: GameState, id: string): AgentState | null => Object.values(state.agents).find(({ body }) => body.mode === 'ride' && body.ride?.dolphin === id) ?? null;
-
 /** Someone attacked it. Whoever is on it is off, and whoever did it has to begin again. */
 export function betray(state: GameState, id: string, by: CharId | null, dead: boolean): void {
   const rider = riderOf(state, id);
-  if (rider) letGoOfFin(rider.body, state.world.waterLevel);
+  // Thrown off high up, they would not live to regret it: a living eagle takes them down first.
+  if (rider?.body.ride && mountKind(id) === 'eagle' && !dead) rider.body.ride.grip = 0;
+  else if (rider) letGoOfMount(rider.body, state.world.waterLevel);
   if (dead) delete state.bonds[id];
   else if (by && state.bonds[id]) setTrust(state, id, by, trustOf(state, id, by) - RIDE.betrayed);
 }
 
 /* --------------------------- Taking hold --------------------------- */
-
-/** Living, with nobody on it, and not already on its way home. */
-export function canHold(state: GameState, actor: AgentState, id: string): boolean {
-  const animal = state.combat.animals[id];
-  if (animal?.species !== 'boto' || !['calm', 'stay', 'come'].includes(animal.mode)) return false;
-  const { body } = actor;
-  if (body.mode === 'ride' || body.mode === 'climb' || body.haul) return false;
-  return body.mode !== 'canoe' || (body.boat?.seat === 'stern' && !body.boat.step);
-}
-
-export const holdsOn = (actor: AgentState, id: string): boolean => actor.body.mode === 'ride' && actor.body.ride?.dolphin === id;
 
 const once = (state: GameState, key: string): boolean => {
   if ((state.flags[key] ?? 0) > 0) return false;
@@ -105,10 +76,8 @@ export function noteRide(world: World, rider: AgentState, id: string, trust: num
   const { state } = world;
   const { charId } = rider;
   if (!charId) return;
-  const [before, off] = [trustOf(state, id, charId), rider.body.mode !== 'ride'];
-  // In steps, so that a guest is not told of it on every tick.
-  if (trust >= 1 || off || trust - before >= 0.01) setTrust(state, id, charId, Math.max(before, trust));
-  if (trust >= 1 && before < 1) {
+  const off = rider.body.mode !== 'ride';
+  if (learn(state, id, charId, trust, off)) {
     const name = findDolphin(id)?.name ?? '';
     addJournal(state, 'event', 'journal_dolphin_tame', { name });
     emit(world, { type: 'surprise', targetId: 'dolphin_tame', proseId: 'toast_dolphin_tame', vars: { name } });
@@ -128,20 +97,23 @@ function refuse(world: World, proseId: string, vars: Record<string, string> = {}
   return false;
 }
 
-/** Calls the tame dolphin nearest by, or the one ridden last. Anywhere in the water it lives in, it hears. */
+/** Calls every kind of tame animal there is. Of the dolphins, the nearest by, or the one ridden last. Anywhere in the water it lives in, it hears. */
 export function whistle(world: World, player: AgentState): boolean {
   const { state } = world;
   const { charId, body } = player;
-  if (!charId || body.mode === 'ride') return false;
+  if (!charId || (body.mode === 'ride' && mountKind(body.ride?.mount ?? '') === 'boto')) return false;
+  let others = false;
   const [key, now] = [flagKey(charId, 'whistled'), state.clock.seconds];
   if (now - (state.flags[key] ?? -99) < WHISTLE.every && now >= (state.flags[key] ?? 0)) return false;
   state.flags[key] = now;
   emit(world, { type: 'ride', agentId: player.id, sound: { voice: 'whistle', x: body.x, y: body.y + 1.5, z: body.z } });
-  const tame = tameOnes(state, charId);
-  if (tame.length === 0) return refuse(world, 'toast_whistle_nobody');
+  // Whatever comes over land or through the air comes as well.
+  if (callSteeds(world, player)) others = true;
+  const tame = tameOnes(state, charId, 'boto');
+  if (tame.length === 0) return others || refuse(world, 'toast_whistle_nobody');
   const level = state.world.waterLevel;
   const spot = deepNear(body, level, RIDE.depth, WHISTLE.shore);
-  if (!spot) return refuse(world, 'toast_whistle_dry');
+  if (!spot) return others || refuse(world, 'toast_whistle_dry');
   const { animals } = state.combat;
   const away = (id: string): number => (animals[id] ? apart(animals[id], body) : id === `boto_${state.flags[flagKey(charId, 'rode')]}` ? 1000 : 2000);
   const free = tame.filter((id) => !animals[id] || ['calm', 'come', 'stay', 'leave'].includes(animals[id].mode)).sort((a, b) => away(a) - away(b));
@@ -158,7 +130,7 @@ export function whistle(world: World, player: AgentState): boolean {
     animals[id].way = steps.flatMap(({ x, z }) => [x, z]);
     return true;
   }
-  return refuse(world, free.length === 0 ? 'toast_whistle_busy' : 'toast_whistle_cut_off', { name: findDolphin(free[0] ?? tame[0])?.name ?? '' });
+  return others || refuse(world, free.length === 0 ? 'toast_whistle_busy' : 'toast_whistle_cut_off', { name: findDolphin(free[0] ?? tame[0])?.name ?? '' });
 }
 
 function newcomer(at: { x: number; z: number }, yaw: number, level: number): AnimalRecord {
@@ -253,11 +225,11 @@ export function stepDolphins(world: World, dt: number): void {
   }
   // Nobody rides what is not there: a scene, or an old save.
   for (const { body } of Object.values(state.agents)) {
-    if (body.mode === 'ride' && animals[body.ride?.dolphin ?? '']?.mode !== 'carry') letGoOfFin(body, state.world.waterLevel);
+    if (body.mode === 'ride' && animals[body.ride?.mount ?? '']?.mode !== 'carry') letGoOfMount(body, state.world.waterLevel);
   }
 }
 
 export function registerDolphins(): void {
   registerInteraction('hold_fin', hold);
-  registerInteraction('let_go_fin', ({ state, actor }) => letGoOfFin(actor.body, state.world.waterLevel));
+  registerInteraction('let_go_fin', ({ state, actor }) => letGoOfMount(actor.body, state.world.waterLevel));
 }

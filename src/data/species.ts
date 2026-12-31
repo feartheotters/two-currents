@@ -6,7 +6,7 @@
 import { ISLAND, PORT } from './places';
 
 export interface AnimalDef {
-  species: 'boto' | 'macaw' | 'morpho' | 'caiman' | 'otter' | 'howler' | 'jaguar';
+  species: 'boto' | 'macaw' | 'morpho' | 'caiman' | 'otter' | 'howler' | 'jaguar' | 'tapir' | 'eagle';
   name: string;
   /** Centre of the home range. */
   x: number;
@@ -40,6 +40,15 @@ export const WILD_ANIMALS: readonly AnimalDef[] = [
   { species: 'morpho', name: 'Blue morpho', x: 170, z: 760, range: 26, count: 8 },
   { species: 'jaguar', name: 'Jaguar', x: -505, z: -425, range: 34, count: 1 },
   { species: 'jaguar', name: 'Jaguar', x: 590, z: -95, range: 34, count: 1 },
+  /* The ones to ride (data/steeds.ts). The first two eagles stand near the two towns, each with a tapir and tall trees close by. */
+  { species: 'tapir', name: 'Tapir', x: -32, z: -176, range: 5, count: 1 },
+  { species: 'tapir', name: 'Tapir', x: -223, z: 164, range: 5, count: 1 },
+  { species: 'tapir', name: 'Tapir', x: 90, z: -9, range: 5, count: 1 },
+  { species: 'tapir', name: 'Tapir', x: 148, z: 699, range: 5, count: 1 },
+  { species: 'tapir', name: 'Tapir', x: 589, z: -97, range: 5, count: 1 },
+  { species: 'eagle', name: 'Giant harpy eagle', x: -66, z: -193, range: 0, count: 1 },
+  { species: 'eagle', name: 'Giant harpy eagle', x: -204, z: 150, range: 0, count: 1 },
+  { species: 'eagle', name: 'Giant harpy eagle', x: 622, z: -130, range: 0, count: 1 },
 ];
 
 /** Tame macaws that live in the towns, on the roof of a house. `along` is where on the ridge, -1 to 1. */
