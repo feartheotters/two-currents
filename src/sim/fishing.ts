@@ -5,6 +5,7 @@
 /*  late and it is gone. Walking away pulls the line in.               */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { findItem, findTool } from '../data/items';
 import { CLOCK } from '../data/rules';
 import { BITE_WAIT, FISHING, type FishingRule } from '../data/uses';
@@ -64,7 +65,7 @@ export function cast(context: InteractionContext): void {
   const { state, charId, actor, target } = context;
   const rule = fishingMethod(state, charId);
   const water = waterOf(findObject(target.id) ?? { x: target.x, z: target.z, tag: '' });
-  actor.body.yaw = Math.atan2(water.x - actor.body.x, water.z - actor.body.z);
+  actor.body.yaw = Math.atan2(gap(water.x - actor.body.x), gap(water.z - actor.body.z));
   if (state.world.waterLevel - groundHeight(water.x, water.z) < MIN_DEPTH) return context.emit({ type: 'toast', proseId: 'toast_fish_no_water' });
   if (typeof rule === 'string') return context.emit({ type: 'toast', proseId: `toast_fish_${rule}` });
   // Which fish it will be nobody knows. There has to be a place for one of them.

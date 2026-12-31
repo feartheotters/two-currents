@@ -5,7 +5,7 @@
 /* ================================================================== */
 
 import { FIRE } from '../data/afloat';
-import { getLayout } from './layout';
+import { findObject, getLayout } from './layout';
 import { smoothstep } from './math';
 import { standingHeight } from './state';
 import { deckAt } from './terrain';
@@ -30,6 +30,7 @@ export function flameOf(state: GameState, fire: Place): number {
   if (now === 0) return 0;
   const { hours } = state.clock;
   const tended = (state.flags[`fed_${fire.id}`] ?? 0) > hours;
+  if (findObject(fire.id)?.tag === 'cold') return tended ? now : 0;
   // Rising water finds a dry fire. Falling water leaves a wet one.
   const soaked = above(bed, waterLevelAt(hours - FIRE.dries)) === 0;
   return soaked && !tended ? 0 : now;
@@ -43,5 +44,5 @@ export function isLit(state: GameState, fire: Place): boolean {
 export function firesDrowned(state: GameState, before: number): WorldObject[] {
   const level = state.world.waterLevel;
   if (level <= before) return [];
-  return getLayout().objects.filter((object) => object.type === 'hearth' && above(bedOf(object), before) > 0 && above(bedOf(object), level) === 0);
+  return getLayout().objects.filter((object) => object.type === 'hearth' && object.tag !== 'cold' && above(bedOf(object), before) > 0 && above(bedOf(object), level) === 0);
 }

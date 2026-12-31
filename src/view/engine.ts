@@ -30,6 +30,8 @@ import { createFish, type Fish } from './fish';
 import { createWonders } from './wonders';
 import { adjust, exposureFor } from './eye';
 import { MirroredWorld } from './mirror';
+import { newFrame } from './roll';
+import { seenFrom } from './seam';
 import { wetLevel } from './wet';
 import { gpuName } from './gpu';
 
@@ -90,7 +92,8 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   let contact: ContactShadows | null = null;
   let mirrored: MirroredWorld | null = null;
   const water = createWater(sky);
-  scene.add(createTerrain(assets), water.mesh);
+  const terrain = createTerrain(assets);
+  scene.add(...terrain.meshes, water.mesh);
   const settlements = createSettlements(scene, assets);
   const flora = createFlora(scene, assets, renderer);
   const fauna = createFauna(scene, assets, flora.forest);
@@ -138,12 +141,16 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       if (!mirrored) water.mirrorWorld(null);
       view.resize();
     },
-    render(state, dt, time) {
+    render(whole, dt, time) {
+      const state = seenFrom(whole, rig.focus);
+      newFrame();
+      terrain.update(rig.camera.position);
+      canopy.follow(rig.camera.position);
       const hour = state.clock.hours % 24;
       sky.update(state.clock.hours, rig.focus, renderer.toneMappingExposure);
       updateAir(sky, state.clock.hours, state.world.waterLevel, renderer.toneMappingExposure);
       canopy.update(sky.daylight);
-      water.update(state.world.waterLevel, time);
+      water.update(state.world.waterLevel, time, rig.camera.position);
       wetLevel.value = state.world.waterLevel;
       water.mirrorFire(fire?.spot ?? null, (fire?.power ?? 0) * (1 - sky.daylight));
       settlements.update(state, rig.camera, sky.daylight, time);

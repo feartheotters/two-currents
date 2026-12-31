@@ -5,6 +5,7 @@
 /*  where they are and heavy ones stay on the bottom.                  */
 /* ================================================================== */
 
+import { apart, gap } from '../data/planet';
 import { findItem } from '../data/items';
 import { pileHeight } from './afloat';
 import { PILE_LIFT, registerInteraction, type InteractionContext } from './affordances';
@@ -27,7 +28,6 @@ const WET = 0.05;
 /** Nothing is put down this near the middle of a fire, or of a bench. */
 const KEEP_OFF: Partial<Record<ObjectType, number>> = { hearth: 1.15, seat: 0.6 };
 
-const gap = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Height of what a pile lies on: the ground, a floor, or the water over it. */
 export function restsAt(state: GameState, { item, x, z }: { item: string; x: number; z: number }): number {
@@ -42,13 +42,13 @@ function placeFor(state: GameState, { body }: AgentState, itemId: string): { x: 
     return Math.abs(height - body.y) < LEVEL && state.world.waterLevel - height < WET;
   };
   const piles = Object.values(state.dropped);
-  const same = piles.find((pile) => pile.item === itemId && gap(pile, body) < SAME_PILE && good(pile));
+  const same = piles.find((pile) => pile.item === itemId && apart(pile, body) < SAME_PILE && good(pile));
   if (same) return { x: same.x, z: same.z };
-  const things = getLayout().objects.filter((thing) => thing.type in KEEP_OFF && gap(thing, body) < 3);
+  const things = getLayout().objects.filter((thing) => thing.type in KEEP_OFF && apart(thing, body) < 3);
   const spots = AHEAD.flatMap((far) => TURNS.map((turn) => ({ x: body.x + Math.sin(body.yaw + turn) * far, z: body.z + Math.cos(body.yaw + turn) * far })))
-    .filter((at) => good(at) && getLayout().colliders.clearance(at.x, at.z) > 0.1 && things.every((thing) => gap(thing, at) > (KEEP_OFF[thing.type] ?? 0)));
+    .filter((at) => good(at) && getLayout().colliders.clearance(at.x, at.z) > 0.1 && things.every((thing) => apart(thing, at) > (KEEP_OFF[thing.type] ?? 0)));
   const here = { x: body.x, z: body.z };
-  return spots.find((at) => piles.every((pile) => gap(pile, at) > APART)) ?? spots[0] ?? (good(here) ? here : null);
+  return spots.find((at) => piles.every((pile) => apart(pile, at) > APART)) ?? spots[0] ?? (good(here) ? here : null);
 }
 
 /** Puts some of one kind of thing on the ground, with any of the same that lies there. */
@@ -64,7 +64,7 @@ function putDown(context: InteractionContext, all: boolean): void {
   const known = Object.entries(state.dropped).find(([, pile]) => pile.item === item.id && pile.x === at.x && pile.z === at.z);
   const id = known?.[0] ?? `drop_${1 + Math.max(0, ...Object.keys(state.dropped).map((key) => Number(key.slice(5))))}`;
   state.dropped[id] = { item: item.id, count: (known?.[1].count ?? 0) + count, ...at };
-  if (gap(at, actor.body) > 0.05) actor.body.yaw = Math.atan2(at.x - actor.body.x, at.z - actor.body.z);
+  if (apart(at, actor.body) > 0.05) actor.body.yaw = Math.atan2(gap(at.x - actor.body.x), gap(at.z - actor.body.z));
   handle(state, actor, 'put', item.id, { ...at, y: restsAt(state, { item: item.id, ...at }) + PILE_LIFT }, { targetId: id });
   context.emit({ type: 'forage', proseId: count > 1 ? 'toast_dropped_many' : 'toast_dropped', vars: { item: item.name, count: String(count) } });
 }

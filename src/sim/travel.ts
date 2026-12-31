@@ -5,6 +5,7 @@
 /*  it: the player's own hand always comes first.                      */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { MOTOR, RULES } from '../data/rules';
 import { NO_MOVE } from './controller';
 import { isDown } from './fighters';
@@ -14,6 +15,7 @@ import { idleTask } from './state';
 import { padNear, padUnder } from './pads';
 import { emit, requestAffordance, stopResting, type World } from './world';
 import type { AgentState, MoveCommand } from './types';
+import { distance } from './math';
 
 export interface Travel {
   /** Where the way ends. This can be a little off the place asked for, if that is inside a wall or a trunk. */
@@ -31,11 +33,11 @@ function swimMetres(agent: AgentState, level: number): number {
   let from = { x: agent.body.x, z: agent.body.z };
   for (let i = 0; i < agent.path.length; i += 2) {
     const to = { x: agent.path[i], z: agent.path[i + 1] };
-    const length = Math.hypot(to.x - from.x, to.z - from.z);
+    const length = distance(to.x, to.z, from.x, from.z);
     const parts = Math.max(1, Math.ceil(length));
     for (let p = 0; p < parts; p += 1) {
       const t = (p + 0.5) / parts;
-      if (isDeep(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, level)) total += length / parts;
+      if (isDeep(from.x + gap(to.x - from.x) * t, from.z + gap(to.z - from.z) * t, level)) total += length / parts;
     }
     from = to;
   }

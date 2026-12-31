@@ -39,7 +39,7 @@ import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isC
 import { companionAgent, createInitialState, playerAgent, standingHeight, startGame } from '../sim/state';
 import { flagKey, partnerOf } from '../sim/stats';
 import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
-import { nearestPassable } from '../sim/nav';
+import { nearestPassable, readyGround } from '../sim/nav';
 import { padIndex, padUnder } from '../sim/pads';
 import { approachPoint, createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World } from '../sim/world';
 import type { BodyMetrics } from '../data/bodies';
@@ -953,6 +953,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     if (coop?.active) coop.host?.after(workStart, workStart - carry.time * 1000, stage.set !== null);
 
     const current = live.world.state;
+    const walker = current.phase === 'playing' ? playerAgent(current) : null;
+    if (walker) readyGround(walker.body.x, walker.body.z);
     timers.save += frameDt;
     if (timers.save > AUTOSAVE_SECONDS && current.phase === 'playing' && !runner) {
       timers.save = 0;

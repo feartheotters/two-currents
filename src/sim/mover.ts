@@ -3,10 +3,12 @@
 /*  turn a nav path into MoveCommands for the motor.                   */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { MOTOR } from '../data/rules';
 import { horizontalSpeed, NO_MOVE } from './controller';
 import { findPath, type NavMode } from './nav';
 import type { AgentState, MoveCommand } from './types';
+import { distance } from './math';
 
 const WAYPOINT_REACH = 0.5;
 const FINAL_REACH = 0.3;
@@ -49,13 +51,13 @@ export function steerAlongPath(agent: AgentState, speed: number, dt: number): Mo
   if (agent.body.mode === 'canoe') return paddleAlongPath(agent, speed, dt);
   while (hasPath(agent)) {
     const last = agent.pathIndex >= agent.path.length - 2;
-    const dx = agent.path[agent.pathIndex] - agent.body.x;
-    const dz = agent.path[agent.pathIndex + 1] - agent.body.z;
-    const gap = Math.hypot(dx, dz);
-    if (gap > (last ? FINAL_REACH : WAYPOINT_REACH)) {
+    const dx = gap(agent.path[agent.pathIndex] - agent.body.x);
+    const dz = gap(agent.path[agent.pathIndex + 1] - agent.body.z);
+    const away = Math.hypot(dx, dz);
+    if (away > (last ? FINAL_REACH : WAYPOINT_REACH)) {
       trackStuck(agent, dt);
-      const ease = last ? Math.min(1, Math.max(0.35, gap / 1.2)) : 1;
-      return { dirX: (dx / gap) * ease, dirZ: (dz / gap) * ease, sprint: false, jump: false, jumpHeld: false, speed };
+      const ease = last ? Math.min(1, Math.max(0.35, away / 1.2)) : 1;
+      return { dirX: (dx / away) * ease, dirZ: (dz / away) * ease, sprint: false, jump: false, jumpHeld: false, speed };
     }
     agent.pathIndex += 2;
   }
@@ -68,18 +70,18 @@ function paddleAlongPath(agent: AgentState, speed: number, dt: number): MoveComm
   const { body, path } = agent;
   while (hasPath(agent)) {
     const last = agent.pathIndex >= path.length - 2;
-    const [dx, dz] = [path[agent.pathIndex] - body.x, path[agent.pathIndex + 1] - body.z];
-    const gap = Math.hypot(dx, dz);
-    const passing = gap < 5 && dx * body.vx + dz * body.vz < 0;
-    if (gap > (last ? 1.4 : 2.4) && !passing) {
+    const [dx, dz] = [gap(path[agent.pathIndex] - body.x), gap(path[agent.pathIndex + 1] - body.z)];
+    const away = Math.hypot(dx, dz);
+    const passing = away < 5 && dx * body.vx + dz * body.vz < 0;
+    if (away > (last ? 1.4 : 2.4) && !passing) {
       agent.stuckFor = horizontalSpeed(body) < 0.12 ? agent.stuckFor + dt : 0;
       if (agent.stuckFor > AGROUND_AFTER && !last) {
         agent.stuckFor = 0;
         agent.pathIndex += 2;
         continue;
       }
-      const ease = last ? Math.min(1, Math.max(0.22, gap / 11)) : 1;
-      return { dirX: (dx / gap) * ease, dirZ: (dz / gap) * ease, sprint: false, jump: false, jumpHeld: false, speed, hold: last };
+      const ease = last ? Math.min(1, Math.max(0.22, away / 11)) : 1;
+      return { dirX: (dx / away) * ease, dirZ: (dz / away) * ease, sprint: false, jump: false, jumpHeld: false, speed, hold: last };
     }
     agent.pathIndex += 2;
   }
@@ -96,7 +98,7 @@ function trackStuck(agent: AgentState, dt: number): void {
 }
 
 export function distanceTo(agent: AgentState, x: number, z: number): number {
-  return Math.hypot(agent.body.x - x, agent.body.z - z);
+  return distance(agent.body.x, agent.body.z, x, z);
 }
 
 export function walkSpeedFor(hurry: boolean): number {

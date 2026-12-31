@@ -6,6 +6,7 @@
 /*  Runs inside stepWorld. The numbers are in data/weapons.ts.         */
 /* ================================================================== */
 
+import { apart as flat, gap, wrap } from '../data/planet';
 import { MOTOR } from '../data/rules';
 import { ANIMAL_HOURS, FIGHT, fighterOf, isWeapon, QUARRY, REMEDIES, WEAPONS, type Quarry, type WeaponDef } from '../data/weapons';
 import { registerInteraction, type InteractionContext } from './affordances';
@@ -13,7 +14,7 @@ import { NO_MOVE } from './controller';
 import { canBeFought, isDown, isPoisoned, weaponOf } from './fighters';
 import { handle } from './handling';
 import { getLayout } from './layout';
-import { angleDelta, clamp } from './math';
+import { angleDelta, clamp, distance } from './math';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { whatFits } from './pack';
 import { draw, drawRange } from './rng';
@@ -31,8 +32,7 @@ const SWEEP = 1.0;
 const STRETCH = 0.35;
 
 const now = (world: World): number => world.state.clock.seconds;
-const flat = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
-const bearing = (from: { x: number; z: number }, to: { x: number; z: number }): number => Math.atan2(to.x - from.x, to.z - from.z);
+const bearing = (from: { x: number; z: number }, to: { x: number; z: number }): number => Math.atan2(gap(to.x - from.x), gap(to.z - from.z));
 const depthAt = (world: World, x: number, z: number): number => world.state.world.waterLevel - standingHeight(x, z);
 
 function sound(world: World, voice: VoiceId, at: { x: number; y: number; z: number }): void {
@@ -189,8 +189,8 @@ function loose(world: World, actor: AgentState, move: FightMove, weapon: WeaponD
   const ahead = { x: from.x + Math.sin(move.yaw) * 22, y: from.y - 0.6, z: from.z + Math.cos(move.yaw) * 22, vx: 0, vz: 0 };
   const goal = mark ?? ahead;
   // Aims where they will be, not where they are, and high enough to allow for the drop.
-  const time = Math.max(0.02, Math.hypot(goal.x - from.x, goal.y - from.y, goal.z - from.z) / shot.speed);
-  const [dx, dy, dz] = [goal.x + goal.vx * time - from.x, goal.y - from.y, goal.z + goal.vz * time - from.z];
+  const time = Math.max(0.02, Math.hypot(gap(goal.x - from.x), goal.y - from.y, gap(goal.z - from.z)) / shot.speed);
+  const [dx, dy, dz] = [gap(goal.x - from.x) + goal.vx * time, goal.y - from.y, gap(goal.z - from.z) + goal.vz * time];
   const unsteady = shot.spread * (actor.kind === 'player' ? 1 : 3.2 - 2 * fighterOf(actor.id).skill);
   const speed = shot.speed;
   const [wide, high] = [drawRange(state.meta, -unsteady, unsteady) * speed, drawRange(state.meta, -unsteady, unsteady) * speed];
@@ -215,7 +215,7 @@ function struck(state: GameState, shot: Shot): string | null {
   }
   for (const id of Object.keys(state.combat.animals)) {
     const mark = canBeFought(state, id) ? markOf(state, id) : null;
-    if (mark && Math.hypot(mark.x - shot.x, mark.y - shot.y, mark.z - shot.z) < mark.radius) return id;
+    if (mark && Math.hypot(gap(mark.x - shot.x), mark.y - shot.y, gap(mark.z - shot.z)) < mark.radius) return id;
   }
   return null;
 }
@@ -231,6 +231,7 @@ function stepShot(world: World, shot: Shot, dt: number): void {
     shot.x += shot.vx * h;
     shot.y += shot.vy * h;
     shot.z += shot.vz * h;
+    [shot.x, shot.z] = [wrap(shot.x), wrap(shot.z)];
     shot.flown += speed * h;
     const hit = struck(state, shot);
     if (hit) {
@@ -422,20 +423,20 @@ function stepWounds(world: World, dt: number): void {
 /* ------------------------------- Moving ---------------------------- */
 
 function toward(agent: AgentState, x: number, z: number, speed: number): MoveCommand {
-  const gap = Math.max(1e-4, distanceTo(agent, x, z));
-  return { ...NO_MOVE, dirX: (x - agent.body.x) / gap, dirZ: (z - agent.body.z) / gap, speed };
+  const away = Math.max(1e-4, distanceTo(agent, x, z));
+  return { ...NO_MOVE, dirX: gap(x - agent.body.x) / away, dirZ: gap(z - agent.body.z) / away, speed };
 }
 
 /** Straight at them when close and the way is dry, by the paths when not. */
 function closeIn(world: World, agent: AgentState, goal: { x: number; z: number; y: number }, speed: number, dt: number): MoveCommand {
-  const gap = distanceTo(agent, goal.x, goal.z);
-  if (gap < 5 && Math.abs(goal.y - agent.body.y) < 1.4) {
+  const away = distanceTo(agent, goal.x, goal.z);
+  if (away < 5 && Math.abs(goal.y - agent.body.y) < 1.4) {
     clearPath(agent);
-    const step = { x: agent.body.x + ((goal.x - agent.body.x) / Math.max(gap, 1e-4)) * 0.7, z: agent.body.z + ((goal.z - agent.body.z) / Math.max(gap, 1e-4)) * 0.7 };
+    const step = { x: agent.body.x + (gap(goal.x - agent.body.x) / Math.max(away, 1e-4)) * 0.7, z: agent.body.z + (gap(goal.z - agent.body.z) / Math.max(away, 1e-4)) * 0.7 };
     return depthAt(world, step.x, step.z) < MOTOR.wadeDepth * 0.75 ? toward(agent, goal.x, goal.z, speed) : NO_MOVE;
   }
   const end = agent.path.length - 2;
-  const stale = !hasPath(agent) || Math.hypot(agent.path[end] - goal.x, agent.path[end + 1] - goal.z) > 1.5;
+  const stale = !hasPath(agent) || distance(agent.path[end], agent.path[end + 1], goal.x, goal.z) > 1.5;
   if (stale && world.state.meta.tick % 20 === 0) walkTo(agent, goal.x, goal.z, world.state.world.waterLevel);
   return hasPath(agent) ? steerAlongPath(agent, speed, dt) : NO_MOVE;
 }
@@ -595,7 +596,7 @@ function stepCharge(world: World, animal: AnimalRecord, dt: number): void {
   const def = QUARRY[animal.species as Quarry];
   const player = nearestPlayer(world.state, animal);
   const t = now(world);
-  if (!player || !def.bite || isDown(world.state, player.id) || player.body.mode === 'canoe' || Math.hypot(player.body.x - animal.homeX, player.body.z - animal.homeZ) > def.leash + 3 || t - Math.max(animal.hurtAt, animal.biteAt) > 14) return turnTail(world, animal);
+  if (!player || !def.bite || isDown(world.state, player.id) || player.body.mode === 'canoe' || distance(player.body.x, player.body.z, animal.homeX, animal.homeZ) > def.leash + 3 || t - Math.max(animal.hurtAt, animal.biteAt) > 14) return turnTail(world, animal);
   const gap = flat(animal, player.body);
   const slowed = animal.poison ? FIGHT.poisonedPace : 1;
   const yaw = bearing(animal, player.body);

@@ -22,6 +22,7 @@ import { stamp } from './story';
 import { groundHeight } from './terrain';
 import { changeHands, judge, listed, readDeal } from './trading';
 import type { GameState } from './types';
+import { distance } from './math';
 
 /* ----------------------------- Helpers ----------------------------- */
 
@@ -310,7 +311,7 @@ function drum(context: InteractionContext): void {
   stamp(state, 'drum');
   context.emit({ type: 'drum', agentId: actor.id, targetId: context.target.id });
   const other = state.agents[partnerOf(charId)];
-  const heard = other !== undefined && Math.hypot(other.body.x - actor.body.x, other.body.z - actor.body.z) < USES.drumRange;
+  const heard = other !== undefined && distance(other.body.x, other.body.z, actor.body.x, actor.body.z) < USES.drumRange;
   if (!heard) return say(context, 'toast_drum_unheard');
   if (!isReady(state, flagKey(charId, 'drum'))) return say(context, 'toast_drum_again');
   restock(state, flagKey(charId, 'drum'), USES.drumHours);
@@ -353,7 +354,7 @@ function makeCamp(context: InteractionContext): void {
 /** Once you have what a rack was for, it still tells you how the thing is used. */
 function look(context: InteractionContext): void {
   doing(context, 'touch', null);
-  say(context, `look_${context.target.type}`);
+  say(context, findObject(context.target.id)?.tag === 'cold' ? 'look_cold_fire' : `look_${context.target.type}`);
 }
 
 export function registerUses(): void {

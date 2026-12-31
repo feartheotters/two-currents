@@ -4,10 +4,11 @@
 /*  Only the motor and the world call this. Numbers: data/trunks.ts.   */
 /* ================================================================== */
 
+import { gap, wrap } from '../data/planet';
 import { MOTOR } from '../data/rules';
 import { CLIMB, CLIMB_FORMS, FALL, TRUNKS, type ClimbForm, type ClimbKind, type TrunkForm } from '../data/trunks';
 import { getLayout, TRUNK_RADIUS, type TreeDef } from './layout';
-import { angleDelta, approach, approachAngle, chance, clamp, lerp } from './math';
+import { angleDelta, approach, approachAngle, chance, clamp, distance, lerp } from './math';
 import { groundHeight } from './terrain';
 import type { Body, InputIntent, MoveCommand, WorldObject } from './types';
 
@@ -50,7 +51,7 @@ function climbKind(tree: TreeDef, index: number): ClimbKind | null {
 }
 
 const CELL = 8;
-const cellOf = (x: number, z: number): string => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+const cellOf = (x: number, z: number): string => `${Math.floor(wrap(x) / CELL)},${Math.floor(wrap(z) / CELL)}`;
 let trunks: Map<number, Trunk> | null = null;
 const cells = new Map<string, Trunk[]>();
 
@@ -83,9 +84,10 @@ export function trunkOf(index: number): Trunk | null {
 export function trunksNear(x: number, z: number, range: number): Trunk[] {
   allTrunks();
   const found: Trunk[] = [];
-  for (let cx = Math.floor((x - range) / CELL); cx <= Math.floor((x + range) / CELL); cx += 1) {
-    for (let cz = Math.floor((z - range) / CELL); cz <= Math.floor((z + range) / CELL); cz += 1) {
-      for (const trunk of cells.get(`${cx},${cz}`) ?? []) if (Math.hypot(trunk.x - x, trunk.z - z) <= range) found.push(trunk);
+  const reach = Math.ceil(range / CELL);
+  for (let i = -reach; i <= reach; i += 1) {
+    for (let j = -reach; j <= reach; j += 1) {
+      for (const trunk of cells.get(cellOf(x + i * CELL, z + j * CELL)) ?? []) if (distance(trunk.x, trunk.z, x, z) <= range) found.push(trunk);
     }
   }
   return found;
@@ -93,7 +95,7 @@ export function trunksNear(x: number, z: number, range: number): Trunk[] {
 
 /** Metres from a point to the bark, as the feet feel it. */
 export function gapTo(trunk: Trunk, x: number, z: number): number {
-  return Math.hypot(x - trunk.x, z - trunk.z) - trunk.girth;
+  return distance(x, z, trunk.x, trunk.z) - trunk.girth;
 }
 
 /* ------------------------------- Bark ------------------------------ */
@@ -138,7 +140,7 @@ function bodyAt(trunk: Trunk, angle: number, height: number): { x: number; z: nu
   // Near the ground it eases out to where a standing body fits beside the trunk.
   const stood = trunk.girth + MOTOR.radius + 0.02;
   const share = clamp(1 - height / 0.6, 0, 1);
-  const out = Math.hypot(held.x - trunk.x, held.z - trunk.z);
+  const out = distance(held.x, held.z, trunk.x, trunk.z);
   return out >= stood ? held : { x: lerp(held.x, trunk.x + nx * stood, share), z: lerp(held.z, trunk.z + nz * stood, share) };
 }
 
@@ -181,8 +183,8 @@ export function trunkAhead(body: Body, dirX: number, dirZ: number): Trunk | null
   if (length < 0.2) return null;
   let best: Trunk | null = null;
   for (const trunk of trunksNear(body.x, body.z, 2)) {
-    const away = Math.hypot(trunk.x - body.x, trunk.z - body.z) || 1;
-    const heading = ((trunk.x - body.x) * dirX + (trunk.z - body.z) * dirZ) / (away * length);
+    const away = distance(trunk.x, trunk.z, body.x, body.z) || 1;
+    const heading = (gap(trunk.x - body.x) * dirX + gap(trunk.z - body.z) * dirZ) / (away * length);
     if (heading < 0.75 || gapTo(trunk, body.x, body.z) > CLIMB.grab) continue;
     if (!best || gapTo(trunk, body.x, body.z) < gapTo(best, body.x, body.z)) best = trunk;
   }
@@ -190,7 +192,7 @@ export function trunkAhead(body: Body, dirX: number, dirZ: number): Trunk | null
 }
 
 export function takeHold(body: Body, trunk: Trunk): void {
-  const angle = clearSide(trunk, Math.atan2(body.z - trunk.z, body.x - trunk.x));
+  const angle = clearSide(trunk, Math.atan2(gap(body.z - trunk.z), gap(body.x - trunk.x)));
   body.mode = 'climb';
   body.climb = { tree: trunk.index, angle, height: clamp(body.y - trunk.y, 0, trunk.top), ready: false, sliding: false };
   Object.assign(body, { vx: 0, vy: 0, vz: 0, grounded: false, airTime: 0, jumpBuffer: 0 });
@@ -225,7 +227,7 @@ export function stepClimb(body: Body, command: MoveCommand['climb'], waterLevel:
   const { climb } = body;
   const trunk = climb && trunkOf(climb.tree);
   // Moved elsewhere by a scene or the dev panel, or a tree that an update has taken away.
-  if (!climb || !trunk || Math.hypot(body.x - trunk.x, body.z - trunk.z) > 3.5) return letGo(body);
+  if (!climb || !trunk || distance(body.x, body.z, trunk.x, trunk.z) > 3.5) return letGo(body);
   const { up = 0, around = 0, leap: jump = false, yaw = 0 } = command ?? {};
   if (!jump) climb.ready = true;
   else if (climb.ready) return leap(body, climb.angle, yaw);

@@ -15,6 +15,7 @@ import { standingHeight } from '../sim/state';
 import { groundHeight } from '../sim/terrain';
 import type { Clue, GameState } from '../sim/types';
 import type { Assets } from './assets';
+import { buildBoulders } from './boulders';
 import { buildCanoes, type Canoes } from './canoe';
 import { buildDecks } from './decks';
 import { Floats, floatTag } from './afloat';
@@ -30,6 +31,7 @@ import type { Quality } from './quality';
 import { HAMMOCK_HALF, hammockSag } from './reposePose';
 import { settle } from './thrift';
 import { underRoof } from './roofShape';
+import { byZone, Zones } from './zones';
 
 /** Full detail up to here, then leaves and walls only, then a plain shape. */
 const LOD_MIDDLE = 24;
@@ -59,7 +61,7 @@ interface BuiltHouse {
   leaves: THREE.Object3D[];
 }
 
-function buildHouse(scene: THREE.Scene, b: BuildingDef, m: Materials): BuiltHouse {
+function buildHouse(scene: THREE.Scene, b: BuildingDef, m: Materials, zones: Zones): BuiltHouse {
   const kit = kitFor(b, b.x > PORT.pierX ? 1 : -1);
   const built: BuiltHouse = { def: b, skins: [], leaves: [] };
   const lod = new THREE.LOD();
@@ -73,15 +75,18 @@ function buildHouse(scene: THREE.Scene, b: BuildingDef, m: Materials): BuiltHous
   }
   lod.position.set(b.x, b.floorY, b.z);
   lod.rotation.y = -b.theta;
-  scene.add(settle(lod));
+  scene.add(settle(zones.add(lod, [b])));
   return built;
 }
 
 /** Swept earth inside each maloca, spilling out through its doors, and a dark line where walls meet ground. */
-function buildFloors(scene: THREE.Scene, m: Materials): void {
+function buildFloors(scene: THREE.Scene, m: Materials, zones: Zones): void {
+  for (const houses of byZone(getLayout().buildings.filter(({ kind }) => kind === 'maloca'))) scene.add(settle(zones.add(floorsOf(houses, m), houses)));
+}
+
+function floorsOf(houses: readonly BuildingDef[], m: Materials): THREE.Group {
   const kit = new Batch<Stuff>();
-  for (const b of getLayout().buildings) {
-    if (b.kind !== 'maloca') continue;
+  for (const b of houses) {
     // The ground is not quite level, so each patch is laid over it like cloth.
     const lay = (rx: number, rz: number, fade: number, strength: number, z: number, lift: number) => {
       const over = (x: number, dz: number) => {
@@ -93,7 +98,7 @@ function buildFloors(scene: THREE.Scene, m: Materials): void {
     lay(b.halfLength + 0.5, b.halfWidth + 0.5, 0.9, 1, 0, 0.02);
     for (const side of [-1, 1]) lay(1.7, 1.9, 0.35, 0.85, side * (b.halfWidth + 0.6), 0.022);
   }
-  scene.add(settle(kit.build(m, () => false)));
+  return kit.build(m, () => false);
 }
 
 /* ------------------------------- Posts ----------------------------- */
@@ -131,7 +136,7 @@ function buildPalisade(scene: THREE.Scene, m: Materials): void {
 }
 
 /** Trail and town posts: a carved head, cut rings, and bands of red and black. */
-function buildPosts(scene: THREE.Scene, m: Materials): void {
+function buildPosts(scene: THREE.Scene, m: Materials, zones: Zones): void {
   const outline: ReadonlyArray<readonly [number, number]> = [[0.13, -0.3], [0.135, 0.0], [0.122, 0.5], [0.118, 0.94], [0.095, 0.97], [0.095, 1.02], [0.12, 1.05], [0.118, 1.72], [0.092, 1.75], [0.092, 1.8], [0.125, 1.84], [0.15, 1.93], [0.15, 2.03], [0.115, 2.13], [0.05, 2.19], [0.0001, 2.2]];
   const post = turned(outline, 10);
   const uv = post.attributes.uv as THREE.BufferAttribute;
@@ -147,7 +152,7 @@ function buildPosts(scene: THREE.Scene, m: Materials): void {
     else if (y > 1.9 && y < 2.06) color.setXYZ(i, ...red);
   }
   const anchors = getLayout().objects.filter((object) => object.type === 'post' || object.type === 'flood_marker');
-  scene.add(instanced(post, m.timber, anchors.map((object) => placement(object.x, standingHeight(object.x, object.z) - 0.05, object.z, object.x))));
+  for (const near of byZone(anchors)) scene.add(zones.add(instanced(post, m.timber, near.map((object) => placement(object.x, standingHeight(object.x, object.z) - 0.05, object.z, object.x))), near));
   const marker = findObject('flood_marker');
   if (!marker) return;
   const kit = new Batch<Stuff>();
@@ -188,18 +193,18 @@ export function seatGeometry(): THREE.BufferGeometry {
 }
 
 /** Where people sit by fires, at work and in council. */
-function buildSeats(scene: THREE.Scene, m: Materials, floats: Floats): void {
-  const seats: THREE.Matrix4[] = [];
+function buildSeats(scene: THREE.Scene, m: Materials, floats: Floats, zones: Zones): void {
+  const seats: Array<{ x: number; z: number; at: THREE.Matrix4 }> = [];
   const loose = new Batch<Stuff>();
   getSeats().forEach(({ x, z, yaw, log }, index) => {
     if (log === null) return;
     const at = placement(x, standingHeight(x, z) + 0.03, z, yaw, log);
     const one = getFloating().get(`seat_${index}`);
-    if (!one) return void seats.push(at);
+    if (!one) return void seats.push({ x, z, at });
     const tag = floatTag(one.ground, one.start, one.draught, one.toX, one.toZ, 0.7);
     loose.place(new Batch<Stuff>().add('timber', seatGeometry()), at, undefined, undefined, () => tag);
   });
-  scene.add(instanced(seatGeometry(), m.timber, seats));
+  for (const near of byZone(seats)) scene.add(zones.add(instanced(seatGeometry(), m.timber, near.map(({ at }) => at)), near));
   if (loose.stuff().length === 0) return;
   const group = loose.build(m);
   scene.add(group);
@@ -343,13 +348,15 @@ class ClueLayer {
 
 export function createSettlements(scene: THREE.Scene, assets: Assets): Settlements {
   const m = createMaterials(assets);
-  const houses = getLayout().buildings.map((b) => buildHouse(scene, b, m));
-  buildFloors(scene, m);
+  const zones = new Zones();
+  const houses = getLayout().buildings.map((b) => buildHouse(scene, b, m, zones));
+  buildFloors(scene, m, zones);
   buildDecks(scene, m);
   buildPalisade(scene, m);
-  buildPosts(scene, m);
+  buildPosts(scene, m, zones);
+  buildBoulders(scene, m, zones);
   const floats = new Floats(scene);
-  buildSeats(scene, m, floats);
+  buildSeats(scene, m, floats, zones);
   buildHammocks(scene, m);
   const pieces = new Pieces();
   buildDecor(scene, m, pieces, floats);
@@ -379,6 +386,7 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
       const inside = player ? buildingAt(player.body.x, player.body.z) : null;
       // The camera normally stays under the roof with the player. If it cannot, the roof turns see-through.
       const eye = camera.position;
+      zones.update(eye);
       const over = buildingAt(eye.x, eye.z);
       indoors = over !== null && underRoof(over, eye.x, eye.y, eye.z);
       const open = inside !== null && !(indoors && over === inside) && eye.y > inside.floorY + 2;

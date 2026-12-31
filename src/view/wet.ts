@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { dropOf } from './curve';
 import { swap } from './shaderEdit';
 
 /** The river's height, shared by everything that can be wet. */
@@ -13,7 +14,8 @@ export const wetLevel = { value: -100 };
 
 /** Goes after `roughnessFactor` and `diffuseColor` are known. `reach` is how many metres up the water soaks, `grain` a rough edge for it. */
 export const soak = (reach: number, grain: string): string => /* glsl */ `
-  float overWater = ( ( vec4( - vViewPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).y - wetLevel;
+  vec3 wetAt = ( ( vec4( - vViewPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz;
+  float overWater = wetAt.y + ${dropOf('( wetAt.xz - cameraPosition.xz )')} - wetLevel;
   float wet = 1.0 - smoothstep(0.02, ${reach.toFixed(2)}, overWater + ${grain});
   diffuseColor.rgb *= 1.0 - 0.5 * wet;
   roughnessFactor = mix(roughnessFactor, 0.32, wet * 0.8);

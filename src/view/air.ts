@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { CANOPY_GLSL, CANOPY_UNIFORMS } from './canopy';
+import { dropOf } from './curve';
 import type { Sky } from './sky';
 import { swap } from './shaderEdit';
 
@@ -26,7 +27,7 @@ for (const kind of ['standard', 'physical', 'lambert', 'basic'] as const) Object
 Object.assign(UniformsLib.fog, uniforms);
 
 ShaderChunk.fog_pars_vertex = swap(ShaderChunk.fog_pars_vertex, ['varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying vec3 vFogRay;']);
-ShaderChunk.fog_vertex = swap(ShaderChunk.fog_vertex, ['vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z;\n\tvFogRay = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;']);
+ShaderChunk.fog_vertex = swap(ShaderChunk.fog_vertex, ['vFogDepth = - mvPosition.z;', `vFogDepth = - mvPosition.z;\n\tvFogRay = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n\tvFogRay.y += ${dropOf('vFogRay.xz')};`]);
 ShaderChunk.fog_pars_fragment = swap(ShaderChunk.fog_pars_fragment, ['varying float vFogDepth;', `varying float vFogDepth;\n\tvarying vec3 vFogRay;\n\tuniform vec4 air[ 3 ];\n${CANOPY_GLSL}`]);
 ShaderChunk.fog_fragment = swap(
   ShaderChunk.fog_fragment,

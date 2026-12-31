@@ -8,9 +8,11 @@ import * as THREE from 'three';
 import { affordancesFor, describeTarget, type Target } from '../sim/affordances';
 import { gapTo, targetIdOf, trunkOf, trunksNear } from '../sim/climb';
 import { buildingAt, getLayout, type BuildingDef } from '../sim/layout';
-import { angleDelta } from '../sim/math';
+import { angleDelta, distance } from '../sim/math';
 import { padIndex, padNear, padsNear, padUnder } from '../sim/pads';
 import { standingHeight } from '../sim/state';
+import { treesNear } from '../sim/woods';
+import { curveDrop, gap, nearTo, wrap } from '../data/planet';
 import { CLIMB } from '../data/trunks';
 import type { AgentState, GameState, ObjectType } from '../sim/types';
 import { inDoorway, underRoof } from '../view/roofShape';
@@ -29,7 +31,7 @@ const point = new THREE.Vector3();
 /** Everything the player could act on right now, or only what is less than `within` metres off. Work spots are scenery, not targets. */
 function candidates(state: GameState, player: AgentState, within = Infinity): Target[] {
   // Told apart by plain distance first: working out a target takes the height of the ground under it.
-  const near = (x: number, z: number) => Math.hypot(x - player.body.x, z - player.body.z) < within;
+  const near = (x: number, z: number) => distance(x, z, player.body.x, player.body.z) < within;
   const targets: Target[] = [];
   for (const agent of Object.values(state.agents)) {
     if (agent.id === player.id || !near(agent.body.x, agent.body.z)) continue;
@@ -41,7 +43,7 @@ function candidates(state: GameState, player: AgentState, within = Infinity): Ta
     if (target) targets.push(target);
   }
   for (const [id, { x, z }] of Object.entries(state.dropped)) {
-    const target = Math.hypot(x - player.body.x, z - player.body.z) < PILE_RANGE ? describeTarget(state, id, standingHeight) : null;
+    const target = distance(x, z, player.body.x, player.body.z) < PILE_RANGE ? describeTarget(state, id, standingHeight) : null;
     if (target) targets.push(target);
   }
   for (const object of getLayout().objects) {
@@ -81,7 +83,8 @@ function treeUnder(state: GameState, player: AgentState, ray: THREE.Ray, limit: 
   let best: Target | null = null;
   let bestT = limit;
   for (const trunk of trunksNear(player.body.x, player.body.z, TREE_RANGE)) {
-    const [low, high] = [new THREE.Vector3(trunk.x, trunk.y, trunk.z), new THREE.Vector3(trunk.x, trunk.y + trunk.top, trunk.z)];
+    const [x, z] = [nearTo(trunk.x, ray.origin.x), nearTo(trunk.z, ray.origin.z)];
+    const [low, high] = [new THREE.Vector3(x, trunk.y, z), new THREE.Vector3(x, trunk.y + trunk.top, z)];
     if (ray.distanceSqToSegment(low, high, point) > TREE_RADIUS * TREE_RADIUS) continue;
     const along = point.sub(ray.origin).dot(ray.direction);
     if (along < 0.5 || along > bestT) continue;
@@ -95,15 +98,22 @@ function treeUnder(state: GameState, player: AgentState, ray: THREE.Ray, limit: 
 function treeAtHand(state: GameState, player: AgentState, cameraYaw: number): Target | null {
   if (player.body.mode === 'canoe') return null;
   const near = trunksNear(player.body.x, player.body.z, 3)
-    .filter((trunk) => gapTo(trunk, player.body.x, player.body.z) < CLIMB.offer && Math.abs(angleDelta(cameraYaw, Math.atan2(trunk.x - player.body.x, trunk.z - player.body.z))) < 1.1)
+    .filter((trunk) => gapTo(trunk, player.body.x, player.body.z) < CLIMB.offer && Math.abs(angleDelta(cameraYaw, Math.atan2(gap(trunk.x - player.body.x), gap(trunk.z - player.body.z)))) < 1.1)
     .sort((a, b) => gapTo(a, player.body.x, player.body.z) - gapTo(b, player.body.x, player.body.z));
   return near.length > 0 ? describeTarget(state, targetIdOf(near[0]), standingHeight) : null;
+}
+
+/** A point along the ray, in the flat world of the simulation. What is drawn has sunk with the curve of the world (view/curve.ts). */
+function along(ray: THREE.Ray, t: number): THREE.Vector3 {
+  ray.at(t, point);
+  point.y += curveDrop(Math.hypot(point.x - ray.origin.x, point.z - ray.origin.z));
+  return point;
 }
 
 /** How far along the ray the ground or water is. */
 function groundDistance(ray: THREE.Ray, waterLevel: number): number {
   for (let t = 1; t < MAX_RANGE; t += 0.75) {
-    ray.at(t, point);
+    along(ray, t);
     if (point.y < Math.max(standingHeight(point.x, point.z), waterLevel - 0.4)) return t;
   }
   return MAX_RANGE;
@@ -123,7 +133,8 @@ function doorstep(house: BuildingDef): { x: number; z: number } {
 
 function atTrunk(x: number, y: number, z: number): boolean {
   if (getLayout().colliders.clearance(x, z) > 0 || y > standingHeight(x, z) + TRUNK.height) return false;
-  return getLayout().trees.some((tree) => Math.hypot(tree.x - x, tree.z - z) < TRUNK.reach);
+  const { trees } = getLayout();
+  return treesNear(x, z, TRUNK.reach).some((index) => distance(trees[index].x, trees[index].z, x, z) < TRUNK.reach);
 }
 
 /**
@@ -134,18 +145,18 @@ export function placeAlong(ray: THREE.Ray, player: { x: number; z: number }, wat
   // The roof over the player's own head is seen through, so it does not stop the ray.
   const open = new Set<BuildingDef | null>([buildingAt(player.x, player.z), buildingAt(ray.origin.x, ray.origin.z)]);
   for (let t = 0.5; t < PLACE_RANGE; t += 0.25) {
-    ray.at(t, point);
-    const { x, y, z } = point;
-    if (y < Math.max(standingHeight(x, z), waterLevel)) return { x, z };
+    const { x, y, z } = along(ray, t);
+    const here = { x: wrap(x), z: wrap(z) };
+    if (y < Math.max(standingHeight(x, z), waterLevel)) return here;
     const house = buildingAt(x, z);
     if (house && !open.has(house) && underRoof(house, x, y, z)) {
       if (!inDoorway(house, x, y, z)) return doorstep(house);
       open.add(house);
     }
-    if (t > 1.5 && atTrunk(x, y, z)) return { x, z };
+    if (t > 1.5 && atTrunk(x, y, z)) return here;
   }
   const flat = Math.hypot(ray.direction.x, ray.direction.z) || 1;
-  return { x: player.x + (ray.direction.x / flat) * SKY_STRIDE, z: player.z + (ray.direction.z / flat) * SKY_STRIDE };
+  return { x: wrap(player.x + (ray.direction.x / flat) * SKY_STRIDE), z: wrap(player.z + (ray.direction.z / flat) * SKY_STRIDE) };
 }
 
 /** The place under a screen point. See `placeAlong`. */
@@ -164,10 +175,11 @@ export function pickAt(state: GameState, player: AgentState, camera: THREE.Camer
   let pile: { target: Target; off: number } | null = null;
   let bestOff = Infinity;
   for (const target of candidates(state, player)) {
-    point.set(target.x, target.y, target.z);
+    point.set(nearTo(target.x, ray.origin.x), target.y, nearTo(target.z, ray.origin.z));
+    point.y -= curveDrop(Math.hypot(point.x - ray.origin.x, point.z - ray.origin.z));
     const along = point.clone().sub(ray.origin).dot(ray.direction);
     // Things within arm's reach are never hidden by the ground, even at a deck edge.
-    const atHand = Math.hypot(target.x - player.body.x, target.z - player.body.z) < 4;
+    const atHand = distance(target.x, target.z, player.body.x, player.body.z) < 4;
     const dropped = target.type === 'dropped';
     if (along < 0.5 || (along > limit && !atHand) || (along > bestT && !dropped)) continue;
     // Touch targets get a little more room the farther away they are.
@@ -195,17 +207,17 @@ export function nearestFocus(state: GameState, player: AgentState, cameraYaw: nu
   let best: Target | null = null;
   let bestScore = Infinity;
   for (const target of candidates(state, player, FOCUS_RANGE)) {
-    const dx = target.x - player.body.x;
-    const dz = target.z - player.body.z;
+    const dx = gap(target.x - player.body.x);
+    const dz = gap(target.z - player.body.z);
     // Near the thing, or near where you stand to use it.
-    const distance = Math.min(Math.hypot(dx, dz), Math.hypot(target.standX - player.body.x, target.standZ - player.body.z));
+    const away = Math.min(Math.hypot(dx, dz), distance(target.standX, target.standZ, player.body.x, player.body.z));
     const onPad = target.type === 'lily_pad' && padUnder(player.body, state.world.waterLevel)?.index === padIndex(target.id);
     if (target.type === 'lily_pad' && !onPad && padNear(player.body.x, player.body.z, state.world.waterLevel, PAD_AT_HAND)?.index !== padIndex(target.id)) continue;
     const aboard = player.body.canoeId === target.id || onPad;
     const reach = target.type === 'canoe' ? 6 : 3.4;
-    if (distance > reach && !aboard) continue;
+    if (away > reach && !aboard) continue;
     const facing = Math.abs(angleDelta(cameraYaw, Math.atan2(dx, dz)));
-    const score = aboard ? 50 : distance + facing * 0.9;
+    const score = aboard ? 50 : away + facing * 0.9;
     if (score >= bestScore || affordancesFor(state, player, target).length === 0) continue;
     best = target;
     bestScore = score;

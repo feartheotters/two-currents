@@ -6,7 +6,8 @@
 /*  the same data to build meshes. Pure data, no three.js.             */
 /* ================================================================== */
 
-import { BLUFF, ISLAND, PORT, ROUTES, SETTLEMENT_SPAWN } from '../data/places';
+import { BLUFF, ISLAND, PORT, ROUTES, SETTLEMENT_SPAWN, VALLEY_ROUTES } from '../data/places';
+import { gap, wrap } from '../data/planet';
 import { WORLD_SEED } from '../data/rules';
 import { ColliderField } from './colliders';
 import { addDecorColliders, buildDecor, type DecorDef } from './decor';
@@ -15,13 +16,15 @@ import { createRng } from './rng';
 import { addUseObjects } from './useObjects';
 import { deckAt, groundHeight, registerDeck, riverMask, type Deck } from './terrain';
 import type { ObjectType, Settlement, WorldObject } from './types';
+import { addWilds, clearFarTrails } from './wilds';
 
 /* ------------------------------ Shapes ----------------------------- */
 
 export interface BuildingDef {
   id: string;
   kind: 'maloca' | 'stilt_house';
-  settlement: Settlement;
+  /** Null for a house that belongs to neither town. */
+  settlement: Settlement | null;
   x: number;
   z: number;
   /** Direction of the long axis, radians from +x toward +z. */
@@ -32,7 +35,8 @@ export interface BuildingDef {
   floorY: number;
 }
 
-export type Species = 'great_samauma' | 'samauma' | 'canopy' | 'igapo_tree' | 'acai' | 'peach_palm' | 'cacao' | 'copaiba' | 'manioc';
+/** 'felled' was cut for a trail: there is nothing there, but it keeps its number. */
+export type Species = 'great_samauma' | 'samauma' | 'canopy' | 'igapo_tree' | 'acai' | 'peach_palm' | 'cacao' | 'copaiba' | 'manioc' | 'felled';
 
 export interface TreeDef {
   species: Species;
@@ -65,7 +69,11 @@ export interface Layout {
   buildings: BuildingDef[];
   decks: Deck[];
   trees: TreeDef[];
+  /** The first of the trees outside the valley (wilds.ts). */
+  wildFrom: number;
   lilies: Vec2[];
+  /** Stones too big to step over: middle, and half the width. */
+  boulders: Array<{ x: number; z: number; size: number }>;
   /** Palisade post positions (visual) on the ring. */
   palisade: Vec2[];
   racks: Array<{ x: number; z: number; y: number; yaw: number }>;
@@ -100,7 +108,7 @@ interface ObjectSpec {
   tag?: string;
 }
 
-function makeObject(spec: ObjectSpec): WorldObject {
+export function makeObject(spec: ObjectSpec): WorldObject {
   return {
     id: spec.id,
     type: spec.type,
@@ -121,20 +129,9 @@ function makeObject(spec: ObjectSpec): WorldObject {
 const MALOCA_COUNT = 8;
 const MALOCA = { halfLength: 7.5, halfWidth: 4, doorHalf: 1.15 };
 
-function addMaloca(layout: Layout, index: number): void {
-  const angle = ((22.5 + 45 * index) * Math.PI) / 180;
-  const b: BuildingDef = {
-    id: `maloca_${index}`,
-    kind: 'maloca',
-    settlement: 'ita_mirim',
-    x: BLUFF.x + Math.cos(angle) * BLUFF.ringRadius,
-    z: BLUFF.z + Math.sin(angle) * BLUFF.ringRadius,
-    theta: angle + Math.PI / 2,
-    halfLength: MALOCA.halfLength,
-    halfWidth: MALOCA.halfWidth,
-    floorY: 0,
-  };
-  b.floorY = groundHeight(b.x, b.z);
+/** A longhouse with its walls, doors, hearth and hammocks. `theta` is the way of its long side; the front door is on its local +z. */
+export function addMaloca(layout: Layout, place: Pick<BuildingDef, 'id' | 'x' | 'z' | 'theta' | 'settlement'>): void {
+  const b: BuildingDef = { ...place, kind: 'maloca', halfLength: MALOCA.halfLength, halfWidth: MALOCA.halfWidth, floorY: groundHeight(place.x, place.z) };
   layout.buildings.push(b);
 
   // Oval wall, open at the plaza door (local +z) and the back door (local -z).
@@ -154,7 +151,7 @@ function addMaloca(layout: Layout, index: number): void {
     const inside = toWorld(b, 0, side * (b.halfWidth - 1.8));
     layout.doors.push({ ax: out.x, az: out.z, bx: inside.x, bz: inside.z });
   }
-  const common = { settlement: 'ita_mirim' as const, tag: b.id };
+  const common = { settlement: b.settlement, tag: b.id };
   layout.objects.push(
     makeObject({ ...common, id: `${b.id}_door`, type: 'doorframe', label: 'Maloca doorframe', at: toWorld(b, MALOCA.doorHalf + 0.15, b.halfWidth), stand: toWorld(b, 0.4, b.halfWidth + 1.3), lift: 1.5 }),
     makeObject({ ...common, id: `${b.id}_hearth`, type: 'hearth', label: 'Hearth', at: toWorld(b, -2.6, 0), stand: toWorld(b, -2.6, 1.2), lift: 0.4 }),
@@ -182,7 +179,10 @@ function addPalisade(layout: Layout): void {
 }
 
 function addBluffTown(layout: Layout): void {
-  for (let i = 0; i < MALOCA_COUNT; i += 1) addMaloca(layout, i);
+  for (let i = 0; i < MALOCA_COUNT; i += 1) {
+    const angle = ((22.5 + 45 * i) * Math.PI) / 180;
+    addMaloca(layout, { id: `maloca_${i}`, settlement: 'ita_mirim', x: BLUFF.x + Math.cos(angle) * BLUFF.ringRadius, z: BLUFF.z + Math.sin(angle) * BLUFF.ringRadius, theta: angle + Math.PI / 2 });
+  }
   addPalisade(layout);
   const town = { settlement: 'ita_mirim' as const };
   const at = (dx: number, dz: number): Vec2 => ({ x: BLUFF.x + dx, z: BLUFF.z + dz });
@@ -306,7 +306,7 @@ function addPort(layout: Layout): void {
 
 /* ------------------------- Trails and island ----------------------- */
 
-function addTrailPosts(layout: Layout, routeId: string, spacing: number, label: string, settlement: Settlement | null = null): void {
+export function addTrailPosts(layout: Layout, routeId: string, spacing: number, label: string, settlement: Settlement | null = null): void {
   const points = ROUTES[routeId];
   const length = polylineLength(points);
   let index = 0;
@@ -316,8 +316,8 @@ function addTrailPosts(layout: Layout, routeId: string, spacing: number, label: 
     const dx = q.x - p.x;
     const dz = q.z - p.z;
     const norm = Math.hypot(dx, dz) || 1;
-    const at = { x: p.x - (dz / norm) * 3.1, z: p.z + (dx / norm) * 3.1 };
-    const stand = { x: p.x - (dz / norm) * 1.9, z: p.z + (dx / norm) * 1.9 };
+    const beside = (off: number): Vec2 => ({ x: wrap(p.x - (dz / norm) * off), z: wrap(p.z + (dx / norm) * off) });
+    const [at, stand] = [beside(3.1), beside(1.9)];
     layout.objects.push(makeObject({ id: `${routeId}_post_${index}`, type: 'post', label, at, stand, lift: 1.5, settlement }));
     index += 1;
   }
@@ -336,10 +336,10 @@ function addIsland(layout: Layout): void {
 
 /* ------------------------------- Flora ----------------------------- */
 
-export const TRUNK_RADIUS: Record<Species, number> = { great_samauma: 3.1, samauma: 1.5, canopy: 0.5, igapo_tree: 0.32, acai: 0.16, peach_palm: 0.2, cacao: 0.18, copaiba: 0.45, manioc: 0 };
+export const TRUNK_RADIUS: Record<Species, number> = { great_samauma: 3.1, samauma: 1.5, canopy: 0.5, igapo_tree: 0.32, acai: 0.16, peach_palm: 0.2, cacao: 0.18, copaiba: 0.45, manioc: 0, felled: 0 };
 
 function nearTrail(x: number, z: number, margin: number): boolean {
-  return Object.values(ROUTES).some((points) => polylineDistance(x, z, points) < margin);
+  return Object.values(VALLEY_ROUTES).some((points) => polylineDistance(x, z, points) < margin);
 }
 
 function freeSpot(layout: Layout, x: number, z: number, margin: number): boolean {
@@ -350,7 +350,7 @@ function freeSpot(layout: Layout, x: number, z: number, margin: number): boolean
   return !nearTrail(x, z, margin) && layout.colliders.clearance(x, z) > 1.2;
 }
 
-function plant(layout: Layout, species: Species, x: number, z: number, scale: number, yaw: number): void {
+export function plant(layout: Layout, species: Species, x: number, z: number, scale: number, yaw: number): void {
   layout.trees.push({ species, x, z, scale, yaw });
   if (TRUNK_RADIUS[species] > 0) layout.colliders.add({ kind: 'circle', x, z, r: TRUNK_RADIUS[species] * scale });
 }
@@ -461,7 +461,7 @@ function addFinds(layout: Layout): void {
 
 function buildLayout(): Layout {
   const random = createRng(WORLD_SEED);
-  const layout: Layout = { buildings: [], decks: [], trees: [], lilies: [], palisade: [], racks: [], doors: [], canoes: [], ladders: [], objects: [], decor: [], colliders: new ColliderField() };
+  const layout: Layout = { buildings: [], decks: [], trees: [], wildFrom: 0, lilies: [], boulders: [], palisade: [], racks: [], doors: [], canoes: [], ladders: [], objects: [], decor: [], colliders: new ColliderField() };
   addBluffTown(layout);
   addPort(layout);
   addIsland(layout);
@@ -475,6 +475,7 @@ function buildLayout(): Layout {
   addOrchards(layout, random);
   addUnderstory(layout, random);
   addForest(layout, random);
+  clearFarTrails(layout);
   addLilies(layout, random);
   addForage(layout);
   // Last, so that a new pot by a door cannot change where the forest grows.
@@ -485,6 +486,7 @@ function buildLayout(): Layout {
   for (const canoe of layout.canoes) {
     layout.objects.push(makeObject({ id: canoe.id, type: 'canoe', label: 'Dugout canoe', at: { x: canoe.x, z: canoe.z }, stand: { x: canoe.x, z: canoe.z }, lift: 0.5, yaw: canoe.yaw }));
   }
+  addWilds(layout);
   return layout;
 }
 
@@ -510,8 +512,9 @@ export function findBuilding(id: string): BuildingDef | undefined {
 /** The building whose footprint contains a point, if any. */
 export function buildingAt(x: number, z: number): BuildingDef | null {
   for (const b of getLayout().buildings) {
-    const dx = x - b.x;
-    const dz = z - b.z;
+    const dx = gap(x - b.x);
+    const dz = gap(z - b.z);
+    if (Math.abs(dx) > 12 || Math.abs(dz) > 12) continue;
     const lx = dx * Math.cos(b.theta) + dz * Math.sin(b.theta);
     const lz = -dx * Math.sin(b.theta) + dz * Math.cos(b.theta);
     const inside = b.kind === 'maloca' ? (lx / b.halfLength) ** 2 + (lz / b.halfWidth) ** 2 < 1 : Math.abs(lx) < b.halfLength && Math.abs(lz) < b.halfWidth;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BLUFF, ISLAND, ROUTES, TRAILS, WORLD_HALF } from '../src/data/places';
+import { BLUFF, ISLAND, ROUTES, TRAILS } from '../src/data/places';
 import { polylineDistance } from '../src/sim/math';
 import { getLayout } from '../src/sim/layout';
 import { deckAt, groundHeight } from '../src/sim/terrain';
@@ -10,7 +10,7 @@ import { createSky } from '../src/view/sky';
 import { groundMaterial } from '../src/view/terrainMesh';
 import { TREES, type TreeKind } from '../src/view/trees';
 import { createLandMap } from '../src/view/waterMesh';
-import { blankSurfaces } from './viewHelpers';
+import { blankSurfaces, lookAtForest } from './viewHelpers';
 
 const EYE = 1.75;
 /** Places where the most forest is in view. */
@@ -37,7 +37,7 @@ describe('forest', () => {
     for (const [x, z] of SPOTS) {
       for (let turn = 0; turn < 8; turn += 1) {
         look(camera, x, z, (turn / 8) * Math.PI * 2);
-        flora.update(camera, camera.position, 0, 0);
+        lookAtForest(flora, camera);
         let calls = 0;
         let tris = 0;
         for (const node of scene.children) {
@@ -61,7 +61,7 @@ describe('forest', () => {
       const close = getLayout().trees.filter((tree) => tree.species !== 'great_samauma' && Math.hypot(tree.x - x, tree.z - z) < 14);
       for (const turn of [0, Math.PI]) {
         look(camera, x, z, turn);
-        flora.update(camera, camera.position, 0, 0);
+        lookAtForest(flora, camera);
         const drawn = new Set<string>();
         const matrix = new THREE.Matrix4();
         for (const mesh of instanced()) {
@@ -81,7 +81,7 @@ describe('forest', () => {
     const seen = { plants: 0, onTrail: 0 };
     for (const [x, z] of [[BLUFF.x, BLUFF.z], [-150, -80], [-140, 140], [-165, 200], [-60, -20]]) {
       look(camera, x, z, 0);
-      flora.update(camera, camera.position, 0, 0);
+      lookAtForest(flora, camera);
       for (const mesh of instanced()) {
         if (mesh.castShadow || mesh.count < 1 || !mesh.name.startsWith('undergrowth')) continue;
         for (let i = 0; i < mesh.count; i += 1) {
@@ -118,11 +118,11 @@ describe('forest', () => {
 
 describe('river', () => {
   it('knows the land it mirrors', () => {
-    const map = createLandMap(300);
-    const data = map.image.data as unknown as Uint16Array;
+    const map = createLandMap();
+    const data = map.texture.image.data as unknown as Uint16Array;
     const read = (x: number, z: number, channel: number) => {
-      const cell = (v: number) => Math.min(299, Math.floor(((v + WORLD_HALF) / (WORLD_HALF * 2)) * 300));
-      return THREE.DataUtils.fromHalfFloat(data[(cell(z) * 300 + cell(x)) * 4 + channel]);
+      map.update({ x: x + 90, z: z - 70 });
+      return THREE.DataUtils.fromHalfFloat(data[map.at(x, z) + channel]);
     };
     expect(Math.abs(read(BLUFF.x, BLUFF.z, 0) - groundHeight(BLUFF.x, BLUFF.z))).toBeLessThan(0.6);
     expect(read(ISLAND.x, ISLAND.z, 1)).toBeGreaterThan(30);

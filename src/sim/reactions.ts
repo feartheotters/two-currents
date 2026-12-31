@@ -13,6 +13,7 @@
 /*  people think of a stumble never changes the story.                 */
 /* ================================================================== */
 
+import { apart as flat, gap } from '../data/planet';
 import { MANNERS, PLAIN_MANNER, DEEDS, LABOURS, MEALS, REACT, RESPONSES, type DeedId, type Manner, type ResponseId, type Rule } from '../data/reactions';
 import { MOTOR } from '../data/rules';
 import { TEMPERAMENTS } from '../data/temperaments';
@@ -73,8 +74,7 @@ export function createNotice(): Notice {
 }
 
 const clock = (world: World): number => world.state.clock.seconds;
-const flat = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
-const bearing = (from: { x: number; z: number }, to: { x: number; z: number }): number => Math.atan2(to.x - from.x, to.z - from.z);
+const bearing = (from: { x: number; z: number }, to: { x: number; z: number }): number => Math.atan2(gap(to.x - from.x), gap(to.z - from.z));
 const within = (value: number, range: readonly [number, number] | undefined): boolean => !range || (value >= range[0] && value <= range[1]);
 
 export function mannerOf(id: string): Manner {
@@ -98,7 +98,7 @@ export function wallBetween(a: { x: number; z: number }, b: { x: number; z: numb
   const { colliders } = getLayout();
   const steps = Math.max(1, Math.ceil(flat(a, b) / 4));
   for (let i = 0; i <= steps; i += 1) {
-    const [x, z] = [a.x + ((b.x - a.x) * i) / steps, a.z + ((b.z - a.z) * i) / steps];
+    const [x, z] = [a.x + (gap(b.x - a.x) * i) / steps, a.z + (gap(b.z - a.z) * i) / steps];
     for (const wall of colliders.near(x, z)) {
       // The thinnest ones are the rails of the pier, which nobody has to look over.
       if (wall.kind !== 'segment' || wall.r < 0.15) continue;
@@ -356,8 +356,8 @@ export function reactionCommand(world: World, npc: AgentState, dt: number): Move
   }
   if (feet === 'flee' && hasPath(npc)) return steerAlongPath(npc, REACT.fleeSpeed, dt);
   if ((feet === 'back' || feet === 'aside') && reaction.goal && !reaction.arrived) {
-    const gap = distanceTo(npc, reaction.goal.x, reaction.goal.z);
-    if (gap > 0.12 && t < reaction.at + 1.6) return { ...NO_MOVE, dirX: (reaction.goal.x - npc.body.x) / gap, dirZ: (reaction.goal.z - npc.body.z) / gap, speed: REACT.backSpeed, facing: toward };
+    const away = distanceTo(npc, reaction.goal.x, reaction.goal.z);
+    if (away > 0.12 && t < reaction.at + 1.6) return { ...NO_MOVE, dirX: gap(reaction.goal.x - npc.body.x) / away, dirZ: gap(reaction.goal.z - npc.body.z) / away, speed: REACT.backSpeed, facing: toward };
     reaction.arrived = true;
   }
   return turnTo(npc, toward, dt);
@@ -439,7 +439,7 @@ function fromShots(world: World): void {
     const reach = shot.stuck ? 2 : 1;
     const jumped = (npc: AgentState): boolean => flat(npc.body, shot) < reach && Math.abs(shot.y - npc.body.y - 1) < 1.4;
     // One that is about to hit is not a miss, so a flying one counts only once it has gone past.
-    const past = (npc: AgentState): boolean => shot.stuck || (npc.body.x - shot.x) * shot.vx + (npc.body.z - shot.z) * shot.vz < 0;
+    const past = (npc: AgentState): boolean => shot.stuck || gap(npc.body.x - shot.x) * shot.vx + gap(npc.body.z - shot.z) * shot.vz < 0;
     const near = Object.values(state.agents).some((npc) => npc.kind === 'resident' && jumped(npc) && past(npc));
     if (near && raise(world, deedBy('near_miss', by, shot, null, (npc) => jumped(npc) && past(npc))) > 0) notice.missed.add(shot.id);
     else if (shot.stuck) notice.missed.add(shot.id);
@@ -451,7 +451,7 @@ function fromSpeed(world: World, player: AgentState): void {
   const { body } = player;
   const speed = horizontalSpeed(body);
   if (body.mode !== 'foot' || speed < 2.6) return;
-  const ahead = (npc: AgentState): boolean => (npc.body.x - body.x) * body.vx + (npc.body.z - body.z) * body.vz > 0 && Math.abs(npc.body.y - body.y) < 1.2;
+  const ahead = (npc: AgentState): boolean => gap(npc.body.x - body.x) * body.vx + gap(npc.body.z - body.z) * body.vz > 0 && Math.abs(npc.body.y - body.y) < 1.2;
   raise(world, deedBy('bump', player, body, null, (npc) => ahead(npc) && flat(npc.body, body) < 0.74));
   if (speed > MOTOR.runSpeed + 1) raise(world, deedBy('rush', player, body, null, ahead));
 }
