@@ -5,6 +5,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { nearTo } from '../data/planet';
 import { CAMERA } from '../data/rules';
 import { buildingAt, getLayout } from '../sim/layout';
 import { standingHeight } from '../sim/state';
@@ -55,6 +56,9 @@ export class CameraRig {
       this.focus.copy(target);
       this.started = true;
     }
+    // Across the seam of the world the body's place jumps by the size of it. The view goes along.
+    this.focus.x = nearTo(this.focus.x, target.x);
+    this.focus.z = nearTo(this.focus.z, target.z);
     this.focus.lerp(target, 1 - Math.exp(-CAMERA.follow * dt));
     // A big jump (teleport, respawn) should not drag the camera across the map.
     if (this.focus.distanceTo(target) > 12) this.focus.copy(target);

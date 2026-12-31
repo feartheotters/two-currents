@@ -5,6 +5,7 @@
 /*  friends, chat, and greet the player. Nobody stands still as a prop.*/
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { BLUFF, PORT } from '../data/places';
 import { activityAt, findPerson, type Activity } from '../data/residents';
 import { CLOCK, NEEDS, RULES } from '../data/rules';
@@ -185,7 +186,7 @@ function chooseTask(world: World, agent: AgentState): void {
 /* ------------------------------- Chat ------------------------------ */
 
 function face(agent: AgentState, x: number, z: number): void {
-  agent.body.yaw = Math.atan2(x - agent.body.x, z - agent.body.z);
+  agent.body.yaw = Math.atan2(gap(x - agent.body.x), gap(z - agent.body.z));
 }
 
 function stepChat(world: World, agent: AgentState): void {

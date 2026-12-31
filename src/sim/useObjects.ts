@@ -5,7 +5,7 @@
 /*  Pure data, worked out from the terrain, the same in every game.    */
 /* ================================================================== */
 
-import { BLUFF, ISLAND, PORT, ROUTES } from '../data/places';
+import { BLUFF, ISLAND, PORT, VALLEY_ROUTES } from '../data/places';
 import { WATER } from '../data/rules';
 import { PROP_USES } from '../data/uses';
 import type { Layout } from './layout';
@@ -61,7 +61,7 @@ function shoreNear(layout: Layout, x: number, z: number, height: number, taken: 
       if (Math.abs(spot.x) > 285 || Math.abs(spot.z) > 285 || deckAt(spot.x, spot.z) !== null) continue;
       if (Math.abs(groundHeight(spot.x, spot.z) - height) > 0.12 || layout.colliders.clearance(spot.x, spot.z) < 0.9) continue;
       if (taken.some((other) => Math.hypot(other.x - spot.x, other.z - spot.z) < 7)) continue;
-      if (Object.values(ROUTES).some((points) => polylineDistance(spot.x, spot.z, points) < 2.5)) continue;
+      if (Object.values(VALLEY_ROUTES).some((points) => polylineDistance(spot.x, spot.z, points) < 2.5)) continue;
       if (fits(spot)) return spot;
     }
   }
@@ -87,15 +87,19 @@ export function waterOf(stake: Pick<WorldObject, 'x' | 'z' | 'tag'>): { x: numbe
   return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : { x: stake.x, z: stake.z };
 }
 
-export function addUseObjects(layout: Layout): void {
-  const add = (entry: WorldObject): void => void layout.objects.push(entry);
-
-  // Every prop in and around the houses.
+/** Every prop in and around the houses, from this one in the list on. */
+export function addPropObjects(layout: Layout, from: number): void {
   layout.decor.forEach((prop, index) => {
+    if (index < from) return;
     const use = PROP_USES[prop.kind];
     const home = layout.buildings.find((b) => b.id === prop.site) ?? null;
-    add({ ...object(`${use.type}_${index}`, use.type, use.label, prop, standBeside(layout, prop.x, prop.z, home), prop.lift + use.lift, use.tag ?? ''), yaw: prop.yaw, settlement: home?.settlement ?? settlementAt(prop.x, prop.z) });
+    layout.objects.push({ ...object(`${use.type}_${index}`, use.type, use.label, prop, standBeside(layout, prop.x, prop.z, home), prop.lift + use.lift, use.tag ?? ''), yaw: prop.yaw, settlement: home?.settlement ?? settlementAt(prop.x, prop.z) });
   });
+}
+
+export function addUseObjects(layout: Layout): void {
+  const add = (entry: WorldObject): void => void layout.objects.push(entry);
+  addPropObjects(layout, 0);
   layout.racks.forEach((rack, index) => add(object(`drying_rack_${index}`, 'drying', 'Fish-drying rack', rack, standBeside(layout, rack.x, rack.z - 1.2, null), 1.3)));
 
   // Fishing stakes: one off the end of the pier, the rest on banks that stay dry all through the flood.
@@ -134,7 +138,7 @@ export function addUseObjects(layout: Layout): void {
   for (const bank of [{ x: -150, z: -20 }, { x: 40, z: 150 }]) place('clay_bank', 'Clay bank', bank, PEAK + 0.6, 0.3);
 
   // The copaíbas closest to a trail, for their oil.
-  const byTrail = (tree: { x: number; z: number }) => Math.min(...Object.values(ROUTES).map((points) => polylineDistance(tree.x, tree.z, points)));
+  const byTrail = (tree: { x: number; z: number }) => Math.min(...Object.values(VALLEY_ROUTES).map((points) => polylineDistance(tree.x, tree.z, points)));
   layout.trees.filter((tree) => tree.species === 'copaiba').sort((a, b) => byTrail(a) - byTrail(b)).slice(0, 6).forEach((tree, index) => {
     const reach = 0.45 * tree.scale + 0.75;
     add(object(`copaiba_${index}`, 'copaiba', 'Copaíba tree', tree, { x: tree.x + Math.sin(tree.yaw) * reach, z: tree.z + Math.cos(tree.yaw) * reach }, 1.2));

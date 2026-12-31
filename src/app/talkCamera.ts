@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { apart, gap } from '../data/planet';
 import { CAMERA } from '../data/rules';
 import { horizontalSpeed } from '../sim/controller';
 import { getLayout } from '../sim/layout';
@@ -29,7 +30,7 @@ export function answering(state: GameState): AgentState | null {
   const player = playerAgent(state);
   const other = player?.task.targetId ? state.agents[player.task.targetId] : null;
   if (!player || !other?.speech || player.task.kind !== 'wait' || other.speech.until <= state.clock.seconds) return null;
-  return Math.hypot(other.body.x - player.body.x, other.body.z - player.body.z) < SHOT.reach ? other : null;
+  return apart(other.body, player.body) < SHOT.reach ? other : null;
 }
 
 export class TalkCamera {
@@ -50,7 +51,7 @@ export class TalkCamera {
 
   /** Where the camera would stand, or null if a wall is there. */
   private place(head: THREE.Vector3, player: AgentState, side: number): THREE.Vector3 | null {
-    const angle = Math.atan2(player.body.x - head.x, player.body.z - head.z) + side * SHOT.angle;
+    const angle = Math.atan2(gap(player.body.x - head.x), gap(player.body.z - head.z)) + side * SHOT.angle;
     const at = new THREE.Vector3(head.x + Math.sin(angle) * SHOT.distance, head.y + SHOT.rise, head.z + Math.cos(angle) * SHOT.distance);
     const clear = getLayout().colliders.clearance(at.x, at.z) > 0.25 && at.y > standingHeight(at.x, at.z) + 0.4;
     return clear ? at : null;
@@ -60,7 +61,7 @@ export class TalkCamera {
     const speaker = answering(state);
     if (!speaker?.speech || speaker.speech.until === this.dismissed) return;
     // Come in on the side the camera is already on, unless something is in the way.
-    const toPlayer = new THREE.Vector3(player.body.x - head.x, 0, player.body.z - head.z);
+    const toPlayer = new THREE.Vector3(gap(player.body.x - head.x), 0, gap(player.body.z - head.z));
     const toCamera = camera.position.clone().sub(head);
     const near = toPlayer.z * toCamera.x - toPlayer.x * toCamera.z >= 0 ? 1 : -1;
     const side = [near, -near].find((candidate) => this.place(head, player, candidate));

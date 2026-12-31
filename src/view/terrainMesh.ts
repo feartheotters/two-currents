@@ -1,51 +1,153 @@
 /* ================================================================== */
 /*  Terrain mesh. Heights come from the sim's groundHeight, so what    */
-/*  you see is exactly what bodies collide with. Three scanned ground  */
-/*  textures are blended per vertex: forest floor, red earth, mud.     */
+/*  you see is exactly what bodies collide with. It is made in patches */
+/*  as the camera moves: fine ones near it, coarse ones to the         */
+/*  horizon. Scanned ground textures are blended per vertex: forest    */
+/*  floor, red earth, mud, and earth again bleached to sand or stone.  */
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { WORLD_HALF } from '../data/places';
-import { fbm } from '../sim/math';
+import { roundFbm } from '../sim/math';
 import { groundBlend, groundHeight } from '../sim/terrain';
+import { PATCH } from '../sim/woods';
 import { surfaceMaterial, type Assets } from './assets';
+import { edgeOf, PatchWindow, Roll, spend, type Patch } from './roll';
 import { swap } from './shaderEdit';
 import { plantsReach, THICK } from './undergrowth';
 import { soak, wetLevel } from './wet';
 
-const SEGMENTS = 320;
 const TILE = 5.5;
+/** Squares a side of a patch, and patches kept to each side of the camera's own. */
+const FINE = { squares: 27, reach: 2 };
+const COARSE = { squares: 10, reach: 7 };
+/** Metres that the edge of a patch hangs down, to close the cracks between fine and coarse. */
+const SKIRT = 3;
 
-function buildGeometry(): THREE.BufferGeometry {
-  const size = WORLD_HALF * 2;
-  const geometry = new THREE.PlaneGeometry(size, size, SEGMENTS, SEGMENTS);
-  geometry.rotateX(-Math.PI / 2);
-  const position = geometry.attributes.position as THREE.BufferAttribute;
-  const count = position.count;
-  const blend = new Float32Array(count * 2);
-  const tint = new Float32Array(count * 3);
-  const uv = geometry.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < count; i += 1) {
-    const x = position.getX(i);
-    const z = position.getZ(i);
-    position.setY(i, groundHeight(x, z));
-    const weights = groundBlend(x, z);
-    blend[i * 2] = weights.earth;
-    blend[i * 2 + 1] = weights.mud;
-    // Slow colour drift hides texture repetition and bakes a little occlusion into hollows.
-    const drift = 0.86 + 0.16 * fbm(x * 0.021 + 9, z * 0.021 - 4) + 0.06 * fbm(x * 0.11, z * 0.11);
-    // Moss and seedlings green the forest floor in patches. Trodden earth is paler than the photograph of it, and the forest floor is damp and darker.
-    const green = Math.max(0, fbm(x * 0.045 - 7, z * 0.045 + 12) * 1.5 - 0.35) * (1 - weights.earth);
-    const pale = 0.86 + weights.earth * 0.46;
-    tint[i * 3] = drift * pale * (1.12 - green * 0.42);
-    tint[i * 3 + 1] = drift * pale * (1.1 + green * 0.12 + weights.earth * 0.05);
-    tint[i * 3 + 2] = drift * pale * (1.06 - green * 0.4 + weights.earth * 0.04);
-    uv.setXY(i, x / TILE, z / TILE);
+/** One size of patch. All of its patches are one draw. */
+class Layer {
+  readonly window: PatchWindow;
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  /** Points a side, and points in a patch with its skirt. */
+  private readonly n: number;
+  private readonly points: number;
+  private readonly order: Uint32Array;
+  private readonly heights: Float32Array;
+  private readonly attributes: Record<'position' | 'normal' | 'uv' | 'blend' | 'color', THREE.BufferAttribute>;
+  private row = 0;
+  private making: Patch | null = null;
+
+  constructor(private readonly squares: number, reach: number, material: THREE.Material) {
+    this.window = new PatchWindow(reach);
+    this.n = squares + 1;
+    this.points = this.n * this.n + this.n * 4;
+    this.heights = new Float32Array((this.n + 2) ** 2);
+    this.order = this.triangles();
+    const slots = this.window.side ** 2;
+    const attribute = (size: number) => new THREE.BufferAttribute(new Float32Array(slots * this.points * size), size).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute;
+    this.attributes = { position: attribute(3), normal: attribute(3), uv: attribute(2), blend: attribute(4), color: attribute(3) };
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, value] of Object.entries(this.attributes)) geometry.setAttribute(name, value);
+    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(slots * this.order.length), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute);
+    geometry.setDrawRange(0, 0);
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
   }
-  geometry.setAttribute('blend', new THREE.BufferAttribute(blend, 2));
-  geometry.setAttribute('color', new THREE.BufferAttribute(tint, 3));
-  geometry.computeVertexNormals();
-  return geometry;
+
+  private triangles(): Uint32Array {
+    const { n } = this;
+    const out: number[] = [];
+    for (let j = 0; j < n - 1; j += 1) {
+      for (let i = 0; i < n - 1; i += 1) {
+        const a = j * n + i;
+        out.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+      }
+    }
+    // The skirt: a second row of points under each edge, in the order north, south, west, east.
+    const edge = (side: number, k: number): number => [k, (n - 1) * n + k, k * n, k * n + n - 1][side];
+    for (let side = 0; side < 4; side += 1) {
+      for (let k = 0; k < n - 1; k += 1) {
+        const [a, b, c, d] = [edge(side, k), edge(side, k + 1), n * n + side * n + k, n * n + side * n + k + 1];
+        if (side === 0 || side === 3) out.push(a, b, c, b, d, c);
+        else out.push(a, c, b, b, c, d);
+      }
+    }
+    return new Uint32Array(out);
+  }
+
+  /** Makes one more row of the nearest patch that is missing. False once there are none. */
+  step(): boolean {
+    const wanted = this.window.next();
+    if (!wanted) return false;
+    if (this.making !== wanted) [this.making, this.row] = [wanted, 0];
+    const { n, squares, heights } = this;
+    const cell = PATCH / squares;
+    const [x0, z0] = [edgeOf(wanted.i), edgeOf(wanted.j)];
+    // First the heights, with a row to spare on each side for the slope at the edges.
+    if (this.row < n + 2) {
+      const j = this.row;
+      for (let i = 0; i < n + 2; i += 1) heights[j * (n + 2) + i] = groundHeight(x0 + (i - 1) * cell, z0 + (j - 1) * cell);
+    } else {
+      const j = this.row - n - 2;
+      const first = this.window.slotOf(wanted) * this.points;
+      for (let i = 0; i < n; i += 1) this.point(first, i, j, x0 + i * cell, z0 + j * cell, cell);
+    }
+    this.row += 1;
+    if (this.row < n * 2 + 2) return true;
+    const first = this.window.slotOf(wanted) * this.points;
+    for (const attribute of Object.values(this.attributes)) {
+      attribute.addUpdateRange(first * attribute.itemSize, this.points * attribute.itemSize);
+      attribute.needsUpdate = true;
+    }
+    this.window.keep(wanted);
+    this.making = null;
+    return true;
+  }
+
+  private point(first: number, i: number, j: number, x: number, z: number, cell: number): void {
+    const { n, heights } = this;
+    const { position, normal, uv, blend, color } = this.attributes;
+    const at = (j + 1) * (n + 2) + i + 1;
+    const [dx, dz] = [(heights[at - 1] - heights[at + 1]) / (2 * cell), (heights[at - n - 2] - heights[at + n + 2]) / (2 * cell)];
+    const long = Math.hypot(dx, 1, dz);
+    const weights = groundBlend(x, z, heights[at]);
+    // Slow colour drift hides texture repetition and bakes a little occlusion into hollows.
+    const drift = 0.86 + 0.16 * roundFbm(x, z, 48, 9) + 0.06 * roundFbm(x, z, 9, 5);
+    // Moss and seedlings green the forest floor in patches. Trodden earth is paler than the photograph of it, and the forest floor is damp and darker.
+    const green = Math.max(0, roundFbm(x, z, 22, 12) * 1.5 - 0.35) * (1 - weights.earth);
+    const pale = 0.86 + weights.earth * 0.46;
+    const put = (k: number, y: number): void => {
+      position.setXYZ(k, x, y, z);
+      normal.setXYZ(k, dx / long, 1 / long, dz / long);
+      uv.setXY(k, x / TILE, z / TILE);
+      blend.setXYZW(k, weights.earth, weights.mud, weights.pale, weights.rock);
+      color.setXYZ(k, drift * pale * (1.12 - green * 0.42), drift * pale * (1.1 + green * 0.12 + weights.earth * 0.05), drift * pale * (1.06 - green * 0.4 + weights.earth * 0.04));
+    };
+    put(first + j * n + i, heights[at]);
+    const under = first + n * n;
+    if (j === 0) put(under + i, heights[at] - SKIRT);
+    if (j === n - 1) put(under + n + i, heights[at] - SKIRT);
+    if (i === 0) put(under + n * 2 + j, heights[at] - SKIRT);
+    if (i === n - 1) put(under + n * 3 + j, heights[at] - SKIRT);
+  }
+
+  /** Lists the patches to draw. */
+  draw(shows: (patch: Patch) => boolean): void {
+    const index = this.mesh.geometry.index as THREE.BufferAttribute;
+    const array = index.array as Uint32Array;
+    let count = 0;
+    this.window.each((patch, slot) => {
+      if (!shows(patch)) return;
+      const first = slot * this.points;
+      for (let k = 0; k < this.order.length; k += 1) array[count + k] = this.order[k] + first;
+      count += this.order.length;
+    });
+    this.mesh.geometry.setDrawRange(0, count);
+    this.mesh.visible = count > 0;
+    index.clearUpdateRanges();
+    index.addUpdateRange(0, count);
+    index.needsUpdate = true;
+  }
 }
 
 /**
@@ -69,8 +171,8 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
     });
     shader.vertexShader = swap(
       shader.vertexShader,
-      ['#include <common>', '#include <common>\nattribute vec2 blend;\nvarying vec2 vBlend;'],
-      ['#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend;'],
+      ['#include <common>', '#include <common>\nattribute vec4 blend;\nvarying vec4 vBlend;\nvarying vec3 vCliff;'],
+      ['#include <begin_vertex>', `#include <begin_vertex>\nvBlend = blend;\n// How high up a dot is, in pictures, and which way a cliff faces.\nvCliff = vec3(position.y / ${TILE.toFixed(1)}, normal.xz);`],
     );
     shader.fragmentShader = swap(
       shader.fragmentShader,
@@ -84,7 +186,13 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
        uniform sampler2D earthArm;
        uniform sampler2D mudArm;
        uniform float plantsReach;
-       varying vec2 vBlend;
+       varying vec4 vBlend;
+       varying vec3 vCliff;
+       vec3 onCliff(sampler2D picture, vec2 across, float size) {
+         vec2 side = abs(vCliff.yz) / max(0.001, abs(vCliff.y) + abs(vCliff.z));
+         side = smoothstep(0.35, 0.65, side);
+         return texture2D(picture, vec2(across.y, vCliff.x) * size).rgb * side.x + texture2D(picture, vec2(across.x, vCliff.x) * size).rgb * side.y;
+       }
        /** How much earth, and mud, lies at this dot. */
        vec2 laid;
        vec3 ground(vec3 forest, vec3 earth, vec3 mud) { return mix(mix(forest, mud, laid.y), earth, laid.x); }
@@ -93,10 +201,17 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
       `vec3 forestFine = texture2D(map, vMapUv).rgb; vec3 forestWide = texture2D(map, vMapUv * 0.23).rgb;
        vec3 forestTex = mix(forestFine, forestWide, 0.35);
        vec3 earthTex = mix(texture2D(earthMap, vMapUv).rgb, texture2D(earthMap, vMapUv * 0.27).rgb, 0.35);
+       // Sand and salt are earth with the red washed out of it. Stone is earth gone grey, in broad stains.
+       // Laid flat, the picture would smear down a cliff. There it is hung up instead.
+       float steep = vBlend.w * smoothstep(0.45, 0.75, length(vCliff.yz));
+       if (steep > 0.0) earthTex = mix(earthTex, mix(onCliff(earthMap, vMapUv, 1.0), onCliff(earthMap, vMapUv, 0.27), 0.35), steep);
+       float grain = dot(earthTex, vec3(0.4, 0.4, 0.2));
+       earthTex = mix(earthTex, vec3(0.7, 0.645, 0.54) * (0.5 + 1.5 * grain), vBlend.z);
+       earthTex = mix(earthTex, vec3(0.36, 0.33, 0.3) * (0.35 + 2.0 * grain) * (0.6 + 1.1 * mix(texture2D(mudMap, vMapUv * 0.09).rgb, onCliff(mudMap, vMapUv, 0.13), steep).g) * (1.0 + 0.1 * steep * sin(vCliff.x * 6.0 + 16.0 * texture2D(mudMap, vMapUv * 0.021).g + 4.0 * grain)), vBlend.w);
        vec3 mudTex = mix(texture2D(mudMap, vMapUv).rgb, texture2D(mudMap, vMapUv * 0.31).rgb, 0.35);
        // One ground does not fade into another. Leaves lie over the edge of a path, and earth shows between them.
        float litter = (forestFine.g - forestWide.g) * 1.6 + (forestWide.g - 0.2) * 0.7;
-       laid = clamp((vBlend - 0.5) * 2.6 + 0.5 - litter * vec2(1.0, 0.6), 0.0, 1.0);
+       laid = clamp((vBlend.xy - 0.5) * 2.6 + 0.5 - litter * vec2(1.0, 0.6), 0.0, 1.0);
        diffuseColor.rgb *= ground(forestTex, earthTex, mudTex);
        // Past the last small plant, the ground takes their colour.
        vec2 spot = vMapUv * ${TILE.toFixed(1)};
@@ -104,16 +219,40 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces'>): THREE.MeshStan
        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.085, 0.022) * (0.6 + 2.4 * forestFine.g), plants * 0.75);
        vec3 groundArm = ground(texture2D(roughnessMap, vMapUv).rgb, texture2D(earthArm, vMapUv).rgb, texture2D(mudArm, vMapUv).rgb);`],
       ['#include <roughnessmap_fragment>', `float roughnessFactor = roughness * groundArm.g;\n${soak(0.42, '(mudTex.g - 0.3) * 0.5')}`],
-      ['#include <normal_fragment_maps>', swap(THREE.ShaderChunk.normal_fragment_maps, ['vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;'])],
+      ['#include <normal_fragment_maps>', swap(THREE.ShaderChunk.normal_fragment_maps, ['vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;\n mapN.xy *= 1.0 - steep;'])],
       ['#include <aomap_fragment>', swap(THREE.ShaderChunk.aomap_fragment, ['texture2D( aoMap, vAoMapUv ).r', 'groundArm.r'])],
     );
   };
   return material;
 }
 
-export function createTerrain(assets: Assets): THREE.Mesh {
-  const mesh = new THREE.Mesh(buildGeometry(), groundMaterial(assets));
-  mesh.receiveShadow = true;
-  mesh.name = 'terrain';
-  return mesh;
+export interface Terrain {
+  meshes: THREE.Mesh[];
+  /** Makes the land round the camera, a little each frame. */
+  update(camera: { x: number; z: number }): void;
+}
+
+export function createTerrain(assets: Pick<Assets, 'surfaces'>): Terrain {
+  const material = groundMaterial(assets);
+  const [fine, coarse] = [new Layer(FINE.squares, FINE.reach, material), new Layer(COARSE.squares, COARSE.reach, material)];
+  fine.mesh.name = 'terrain';
+  coarse.mesh.name = 'terrain_far';
+  const roll = new Roll();
+  return {
+    meshes: [fine.mesh, coarse.mesh],
+    update(camera) {
+      const leapt = roll.follow(camera);
+      for (const { mesh } of [fine, coarse]) mesh.position.set(roll.offX, 0, roll.offZ);
+      const moved = [fine, coarse].map(({ window }) => window.move(roll.x, roll.z)).some(Boolean);
+      const before = fine.window.left + coarse.window.left;
+      if (before === 0 && !moved) return;
+      // Coarse land first: there must be something to stand on.
+      spend(coarse.window, () => coarse.step(), leapt);
+      spend(fine.window, () => fine.step(), leapt);
+      if (moved || fine.window.left + coarse.window.left !== before) {
+        fine.draw(() => true);
+        coarse.draw((patch) => !(fine.window.wants(patch) && fine.window.has(patch)));
+      }
+    },
+  };
 }

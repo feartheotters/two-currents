@@ -4,6 +4,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { apart, curveDrop } from '../data/planet';
 import { describeTarget } from '../sim/affordances';
 import { resolveAppearance } from '../sim/appearance';
 import { spawnNpc, teleport, type SpawnOptions } from '../sim/debug';
@@ -29,9 +30,13 @@ export interface DebugHandle {
   readonly state: GameState;
   /** Merges a partial state, or runs a function that edits the state. */
   setState(update: StateUpdate): void;
+  /** What the buttons do. */
+  readonly actions: typeof actions;
   playScene(sceneId: string, options?: { replay?: boolean }): boolean;
   /** Moves the player (or `agentId`) to a landmark id, object id, agent id or {x, z}. */
   teleport(to: string | { x: number; z: number }, agentId?: string): boolean;
+  /** Turns the player's view. In radians: which way round, and how far down. */
+  look(yaw: number, pitch: number): void;
   spawnNpc(options?: Partial<SpawnOptions>): AgentState;
   resolveAppearance: typeof resolveAppearance;
   /** Sets the clock, in hours since midnight of day 1, and the water with it. */
@@ -54,10 +59,14 @@ export function installDebug(game: Game): DebugHandle {
       else mergeInto(game.world.state as unknown as Record<string, unknown>, update as Record<string, unknown>);
       bumpRevision();
     },
+    actions,
     playScene,
     teleport(to, agentId) {
       const id = agentId ?? game.world.state.playerChar;
       return id ? teleport(game.world.state, id, to) : false;
+    },
+    look(yaw, pitch) {
+      Object.assign(game.input, { yaw, pitch });
     },
     spawnNpc(options = {}) {
       const player = playerAgent(game.world.state);
@@ -67,7 +76,7 @@ export function installDebug(game: Game): DebugHandle {
     screenOf(targetId) {
       const target = describeTarget(game.world.state, targetId, standingHeight);
       if (!target) return null;
-      const point = new THREE.Vector3(target.x, target.agent ? target.agent.body.y + 1.0 : target.y, target.z).project(game.view.rig.camera);
+      const point = new THREE.Vector3(target.x, (target.agent ? target.agent.body.y + 1.0 : target.y) - curveDrop(apart(target, game.view.rig.camera.position)), target.z).project(game.view.rig.camera);
       return point.z > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1 ? null : { x: (point.x * 0.5 + 0.5) * window.innerWidth, y: (-point.y * 0.5 + 0.5) * window.innerHeight };
     },
     pickAt(x, y) {

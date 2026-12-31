@@ -5,10 +5,11 @@
 /*  Numbers: PAD in data/rules.ts. The view draws the pads to these.   */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { MOTOR, PAD } from '../data/rules';
 import type { MotorEnv } from './controller';
 import { getLayout } from './layout';
-import { approach, clamp, lerp, smoothstep } from './math';
+import { approach, clamp, distance, lerp, smoothstep } from './math';
 import { groundHeight } from './terrain';
 import type { Body, WorldObject } from './types';
 
@@ -40,16 +41,16 @@ export function padNear(x: number, z: number, level: number, reach = 0): Pad | n
   let best: Pad | null = null;
   let least = reach;
   for (const pad of allPads()) {
-    if (Math.abs(pad.x - x) > pad.r + reach || Math.abs(pad.z - z) > pad.r + reach || level - pad.ground <= PAD.floats) continue;
-    const gap = Math.hypot(pad.x - x, pad.z - z) - pad.r;
-    if (gap <= least) [best, least] = [pad, gap];
+    if (Math.abs(gap(pad.x - x)) > pad.r + reach || Math.abs(gap(pad.z - z)) > pad.r + reach || level - pad.ground <= PAD.floats) continue;
+    const away = distance(pad.x, pad.z, x, z) - pad.r;
+    if (away <= least) [best, least] = [pad, away];
   }
   return best;
 }
 
 /** The floating pads whose middle is within `range` of a point. */
 export function padsNear(x: number, z: number, level: number, range: number): Pad[] {
-  return allPads().filter((pad) => level - pad.ground > PAD.floats && Math.hypot(pad.x - x, pad.z - z) <= range);
+  return allPads().filter((pad) => level - pad.ground > PAD.floats && distance(pad.x, pad.z, x, z) <= range);
 }
 
 /** Height of the leaf under someone's feet. */
@@ -79,7 +80,7 @@ export function padObject(id: string, level: number): WorldObject | null {
 
 /** Where to swim to before climbing on: just off the edge, on the side they come from. */
 export function besidePad(pad: Pad, from: { x: number; z: number }): { x: number; z: number } {
-  const [dx, dz] = [from.x - pad.x, from.z - pad.z];
+  const [dx, dz] = [gap(from.x - pad.x), gap(from.z - pad.z)];
   const away = Math.hypot(dx, dz) || 1;
   const out = pad.r + PAD.clear + 0.1;
   return { x: pad.x + (dx / away) * out, z: pad.z + (dz / away) * out };
@@ -100,7 +101,7 @@ export function skirtPads(body: Body, env: MotorEnv, dt: number): void {
   const clear = body.mode === 'swim' ? PAD.clear : MOTOR.radius;
   const pad = padNear(body.x, body.z, env.waterLevel, clear);
   if (!pad) return;
-  const [dx, dz] = [body.x - pad.x, body.z - pad.z];
+  const [dx, dz] = [gap(body.x - pad.x), gap(body.z - pad.z)];
   const away = Math.hypot(dx, dz);
   const [nx, nz] = away > 1e-3 ? [dx / away, dz / away] : [1, 0];
   const push = Math.min(pad.r + clear - away, PAD.turnsAside * dt);
@@ -118,13 +119,13 @@ export function padAhead(body: Body, level: number, dirX: number, dirZ: number):
   if (!pad) return null;
   const length = Math.hypot(dirX, dirZ);
   const [hx, hz] = length > 0.2 ? [dirX / length, dirZ / length] : [Math.sin(body.yaw), Math.cos(body.yaw)];
-  const away = Math.hypot(pad.x - body.x, pad.z - body.z) || 1;
-  return ((pad.x - body.x) * hx + (pad.z - body.z) * hz) / away > 0.4 ? pad : null;
+  const away = distance(pad.x, pad.z, body.x, body.z) || 1;
+  return (gap(pad.x - body.x) * hx + gap(pad.z - body.z) * hz) / away > 0.4 ? pad : null;
 }
 
 /** Puts both hands on the edge. The motor does the rest. */
 export function startHaul(body: Body, pad: Pad): void {
-  const angle = Math.atan2(body.x - pad.x, body.z - pad.z);
+  const angle = Math.atan2(gap(body.x - pad.x), gap(body.z - pad.z));
   body.haul = { pad: pad.index, t: 0, angle, x: body.x, y: body.y, z: body.z, yaw: body.yaw };
   Object.assign(body, { mode: 'foot', vx: 0, vy: 0, vz: 0, grounded: true, airTime: 0, jumpBuffer: 0 });
 }
@@ -139,7 +140,7 @@ export function stepHaul(body: Body, env: MotorEnv, dt: number): void {
   const { haul } = body;
   const pad = haul && padOf(haul.pad, env.waterLevel);
   // Moved elsewhere by a scene or the dev panel, or the river has left the pad on the mud.
-  if (!haul || !pad || Math.hypot(body.x - pad.x, body.z - pad.z) > pad.r + 2.5) {
+  if (!haul || !pad || distance(body.x, body.z, pad.x, pad.z) > pad.r + 2.5) {
     body.haul = null;
     body.grounded = false;
     return;

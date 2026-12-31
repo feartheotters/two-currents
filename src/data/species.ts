@@ -30,6 +30,16 @@ export const ANIMALS: readonly AnimalDef[] = [
   { species: 'jaguar', name: 'Jaguar', x: 105, z: -40, range: 34, count: 1 },
 ];
 
+/** Animals beyond the first valley. Kept apart, because an animal goes by its number among its kind and these come last. */
+export const WILD_ANIMALS: readonly AnimalDef[] = [
+  { species: 'boto', name: 'Pink river dolphin', x: -640, z: 60, range: 30, count: 2 },
+  { species: 'otter', name: 'Giant otter', x: -90, z: 330, range: 13, count: 3 },
+  { species: 'caiman', name: 'Black caiman', x: -640, z: 60, range: 34, count: 2 },
+  { species: 'macaw', name: 'Scarlet macaw', x: 40, z: -620, range: 40, count: 6 },
+  { species: 'howler', name: 'Howler monkey', x: 640, z: -210, range: 34, count: 4 },
+  { species: 'morpho', name: 'Blue morpho', x: 170, z: 760, range: 26, count: 8 },
+];
+
 /** Tame macaws that live in the towns, on the roof of a house. `along` is where on the ridge, -1 to 1. */
 export const ROOF_MACAWS: ReadonlyArray<{ building: string; along: number; turn: number }> = [
   { building: 'maloca_2', along: 0.7, turn: 0.5 },

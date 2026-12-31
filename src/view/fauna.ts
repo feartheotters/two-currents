@@ -8,7 +8,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { ANIMALS, BASKING, ROOF_MACAWS, type AnimalDef } from '../data/species';
+import { ANIMALS, BASKING, ROOF_MACAWS, WILD_ANIMALS, type AnimalDef } from '../data/species';
 import { CLOCK } from '../data/rules';
 import type { Call, VoiceId } from '../data/sounds';
 import type { Quarry } from '../data/weapons';
@@ -69,6 +69,8 @@ interface Animal {
 
 /** Beyond this the haze hides them, so they are neither moved nor drawn. */
 const SEEN = 150;
+/** Metres past which even the loudest are not heard. */
+const EARSHOT = 600;
 /** Close enough to the player to be shot at. */
 const HUNTED = 48;
 
@@ -594,7 +596,7 @@ function jaguar(rig: Rig, route: Route): Animal['live'] {
 const MORPHO = { x: 1536 / 2048, y: 1920 / 2048, w: 128 / 2048, h: 128 / 2048 };
 
 function createMorphos(scene: THREE.Scene, assets: Assets): (time: number, hour: number, eye: THREE.Vector3) => void {
-  const defs = ANIMALS.filter((def) => def.species === 'morpho');
+  const defs = [...ANIMALS, ...WILD_ANIMALS].filter((def) => def.species === 'morpho');
   const all = defs.flatMap((def) => Array.from({ length: def.count }, (_, i) => ({ def, i, route: airRoute(def.x + (chance(i * 3.7) - 0.5) * def.range, def.z + (chance(i * 5.3) - 0.5) * def.range, def.range * (0.25 + 0.5 * chance(i * 2.9)), i * 1.9 + def.x) })));
   const wing = new THREE.PlaneGeometry(0.075, 0.085, 1, 1).rotateX(-PI / 2).translate(0.0375, 0, 0);
   const uv = wing.attributes.uv as THREE.BufferAttribute;
@@ -668,7 +670,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
   const dawn = waterLevelAt(CLOCK.sunrise);
 
   let pods = -1;
-  for (const def of ANIMALS) {
+  const settleIn = (def: AnimalDef): void => {
     if (def.species === 'boto') pods += 1;
     const seats = def.species === 'howler' ? forest.boughs(def.x, def.z, def.range, def.count) : [];
     for (let i = 0; i < def.count; i += 1) {
@@ -680,7 +682,8 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
       if (def.species === 'macaw') add('macaw', (rig) => flyingMacaw(rig, def, i));
       if (def.species === 'jaguar') add('jaguar', (rig) => jaguar(rig, landRoute(def.x, def.z, def.range * 0.7, seed, 0.75)));
     }
-  }
+  };
+  ANIMALS.forEach(settleIn);
   BASKING.forEach((spot, i) => add('caiman', (rig) => basker(rig, spot, i * 3 + 1, dawn)));
   ROOF_MACAWS.forEach(({ building, along, turn }, i) => {
     const house = findBuilding(building);
@@ -692,12 +695,14 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
     const at = new THREE.Vector3(house.x + c * lx, house.floorY + ridge, house.z + s * lx);
     add('macaw_perched', (rig) => roofMacaw(rig, at, -house.theta + turn, i * 2.3));
   });
+  WILD_ANIMALS.forEach(settleIn);
   const morphos = createMorphos(scene, assets);
   const person = new THREE.Vector3();
   let heading = 0;
   const calls: Call[] = [];
+  const ear = new THREE.Vector3();
   const call = (voice: VoiceId, { x, y, z }: THREE.Vector3): void => {
-    if (calls.length < 32) calls.push({ voice, x, y, z });
+    if (calls.length < 32 && Math.hypot(x - ear.x, z - ear.z) < EARSHOT) calls.push({ voice, x, y, z });
   };
 
   let shaded = QUALITY.low.animalShadows;
@@ -718,6 +723,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
       });
     },
     update(state, time, hour, eye) {
+      ear.copy(eye);
       const player = playerAgent(state);
       if (player) {
         const [dx, dz] = [player.body.x - person.x, player.body.z - person.z];

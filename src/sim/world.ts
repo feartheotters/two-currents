@@ -6,6 +6,7 @@
 /*  code path for local play.                                          */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { FIRE, SOAKED } from '../data/afloat';
 import { ISLAND } from '../data/places';
 import { CLOCK, MOTOR, PAD, RULES } from '../data/rules';
@@ -27,6 +28,7 @@ import { stepFishing } from './fishing';
 import { followPartner, stepStory } from './story';
 import { stepSurprises } from './surprises';
 import { stepHearsay } from './dealings';
+import { stepDiscovery, type Laps } from './discovery';
 import { reveal, sightFrom } from './mapping';
 import { createNotice, noteAct, reactionCommand, stepReactions, type Notice } from './reactions';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
@@ -43,6 +45,7 @@ import { travelCommand, travelTo, type Travel } from './travel';
 import { LocalTransport, type Msg, type Transport } from './transport';
 import { canWade, waterLevelAt } from './water';
 import type { AgentState, AnimKey, CharId, GameState, InputIntent, Landing, MoveCommand, Task, WorldEvent } from './types';
+import { distance } from './math';
 
 /* ------------------------------ World ------------------------------ */
 
@@ -70,6 +73,8 @@ export interface World {
   second: Control;
   /** Players who are watching a scene or have lost their connection. They stand still and come to no harm. */
   absent: Set<string>;
+  /** How far round the world each player has got. Not saved. */
+  laps: Laps;
   /** What people have noticed the players doing. Not saved. */
   notice: Notice;
 }
@@ -91,7 +96,7 @@ function createEnv(state: GameState): MotorEnv {
 
 /** Wraps a state in a runnable world and wires the transport. */
 export function createWorld(state: GameState, transport: Transport = new LocalTransport()): World {
-  const world: World = { state, transport, env: createEnv(state), inbox: [], held: IDLE_INTENT, events: [], interrupted: new Map(), pendingArgs: new Map(), dryGround: new Map(), travel: null, attending: null, second: newControl(), absent: new Set(), notice: createNotice() };
+  const world: World = { state, transport, env: createEnv(state), inbox: [], held: IDLE_INTENT, events: [], interrupted: new Map(), pendingArgs: new Map(), dryGround: new Map(), travel: null, attending: null, second: newControl(), absent: new Set(), laps: new Map(), notice: createNotice() };
   transport.onMessage((msg: Msg) => {
     if (msg.kind === 'intent') (state.other && msg.from === state.other.charId ? world.second : world).inbox.push(msg.intent);
   });
@@ -244,10 +249,10 @@ function goToPad(world: World, actor: AgentState, id: string): boolean {
 
 /** Arm's length from a person, on the actor's side. */
 export function approachPoint(actor: AgentState, target: Target): { x: number; z: number } {
-  const dx = actor.body.x - target.x;
-  const dz = actor.body.z - target.z;
-  const gap = Math.hypot(dx, dz) || 1;
-  return { x: target.x + (dx / gap) * 1.25, z: target.z + (dz / gap) * 1.25 };
+  const dx = gap(actor.body.x - target.x);
+  const dz = gap(actor.body.z - target.z);
+  const away = Math.hypot(dx, dz) || 1;
+  return { x: target.x + (dx / away) * 1.25, z: target.z + (dz / away) * 1.25 };
 }
 
 /** Lying down asleep, not still on the way to bed. */
@@ -296,7 +301,7 @@ function performPending(world: World, actor: AgentState): void {
   clearPath(actor);
   if (!affordancesFor(world.state, actor, target).includes(affordance)) return;
   // A boat does not turn because someone in it looks at something.
-  if (target.type !== 'self' && actor.body.mode !== 'climb' && actor.body.mode !== 'canoe') actor.body.yaw = Math.atan2(target.x - actor.body.x, target.z - actor.body.z);
+  if (target.type !== 'self' && actor.body.mode !== 'climb' && actor.body.mode !== 'canoe') actor.body.yaw = Math.atan2(gap(target.x - actor.body.x), gap(target.z - actor.body.z));
   const handler = getInteraction(affordance.interaction);
   const [before, since] = [actor.task, world.events.length];
   handler?.({ state: world.state, actor, charId: actor.charId, target, arg: world.pendingArgs.get(actor.id) ?? null, emit: (event) => emit(world, event) });
@@ -514,16 +519,16 @@ function separate(agents: AgentState[]): void {
       if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || a.haul || b.haul || Math.abs(a.y - b.y) > 1.5) continue;
       // Someone in bed is not in the place beside it.
       if ([settled[i], settled[j]].some((kind) => kind === 'bed' || kind === 'hammock')) continue;
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const gap = Math.hypot(dx, dz);
-      if (gap >= 0.62 || gap < 1e-4) continue;
-      const push = 0.62 - gap;
+      const dx = gap(b.x - a.x);
+      const dz = gap(b.z - a.z);
+      const away = Math.hypot(dx, dz);
+      if (away >= 0.62 || away < 1e-4) continue;
+      const push = 0.62 - away;
       const share = (settled[i] === null) === (settled[j] === null) ? 0.5 : settled[i] ? 0 : 1;
-      a.x -= (dx / gap) * push * share;
-      a.z -= (dz / gap) * push * share;
-      b.x += (dx / gap) * push * (1 - share);
-      b.z += (dz / gap) * push * (1 - share);
+      a.x -= (dx / away) * push * share;
+      a.z -= (dz / away) * push * share;
+      b.x += (dx / away) * push * (1 - share);
+      b.z += (dz / away) * push * (1 - share);
     }
   }
 }
@@ -595,7 +600,7 @@ function stepTriggers(world: World): void {
 }
 
 function stepAshore(world: World, player: AgentState, charId: CharId): void {
-  const ashore = player.body.mode === 'foot' && player.body.grounded && Math.hypot(player.body.x - ISLAND.x, player.body.z - ISLAND.z) < ISLAND.arriveRadius - 5;
+  const ashore = player.body.mode === 'foot' && player.body.grounded && distance(player.body.x, player.body.z, ISLAND.x, ISLAND.z) < ISLAND.arriveRadius - 5;
   if (ashore && once(world.state, flagKey(charId, 'reached_island'))) emit(world, { type: 'scene', sceneId: 'arrive_island' });
 }
 
@@ -608,6 +613,8 @@ function stepOwn(world: World, cinematic: boolean): void {
   if (state.meta.tick % 20 === 0) stepMap(world);
   if (cinematic || world.absent.has(state.playerChar ?? '')) return;
   if (state.meta.tick % 30 === 0) stepSurprises(state, tell);
+  const player = playerAgent(state);
+  if (state.meta.tick % 30 === 20 && player && state.phase === 'playing') stepDiscovery(state, world.laps, player, tell);
   if (state.meta.tick % 30 === 10) stepHearsay(state, tell);
   if (state.fishing) stepFishing(state, tell);
 }

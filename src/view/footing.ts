@@ -203,7 +203,7 @@ export class FootingPose {
     root.position.y += this.lift;
     poser.freshLegs();
 
-    for (const side of SIDES) poser.setFoot(side, aims[side].at, aims[side].turn);
+    for (const side of SIDES) poser.setFoot(side, aims[side].at, aims[side].turn, ease);
     if (ease > 0 && HANGS.has(anim)) poser.hang(HANG * ease * this.share);
     this.fresh = false;
   }

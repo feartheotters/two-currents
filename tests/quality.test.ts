@@ -8,7 +8,7 @@ import { createFlora } from '../src/view/flora';
 import { dotsPerPixel, levelFor, QUALITY, SlowWatch } from '../src/view/quality';
 import { createSky } from '../src/view/sky';
 import { gatherSky } from '../src/view/skyLight';
-import { blankSurfaces } from './viewHelpers';
+import { blankSurfaces, lookAtForest } from './viewHelpers';
 
 const RTX = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)';
 
@@ -64,7 +64,7 @@ describe('what each setting draws', () => {
     const camera = new THREE.PerspectiveCamera(68, 1.6, 0.15, 900);
     camera.position.set(-20, groundHeight(-20, -120) + 1.75, -120);
     const draw = () => {
-      flora.update(camera, camera.position, 0, 0);
+      lookAtForest(flora, camera);
       const meshes = scene.children.filter((node): node is THREE.InstancedMesh => node instanceof THREE.InstancedMesh);
       const plants = meshes.filter((mesh) => mesh.name.startsWith('undergrowth'));
       return { ...flora.forest.counts(), plants: plants.reduce((sum, mesh) => sum + mesh.count, 0), shadows: meshes.filter((mesh) => mesh.castShadow).length };

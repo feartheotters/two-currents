@@ -3,11 +3,14 @@
 /*  much echo. And what kind of place this is, for the steady sounds.  */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { SOUNDS, type VoiceId } from '../data/sounds';
 import { getLayout } from '../sim/layout';
 import { deckAt, groundBlend, groundHeight } from '../sim/terrain';
 import { depthAt } from '../sim/water';
 import type { WorldObject } from '../sim/types';
+import { distance } from '../sim/math';
+import { treesNear } from '../sim/woods';
 
 export interface Ear {
   x: number;
@@ -35,7 +38,7 @@ const smooth = (a: number, b: number, x: number): number => {
 
 export function hear(voice: VoiceId, at: { x: number; y: number; z: number }, ear: Ear, woods: number): Heard {
   const { level, carry } = SOUNDS[voice];
-  const [dx, dy, dz] = [at.x - ear.x, at.y - ear.y, at.z - ear.z];
+  const [dx, dy, dz] = [gap(at.x - ear.x), at.y - ear.y, gap(at.z - ear.z)];
   const away = Math.hypot(dx, dy, dz);
   const flat = Math.max(0.001, Math.hypot(dx, dz));
   // Facing +z, +x is on the left.
@@ -65,8 +68,9 @@ const LOOK = [0, 4, 9, 16, 26, 40, 60];
 export function survey(x: number, z: number, waterLevel: number, burns: (fire: WorldObject) => boolean = () => true): Place {
   const layout = getLayout();
   let trees = 0;
-  for (const tree of layout.trees) {
-    const away = Math.abs(tree.x - x) + Math.abs(tree.z - z);
+  for (const index of treesNear(x, z, 45)) {
+    const tree = layout.trees[index];
+    const away = Math.abs(gap(tree.x - x)) + Math.abs(gap(tree.z - z));
     if (away < 45 && tree.species !== 'manioc' && tree.species !== 'cacao') trees += 1 - away / 45;
   }
   let water = 120;
@@ -84,7 +88,7 @@ export function survey(x: number, z: number, waterLevel: number, burns: (fire: W
   let best = 25;
   for (const object of layout.objects) {
     if (object.type !== 'hearth') continue;
-    const away = Math.hypot(object.x - x, object.z - z);
+    const away = distance(object.x, object.z, x, z);
     if (away < best && burns(object)) {
       best = away;
       fire = { x: object.x, y: (deckAt(object.x, object.z) ?? groundHeight(object.x, object.z)) + 0.2, z: object.z };

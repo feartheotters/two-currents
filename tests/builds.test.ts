@@ -36,8 +36,19 @@ describe('builds', () => {
 });
 
 describe('feet', () => {
-  /** How fast the feet on the ground slide, in metres a second, and how far apart they are at the end. */
-  function follow(anim: AnimKey, speed: number): { slide: number; apart: number } {
+  /** How far a knee is out to its own side of the line from hip to ankle, in metres. The body faces +z. */
+  function bow(character: Character, side: 'l' | 'r'): number {
+    const [hip, knee, ankle] = ['thigh', 'calf', 'foot'].map((name) => where(character, `${name}_${side}`));
+    const line = ankle.sub(hip).normalize();
+    const off = knee.sub(hip);
+    return off.addScaledVector(line, -off.dot(line)).x * (side === 'l' ? 1 : -1);
+  }
+
+  /**
+   * How fast the feet on the ground slide, in metres a second, how far apart they are at the end, and the farthest a knee
+   * leaves its line.
+   */
+  function follow(anim: AnimKey, speed: number): { slide: number; apart: number; bowed: number } {
     const { state } = newWorld();
     const { yara } = state.agents;
     for (const agent of Object.values(state.agents)) Object.assign(agent.body, { x: 400, z: 400 });
@@ -47,6 +58,7 @@ describe('feet', () => {
     const camera = new THREE.PerspectiveCamera(50, 1.5, 0.1, 500);
     const slides: number[] = [];
     let last: THREE.Vector3[] | null = null;
+    let bowed = 0;
     for (let i = 0; i < 150; i += 1) {
       yara.body.z += speed * STEP;
       yara.body.y = standingHeight(yara.body.x, yara.body.z);
@@ -62,14 +74,19 @@ describe('feet', () => {
         if (ball.y - standingHeight(ball.x, ball.z) < 0.03) slides.push(Math.hypot(ball.x - before.x, ball.z - before.z) / STEP);
       });
       last = balls;
+      if (i > 40) bowed = Math.max(bowed, Math.abs(bow(character, 'l')), Math.abs(bow(character, 'r')));
     }
     slides.sort((a, b) => a - b);
     const [left, right] = last as THREE.Vector3[];
-    return { slide: slides[Math.floor(slides.length * 0.5)], apart: Math.hypot(left.x - right.x, left.z - right.z) };
+    return { slide: slides[Math.floor(slides.length * 0.5)], apart: Math.hypot(left.x - right.x, left.z - right.z), bowed };
   }
 
   it('stay where they are put down while walking and running', () => {
     for (const [anim, speed] of [['walk', 1.65], ['run', 3.7]] as const) expect(follow(anim, speed).slide, anim).toBeLessThan(0.05);
+  });
+
+  it('swing under knees that point ahead, not out to the sides', () => {
+    for (const [anim, speed] of [['walk', 1.65], ['run', 3.7], ['sprint', 5.6]] as const) expect(follow(anim, speed).bowed, anim).toBeLessThan(0.03);
   });
 
   it('leave the ground with the rest of a runner who jumps', () => {

@@ -6,10 +6,11 @@
 /*  that they never get stuck in it.                                   */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { BLUFF } from '../data/places';
 import type { DecorKind } from './decor';
 import { buildingAt, findObject, getLayout } from './layout';
-import { angleDelta, clamp } from './math';
+import { angleDelta, clamp, distance } from './math';
 import { padUnder } from './pads';
 import { idleTask, standingHeight } from './state';
 import type { AgentState, GameState, ObjectType, WorldObject } from './types';
@@ -59,7 +60,7 @@ export function getSeats(): readonly Seat[] {
   const layout = getLayout();
   const log = (x: number, z: number, yaw: number, size = 1): Seat => ({ x, y: standingHeight(x, z) + LOG_LIFT + LOG_TOP * size, z, yaw, half: 0.4 * size, log: size });
   seats = layout.objects.flatMap((object) => {
-    if (object.type === 'hearth') return [log(object.standX, object.standZ, Math.atan2(object.standX - object.x, object.standZ - object.z))];
+    if (object.type === 'hearth') return [log(object.standX, object.standZ, Math.atan2(gap(object.standX - object.x), gap(object.standZ - object.z)))];
     if (object.type === 'workspot' && object.tag === 'sit') return [log(object.standX, object.standZ, object.x)];
     return [];
   });
@@ -79,7 +80,7 @@ export function seatOf({ body, task }: AgentState): Seat | null {
   let best: Seat | null = null;
   let nearest = AT_SEAT;
   for (const seat of getSeats()) {
-    const away = Math.hypot(seat.x - at.x, seat.z - at.z);
+    const away = distance(seat.x, seat.z, at.x, at.z);
     if (away < nearest && Math.abs(seat.y - body.y) < 0.8) [best, nearest] = [seat, away];
   }
   return best;
@@ -96,7 +97,7 @@ function bedAt(object: WorldObject): Repose | null {
   if (object.type === 'platform') return { kind: 'bed', x, y: y + PLATFORM_TOP, z, yaw: object.yaw + Math.PI / 2 };
   if (object.type === 'floor_mat') return { kind: 'bed', x, y: y + MAT_TOP, z, yaw: object.yaw + Math.PI / 2 };
   if (object.type !== 'shelter_site') return null;
-  const open = Math.atan2(object.standX - x, object.standZ - z);
+  const open = Math.atan2(gap(object.standX - x), gap(object.standZ - z));
   return { kind: 'bed', x: x - Math.sin(open) * SHELTER_MAT, y: y + MAT_TOP, z: z - Math.cos(open) * SHELTER_MAT, yaw: open + Math.PI / 2 };
 }
 
@@ -109,14 +110,14 @@ export function reposeOf(agent: AgentState): Repose | null {
     const seat = seatOf(agent);
     if (!seat) return { kind: 'floor', x: body.x, y: body.y, z: body.z, yaw: body.yaw };
     const along = { x: Math.cos(seat.yaw), z: -Math.sin(seat.yaw) };
-    const slide = clamp((body.x - seat.x) * along.x + (body.z - seat.z) * along.z, -seat.half, seat.half);
+    const slide = clamp(gap(body.x - seat.x) * along.x + gap(body.z - seat.z) * along.z, -seat.half, seat.half);
     // Of the two ways to face, the one they are nearer to already.
     const yaw = Math.abs(angleDelta(body.yaw, seat.yaw)) < Math.PI / 2 ? seat.yaw : seat.yaw + Math.PI;
     return { kind: 'seat', x: seat.x + along.x * slide, y: seat.y, z: seat.z + along.z * slide, yaw };
   }
   if (anim !== 'lie') return null;
   const object = task.targetId ? findObject(task.targetId) : undefined;
-  const bed = object && Math.hypot(object.x - body.x, object.z - body.z) < 3 ? bedAt(object) : null;
+  const bed = object && distance(object.x, object.z, body.x, body.z) < 3 ? bedAt(object) : null;
   return bed ?? { kind: 'ground', x: body.x, y: body.y, z: body.z, yaw: body.yaw };
 }
 
@@ -154,7 +155,7 @@ interface Spot {
 export function groundBed(state: GameState, agent: AgentState): Spot | null {
   const { colliders, decor, objects } = getLayout();
   const { body } = agent;
-  const within = <T extends { x: number; z: number }>(things: readonly T[]) => things.filter(({ x, z }) => Math.hypot(x - body.x, z - body.z) < 5);
+  const within = <T extends { x: number; z: number }>(things: readonly T[]) => things.filter(({ x, z }) => distance(x, z, body.x, body.z) < 5);
   const avoid = [
     ...within(getSeats()).flatMap(({ x, z, yaw, half }) => [-1, 0, 1].map((k) => ({ x: x + Math.cos(yaw) * half * 1.5 * k, z: z - Math.sin(yaw) * half * 1.5 * k, gap: 0.6 }))),
     ...within(objects.filter(({ type }) => type === 'hearth')).map(({ x, z }) => ({ x, z, gap: 0.9 })),
@@ -168,7 +169,7 @@ export function groundBed(state: GameState, agent: AgentState): Spot | null {
   const level = state.world.waterLevel;
   const free = (x: number, z: number, height: number, slope: number): boolean => {
     const ground = standingHeight(x, z);
-    return Math.abs(ground - height) < slope && level - ground < -0.02 && colliders.clearance(x, z) > 0.3 && avoid.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.gap);
+    return Math.abs(ground - height) < slope && level - ground < -0.02 && colliders.clearance(x, z) > 0.3 && avoid.every((thing) => distance(thing.x, thing.z, x, z) > thing.gap);
   };
   for (const reach of [0, 0.6, 1.1, 1.6, 2.1, 2.6]) {
     for (let turn = 0; turn < (reach ? 10 : 1); turn += 1) {

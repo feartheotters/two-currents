@@ -1,19 +1,24 @@
 /* ================================================================== */
-/*  Navigation: a 1.25 m grid over the whole map with A* on top.       */
+/*  Navigation: a 1.25 m grid right round the world with A* on top.    */
 /*  Static facts (height, decks, walls, trails) are baked once. The    */
 /*  flood is not baked: every search takes the current water level,    */
 /*  so rising water closes foot paths and opens canoe paths by itself. */
 /* ================================================================== */
 
-import { ROUTES, TRAILS, WORLD_HALF } from '../data/places';
+import { gap, WORLD_HALF, WORLD_SIZE, wrap } from '../data/planet';
 import { MOTOR } from '../data/rules';
 import { getLayout } from './layout';
-import { polylineDistance, type Vec2 } from './math';
-import { deckAt, groundHeight } from './terrain';
+import { distance, type Vec2 } from './math';
+import { deckAt, groundHeight, trailDistance } from './terrain';
 
 const CELL = 1.25;
-const SIZE = Math.round((WORLD_HALF * 2) / CELL);
+/** Cells each way round the world. */
+const SIZE = Math.round(WORLD_SIZE / CELL);
 const COUNT = SIZE * SIZE;
+/** Cells a side of a tile. The grid is worked out a tile at a time, the first time anyone needs that ground, and numbered tile by tile so that only what is used takes up memory. */
+const TILE = 44;
+const TILES = SIZE / TILE;
+const TILE_CELLS = TILE * TILE;
 /** Walls block every cell whose centre is within this distance. */
 const WALL_MARGIN = 0.9;
 /** Largest height change between neighbouring cells a walker can take. */
@@ -34,68 +39,96 @@ interface NavGrid {
 
 /* ------------------------------ Baking ----------------------------- */
 
+const column = (index: number): number => (Math.floor(index / TILE_CELLS) % TILES) * TILE + ((index % TILE_CELLS) % TILE);
+const row = (index: number): number => Math.floor(index / (TILE_CELLS * TILES)) * TILE + Math.floor((index % TILE_CELLS) / TILE);
+const around = (cell: number, size: number): number => (cell < 0 ? cell + size : cell >= size ? cell - size : cell);
+
+/** The number of a cell. Up to once round the world out of range is brought back in. */
+function indexOf(cellAcross: number, cellDown: number): number {
+  const [cx, cz] = [around(cellAcross, SIZE), around(cellDown, SIZE)];
+  const [tx, tz] = [Math.floor(cx / TILE), Math.floor(cz / TILE)];
+  return (tz * TILES + tx) * TILE_CELLS + (cz - tz * TILE) * TILE + (cx - tx * TILE);
+}
+
 function cellX(index: number): number {
-  return ((index % SIZE) + 0.5) * CELL - WORLD_HALF;
+  return (column(index) + 0.5) * CELL - WORLD_HALF;
 }
 
 function cellZ(index: number): number {
-  return (Math.floor(index / SIZE) + 0.5) * CELL - WORLD_HALF;
+  return (row(index) + 0.5) * CELL - WORLD_HALF;
 }
 
 function cellIndex(x: number, z: number): number {
-  const cx = Math.min(SIZE - 1, Math.max(0, Math.floor((x + WORLD_HALF) / CELL)));
-  const cz = Math.min(SIZE - 1, Math.max(0, Math.floor((z + WORLD_HALF) / CELL)));
-  return cz * SIZE + cx;
+  return indexOf(Math.floor((wrap(x) + WORLD_HALF) / CELL), Math.floor((wrap(z) + WORLD_HALF) / CELL));
 }
 
-function bake(): NavGrid {
-  const layout = getLayout();
-  const grid: NavGrid = { ground: new Float32Array(COUNT), surface: new Float32Array(COUNT), deck: new Uint8Array(COUNT), blocked: new Uint8Array(COUNT), trail: new Uint8Array(COUNT) };
-  for (let i = 0; i < COUNT; i += 1) {
-    const x = cellX(i);
-    const z = cellZ(i);
+const baked = new Uint8Array(TILES * TILES);
+let doorways: Set<number> | null = null;
+
+/** Cells along the doorways, kept open so paths can pass through thin walls. */
+function openCells(): Set<number> {
+  if (doorways) return doorways;
+  doorways = new Set();
+  for (const door of getLayout().doors) {
+    for (let t = 0; t <= 1.0001; t += 0.1) doorways.add(cellIndex(door.ax + (door.bx - door.ax) * t, door.az + (door.bz - door.az) * t));
+  }
+  return doorways;
+}
+
+/** Works out a tile, or some of its cells. */
+function bakeTile(g: NavGrid, tile: number, from = 0, to = TILE_CELLS): void {
+  if (to === TILE_CELLS) baked[tile] = 1;
+  const { colliders } = getLayout();
+  const doors = openCells();
+  for (let index = tile * TILE_CELLS + from; index < tile * TILE_CELLS + to; index += 1) {
+    const [x, z] = [cellX(index), cellZ(index)];
     const ground = groundHeight(x, z);
     const deck = deckAt(x, z);
-    grid.ground[i] = ground;
-    grid.surface[i] = deck !== null && deck > ground ? deck : ground;
-    grid.deck[i] = deck !== null && deck > ground ? 1 : 0;
-    const edge = Math.abs(x) > WORLD_HALF - 4 || Math.abs(z) > WORLD_HALF - 4;
-    grid.blocked[i] = edge || layout.colliders.clearance(x, z) < WALL_MARGIN - 0.25 ? 1 : 0;
-  }
-  for (const door of layout.doors) openDoor(grid, door);
-  for (const name of TRAILS) markTrail(grid, ROUTES[name]);
-  return grid;
-}
-
-/** Clears the cells along a doorway so paths can pass through thin walls. */
-function openDoor(grid: NavGrid, door: { ax: number; az: number; bx: number; bz: number }): void {
-  for (let t = 0; t <= 1.0001; t += 0.1) {
-    grid.blocked[cellIndex(door.ax + (door.bx - door.ax) * t, door.az + (door.bz - door.az) * t)] = 0;
+    g.ground[index] = ground;
+    g.surface[index] = deck !== null && deck > ground ? deck : ground;
+    g.deck[index] = deck !== null && deck > ground ? 1 : 0;
+    g.blocked[index] = !doors.has(index) && colliders.clearance(x, z) < WALL_MARGIN - 0.25 ? 1 : 0;
+    g.trail[index] = trailDistance(x, z, 2.2) < 2.2 ? 1 : 0;
   }
 }
 
-function markTrail(grid: NavGrid, points: readonly Vec2[]): void {
-  const minX = Math.min(...points.map((p) => p.x)) - 3;
-  const maxX = Math.max(...points.map((p) => p.x)) + 3;
-  const minZ = Math.min(...points.map((p) => p.z)) - 3;
-  const maxZ = Math.max(...points.map((p) => p.z)) + 3;
-  for (let z = minZ; z <= maxZ; z += CELL) {
-    for (let x = minX; x <= maxX; x += CELL) {
-      if (polylineDistance(x, z, points) < 2.2) grid.trail[cellIndex(x, z)] = 1;
-    }
-  }
-}
-
-let baked: NavGrid | null = null;
+let made: NavGrid | null = null;
 
 function grid(): NavGrid {
-  baked ??= bake();
-  return baked;
+  if (made) return made;
+  made = { ground: new Float32Array(COUNT), surface: new Float32Array(COUNT), deck: new Uint8Array(COUNT), blocked: new Uint8Array(COUNT), trail: new Uint8Array(COUNT) };
+  return made;
+}
+
+/** Cells worked out ahead in one go: a small part of a frame. */
+const AHEAD = 90;
+let begun = { tile: -1, cells: 0 };
+
+/** Works out a little of the nearest ground to a point that has not been yet, so that whoever sets off does not wait for it. True if there was any within two tiles. */
+export function readyGround(x: number, z: number): boolean {
+  const g = grid();
+  const [cx, cz] = [Math.floor((wrap(x) + WORLD_HALF) / CELL / TILE), Math.floor((wrap(z) + WORLD_HALF) / CELL / TILE)];
+  for (let ring = 0; ring <= 2; ring += 1) {
+    for (let dz = -ring; dz <= ring; dz += 1) {
+      for (let dx = -ring; dx <= ring; dx += 1) {
+        const tile = around(cz + dz, TILES) * TILES + around(cx + dx, TILES);
+        if (baked[tile]) continue;
+        if (begun.tile !== tile) begun = { tile, cells: 0 };
+        const to = Math.min(TILE_CELLS, begun.cells + AHEAD);
+        bakeTile(g, tile, begun.cells, to);
+        begun.cells = to;
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /* ---------------------------- Passability -------------------------- */
 
 function passable(g: NavGrid, index: number, level: number, mode: NavMode): boolean {
+  const tile = Math.floor(index / TILE_CELLS);
+  if (!baked[tile]) bakeTile(g, tile);
   if (g.blocked[index]) return false;
   const depth = level - g.ground[index];
   if (mode === 'canoe') return !g.deck[index] && depth >= MOTOR.canoeDraft;
@@ -104,6 +137,8 @@ function passable(g: NavGrid, index: number, level: number, mode: NavMode): bool
 
 /** Water over a walker's depth, with no deck above it. */
 function deep(g: NavGrid, index: number, level: number): boolean {
+  const tile = Math.floor(index / TILE_CELLS);
+  if (!baked[tile]) bakeTile(g, tile);
   return !g.deck[index] && level - g.ground[index] > MOTOR.wadeDepth;
 }
 
@@ -130,20 +165,17 @@ export function isPassable(x: number, z: number, level: number, mode: NavMode = 
 export function nearestPassable(x: number, z: number, level: number, mode: NavMode = 'foot', maxRings = 24): Vec2 | null {
   const g = grid();
   const start = cellIndex(x, z);
-  const sx = start % SIZE;
-  const sz = Math.floor(start / SIZE);
+  const sx = column(start);
+  const sz = row(start);
   for (let ring = 0; ring <= maxRings; ring += 1) {
     let best: number | null = null;
     let bestDistance = Infinity;
     for (let dz = -ring; dz <= ring; dz += 1) {
       for (let dx = -ring; dx <= ring; dx += 1) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue;
-        const cx = sx + dx;
-        const cz = sz + dz;
-        if (cx < 0 || cz < 0 || cx >= SIZE || cz >= SIZE) continue;
-        const index = cz * SIZE + cx;
+        const index = indexOf(sx + dx, sz + dz);
         if (!passable(g, index, level, mode)) continue;
-        const d = Math.hypot(cellX(index) - x, cellZ(index) - z);
+        const d = distance(cellX(index), cellZ(index), x, z);
         if (d < bestDistance) {
           bestDistance = d;
           best = index;
@@ -236,12 +268,11 @@ function rebuild(goal: number, start: number): number[] {
 function lineClear(g: NavGrid, from: number, to: number, level: number, mode: NavMode): boolean {
   const ax = cellX(from);
   const az = cellZ(from);
-  const bx = cellX(to);
-  const bz = cellZ(to);
-  const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL * 0.5));
+  const [dx, dz] = [gap(cellX(to) - ax), gap(cellZ(to) - az)];
+  const steps = Math.ceil(Math.hypot(dx, dz) / (CELL * 0.5));
   let previous = from;
   for (let i = 1; i <= steps; i += 1) {
-    const index = cellIndex(ax + ((bx - ax) * i) / steps, az + ((bz - az) * i) / steps);
+    const index = cellIndex(ax + (dx * i) / steps, az + (dz * i) / steps);
     if (index === previous) continue;
     if (!passable(g, index, level, mode) || !canStep(g, previous, index, level, mode)) return false;
     if (mode === 'swim' && deep(g, index, level) && !deep(g, from, level) && !deep(g, to, level)) return false;
@@ -293,8 +324,8 @@ export function findPath(from: Vec2, to: Vec2, options: PathOptions): number[] |
   const goal = cellIndex(goalAt.x, goalAt.z);
   if (start === goal) return [to.x, to.z];
   generation += 1;
-  const goalX = goal % SIZE;
-  const goalZ = Math.floor(goal / SIZE);
+  const [goalX, goalZ] = [column(goal), row(goal)];
+  const left = (from: number, to: number): number => Math.min(Math.abs(to - from), SIZE - Math.abs(to - from));
   const open = new Heap();
   gScore[start] = 0;
   stamp[start] = generation;
@@ -307,21 +338,19 @@ export function findPath(from: Vec2, to: Vec2, options: PathOptions): number[] |
     if (closed[current] === generation) continue;
     closed[current] = generation;
     expanded += 1;
-    const cx = current % SIZE;
-    const cz = Math.floor(current / SIZE);
+    const [cx, cz] = [column(current), row(current)];
     for (const [dx, dz, length] of NEIGHBOURS) {
-      const nx = cx + dx;
-      const nz = cz + dz;
-      if (nx < 0 || nz < 0 || nx >= SIZE || nz >= SIZE) continue;
-      const next = nz * SIZE + nx;
+      const nx = around(cx + dx, SIZE);
+      const nz = around(cz + dz, SIZE);
+      const next = indexOf(nx, nz);
       if (closed[next] === generation || !passable(g, next, options.level, mode) || !canStep(g, current, next, options.level, mode)) continue;
-      if (dx !== 0 && dz !== 0 && (!passable(g, cz * SIZE + nx, options.level, mode) || !passable(g, nz * SIZE + cx, options.level, mode))) continue;
+      if (dx !== 0 && dz !== 0 && (!passable(g, indexOf(nx, cz), options.level, mode) || !passable(g, indexOf(cx, nz), options.level, mode))) continue;
       const score = gScore[current] + length * cellCost(g, next, options.level, mode);
       if (stamp[next] === generation && score >= gScore[next]) continue;
       gScore[next] = score;
       stamp[next] = generation;
       cameFrom[next] = current;
-      open.push(next, score + Math.hypot(goalX - nx, goalZ - nz));
+      open.push(next, score + Math.hypot(left(nx, goalX), left(nz, goalZ)));
     }
   }
   return null;
@@ -330,7 +359,7 @@ export function findPath(from: Vec2, to: Vec2, options: PathOptions): number[] |
 function toPoints(cells: number[], to: Vec2, goalAt: Vec2): number[] {
   const points: number[] = [];
   for (const cell of cells) points.push(cellX(cell), cellZ(cell));
-  const exact = Math.hypot(to.x - goalAt.x, to.z - goalAt.z) < CELL;
+  const exact = distance(to.x, to.z, goalAt.x, goalAt.z) < CELL;
   if (exact && points.length >= 2) {
     points[points.length - 2] = to.x;
     points[points.length - 1] = to.z;
@@ -340,6 +369,6 @@ function toPoints(cells: number[], to: Vec2, goalAt: Vec2): number[] {
 
 export function pathLength(path: readonly number[]): number {
   let total = 0;
-  for (let i = 2; i < path.length; i += 2) total += Math.hypot(path[i] - path[i - 2], path[i + 1] - path[i - 1]);
+  for (let i = 2; i < path.length; i += 2) total += distance(path[i - 2], path[i - 1], path[i], path[i + 1]);
   return total;
 }

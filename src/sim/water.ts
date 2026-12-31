@@ -71,24 +71,30 @@ export interface RouteStatus {
   submerged: boolean;
 }
 
-function sampleRoute(points: readonly Vec2[], level: number): { min: number; max: number } {
+const grounds = new Map<readonly Vec2[], { low: number; high: number }>();
+
+/** Lowest and highest ground along a route. */
+function groundAlong(points: readonly Vec2[]): { low: number; high: number } {
+  const known = grounds.get(points);
+  if (known) return known;
   const length = polylineLength(points);
-  let min = Infinity;
-  let max = -Infinity;
+  const found = { low: Infinity, high: -Infinity };
   for (let along = 0; along <= length; along += 2) {
     const p = pointAlong(points, along);
-    const depth = depthAt(p.x, p.z, level);
-    min = Math.min(min, depth);
-    max = Math.max(max, depth);
+    const h = groundHeight(p.x, p.z);
+    found.low = Math.min(found.low, h);
+    found.high = Math.max(found.high, h);
   }
-  return { min, max };
+  grounds.set(points, found);
+  return found;
 }
 
 /** Whether a named route can be travelled at a water level, on foot or by canoe. */
 export function routeStatus(routeId: string, level: number, mode: RouteMode): RouteStatus {
   const points = ROUTES[routeId];
   if (!points) return { open: false, maxDepth: 0, minDepth: 0, submerged: false };
-  const { min, max } = sampleRoute(points, level);
+  const { low, high } = groundAlong(points);
+  const [min, max] = [level - high, level - low];
   const open = mode === 'foot' ? max <= MOTOR.wadeDepth : min >= MOTOR.canoeDraft;
   return { open, maxDepth: max, minDepth: min, submerged: max > 0.05 };
 }

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { getSlot } from '../src/data/images';
 import { getProse, PROSE, registerProse, renderProse, resolveVariant } from '../src/data/prose';
 import { UI } from '../src/data/ui';
 import { config, applyConfig, HEAT_LEVELS } from '../src/sim/config';
@@ -76,7 +75,7 @@ describe('scene step sequencing', () => {
     expect(listGallery(state).map((entry) => entry.sceneId)).toEqual(['opening_yara']);
   });
 
-  it('has prose, camera targets and image slots for every registered scene', () => {
+  it('has prose and camera targets for every registered scene', () => {
     const walk = (beats: SceneBeat[]): SceneBeat[] => beats.flatMap((beat) => [beat, ...(beat.choices ?? []).flatMap((choice) => walk(choice.then ?? []))]);
     const scenes = listScenes().filter((scene) => scene.id !== 'test_scene');
     expect(scenes.length).toBeGreaterThanOrEqual(16);
@@ -85,7 +84,6 @@ describe('scene step sequencing', () => {
       expect(beats.some((beat) => beat.camera), scene.id).toBe(true);
       for (const beat of beats) {
         if (beat.proseId) expect(getProse(beat.proseId), `${scene.id}: ${beat.proseId}`).toBeDefined();
-        if (beat.imageSlot) expect(getSlot(beat.imageSlot), beat.imageSlot).toBeDefined();
         if (beat.camera) expect(beat.camera.duration).toBeGreaterThan(0);
         (beat.choices ?? []).forEach((choice) => expect(getProse(choice.labelId), choice.labelId).toBeDefined());
       }

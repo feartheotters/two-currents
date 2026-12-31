@@ -7,12 +7,13 @@
 /*  what the choice leads to is a row in AFTERMATH.                    */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { ISLAND, ROUTES } from '../data/places';
 import { findItem } from '../data/items';
 import { LOVERS } from '../data/residents';
 import { addJournal } from './interactions';
 import { buildingAt, getLayout } from './layout';
-import { polylineDistance } from './math';
+import { distance, polylineDistance } from './math';
 import { whatFits } from './pack';
 import { draw } from './rng';
 import { playerAgent } from './state';
@@ -20,6 +21,7 @@ import { bumpStat, flagKey, partnerOf, setStat } from './stats';
 import { groundHeight } from './terrain';
 import { settlementAt } from './useObjects';
 import type { AgentState, CharId, GameState, WorldEvent } from './types';
+import { treesNear } from './woods';
 
 /** What a surprise can look at. Worked out once a second. */
 export interface Moment {
@@ -62,8 +64,9 @@ function tell(now: Moment, id: string, proseId: string, vars: Record<string, str
 
 function among(x: number, z: number): boolean {
   let near = 0;
-  for (const tree of getLayout().trees) {
-    if (tree.species === 'manioc' || Math.abs(tree.x - x) > 14 || Math.abs(tree.z - z) > 14) continue;
+  for (const index of treesNear(x, z, 14)) {
+    const tree = getLayout().trees[index];
+    if (tree.species === 'manioc' || Math.abs(gap(tree.x - x)) > 14 || Math.abs(gap(tree.z - z)) > 14) continue;
     near += 1;
     if (near >= 4) return true;
   }
@@ -71,7 +74,7 @@ function among(x: number, z: number): boolean {
 }
 
 function firelit(state: GameState, x: number, z: number): boolean {
-  return getLayout().objects.some((object) => object.type === 'hearth' && (state.flags[`fed_${object.id}`] ?? 0) > state.clock.hours && Math.hypot(object.x - x, object.z - z) < 16);
+  return getLayout().objects.some((object) => object.type === 'hearth' && (state.flags[`fed_${object.id}`] ?? 0) > state.clock.hours && distance(object.x, object.z, x, z) < 16);
 }
 
 export const SURPRISES: readonly Surprise[] = [
@@ -124,7 +127,7 @@ export const SURPRISES: readonly Surprise[] = [
   {
     // The macaws leave the great tree at sunrise. A red tail feather is worth having.
     id: 'macaw_feather',
-    when: (now) => now.hour > 5.6 && now.hour < 8 && now.player.body.mode === 'foot' && Math.hypot(now.player.body.x - ISLAND.x, now.player.body.z - ISLAND.z) < 24,
+    when: (now) => now.hour > 5.6 && now.hour < 8 && now.player.body.mode === 'foot' && distance(now.player.body.x, now.player.body.z, ISLAND.x, ISLAND.z) < 24,
     then: (now) => {
       if (whatFits(now.state, now.charId, ['macaw_feather']).length === 0) return false;
       now.state.characters[now.charId].inventory.push('macaw_feather');

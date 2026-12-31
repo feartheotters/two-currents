@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_LABELS, MAP_LEGEND, MAP_MARKS } from '../src/data/mapMarks';
 import { SETTLEMENT_SPAWN, WORLD_HALF } from '../src/data/places';
+import { wrap } from '../src/data/planet';
 import { getProse } from '../src/data/prose';
 import { affordancesFor, describeTarget } from '../src/sim/affordances';
 import { teleport } from '../src/sim/debug';
 import { getLayout } from '../src/sim/layout';
-import { emptyMap, hasMap, isSeen, MAP_CELLS, reveal, seenShare, setPin, sightFrom, toPin } from '../src/sim/mapping';
+import { emptyMap, hasMap, isSeen, reveal, seenShare, setPin, sightFrom, toPin } from '../src/sim/mapping';
 import { deserialize, serialize } from '../src/sim/save';
 import { standingHeight } from '../src/sim/state';
 import { isTaken } from '../src/sim/stats';
@@ -72,7 +73,7 @@ describe('the map fills in as you walk', () => {
     expect(reveal(map, 0, 0, 30)).toBe(true);
     expect(reveal(map, 0, 0, 30)).toBe(false);
     reveal(map, WORLD_HALF + 500, -WORLD_HALF - 500, 40);
-    expect(map.seen).toHaveLength(MAP_CELLS);
+    expect(map.seen).toHaveLength(emptyMap().seen.length);
     for (const row of map.seen) expect(Number.isInteger(row)).toBe(true);
     reveal(map, 0, 0, 2000);
     expect(seenShare(map)).toBe(1);
@@ -93,7 +94,10 @@ describe('marks on the map', () => {
     setPin(map, { x: 9999, z: Number.NaN });
     expect(map.pin).toBeNull();
     setPin(map, { x: 9999, z: -9999 });
-    expect(map.pin).toEqual({ x: WORLD_HALF - 2, z: -WORLD_HALF + 2 });
+    // Past the edge of the square is the other side of it.
+    expect(map.pin).toEqual({ x: wrap(9999), z: wrap(-9999) });
+    setPin(map, { x: WORLD_HALF - 5, z: 0 });
+    expect(toPin(map, -WORLD_HALF + 5, 0)?.distance).toBeCloseTo(10, 5);
     setPin(map, null);
     expect(map.pin).toBeNull();
   });

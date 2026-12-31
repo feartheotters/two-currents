@@ -5,6 +5,7 @@
 /*  back to what they were doing.                                      */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { RULES } from '../data/rules';
 import { getAffordance, getInteraction } from './affordances';
 import { inFight, isDown } from './fighters';
@@ -37,7 +38,7 @@ export function stillWith(state: GameState, player: AgentState, npc: AgentState)
 }
 
 function facePlayer(player: AgentState, npc: AgentState): void {
-  if (npc.body.mode !== 'canoe') npc.body.yaw = Math.atan2(player.body.x - npc.body.x, player.body.z - npc.body.z);
+  if (npc.body.mode !== 'canoe') npc.body.yaw = Math.atan2(gap(player.body.x - npc.body.x), gap(player.body.z - npc.body.z));
 }
 
 function hail(world: World, player: AgentState, npc: AgentState): void {
@@ -49,7 +50,7 @@ function hail(world: World, player: AgentState, npc: AgentState): void {
   player.pending = null;
   world.travel = null;
   world.state.combat.engage = null;
-  if (player.body.mode !== 'canoe') player.body.yaw = Math.atan2(npc.body.x - player.body.x, npc.body.z - player.body.z);
+  if (player.body.mode !== 'canoe') player.body.yaw = Math.atan2(gap(npc.body.x - player.body.x), gap(npc.body.z - player.body.z));
   askToWait(world, npc, player);
   npc.body.vx = 0;
   npc.body.vz = 0;

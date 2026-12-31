@@ -1,6 +1,6 @@
 # The Two Currents — Handoff
 
-A single-player 3D life sim. You walk one continuous 600 m map as Yara or Kauê. The other lover is simulated by the same behaviour system as every resident. The UI is a thin React overlay on a live three.js world.
+A single-player 3D life sim. You walk one continuous world as Yara or Kauê. It is 2,200 m round each way and closes on itself, like a planet. The other lover is simulated by the same behaviour system as every resident. The UI is a thin React overlay on a live three.js world.
 
 ## Run it
 
@@ -23,7 +23,6 @@ npm run check        # single file, web build, tests, size limits, in that order
 - If the world cannot start (for example, the viewer has no WebGL), the page says so and shows the reason.
 - `npm run assets -- /path/to/raw` rebuilds the textures of the ground, buildings and objects from the raw CC0 downloads (see CREDITS.md). Add names to rebuild only those. `python3 tools/draw_textures.py /path/to/raw/drawn` redraws the two that are drawn rather than photographed: the thatch fringe and the pottery paint.
 - `npm run bodies` packs both bodies from `build/bodies/` into the game. See tools/README.md.
-- `npm run placeholders` rewrites the placeholder image for every slot in the image manifest.
 
 Controls
 
@@ -76,7 +75,7 @@ src/audio/    Makes every sound from numbers, and works out how each is heard. N
 src/ui/       React overlay. Reads the zustand store. Never runs per frame.
 src/data/     Content: places, rules, residents, garments, affordances, stats, prose, scenes, images.
 tests/        Vitest suites.
-scripts/      Asset pipeline and placeholder generator.
+scripts/      Asset pipeline, and the page that takes stills.
 tools/        Blender scripts that generate, retarget and simplify realistic bodies. See tools/README.md.
 build/bodies/ Output of those scripts, before packing. Not in git.
 ```
@@ -195,7 +194,7 @@ Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'` or 
 
 ## Scene format
 
-- A scene is a list of beats. Each beat may have `camera`, `proseId`, `imageSlot`, `choices`, `effects`, `when`, `stage`, `dark`.
+- A scene is a list of beats. Each beat may have `camera`, `proseId`, `choices`, `effects`, `when`, `stage`, `dark`.
 - `camera` is `{ target, framing, duration }`.
   - `target`: `player`, `companion`, an agent id, a world object id, or a place key (`bluff`, `port`, `pier`, `island`, `causeway`, `river`).
   - `framing`: `close`, `medium`, `over_shoulder`, `wide`, `orbit`, `high` (shot table in `src/app/cinema.ts`).
@@ -222,12 +221,30 @@ Staged scenes
 
 - Each lover finds a bark-cloth map on a stake a few steps from where they set out (`map_roll_yara`, `map_roll_kaue`). Taking it adds the tool `bark_map`. A hint points to it after the opening.
 - Tools live in `characters[id].tools`. They are kept for good and take no room in the pack. `TOOLS` in `src/data/items.ts` lists them.
-- `state.map` holds the ground walked (`seen`, 30 by 30 cells of 20 m), the player's `pin`, and the last `rumour` of the other lover. `src/sim/mapping.ts` is the whole of the logic. High ground shows more.
-- The picture is drawn in `src/ui/MapView.tsx` from the terrain: land, forest, the river at today's height, the ground the flood will still take, houses, trails in the colour of how they stand today, signs, fires, canoes.
+- `state.map` holds the ground walked (`seen`, in cells of 20 m, 110 a side), the player's `pin`, and the last `rumour` of the other lover. `src/sim/mapping.ts` is the whole of the logic. High ground shows more.
+- The picture is drawn in `src/ui/MapView.tsx` from the terrain, in sheets of 110 m, each painted when someone first needs it. It goes round like the world. The first valley shows pale until walked; beyond it the map is blank until walked, and a place's name is written once it has been found: land, forest, the river at today's height, the ground the flood will still take, houses, trails in the colour of how they stand today, signs, fires, canoes.
 - The big map: M, or tap the small round map on the HUD. Tap to put a mark down, tap it to lift it. Zoom, drag, key, share of the world walked.
 - To draw another kind of object on the map, add a row to `MAP_MARKS` in `src/data/mapMarks.ts`.
-- Older saves get a blank map and no tools. Saves stay at version 2.
+- Older saves get a blank map and no tools. Saves stay at version 2. A map from a smaller world is fitted into the middle of this one (`refit`).
 - A quick tap where the touch stick lives now picks what is there. Before, things on the lower left of a phone could not be tapped.
+
+## The planet, and how to make it bigger
+
+The world is a square, 2,200 m a side, whose edges are joined: walk east long enough and you come back from the west, and the same north and south. It looks round because everything is drawn a little lower the farther off it is. The simulation knows nothing of that curve: to it the ground is flat.
+
+- **Places keep their coordinates.** x and z run from -1100 to 1100. The first valley, with both towns and the island, is the middle 600 m and is unchanged. Object ids and their order are unchanged too; new things are added after the old ones.
+- **`src/data/planet.ts`** has the size and the sums. Never take one x from another and use the result as a distance: go through `gap`, `apart`, `nearTo` or `wrap`, or through `distance` in `sim/math.ts`, which does. Otherwise it takes the long way round the world near the seam.
+- **Rivers** (`src/data/rivers.ts`): the Blackwater runs right round from east to west and the clear river from north to south. They meet in the first valley.
+- **The land beyond** (`wildHeight` in `sim/terrain.ts`) is made of noise that fits the world a whole number of times (`roundFbm`), so it has no seam.
+- **Going right round** sets the flag `went_round` once. Finding a place sets `found_<id>`. Each writes a line in the journal (`src/sim/discovery.ts`). Story code can read the flags.
+
+**To add a place:** a file in `src/data/regions/` (see `types.ts` for what it can hold: the shape of the ground, how it looks, how much forest, trails, things, houses, boulders, plants), a line in `index.ts`, and a line `found_<id>` in `src/data/prose/regions.prose.ts`. Ground, forest, route finding, collisions, the map and the discovery follow from it. Keep things that are built at least 330 m from the seam, because they are drawn in one place only; a test says so if you forget. Trails may cross it.
+
+**To make the world bigger:** set `WORLD_SIZE` in `planet.ts` to a larger multiple of 1100, and give the new land some places. Today's places stay where they are, except that the far side of a trail or river that crossed the seam moves out with it: look at the trails in `regions/` whose numbers go past 1100. Cost while playing does not grow, because only what is near is drawn. Loading takes about half a second longer for each doubling of the area, for the trees.
+
+**How it is drawn.** `src/view/roll.ts` keeps what is near the camera in patches of 50 m and makes new ones a little at a time, all within 1.5 ms of a frame. The ground (`terrainMesh.ts`), the forest (`forest.ts`, `planting.ts`) and the two pictures of the land that shaders read (`landWindow.ts`) all use it. `src/view/curve.ts` bends everything: three.js materials by themselves, and any shader written by hand has to include `BEND`. A shader that works out where a dot is in the world from the camera has to add `dropOf` back. `seam.ts` puts people and canoes across the seam where they look to be. `zones.ts` keeps houses and posts of one place out of the frame of another. `CURVE_RADIUS` is how strongly the world curves; the sky and haze need no change with it.
+
+Nobody lives beyond the valley yet.
 
 ## Going places and greeting
 
@@ -387,6 +404,7 @@ Builds (`src/view/build.ts`)
 Feet (`src/view/footing.ts`)
 
 - A foot on the ground is locked at the ball of the foot, and follows the height and slope there. Steps are as long as the speed needs. Someone who stands brings their feet together, shifts their weight, and takes small steps to turn.
+- On the move, the knee keeps to the way the clip bends it, straight ahead. It falls a little outward only at ease or in a crouch (`loose` in `setFoot`, `src/view/hold.ts`).
 - It runs for people within 32 m and only while they are on foot. Anyone readying a weapon keeps the clip's wide stance.
 - `pace` in `src/data/animations.ts` is measured from the clips. If a clip changes, measure it again, or feet slide.
 - About 0.2 ms a frame for eight people on a cloud machine. Not measured on a phone.
@@ -580,9 +598,9 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/leafMaterial.ts`: how leaves take light, glow with the sun behind them and move in the wind. Leaves between the camera and the player dissolve.
 - `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/impostors.ts` takes the far pictures once, at start-up.
 - `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses. Beyond their reach the ground itself turns green where they would stand (`THICK`, in `terrainMesh.ts`).
-- `src/view/canopy.ts`: how much forest stands over each spot, drawn once from the crowns as a small picture. Every lit material reads it once for each dot: less and greener light from the sky, and no sun past the reach of the shadows. The camera opens in it (`SHADE` in `eye.ts`), or faces on a trail cannot be made out. It works through text put into three.js's own shaders, as `roomLight.ts` does.
+- `src/view/canopy.ts`: how much forest stands over each spot, drawn from the crowns as a small picture that follows the camera (`landWindow.ts`). Every lit material reads it once for each dot: less and greener light from the sky, and no sun past the reach of the shadows. The camera opens in it (`SHADE` in `eye.ts`), or faces on a trail cannot be made out. It works through text put into three.js's own shaders, as `roomLight.ts` does.
 - `src/view/air.ts`: haze and mist, in place of three.js's fog, for every material. It glows toward the sun and is dark and green among trees. `MIST` and `MORNING` are how thick mist lies and when.
-- Far thickets (`farThickets` in `flora.ts`): pictures of bushes, 5 m or so tall, that close the gaps between far trunks. They are in the same draw as the far trees and shrink away between 66 and 40 m, so nobody meets one.
+- Far thickets (`thicket` in `planting.ts`): pictures of bushes, 5 m or so tall, that close the gaps between far trunks. They are in the same draw as the far trees and shrink away between 66 and 40 m, so nobody meets one.
 - Each tree has its own green (`LEAF_TINT`) and its own shape (`loose` in `LeafOptions`), both worked out from where it stands. Its shadow and its far picture use the same sums.
 - `src/view/flora.ts`: puts it all together, with the bushes, the Great Samaúma and the lilies.
 - `src/view/sky.ts`: the colours for each hour (`KEYS`), the clouds, the sun and the haze. `SKY_GLSL` is the sky as a function, so the river mirrors the same sky.
@@ -594,7 +612,7 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `tools/draw_twigs.py`: puts branches made from a picture of twigs into two cells of that sheet, `laurel` and `sparse`. Run it after `npm run assets`, then `node scripts/compressTextures.mjs foliage_albedo`. Their stems are at the bottom of the cell, so `branching` lays each card from stem to tip along its twig. The other trees use the same cells.
 - One kind, `canopy_round`, has a crown that is grown (`branching` in `trees.ts`): boughs fork into branches, and sprays of leaves sit along them. The others are still clumps of cards (`broadleaf`). A grown crown needs `boughs: true` in `TREES`, so that its bark takes each tree's own shape along with the leaves (`shapeBoughs`).
 
-To add a kind of tree: add it to `TreeKind` and `TREES`, and map its species in `kindOf` in `flora.ts`. If it is tall, add its crown to `CROWNS` in `waterMesh.ts` so the river mirrors it.
+To add a kind of tree: add it to `TreeKind` and `TREES`, and map its species in `kindOf` in `planting.ts`. If it is tall, add its crown to `CROWNS` in `waterMesh.ts` so the river mirrors it.
 
 Night is brighter than a real one, on purpose, so the game can be played on a phone outdoors. The numbers are `EXPOSURE.night` in `eye.ts` and the night rows of `KEYS`.
 
@@ -806,7 +824,9 @@ Mixamo to ours. The full table, with fingers, is `tools/bone_map.json`. Prefixes
 
 - `src/data/images.ts` lists every slot as `{ id, ratio, alt }`. Portraits are 3:4, scene art is 16:9.
 - `<ImageSlot slotId>` (`src/ui/ImageSlot.tsx`) is the only way an image reaches the screen. A missing slot or file falls back to a labelled box.
-- Replace `src/assets/slots/<id>.svg` with real art of the same name. Nothing else changes.
+- The files are `src/assets/slots/<id>.webp`, stills from the game on High. `scripts/stills.ts` says where the camera, the light and the people are for each.
+- To retake one: `npm run dev`, open `/scripts/stills.html?still=<id>` in a window of 960x540 (480x640 for a portrait), wait until the page's title says `ready`, take a screenshot, and save it as `.webp` over the old file. Retake them when the look of the game changes much.
+- The menu shows the two portraits. The card at the end of the story shows the rest.
 
 ## Debug handle
 
@@ -819,7 +839,7 @@ Mixamo to ours. The full table, with fingers, is `tools/bone_map.json`. Prefixes
 - `spawnNpc({ x, z, name, variant, settlement, role })`.
 - `resolveAppearance(charId, { layers, nudity })`.
 - `window.__PERF__` (with `?perf=1`, or once the overlay is on): `snapshot()`, `reset()`, `capture()`, `loadTest()`, `lastCapture`.
-- Extras: `setHour(hours)`, `screenOf(targetId)`, `pickAt(x, y)`, `stats()`.
+- Extras: `look(yaw, pitch)`, `actions` (what the buttons do), `setHour(hours)`, `screenOf(targetId)`, `pickAt(x, y)`, `stats()`.
 
 Dev panel (backquote key, or Menu then Dev). World tab: stats, teleports, clock jumps, spawn, scene list, clothes on or off. Body tab: live proportions. Performance tab: overlay and capture.
 
@@ -853,8 +873,8 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Budgets, as measured
 
-- Web build, shipped: 20.31 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
-- Single file, not shipped: 15.05 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
+- Web build, shipped: 20.67 MB in 132 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- Single file, not shipped: 15.50 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail. Those are from before shadows were merged: the middle of the plaza on Low at 10:00 then took 260 and now takes 200.

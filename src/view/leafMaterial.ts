@@ -5,6 +5,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { WORLD_SIZE } from '../data/planet';
 import type { Assets } from './assets';
 import { swap } from './shaderEdit';
 
@@ -29,9 +30,15 @@ export const LEAF_LIGHT = new THREE.Color(1.95, 1.8, 1.75);
 
 const ATLAS = 2048;
 
+/** Where in the world a tree stands, however many times round it is drawn. */
+const HOME = /* glsl */ `vec2 home(vec2 at) { return at - ${WORLD_SIZE.toFixed(1)} * floor(at / ${WORLD_SIZE.toFixed(1)} + 0.5); }`;
+
 /** No two trees are the same green. One in thirty or so is putting out new leaves, which are red-brown in these forests. */
 export const LEAF_TINT = /* glsl */ `
-  vec3 leafTint(vec2 root) {
+  ${HOME}
+  vec3 leafTint(vec2 at) {
+    // To the nearest eighth of a metre: finer than that, the number is not the same on both sides of the seam.
+    vec2 root = floor(home(at) * 8.0 + 0.5) * 0.125;
     vec2 own = fract(sin(vec2(dot(root, vec2(12.9898, 78.233)), dot(root, vec2(39.346, 11.135)))) * 43758.5453);
     vec3 tint = mix(vec3(0.74, 0.9, 0.86), vec3(1.3, 1.12, 0.72), own.x) * (0.84 + 0.36 * own.y);
     return own.x + own.y > 1.75 ? vec3(1.62, 1.08, 0.74) : tint;
@@ -58,12 +65,13 @@ const looseShape = (loose: number, boughs: boolean): string => /* glsl */ `vec3 
 /** Bends the boughs of a tree the way its leaves are bent. For the bark and for its shadow. */
 export function shapeBoughs<T extends THREE.Material>(material: T, loose: number): T {
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = swap(shader.vertexShader, ['#include <begin_vertex>', `#include <begin_vertex>
+    shader.vertexShader = swap(shader.vertexShader, ['#include <common>', `#include <common>\n${HOME}`], ['#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
-        vec3 root = instanceMatrix[3].xyz;
+        vec3 stood = instanceMatrix[3].xyz;
       #else
-        vec3 root = modelMatrix[3].xyz;
+        vec3 stood = modelMatrix[3].xyz;
       #endif
+      vec3 root = vec3(home(stood.xz), stood.y).xzy;
       ${looseShape(loose, true)}`]);
   };
   material.customProgramCacheKey = () => `boughs:${loose}`;
@@ -77,20 +85,21 @@ function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, ta
   if (fade) shader.uniforms.fade = fade;
   shader.vertexShader = swap(
     shader.vertexShader,
-    ['#include <common>', '#include <common>\nuniform float windTime; uniform vec3 eye; uniform vec2 fade;'],
+    ['#include <common>', `#include <common>\nuniform float windTime; uniform vec3 eye; uniform vec2 fade;\n${LEAF_TINT}`],
     ['#include <begin_vertex>',
       /* glsl */ `#include <begin_vertex>
       #ifdef USE_INSTANCING
-        vec3 root = instanceMatrix[3].xyz;
+        vec3 stood = instanceMatrix[3].xyz;
       #else
-        vec3 root = modelMatrix[3].xyz;
+        vec3 stood = modelMatrix[3].xyz;
       #endif
+      vec3 root = vec3(home(stood.xz), stood.y).xzy;
       ${loose ? looseShape(loose, boughs) : ''}
       float high = clamp(position.y / ${tall.toFixed(1)}, 0.0, 1.0);
       float gust = 0.6 + 0.4 * sin(windTime * 0.31 + root.x * 0.013 + root.z * 0.017);
       transformed.x += (sin(windTime * 0.9 + root.x * 0.21 + root.z * 0.13) + 0.35 * sin(windTime * 2.9 + position.z * 1.9 + root.z)) * high * gust * ${sway.toFixed(3)};
       transformed.z += (cos(windTime * 0.7 + root.z * 0.19) + 0.35 * cos(windTime * 2.5 + position.x * 2.1 + root.x)) * high * gust * ${sway.toFixed(3)};
-      ${fade ? 'float away = distance(root, eye); transformed *= (1.0 - smoothstep(fade.x, fade.y, away)) * smoothstep(0.7, 1.9, away);' : ''}`],
+      ${fade ? 'float away = distance(stood, eye); transformed *= (1.0 - smoothstep(fade.x, fade.y, away)) * smoothstep(0.7, 1.9, away);' : ''}`],
   );
 }
 
@@ -108,7 +117,7 @@ export function leafMaterial(assets: Assets, options: LeafOptions): THREE.MeshLa
   const material = new THREE.MeshLambertMaterial({ map: assets.foliage.map, alphaMap: assets.foliage.data, alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, color: options.light ?? LEAF_LIGHT, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     moveLeaves(shader, options);
-    shader.vertexShader = swap(shader.vertexShader, ['#include <common>', `#include <common>\n${LEAF_TINT}`], ['float high = clamp(', 'vColor.rgb *= leafTint(root.xz);\n      float high = clamp(']);
+    shader.vertexShader = swap(shader.vertexShader, ['float high = clamp(', 'vColor.rgb *= leafTint(root.xz);\n      float high = clamp(']);
     shader.uniforms.watched = watched;
     shader.fragmentShader = swap(
       shader.fragmentShader,
