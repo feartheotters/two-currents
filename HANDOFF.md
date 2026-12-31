@@ -274,6 +274,8 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - To give a new prop a use: a row in `PROP_USES`, a row in the affordance table, and a handler if it does something new.
 - Tools (`TOOLS` in `src/data/items.ts`): map, fishing bow, cast net, hand line, paddle, water gourd, sleeping mat. Bows, nets, paddles, gourds and mats hang in the houses. The line is woven at the loom from two palm fibres.
 - Items change into others: `cooksTo` (hearth or cooking pots, one firewood), `driesTo` (drying rack or mat, four hours), `poundsTo` (mortar).
+- Strengthening dishes (`src/data/dishes.ts`) are cooked from several things and one firewood, with the same Cook action; its `arg` is then the dish. `lifts` on the item says which bar it fills and raises, by how much and for how many minutes of play. `src/sim/meals.ts` does the eating and the wearing off. What is at work is in `characters[id].raised`, and `maxOf` in `src/sim/stats.ts` gives the limit of a stat right now: use it, not 100 or 10. A weaker dish fills the bar but does not replace a stronger one.
+- New items go at the end of `ITEMS`: a drying rack saves the place of its item in that list.
 - The pack holds 8 kinds of thing, and 3 more for each basket or pot in it (`room` in `src/data/items.ts`), up to three of each (`USES.carriersInUse`). Those in use take no place themselves; a fourth is goods and does. `wouldSpill` in `src/sim/pack.ts` says whether parting with one would leave things with nothing to carry them in, and dropping, giving and trading ask it first. Each town spares one basket from its stacks. A save from when the basket was a tool turns it into an item.
 - The pack panel (`src/ui/Pack.tsx`) has a tab for each `kind` of item, and one each for tools and clothes. A new item needs a `kind`.
 - `src/ui/ItemIcon.tsx` shows a thing's picture. The pack, the trade sheet and the list of things to give or use all use it.
@@ -456,7 +458,7 @@ Rock
 - Bare stone ground (`look().rock` of a region) is counted as the flat faces that are drawn, not the smooth curve: `groundHeight` in `terrain.ts`. On a cliff the two are up to a metre apart. `GROUND_CELL` must stay the size of the fine squares in `terrainMesh.ts`.
 - `src/sim/rockClimb.ts` finds the nearest face and how it lies, and moves the climber along it. Any new boulder, or any region with steep bare stone, can be climbed without more work. Numbers: `ROCK` in `src/data/trunks.ts`.
 - `src/view/rockPose.ts` moves the limbs the way people climb: one sets off each quarter of a round, a foot steps up, the leg pushes until it is long, the hand across from it reaches on, and the weight goes over the standing foot. How far each limb goes depends on the distance climbed, not on time, so nobody folds up at any speed. Arms hold about 0.7 of their length above the shoulder. If you make climbing faster than about 0.9 m/s, lengthen `ROUND` too, or it looks like scurrying.
-- Rock takes endurance (`climbEnduranceSec` in `RULES`): going up or across costs the same as swimming, coming down half, holding still a quarter. With none left nobody falls: they let themselves down and cannot go up until they rest or eat.
+- Rock takes endurance (`climbEnduranceSec` in `RULES`): going up or across costs the same as swimming, coming down half, holding still a quarter. With none left nobody falls: they let themselves down and cannot go up until some has come back.
 - `clearance` counts boulders unless told not to. The camera and arrows leave them out, because `standingHeight` already has them.
 - `tests/rocks.test.ts` holds these, with how far the elbows and knees open. `SHOW=1` prints the numbers.
 
@@ -778,7 +780,7 @@ A liana is strung between two tall trees and another hangs from the middle of it
 
 Six weapons besides bare hands: club, stone axe, spear, bow, spear-thrower with darts, blowgun with poisoned darts. Racks stand on the bluff plaza and at the landing. The bow is on the bow rack, as before.
 
-- All the balance is in `src/data/weapons.ts`: damage, reach, time to strike and recover, what each does to people, animals and armoured hides, who in the towns fights with what and how well, and how each animal takes being hurt. Health is a stat, 0 to 100 (`data/stats.ts`).
+- All the balance is in `src/data/weapons.ts`: damage, reach, time to strike and recover, what each does to people, animals and armoured hides, who in the towns fights with what and how well, and how each animal takes being hurt. Health is a stat, 0 to 100 (`data/stats.ts`), and more after a strengthening dish. A player's does not come back with time or rest, only with a remedy, a dish or a helping hand. Residents still heal by themselves.
 - `src/sim/combat.ts` runs it inside `stepWorld`: blows, shots, people who hit back, friends who help, animals that charge or flee. `src/sim/fighters.ts` only answers questions. State is in `state.combat`.
 - To take health from the player for any reason, call `hurtPerson`. Never lower the stat directly: it also handles going down and getting up.
 - Rules that protect the story: nobody dies. Someone beaten lies where they fell for 40 seconds, then gets up hurt. The player gets up after 5. The other lover cannot be attacked. A scene starting ends every fight.
@@ -870,6 +872,8 @@ Each of the three endings leads on. The ending card's first button is "Go on wit
 The river, health and endurance bars open a panel when tapped: what the bar is, how it stands, ways to raise it, and what brings it down. The river cannot be raised, so its panel says so, and shows which crossings are open.
 
 - Words: `src/data/meters.ts`. Numbers in them come from the rules. `tests/meters.test.ts` checks the claims about crossings, food, remedies and places. If a rule changes what helps or harms, change the words too.
+- Endurance comes back by itself, one point in 32 seconds (`recoverEnduranceSec`), except while sprinting, swimming, on rock or a vine, or out in the rain. Rest is twice as fast.
+- What a dish has added shows in gold at the end of the bar, and the panel counts down the time left.
 - Bars and panels: `src/ui/Meters.tsx`. A bar takes taps a little way past what is drawn (`reach`), so the layout stays as it was. Tapping the same bar again closes the panel.
 
 ## Sound

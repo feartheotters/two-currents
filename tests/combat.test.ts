@@ -230,7 +230,7 @@ describe('fights and saves', () => {
     expect(loaded?.characters.kaue.stats.health).toBe(100);
   });
 
-  it('heal with time and with a remedy', () => {
+  it('heal with a remedy, and not with time', () => {
     const { world } = arena('club', 'raoni', 40);
     const { stats, inventory } = world.state.characters.kaue;
     stats.health = 30;
@@ -239,6 +239,6 @@ describe('fights and saves', () => {
     expect(stats.health).toBeGreaterThanOrEqual(100);
     stats.health = 50;
     run(world, 10);
-    expect(stats.health).toBeGreaterThan(55);
+    expect(stats.health).toBe(50);
   });
 });

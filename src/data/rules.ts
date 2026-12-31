@@ -203,6 +203,8 @@ export const RULES = {
   climbWarns: 1.5,
   sprintEnduranceSec: 60,
   restEndurancePerHour: 1.6,
+  /** Seconds for one point to come back by itself, while nothing is wearing it down. Rest is twice as fast. */
+  recoverEnduranceSec: 32,
   forageEndurance: 1,
   greetRange: 4.5,
   greetCooldownSec: 40,

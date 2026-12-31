@@ -10,7 +10,7 @@
 
 import { FLAG_RANGE, OPEN_RANGE, findStat } from '../data/stats';
 import { clamp } from './math';
-import { CHAR_IDS, type CharId, type GameState } from './types';
+import { CHAR_IDS, type CharId, type GameState, type RaisedStat } from './types';
 
 export function partnerOf(charId: CharId): CharId {
   return charId === 'yara' ? 'kaue' : 'yara';
@@ -27,12 +27,18 @@ interface StatRef {
   max: number;
 }
 
+/** The most of a stat there can be right now. A strengthening dish raises it for a while. */
+export function maxOf(state: GameState, actor: CharId, path: string): number {
+  const raised = state.characters[actor].raised[path as RaisedStat]?.by ?? 0;
+  return (findStat(path) ?? OPEN_RANGE).max + raised;
+}
+
 function locateStat(state: GameState, actor: CharId, path: string): StatRef {
   const range = findStat(path) ?? OPEN_RANGE;
   if (path.startsWith('personal.')) return { bag: state.characters[actor].personal, key: path.slice('personal.'.length), min: range.min, max: range.max };
   if (path.startsWith('flag.')) return { bag: state.flags, key: flagKey(actor, path.slice('flag.'.length)), ...FLAG_RANGE };
   const bag = findStat(path)?.scope === 'character' ? state.characters[actor].stats : state.world;
-  return { bag, key: path, min: range.min, max: range.max };
+  return { bag, key: path, min: range.min, max: maxOf(state, actor, path) };
 }
 
 export function readStat(state: GameState, actor: CharId, path: string): number {

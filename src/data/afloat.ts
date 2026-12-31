@@ -36,7 +36,7 @@ export const FLOATS: Partial<Record<DecorKind, FloatRule>> = {
 export const SEAT_FLOATS: FloatRule = { start: 0.12, draught: 0.1, drift: 1.4 };
 
 /** Things out of a pack that go to the bottom. All the others float. */
-export const SINKS: ReadonlySet<string> = new Set(['clay', 'unfired_pot', 'painted_pot', 'mussels', 'steamed_mussels', 'greenstone_bead', 'manioc_root']);
+export const SINKS: ReadonlySet<string> = new Set(['clay', 'unfired_pot', 'painted_pot', 'mussels', 'steamed_mussels', 'greenstone_bead', 'manioc_root', 'fish_broth', 'hunters_stew', 'peach_palm_mash', 'cacao_porridge']);
 
 /** From the depth at which a thing comes loose to the depth at which it floats freely. */
 export const LOOSENS = 0.08;

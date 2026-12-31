@@ -5,6 +5,7 @@
 /*  checks the rest. Change a rule, and look here.                     */
 /* ================================================================== */
 
+import { ITEMS, type Lift } from './items';
 import { RULES, WATER } from './rules';
 import { findStat } from './stats';
 import { FALL } from './trunks';
@@ -37,7 +38,10 @@ const most = (path: string): number => findStat(path)?.max ?? 1;
 const swimSeconds = Math.round(most('endurance') * RULES.swimEnduranceSec);
 const climbSeconds = Math.round(most('endurance') * RULES.climbEnduranceSec);
 const runMinutes = Math.round((most('endurance') * RULES.sprintEnduranceSec) / 60);
-const healMinutes = Math.round(most('health') / FIGHT.healPerSecond / 60);
+const refillMinutes = Math.round((most('endurance') * RULES.recoverEnduranceSec) / 60);
+/** What the dishes for one bar do, as a sentence for each. */
+const dishes = (stat: Lift['stat']): string =>
+  ITEMS.flatMap(({ name, lifts }) => (lifts?.stat === stat ? `${name} adds ${lifts.by} for ${lifts.minutes} minutes.` : [])).join(' ');
 const [remedy, oil, herbs] = ['remedy', 'copaiba_oil', 'herbs'].map((id) => REMEDIES[id]);
 
 export const METERS: Record<MeterId, MeterGuide> = {
@@ -59,28 +63,29 @@ export const METERS: Record<MeterId, MeterGuide> = {
   health: {
     title: 'Health',
     glyph: '✚',
-    about: `How whole your body is. If it runs out you fall, lie there a few seconds, and get up with ${FIGHT.playerUpHealth} of ${most('health')}.`,
+    about: `How whole your body is. It does not come back by itself, however long you wait or rest. If it runs out you fall, lie there a few seconds, and get up with ${FIGHT.playerUpHealth} of ${most('health')}.`,
     drains: ['Blows and poisoned darts in a fight', 'Bites from a jaguar or a caiman', `Falls of more than ${FALL.safe} metres, unless you land in deep water`],
     help: 'Ways to raise it',
     ways: [
-      { lead: 'Stay out of harm.', text: `Wounds begin to close by themselves ${FIGHT.healAfter} seconds after the last one. All the way back takes about ${healMinutes} minutes.` },
       { lead: 'Tend your wounds.', text: `Open the pack, pick a remedy, and tend your wounds with it. Fever remedy gives back ${remedy}, copaíba oil ${oil} and healing herbs ${herbs}. Any of them stops poison too.` },
+      { lead: 'Cook a strengthening dish.', text: `Eating one fills the whole bar and makes it hold more for a while. ${dishes('health')} The food tab of the pack lists what goes in.` },
       { lead: 'Look for herbs and oil.', text: 'Healing herbs hang drying in the houses. Copaíba trees, which give oil, stand beside the trails. The trading mats at the port have both.' },
       { lead: 'Pound your herbs.', text: 'A mortar turns healing herbs into fever remedy, which is far stronger.' },
-      { lead: 'Rest until time passes.', text: 'Lie in a hammock, on a bed or by a fire. Wounds close as the hours go by.' },
       { lead: 'Know the animals.', text: 'Never run from a jaguar: stand still and face her. If a caiman comes, get out of the water.' },
     ],
-    note: 'Food gives endurance, not health.',
+    note: 'Other food gives endurance, not health.',
     pack: true,
   },
   endurance: {
     title: 'Endurance',
     glyph: '⚡',
-    about: 'The strength you have for swimming, climbing rocks, swinging on vines, running and fighting. If it runs out while you swim, the current carries you back to where you last stood on dry ground. If it runs out on a rock, you let yourself down and cannot climb again until you rest or eat.',
+    about: 'The strength you have for swimming, climbing rocks, swinging on vines, running and fighting. If it runs out while you swim, the current carries you back to where you last stood on dry ground. If it runs out on a rock, you let yourself down and have to get some back before you climb again.',
     drains: [`Swimming: a full bar lasts about ${swimSeconds} seconds`, `Climbing rocks: about ${climbSeconds} seconds going up or across, and longer coming down or holding still`, 'Swinging on vines: half as fast as climbing rocks', `Running with Run on: a full bar lasts about ${runMinutes} minutes`, 'Every blow you strike and every shot', 'Rain, while you are out in it'],
     help: 'Ways to raise it',
     ways: [
-      { lead: 'Eat.', text: 'Open the pack, pick some food, and eat it. Grilled fish and roast meat give the most, so cook your catch over a fire.' },
+      { lead: 'Catch your breath.', text: `It comes back slowly by itself while you stand, walk or paddle gently: about ${refillMinutes} minutes for the whole bar. Not in the rain, unless you are under a roof.` },
+      { lead: 'Cook a strengthening dish.', text: `Eating one fills the whole bar and makes it hold more for a while. ${dishes('endurance')} The food tab of the pack lists what goes in.` },
+      { lead: 'Eat.', text: 'Open the pack, pick some food, and eat it. Of plain food, grilled fish and roast meat give the most, so cook your catch over a fire.' },
       { lead: 'Rest.', text: `Lie in a hammock, on a bed or by a fire. By a fire you have fed with firewood it comes back ${USES.fedFireRest === 2 ? 'twice' : `${USES.fedFireRest} times`} as fast. With a sleeping mat you can rest anywhere dry.` },
       { lead: 'Drink.', text: `The water jars in the houses are for everyone. Take a gourd and you can carry ${USES.gourdDrinks} more drinks.` },
       { lead: 'Gather food.', text: 'Pick açaí, peach palm, cacao and manioc, gather mussels, or fish from a stake.' },

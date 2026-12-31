@@ -6,6 +6,13 @@
 export const ITEM_KINDS = ['food', 'remedy', 'material', 'goods', 'carrier'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
+/** What a cooked dish does besides feeding: it fills a bar, and the bar holds `by` more for this many minutes of play. */
+export interface Lift {
+  stat: 'health' | 'endurance';
+  by: number;
+  minutes: number;
+}
+
 export interface ItemDefinition {
   id: string;
   name: string;
@@ -22,6 +29,8 @@ export interface ItemDefinition {
   poundsTo?: string;
   /** How many more kinds of thing fit in the pack for each one carried. See sim/pack.ts. */
   room?: number;
+  /** Made from several things over a fire: see data/dishes.ts. */
+  lifts?: Lift;
 }
 
 export const ITEMS: readonly ItemDefinition[] = [
@@ -60,6 +69,11 @@ export const ITEMS: readonly ItemDefinition[] = [
   { id: 'greenstone_bead', name: 'Old greenstone bead', kind: 'goods', food: 0, gift: 20, value: 30 },
   { id: 'aruma_cane', name: 'Arumã cane', kind: 'material', food: 0, gift: 2, value: 2 },
   { id: 'carry_basket', name: 'Carrying basket', kind: 'carrier', food: 0, gift: 12, value: 12, room: 3 },
+  // New things go at the end: a save tells what hangs on a drying rack by its place in this list.
+  { id: 'fish_broth', name: 'Fish broth with herbs', kind: 'food', food: 3, gift: 13, value: 14, lifts: { stat: 'health', by: 25, minutes: 5 } },
+  { id: 'hunters_stew', name: 'Hunter’s stew', kind: 'food', food: 4, gift: 16, value: 20, lifts: { stat: 'health', by: 50, minutes: 8 } },
+  { id: 'peach_palm_mash', name: 'Boiled peach-palm mash', kind: 'food', food: 4, gift: 11, value: 12, lifts: { stat: 'endurance', by: 3, minutes: 5 } },
+  { id: 'cacao_porridge', name: 'Cacao and manioc porridge', kind: 'food', food: 4, gift: 15, value: 18, lifts: { stat: 'endurance', by: 5, minutes: 8 } },
 ];
 
 /** Things kept for good. They take no room in the pack. */

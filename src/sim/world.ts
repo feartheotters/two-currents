@@ -31,7 +31,7 @@ import { stepFishing } from './fishing';
 import { stepGoals } from './goals';
 import { noteDid } from './deeds';
 import { followPartner, stepStory } from './story';
-import { stepSurprises } from './surprises';
+import { isRaining, stepSurprises } from './surprises';
 import { stepHearsay } from './dealings';
 import { stepDiscovery, type Laps } from './discovery';
 import { reveal, sightFrom } from './mapping';
@@ -43,6 +43,8 @@ import { asPlayer, IDLE_INTENT, isPlayer, newControl, players, type Control } fr
 import { besidePad, padAhead, padIndex, padNear, padOf, padUnder, startHaul } from './pads';
 import { reposeOf, seatOf } from './repose';
 import { bumpStat, flagKey } from './stats';
+import { wearOff } from './meals';
+import { buildingAt } from './layout';
 import { holdRock } from './rockClimb';
 import { createEnv } from './env';
 import { dropOff, hangsOn, jumpForVine, vineAhead, vineFromTree } from './swing';
@@ -505,7 +507,9 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
   if (player.body.mode === 'swim') bumpStat(world.state, charId, 'endurance', -dt / RULES.swimEnduranceSec);
   tireOnRock(world, player, cmd, dt);
   tireOnVine(world, player, cmd, dt);
-  if (cmd.sprint && player.body.mode !== 'ride' && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5) bumpStat(world.state, charId, 'endurance', -dt / RULES.sprintEnduranceSec);
+  for (const stat of wearOff(world.state, charId)) emit(world, { type: 'stat', proseId: `toast_wore_off_${stat}` });
+  const sprinting = cmd.sprint && player.body.mode !== 'ride' && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5;
+  if (sprinting) bumpStat(world.state, charId, 'endurance', -dt / RULES.sprintEnduranceSec);
   if ((world.state.flags[flagKey(charId, 'resting')] ?? 0) > 0) {
     if (world.state.world.waterLevel - player.body.y > SOAKED && !padUnder(player.body, world.state.world.waterLevel)) {
       stopResting(world, player);
@@ -515,13 +519,19 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
     // A fire someone has fed gives better rest.
     const fed = (world.state.flags[`fed_${player.task.targetId ?? ''}`] ?? 0) > world.state.clock.hours ? USES.fedFireRest : 1;
     bumpStat(world.state, charId, 'endurance', (fed * RULES.restEndurancePerHour * dt * 24) / CLOCK.dayLengthSec);
-  }
+  } else if (!sprinting && !isStraining(world.state, player)) bumpStat(world.state, charId, 'endurance', dt / RULES.recoverEnduranceSec);
   if (player.body.mode !== 'swim') {
     // A lily pad is no place to be carried back to.
     if (player.body.grounded && !player.body.haul && world.state.world.waterLevel - player.body.y < 0.3 && !padUnder(player.body, world.state.world.waterLevel)) rememberDryGround(world, player);
     return;
   }
   if (record.stats.endurance <= SPENT) sweepBack(world, player);
+}
+
+/** Whether something is wearing at them, so that no strength comes back by itself: water, rock, a vine, or rain with no roof. */
+function isStraining(state: GameState, { body }: AgentState): boolean {
+  if (body.mode === 'swim' || body.mode === 'swing' || (body.mode === 'climb' && body.climb?.tree === ON_ROCK)) return true;
+  return isRaining(state) && !buildingAt(body.x, body.z);
 }
 
 /** Rock takes strength: most to go up or across, less to come down, a little just to hold on. */

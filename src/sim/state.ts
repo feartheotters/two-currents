@@ -71,7 +71,7 @@ export function createAgent(person: PersonDef, kind: AgentState['kind'], at: { x
 }
 
 function createCharacterRecord(charId: CharId): CharacterRecord {
-  return { stats: seedBag('character') as CharacterRecord['stats'], personal: seedBag('personal') as CharacterRecord['personal'], inventory: [...STARTING_ITEMS[charId]], tools: [] };
+  return { stats: seedBag('character') as CharacterRecord['stats'], personal: seedBag('personal') as CharacterRecord['personal'], raised: {}, inventory: [...STARTING_ITEMS[charId]], tools: [] };
 }
 
 function seedRelationships(agents: Record<string, AgentState>): void {

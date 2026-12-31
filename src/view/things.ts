@@ -43,6 +43,10 @@ const GRASPS: Record<string, Grasp> = {
   grilled_pirarucu: { hold: 'two', half: 0.2 },
   surubim: { hold: 'two', half: 0.16 },
   grilled_surubim: { hold: 'two', half: 0.16 },
+  fish_broth: { hold: 'two', half: 0.115 },
+  hunters_stew: { hold: 'two', half: 0.13 },
+  peach_palm_mash: { hold: 'two', half: 0.11 },
+  cacao_porridge: { hold: 'two', half: 0.11 },
   jaguar_pelt: { hold: 'two', half: 0.17 },
   caiman_hide: { hold: 'two', half: 0.15 },
   clay: { hold: 'two', half: 0.075 },
@@ -140,6 +144,20 @@ function folded(kit: Kit, color: string, spots: string | null, width: number): v
   for (let i = 0; i < 3; i += 1) kit.add('leaf', tint(new THREE.SphereGeometry(1, 12, 6).scale(width - i * 0.012, 0.022, 0.12).translate(0, (i - 1) * 0.03, 0), color, 0.75));
   if (spots) for (let i = 0; i < 26; i += 1) kit.add('leaf', tint(new THREE.SphereGeometry(0.013, 6, 4).scale(1.2, 0.3, 1).translate((chance(i) - 0.5) * width * 1.5, 0.05, (chance(i + 40) - 0.5) * 0.15), spots));
 }
+/** A bowl with something in it, filled to just under the rim. */
+function bowlOf(kit: Kit, paint: number, scale: number, filling: string, mound = 0): void {
+  kit.add('pottery', pot(BOWL, paint, scale, 18).translate(0, -0.06 * scale, 0));
+  kit.add('leaf', tint(new THREE.SphereGeometry(0.185 * scale, 18, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.04 + mound, 1).translate(0, 0.042 * scale, 0), filling, 0.85));
+}
+
+/** Pieces lying in a bowl, spread evenly over it. */
+function morsels(kit: Kit, count: number, spread: number, y: number, size: readonly [number, number, number], colours: readonly string[]): void {
+  for (let i = 0; i < count; i += 1) {
+    const [turn, out] = [i * 2.4, spread * Math.sqrt((i + 0.5) / count)];
+    kit.add('leaf', tint(new THREE.SphereGeometry(1, 8, 6).scale(...size).rotateY(turn * 1.7).translate(Math.cos(turn) * out, y, Math.sin(turn) * out), colours[i % colours.length], 0.75));
+  }
+}
+
 function shells(kit: Kit, open: boolean): void {
   for (let i = 0; i < 4; i += 1) {
     const [x, z] = [(i % 2 - 0.5) * 0.05, (i < 2 ? -0.5 : 0.5) * 0.045];
@@ -191,6 +209,24 @@ const BUILD: Record<string, (kit: Kit) => void> = {
   dried_fish: (kit) => split(kit, 0.8, 0.95, '#d2a468'),
   game_meat: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(0.06, 10, 7).scale(1.5, 0.8, 0.9), '#8f3a30', 0.7)).add('timber', log(v3(0.05, 0, 0), v3(0.17, 0.02, 0), 0.012, { sides: 6, color: '#e8dcc6' })),
   roast_meat: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(0.058, 10, 7).scale(1.5, 0.8, 0.9), '#6b3d22', 0.6)).add('timber', log(v3(0.05, 0, 0), v3(0.17, 0.02, 0), 0.012, { sides: 6, color: '#cdbb9c' })),
+  fish_broth: (kit) => {
+    bowlOf(kit, PAINT.spirals, 0.56, '#c99a45');
+    morsels(kit, 5, 0.06, 0.03, [0.026, 0.012, 0.016], ['#efe2c4', '#e2cfa6']);
+    morsels(kit, 9, 0.085, 0.034, [0.011, 0.003, 0.005], ['#4f7a34', '#6b9442']);
+  },
+  hunters_stew: (kit) => {
+    bowlOf(kit, PAINT.sooty, 0.64, '#6e3a1c');
+    morsels(kit, 8, 0.08, 0.034, [0.024, 0.017, 0.019], ['#4a2413', '#e6d7ac', '#5a2d17']);
+    morsels(kit, 6, 0.09, 0.05, [0.012, 0.003, 0.005], ['#5c8a3a']);
+  },
+  peach_palm_mash: (kit) => {
+    bowlOf(kit, PAINT.gourd, 0.54, '#e08a2c', 0.3);
+    morsels(kit, 5, 0.055, 0.045, [0.014, 0.011, 0.014], ['#c8501e', '#f0a848']);
+  },
+  cacao_porridge: (kit) => {
+    bowlOf(kit, PAINT.frets, 0.54, '#5a3420', 0.1);
+    morsels(kit, 9, 0.07, 0.034, [0.007, 0.004, 0.006], ['#e9dcb8', '#d8c492']);
+  },
   jaguar_pelt: (kit) => folded(kit, '#c08a42', '#2e2017', 0.19),
   caiman_hide: (kit) => folded(kit, '#4c4f38', '#34372a', 0.165),
   macaw_feather: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(1, 8, 8).scale(0.017, 0.15, 0.003).translate(0, 0.13, 0), '#b3261e', 0.75)).add('timber', log(v3(0, -0.06, 0), v3(0, 0.2, 0), 0.0025, { sides: 4, color: '#e8dfcc' })),

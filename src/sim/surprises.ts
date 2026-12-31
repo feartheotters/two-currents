@@ -17,7 +17,7 @@ import { distance, polylineDistance } from './math';
 import { whatFits } from './pack';
 import { draw } from './rng';
 import { playerAgent } from './state';
-import { bumpStat, flagKey, partnerOf, setStat } from './stats';
+import { bumpStat, flagKey, maxOf, partnerOf, setStat } from './stats';
 import { groundHeight } from './terrain';
 import { settlementAt } from './useObjects';
 import type { AgentState, CharId, GameState, WorldEvent } from './types';
@@ -177,7 +177,7 @@ export const AFTERMATH: Record<string, (now: Moment) => void> = {
     const pack = now.state.characters[now.charId].inventory;
     const least = [...pack].sort((a, b) => (findItem(a)?.gift ?? 0) - (findItem(b)?.gift ?? 0))[0];
     if (least) pack.splice(pack.indexOf(least), 1);
-    setStat(now.state, now.charId, 'endurance', 10);
+    setStat(now.state, now.charId, 'endurance', maxOf(now.state, now.charId, 'endurance'));
     bumpStat(now.state, now.charId, 'personal.warmth', 1);
     tell(now, 'curupira', 'wonder_curupira_gift', { item: findItem(least ?? '')?.name ?? '' });
   },

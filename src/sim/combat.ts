@@ -393,7 +393,7 @@ function stepFallen(world: World): void {
   }
 }
 
-/** The player's own wounds: poison works, and the rest close once a fight is over. */
+/** Poison at work in the player. Their wounds do not close by themselves: that takes a remedy or a dish. */
 function stepOwnWounds(world: World, dt: number): void {
   const { state } = world;
   const t = now(world);
@@ -404,11 +404,11 @@ function stepOwnWounds(world: World, dt: number): void {
       bumpStat(state, player.charId, 'health', -combat.playerPoison.perSecond * dt);
       combat.playerHurtAt = t;
       if (state.characters[player.charId].stats.health <= 0 && player.body.mode !== 'canoe') fall(world, player);
-    } else if (t - combat.playerHurtAt > FIGHT.healAfter) bumpStat(state, player.charId, 'health', FIGHT.healPerSecond * dt);
+    }
   }
 }
 
-/** The same for the residents. */
+/** Residents: poison works on them too, and the rest closes once a fight is over. */
 function stepWounds(world: World, dt: number): void {
   const { state } = world;
   const t = now(world);

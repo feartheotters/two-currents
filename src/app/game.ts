@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { CLUE_MEANINGS } from '../data/clues';
+import { DISHES } from '../data/dishes';
 import { findItem, findTool } from '../data/items';
 import { ANIMALS } from '../data/species';
 import { CARRIED, isWeapon, QUARRY, type Quarry } from '../data/weapons';
@@ -46,6 +47,7 @@ import { isRaining } from '../sim/surprises';
 import { browserStorage, loadGame, saveGame, LATEST_KEY } from '../sim/save';
 import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isChoiceBeat, skipScene, type SceneRunner } from '../sim/scenes';
 import { companionAgent, createInitialState, playerAgent, standingHeight, startGame } from '../sim/state';
+import { ingredientsFor, RAISED_STATS } from '../sim/meals';
 import { flagKey, partnerOf } from '../sim/stats';
 import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
 import { nearestPassable, readyGround } from '../sim/nav';
@@ -426,10 +428,13 @@ function openWheel(target: Target): void {
 function askChoices(current: GameState, affordanceId: string, kind: 'item' | 'meaning'): Array<{ id: string; label: string }> {
   if (kind === 'meaning') return CLUE_MEANINGS.map((meaning) => ({ id: meaning.id, label: tell(current, meaning.leaveLabelId) }));
   const pack = current.playerChar ? current.characters[current.playerChar].inventory : [];
-  return stacksOf(pack).flatMap(({ itemId, count }) => {
+  // Everything for a dish is there: it comes before what can be cooked by itself.
+  const dishes = affordanceId === 'cook' ? DISHES.filter((dish) => ingredientsFor(pack, dish)).map(({ id }) => ({ id, label: findItem(id)?.name ?? id })) : [];
+  const things = stacksOf(pack).flatMap(({ itemId, count }) => {
     const item = findItem(itemId);
     return item && (ASK_FILTER[affordanceId] ?? (() => true))(item) ? [{ id: itemId, label: count > 1 ? `${item.name} × ${count}` : item.name }] : [];
   });
+  return [...dishes, ...things];
 }
 
 /** The person being greeted, for as long as the wheel is open on them. */
@@ -794,6 +799,15 @@ function guideNow(current: GameState): { x: number; y: number; z: number; text: 
   return guide ? { x: guide.x, y: guide.y + 0.35, z: guide.z, text: UI.followIt } : null;
 }
 
+/** What dishes are doing for the player, for the bars. */
+function raisedNow({ characters, clock }: GameState, charId: CharId): HudSnapshot['raised'] {
+  const { raised } = characters[charId];
+  return Object.fromEntries(RAISED_STATS.flatMap((stat) => {
+    const lift = raised[stat];
+    return lift ? [[stat, { by: lift.by, left: Math.max(0, Math.ceil(lift.until - clock.seconds)) }]] : [];
+  }));
+}
+
 function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
   const player = playerAgent(current);
   const companion = companionAgent(current);
@@ -807,6 +821,7 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     waterPeak: peakWaterLevel(),
     endurance: record.stats.endurance,
     health: record.stats.health,
+    raised: raisedNow(current, current.playerChar),
     weapon: weaponName(current.combat.wielding[current.playerChar]),
     armed: record.tools.some(isWeapon),
     foes: foeBars(current),

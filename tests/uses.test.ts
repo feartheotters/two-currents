@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AFFORDANCE_TABLE } from '../src/data/affordances';
 import { findItem, ITEMS, TOOLS } from '../src/data/items';
 import { getProse } from '../src/data/prose';
+import { RULES } from '../src/data/rules';
 import { ASK_FILTER, FISHING, PROP_USES, USES } from '../src/data/uses';
 import { affordancesFor, describeTarget, getInteraction, SELF, selfTarget, type Target } from '../src/sim/affordances';
 import { teleport } from '../src/sim/debug';
@@ -149,7 +150,8 @@ describe('house and yard', () => {
     state.characters.yara.stats.endurance = 2;
     act(world, SELF, 'drink_gourd', undefined, 2);
     act(world, SELF, 'drink_gourd', undefined, 2);
-    expect(state.characters.yara.stats.endurance).toBeCloseTo(2 + 2 * USES.gourdGain, 1);
+    // A little more comes back by itself meanwhile.
+    expect(state.characters.yara.stats.endurance).toBeCloseTo(2 + 2 * USES.gourdGain + 4 / RULES.recoverEnduranceSec, 1);
     expect(said(act(world, SELF, 'drink_gourd', undefined, 2))).toContain('toast_gourd_empty');
     use(world, home('jar'), 'drink');
     expect(said(act(world, SELF, 'drink_gourd', undefined, 2))).toContain('toast_drank');
@@ -173,7 +175,8 @@ describe('house and yard', () => {
     state.characters.yara.inventory = ['acai_berries'];
     state.characters.yara.stats.endurance = 4;
     act(world, SELF, 'eat_here', 'acai_berries', 2);
-    expect([state.characters.yara.stats.endurance, has(state, 'acai_berries')]).toEqual([6, 0]);
+    expect(state.characters.yara.stats.endurance).toBeCloseTo(6 + 2 / RULES.recoverEnduranceSec, 1);
+    expect(has(state, 'acai_berries')).toBe(0);
     expect(affordancesFor(state, state.agents.yara, selfTarget(state.agents.yara)).map(({ id }) => id)).toEqual(['eat_here', 'sit_here', 'weave_basket']);
     state.characters.yara.tools.push('sleeping_mat');
     teleport(state, 'yara', 'island');

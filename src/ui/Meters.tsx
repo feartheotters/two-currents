@@ -3,16 +3,21 @@
 import { actions } from '../app/game';
 import { useUi, type HudSnapshot } from '../app/store';
 import { METER_LOW, METERS, type MeterId } from '../data/meters';
+import { findStat } from '../data/stats';
 import { UI } from '../data/ui';
 import { riverTrend } from '../sim/water';
 import { Sheet } from './Sheet';
 import { BUTTON, LABEL } from './styles';
 import { ThumbButton } from './ThumbButton';
 
-export function Meter({ value, max, tone, size = 'h-1.5 w-16' }: { value: number; max: number; tone: string; size?: string }) {
+/** `extra` is how much of `max` a dish has lent. It lies at the end of the bar, in gold. */
+export function Meter({ value, max, tone, extra = 0, size = 'h-1.5 w-16' }: { value: number; max: number; tone: string; extra?: number; size?: string }) {
+  const share = (part: number): string => `${Math.max(0, Math.min(1, part / max)) * 100}%`;
+  const own = max - extra;
   return (
-    <span className={`inline-block overflow-hidden rounded-full bg-earth-line/60 align-middle ${size}`}>
-      <span className={`block h-full ${tone}`} style={{ width: `${Math.max(0, Math.min(1, value / max)) * 100}%` }} />
+    <span className={`relative inline-block overflow-hidden rounded-full bg-earth-line/60 align-middle ${extra > 0 ? 'ring-1 ring-amber-300' : ''} ${size}`}>
+      <span className={`absolute inset-y-0 left-0 ${tone}`} style={{ width: share(Math.min(value, own)) }} />
+      {extra > 0 && <span className="absolute inset-y-0 bg-amber-300" style={{ left: share(own), width: share(value - own) }} />}
     </span>
   );
 }
@@ -20,6 +25,7 @@ export function Meter({ value, max, tone, size = 'h-1.5 w-16' }: { value: number
 interface Reading {
   value: number;
   max: number;
+  extra?: number;
   tone: string;
   /** In figures. */
   text: string;
@@ -27,11 +33,12 @@ interface Reading {
 
 function read(id: MeterId, hud: HudSnapshot): Reading {
   if (id === 'river') return { value: hud.waterLevel, max: hud.waterPeak, tone: 'bg-river-light', text: UI.metres.replace('{now}', hud.waterLevel.toFixed(1)).replace('{most}', hud.waterPeak.toFixed(1)) };
-  const max = id === 'health' ? 100 : 10;
+  const extra = hud.raised[id]?.by ?? 0;
+  const max = (findStat(id)?.max ?? 1) + extra;
   const value = hud[id];
   const low = value < METER_LOW[id];
   const tone = id === 'health' ? (low ? 'bg-red-600' : 'bg-terracotta-light') : low ? 'bg-terracotta-light' : 'bg-jade';
-  return { value, max, tone, text: UI.outOf.replace('{now}', String(Math.round(value))).replace('{most}', String(max)) };
+  return { value, max, extra, tone, text: UI.outOf.replace('{now}', String(Math.round(value))).replace('{most}', String(max)) };
 }
 
 /** One bar on the screen. What takes the tap is larger than what is seen: `reach` is how far it goes past it. */
@@ -66,6 +73,7 @@ export function MeterPanel({ id }: { id: MeterId }) {
   if (!hud) return null;
   const guide = METERS[id];
   const { text, ...bar } = read(id, hud);
+  const raised = id === 'river' ? undefined : hud.raised[id];
   return (
     <Sheet title={guide.title} mark={<><span aria-hidden className="mr-2">{guide.glyph}</span>{guide.title}</>}>
       <div className="flex items-center gap-3">
@@ -73,6 +81,7 @@ export function MeterPanel({ id }: { id: MeterId }) {
         <span className="font-ui text-sm font-semibold tabular-nums">{text}</span>
       </div>
       {id === 'river' && <p className="mt-1 font-ui text-xs text-parchment-dark">{UI.riverNow[riverTrend((hud.day - 1) * 24 + hud.hour)]}</p>}
+      {raised && <p className="mt-1 font-ui text-xs text-amber-300">{UI.raisedNow.replace('{by}', String(raised.by)).replace('{time}', `${Math.floor(raised.left / 60)}:${String(raised.left % 60).padStart(2, '0')}`)}</p>}
       <p className="mt-3 font-display text-[15px] leading-snug">{guide.about}</p>
       {id === 'river' && <Crossings hud={hud} />}
       <p className={`${LABEL} mt-4`}>{guide.help}</p>
