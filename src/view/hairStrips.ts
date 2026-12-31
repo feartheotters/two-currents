@@ -1,8 +1,9 @@
 /* ================================================================== */
-/*  Long hair as strips laid over the head in layers, the way games    */
+/*  Hair as strips laid over the head in layers, the way games    */
 /*  make hair up close. Each strip carries a picture of some hundred   */
 /*  strands with gaps between them (tools/draw_hair.py), follows the   */
 /*  smooth shell down from its root, and hangs free past the hem.      */
+/*  Short hair is the same with short strips, like shingles.            */
 /* ================================================================== */
 
 import * as THREE from 'three';
@@ -51,6 +52,23 @@ const LAYERS: readonly Layer[] = [
 /** Fine short hairs along the hairline, so that it does not start like the edge of a cap. */
 const HAIRLINE = { strips: 34, long: 0.075, wide: 0.014, out: 0.005, lift: 0.0012 };
 
+/** Short hair grows out from the crown, in strips that lie over one another like shingles. In metres on a head of average size. */
+export const SHORT = {
+  strips: 250,
+  wisps: 50,
+  long: 0.05,
+  wide: 0.021,
+  /** How far a strip stands off at the root, and by how much more at the tip. */
+  lift: 0.0016,
+  loose: 0.0045,
+  /** How far the shell draws back under them. */
+  inside: 0.0015,
+};
+const TUFTS = [across(2, 38), across(42, 38)];
+const TUFT_WISP = across(82, 32);
+/** Top and height of those pictures in the sheet. */
+const TUFT = { top: 515 / 1280, tall: 110 / 1280 };
+
 const STEP = 0.034;
 const MOST_ROWS = 24;
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -78,6 +96,8 @@ interface Shell {
   flow: Flow;
   head: HeadPlace;
   lowest: number;
+  /** Where short hair ends over a point, and the crown it grows out from. Without it, hair is long. */
+  short?: { look: typeof SHORT; hem: (at: THREE.Vector3) => number; crown: THREE.Vector3 };
 }
 
 interface Laying {
@@ -95,7 +115,7 @@ interface Laying {
   start?: THREE.Vector3;
 }
 
-export function layStrips({ position, normal, own, flow, head, lowest }: Shell): Ribbon[] {
+export function layStrips({ position, normal, own, flow, head, lowest, short }: Shell): Ribbon[] {
   const { middle, size } = head;
   const random = seeded(4127);
   const at = (i: number, into = new THREE.Vector3()) => into.fromBufferAttribute(position, i);
@@ -110,12 +130,13 @@ export function layStrips({ position, normal, own, flow, head, lowest }: Shell):
   };
 
   function lay({ root, long, past, wide, lift, loose, open, picture, start }: Laying): Ribbon {
-    const step = (long ? long / 6 : STEP) * size;
+    const step = (long ? long / (short ? 4 : 6) : STEP) * size;
     const path: Array<{ at: THREE.Vector3; facing: THREE.Vector3; way: THREE.Vector3; skin: number }> = [];
     const here = start?.clone() ?? at(root);
     const facing = facingOf(root);
     let skin = root;
     let hanging = 0;
+    const below = short ? 0.007 * size * random() : 0;
     let gone = 0;
     const drift = (random() - 0.5) * 0.22;
     while (path.length < MOST_ROWS) {
@@ -135,6 +156,7 @@ export function layStrips({ position, normal, own, flow, head, lowest }: Shell):
       const under = nearest(here);
       const beside = here.clone().sub(at(under));
       const above = facingOf(under).dot(beside);
+      if (short && (here.y < short.hem(here) - below || beside.clone().addScaledVector(facingOf(under), -above).length() > 0.014 * size)) break;
       if (here.y < lowest + 0.012 * size || (!long && beside.addScaledVector(facingOf(under), -above).length() > 0.02 * size)) {
         hanging = 1e-4;
         // Nobody looks out through a curtain.
@@ -160,7 +182,7 @@ export function layStrips({ position, normal, own, flow, head, lowest }: Shell):
       const edge = (k: number) => spot.clone().addScaledVector(out, height).addScaledVector(side, k * narrow);
       // Rounded a little, so that a strip is not a flat card to the light.
       const round = (k: number) => out.clone().addScaledVector(side, k * 0.4).normalize();
-      return { edges: [edge(-1), edge(1)] as [THREE.Vector3, THREE.Vector3], normals: [round(-1), round(1)] as [THREE.Vector3, THREE.Vector3], way: way.clone().multiplyScalar(open), skin: moves, down: (0.002 + 0.996 * t) * TALL };
+      return { edges: [edge(-1), edge(1)] as [THREE.Vector3, THREE.Vector3], normals: [round(-1), round(1)] as [THREE.Vector3, THREE.Vector3], way: way.clone().multiplyScalar(open), skin: moves, down: short ? TUFT.top + t * TUFT.tall : (0.002 + 0.996 * t) * TALL };
     });
     const [left, right] = flip ? [picture[1], picture[0]] : picture;
     return { left, right, rows };
@@ -168,12 +190,9 @@ export function layStrips({ position, normal, own, flow, head, lowest }: Shell):
 
   const ribbons: Ribbon[] = [];
   const spot = new THREE.Vector3();
-  for (const { strips, from, to, parting, pictures, wide, lift, loose, open } of LAYERS) {
-    const roots = own.filter((i) => {
-      at(i, spot);
-      const high = (spot.y - middle.y) / size;
-      return high > from && high < to && Math.abs(spot.x) < parting * size;
-    });
+  /** Calls `plant` for so many roots, well apart. */
+  const sow = (strips: number, fits: (at: THREE.Vector3) => boolean, plant: (root: number, n: number) => void): void => {
+    const roots = own.filter((i) => fits(at(i, spot)));
     const taken: THREE.Vector3[] = [];
     for (let n = 0; n < strips && roots.length; n += 1) {
       // Of a few places, the one furthest from the roots there are already, so that no spot is left bare.
@@ -184,8 +203,19 @@ export function layStrips({ position, normal, own, flow, head, lowest }: Shell):
         if (gap > best) [root, best] = [one, gap];
       }
       taken.push(at(root));
-      ribbons.push(lay({ root, past: (0.005 + 0.06 * random() ** 2) * size, wide, lift: lift * (0.7 + 0.6 * random()), loose: loose * random(), open, picture: pictures[n % pictures.length] }));
+      plant(root, n);
     }
+  };
+  if (short) {
+    const { strips, wisps, long, wide, lift, loose } = short.look;
+    const grows = (from: THREE.Vector3) => from.y > short.hem(from) + 0.006 * size && from.distanceTo(short.crown) > 0.012 * size;
+    sow(strips, grows, (root, n) => ribbons.push(lay({ root, long: long * (0.75 + 0.5 * random()), past: 0, wide, lift: lift * (0.5 + random()), loose: loose * (0.3 + 0.9 * random()), open: 0.72 + 0.28 * random(), picture: TUFTS[n % TUFTS.length] })));
+    sow(wisps, grows, (root) => ribbons.push(lay({ root, long: long * (0.8 + 0.5 * random()), past: 0, wide: wide * 0.8, lift: lift * 1.5, loose: loose * (1 + random()), open: 1, picture: TUFT_WISP })));
+    return ribbons;
+  }
+  for (const { strips, from, to, parting, pictures, wide, lift, loose, open } of LAYERS) {
+    const fits = ({ x, y }: THREE.Vector3) => y - middle.y > from * size && y - middle.y < to * size && Math.abs(x) < parting * size;
+    sow(strips, fits, (root, n) => ribbons.push(lay({ root, past: (0.005 + 0.06 * random() ** 2) * size, wide, lift: lift * (0.7 + 0.6 * random()), loose: loose * random(), open, picture: pictures[n % pictures.length] })));
   }
   // The hairline is the foremost of the shell, from one temple to the other.
   const reach = 0.062 * size;

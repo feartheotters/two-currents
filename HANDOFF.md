@@ -374,7 +374,7 @@ Skin and eyes (`src/view/bodyLook.ts`)
 - Pores and patches of redder or oilier skin come from one small picture made in code (`src/view/skinDetail.ts`).
 - Eyes turn by sliding their picture over the eyeball, so it costs no bones and no draws. `EYES` says where the packer puts them.
 - `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
-- A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today only Yara does. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points, and must be of someone who does not exist or has agreed.
+- A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today Yara and Kauê do. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points (`PEOPLE` there), and must be of someone who does not exist or has agreed.
 - Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid.
 
 Faces
@@ -403,9 +403,10 @@ The close-up (`src/app/talkCamera.ts`)
 Hair
 
 - `hairStyle` picks one of four: `long`, `bun`, `cropped`, `short`. The woman's body has no `short`, so it falls back to `cropped`. No named resident needs it.
-- `src/view/hairStrands.ts` works out which way the strands lie at every point and grows loose locks over the smooth shell of short hair and buns, in the same mesh. Short hair gets them only above its hem: the shell goes on below the hair in its picture, and locks there look like crumbs.
+- `src/view/hairStrands.ts` works out which way the strands lie at every point and grows loose locks over the smooth shell of cropped hair and buns, in the same mesh. Cropped hair gets them only above its hem: the shell goes on below the hair in its picture, and locks there look like crumbs.
 - `src/view/bodyLook.ts` shines light along the strands. The picture is divided by a blurred copy of itself, because it has the light of its own studio painted in.
 - Long hair is laid in strips up close (`src/view/hairStrips.ts`): four layers from the parting down, darker the deeper they lie (`LAYERS`), and fine short hairs along the hairline. The shell stays underneath, drawn in and dark. From afar there is only the shell.
+- Short hair is laid the same way in short strips that grow out from the crown like shingles (`SHORT`). They end at the hem in the picture (`HEM` in `hairStrands.ts`, set by hand). Cropped hair lies too close to the skin for this: the shell cannot draw back, so the strips showed as patches.
 - `tools/draw_hair.py` draws the strips strand by strand into the top left of `hair.webp`. Run it after `npm run bodies`, which writes that sheet afresh. Where each strip lies is written in both files.
 - `src/view/hairSway.ts` is one weight on a spring per person, for people in full detail. The shader bends long hair to it. None in water.
 
