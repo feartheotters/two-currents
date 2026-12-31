@@ -27,6 +27,10 @@ import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
 import { foesOf, noteAnimals } from '../sim/combat';
 import { spawnNpc, teleport } from '../sim/debug';
+import { stageOf, tameOnes } from '../sim/dolphins';
+import { angleDelta } from '../sim/math';
+import { pushFor } from '../sim/riding';
+import { findDolphin } from '../data/dolphins';
 import { healthShare } from '../sim/fighters';
 import { unlockScene } from '../sim/gallery';
 import { hasMap, MAP_TOOL, setPin, toPin } from '../sim/mapping';
@@ -64,7 +68,7 @@ import { WorldOverlay } from './overlay';
 import { describeDevice, heapMb, PerfHud, PerfWindow, type PerfSnapshot } from './perf';
 import { nearestFocus, pickAt, placeAt } from './picking';
 import { onSet, Stage } from './stage';
-import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type SceneView } from './store';
+import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type RideView, type SceneView } from './store';
 import { TalkCamera } from './talkCamera';
 
 const STEP = 1 / 60;
@@ -229,7 +233,7 @@ function handleEvents(events: WorldEvent[]): void {
     if ((event.type === 'scene' || event.type === 'ending') && event.sceneId) playScene(event.sceneId);
     // What the story asks next is already on the screen, under the clock. Only its last word needs saying.
     else if (event.type === 'story' && event.targetId !== AFTER) continue;
-    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, event.vars), event.type === 'surprise' || event.type === 'story' || (event.type === 'goal' && event.value) ? 11 : 4.5);
+    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, { how: useUi.getState().touch ? UI.whistleTouch : UI.whistleKeys, ...event.vars }), event.type === 'surprise' || event.type === 'story' || (event.type === 'goal' && event.value) || event.proseId === 'hint_ride' ? 11 : 4.5);
     if (event.type === 'tool' && isWeapon(event.targetId)) {
       actions.wield(event.targetId);
       pushToast(tell(current, 'hint_weapon', { how: useUi.getState().touch ? UI.howTouch : UI.howKeys }), 8);
@@ -247,7 +251,7 @@ function handleEvents(events: WorldEvent[]): void {
 }
 
 /** What a surprise sounds like, and whether the screen flashes. */
-const WONDER_VOICE: Record<string, VoiceId> = { jaguar_eyes: 'jaguar_growl', boto_escort: 'boto_blow', stranger: 'boto_blow', macaw_feather: 'macaw_chat', giant_fish: 'boto_dive' };
+const WONDER_VOICE: Record<string, VoiceId> = { jaguar_eyes: 'jaguar_growl', boto_escort: 'boto_blow', dolphin_tame: 'boto_blow', stranger: 'boto_blow', macaw_feather: 'macaw_chat', giant_fish: 'boto_dive' };
 
 function wonder(id: string): void {
   if (WONDER_VOICE[id]) sound.sample(WONDER_VOICE[id]);
@@ -620,6 +624,10 @@ export const actions = {
     const owned: Array<string | null> = [null, ...CARRIED.filter((id) => tools.includes(id))];
     actions.wield(owned[(owned.indexOf(current.combat.wielding[current.playerChar] ?? null) + 1) % owned.length]);
   },
+  /** Calls the tame dolphin. */
+  whistle(): void {
+    if (!runner) game?.input.pressWhistle();
+  },
   toggleSprint(): void {
     if (game) useUi.setState({ sprint: game.input.toggleSprint() });
   },
@@ -773,6 +781,7 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     longing: record.personal.longing,
     warmth: record.personal.warmth,
     mode: player.body.mode,
+    whistle: tameOnes(current, current.playerChar).length > 0,
     resting: (current.flags[flagKey(current.playerChar, 'resting')] ?? 0) > 0,
     place: nearestLandmark(player.body.x, player.body.z).name,
     companionPlace: nearestLandmark(companion.body.x, companion.body.z).name,
@@ -785,7 +794,7 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     people: live.view.characters.visibleCount,
     x: player.body.x,
     z: player.body.z,
-    yaw: player.body.mode === 'canoe' ? player.body.yaw : live.input.yaw,
+    yaw: player.body.mode === 'canoe' || player.body.mode === 'ride' ? player.body.yaw : live.input.yaw,
     hasMap: hasMap(current, current.playerChar),
     pin: toPin(current.map, player.body.x, player.body.z),
     knots: { tied: knotsTied(current), needed: KNOTS.needed, total: GOALS.length },
@@ -809,6 +818,20 @@ function updateFocus(current: GameState, live: Game): void {
   }
   const action = affordancesFor(current, player, focus)[0]?.label ?? '';
   if (previous?.id !== focus.id || previous.action !== action) useUi.setState({ focus: { id: focus.id, label: focus.label, sublabel: focus.sublabel, action } });
+}
+
+function rideView(current: GameState, live: Game): RideView | null {
+  const player = playerAgent(current);
+  const ride = player?.body.mode === 'ride' ? player.body.ride : null;
+  if (!player || !ride) return null;
+  const push = pushFor(player.body);
+  return { name: ride.trust >= 1 ? findDolphin(ride.dolphin)?.name ?? null : null, stage: stageOf(ride.trust), trust: ride.trust, grip: ride.grip, push: push === null ? null : live.input.yaw - push };
+}
+
+/** On a dolphin the view comes round behind it by itself, unless the player has just turned it. */
+function lookAhead(live: Game, player: AgentState, dt: number): void {
+  if (player.body.mode !== 'ride' || performance.now() - live.input.lookedAt < 1400) return;
+  live.input.yaw += angleDelta(live.input.yaw, player.body.yaw) * (1 - Math.exp(-1.7 * dt));
 }
 
 /* ------------------------------- Loop ------------------------------ */
@@ -865,6 +888,7 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
   }
   const player = playerAgent(current);
   if (!player) return;
+  lookAhead(live, player, frameDt);
   // Someone getting into a canoe is not yet where the canoe is.
   const { x, y, z } = player.body.boat?.step ? watched(player.body, current.world.waterLevel) : player.body;
   const follow = new THREE.Vector3(x, y, z);
@@ -992,7 +1016,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const ui = useUi.getState();
     // The pad under someone's own feet needs no name in front of them.
     const onIt = focus?.type === 'lily_pad' && padUnder(playerAgent(current)!.body, current.world.waterLevel) !== null;
-    const marker = focus && !onIt && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null;
+    const marker = focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null;
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
     sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls, rain: isRaining(current) });
 
@@ -1009,6 +1033,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     if (timers.focus > 0.1) {
       timers.focus = 0;
       updateFocus(current, live);
+      const riding = runner ? null : rideView(current, live);
+      if (riding || ui.ride) useUi.setState({ ride: riding });
     }
     if (timers.hud > 0.25) {
       timers.hud = 0;

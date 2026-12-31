@@ -2,7 +2,8 @@
 /*  Character motor. One function moves any body, player or NPC:       */
 /*  acceleration and braking, turning, jump with coyote time and       */
 /*  buffering, slopes and steps, wading and swimming. Canoes are in    */
-/*  boating.ts, trunks in climb.ts and lily pads in pads.ts.           */
+/*  boating.ts, trunks in climb.ts, pads in pads.ts, dolphins in       */
+/*  riding.ts.                                                        */
 /*  It reads a MoveCommand, never raw input.                           */
 /* ================================================================== */
 
@@ -12,6 +13,7 @@ import { stepCanoe } from './boating';
 import { stepClimb } from './climb';
 import { approach, approachAngle, clamp, yawOf } from './math';
 import { padFloor, skirtPads, stepHaul } from './pads';
+import { stepRide } from './riding';
 import type { Body, Landing, MoveCommand } from './types';
 
 /** The world as the motor sees it. */
@@ -169,6 +171,10 @@ function move(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing 
   }
   // However someone left their canoe, they no longer sit in it.
   if (body.boat) body.boat = null;
+  if (body.mode === 'ride') {
+    stepRide(body, cmd, env, dt);
+    return null;
+  }
   if (body.mode === 'climb') {
     stepClimb(body, cmd.climb, env.waterLevel, dt);
     return null;

@@ -234,6 +234,16 @@ function wren(rng: Rng): Float32Array {
   return finish(tape.data, FULL);
 }
 
+/** Two fingers in the mouth: a short note that slides up, then a long one that rises and falls away. */
+function fingers(rng: Rng): Float32Array {
+  const tape = new Tape(1.35, FULL);
+  note(tape, 0.02, [[0, 1350], [0.06, 1750], [0.2, 2250]], 0.8, [1, 0.12, 0.05]);
+  note(tape, 0.3, [[0, 1650], [0.12, 2450], [0.5, 2620], [0.86, 1500]], 1, [1, 0.12, 0.05]);
+  const n = Math.round(1.2 * FULL);
+  tape.add(shape(band(hiss(n, rng), FULL, 2600, 3), line([[0, 0], [0.03, 0.12], [0.9, 0.08], [1.2, 0]], n, FULL)), 0);
+  return finish(tape.data, FULL);
+}
+
 /** Water poured from a bottle, by a bird hanging upside down. */
 function oropendola(): Float32Array {
   const tape = new Tape(1.45, FULL);
@@ -499,6 +509,7 @@ const MAKERS: Record<VoiceId, readonly [rate: number, make: (rng: Rng) => Float3
   macaw_2: [FULL, (rng) => macaw(rng, [[0.02, 0.34, 640], [0.5, 0.52, 600]], 1.1)],
   macaw_chat: [FULL, chatter],
   boto_blow: [FULL, blow],
+  whistle: [FULL, fingers],
   boto_dive: [FULL, (rng) => slosh(rng, 0.9, 640, 20)],
   otter_call: [FULL, otterCall],
   otter_snort: [FULL, otterSnort],

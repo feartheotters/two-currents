@@ -29,6 +29,7 @@ Controls
 
 - Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, click a person or object for the wheel, double-click a place to go there, J journal, I pack, G goals, Esc menu, backquote dev panel.
 - Trees: jump into a trunk, or use Act, to take hold. Forward climbs, back comes down, left and right go round, Jump leaps clear, Act slides down.
+- Dolphins: E or the on-screen button takes hold of a fin, V or Whistle calls a tame one. See "Riding dolphins".
 - Lily pads: swim up to one and press Jump or Act to climb on. Act again sits. Walk or jump off.
 - Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, double-tap a place to go there, Act / Jump / Run buttons. Attack and ⇄ (change weapon) appear once there is a weapon to use.
 - The buttons a thumb plays with are `ThumbButton`s (`src/ui/ThumbButton.tsx`). They act on touch, not on click: a phone sends no click while the other thumb is on the stick.
@@ -641,6 +642,19 @@ What they do
 - Morphos: on the ridge and east of the bluff, by day.
 
 Tests in `tests/fauna.test.ts` hold these: every bone the code names exists, nothing swims aground, the jaguar's paws do not slide or sink and it never walks through a tree.
+
+## Riding dolphins
+
+Six river dolphins live in the world, two in each of three stretches (`src/data/dolphins.ts`). Someone in deep water or in a canoe can take hold of one by the fin. At first it throws them off within seconds. About 90 seconds of holding on, over as many rides as it takes, tames that dolphin for that rider. A tame one goes where it is steered, never throws anyone, and comes to a whistle.
+
+- Controls: take hold with E or the on-screen button. While it fights, push the way the arrow points. Run makes a tame one go faster. Space or "Let go" lets go. V or the "Whistle" button whistles, once a dolphin is tame.
+- All the numbers are in `RIDE` and `WHISTLE` in `src/data/dolphins.ts`. `tameAfter` is how long taming takes, `slip` and `lean` how hard it is to hold on.
+- Trust is `state.bonds[dolphin][lover]`, 0 to 1, and is saved. Older saves load with none. Attacking a dolphin loses most of it, and killing one loses all of it.
+- `src/sim/riding.ts`: the ride. The rider is a body in mode `ride`, and `mountOf` says where the dolphin is from the rider, so the two never part. What it does next comes from the ride itself, not from the world's dice, so a guest foresees the same lurch as the host.
+- `src/sim/dolphins.ts`: trust, the whistle and what a dolphin does between rides. Record modes `carry`, `come`, `stay` and `leave` belong to the sim. Deleting the record gives the dolphin back to its own route in `src/view/fauna.ts`.
+- `src/sim/waterways.ts`: whether deep water joins two places at today's level, and the way there. The whistle works wherever it finds a way from the dolphin's home, so a dry ford can cut one off.
+- `src/view/dolphinPose.ts`: the rider's pose.
+- New dolphins: add a pod at the end of `WILD_ANIMALS` in `src/data/species.ts`, so that the ids of the others stay as saves know them, and names at the end of the list in `src/data/dolphins.ts`. Its home needs water 1.6 m deep at dawn, or it is not drawn.
 
 ## Canoes
 

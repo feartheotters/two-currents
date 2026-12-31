@@ -6,6 +6,8 @@ import { Joiner, pieces, pretendLine, type Weather } from '../src/net/link';
 import { readFromGuest, readFromHost } from '../src/net/messages';
 import { applyOps, shareOf, Sharer } from '../src/net/patch';
 import { decode, encode } from '../src/net/snapshot';
+import { DOLPHINS } from '../src/data/dolphins';
+import { mountOf } from '../src/sim/riding';
 import { placeClue } from '../src/sim/clues';
 import { teleport } from '../src/sim/debug';
 import { asPlayer, fromOtherSide, IDLE_INTENT, players } from '../src/sim/players';
@@ -198,7 +200,7 @@ describe('what goes over the line', () => {
     const asked = readFromGuest('{"k":"act","s":1e99,"m":[900,900,"x",null,7],"act":{"travel":{"x":1e9},"attack":"yes","affordance":{"targetId":5}}}');
     if (asked?.k !== 'intent') throw new Error('An intent was expected.');
     expect(Math.hypot(asked.intent.move.x, asked.intent.move.y)).toBeCloseTo(1);
-    expect(asked.intent).toMatchObject({ look: { yaw: 0, pitch: 0 }, attack: false, affordance: null, travel: { x: 400, z: 0 } });
+    expect(asked.intent).toMatchObject({ look: { yaw: 0, pitch: 0 }, attack: false, affordance: null, travel: { x: 1100, z: 0 } });
     const state = createInitialState(1);
     applyOps(state, [[['__proto__', 'bad'], 1], [['flags', 'constructor', 'bad'], 1], [['nowhere', 'at', 'all'], 1]]);
     expect(({} as Record<string, unknown>).bad).toBeUndefined();
@@ -458,5 +460,69 @@ describe('a guest and a host', () => {
     };
     room.run(10, { mine: north, theirs: north });
     expect(spent / frames).toBeLessThan(0.5);
+  });
+});
+
+describe('two players and the dolphins', () => {
+  /** A calm dolphin beside the guest, which only the guest's own game can see. */
+  function byTheLake() {
+    const room = table();
+    room.guest = room.call();
+    room.run(1);
+    const dolphin = DOLPHINS[4];
+    const { state } = room.world;
+    const level = state.world.waterLevel;
+    Object.assign(state.agents.kaue.body, { x: dolphin.x + 1.5, z: dolphin.z, y: level - 1.28, mode: 'swim', grounded: false });
+    const seen = [{ id: dolphin.id, species: 'boto' as const, x: dolphin.x, y: level - 0.4, z: dolphin.z, yaw: 1 }];
+    const look = (): void => {
+      room.guest!.animals(seen, room.now());
+      room.host.noteAnimals([]);
+    };
+    room.run(1, { each: look });
+    return { room, dolphin, look };
+  }
+
+  it('says where people are beyond the first valley', () => {
+    const { room, dolphin } = byTheLake();
+    const { kaue } = room.guest!.world!.state.agents;
+    expect(gap(kaue.body, dolphin)).toBeLessThan(3);
+    expect(room.world.state.combat.animals[dolphin.id].x).toBeCloseTo(dolphin.x, 1);
+  });
+
+  it('lets the guest ride one, steer it, and whistle for it', () => {
+    const { room, dolphin, look } = byTheLake();
+    const { state } = room.world;
+    state.bonds[dolphin.id] = { kaue: 1 };
+    room.run(0.02, { theirs: { ...IDLE_INTENT, affordance: { targetId: dolphin.id, affordanceId: 'hold_fin' } }, each: look });
+    room.run(1.5);
+    expect(state.agents.kaue.body.mode).toBe('ride');
+    room.guest!.worst = 0;
+    room.run(5, { theirs: { ...north, look: { yaw: 0.8, pitch: 0 } } });
+    const theirs = room.guest!.world!.state;
+    expect(theirs.agents.kaue.body.mode).toBe('ride');
+    expect(theirs.bonds[dolphin.id].kaue).toBe(1);
+    expect(room.guest!.worst).toBeLessThan(0.6);
+    expect(gap(theirs.agents.kaue.body, state.agents.kaue.body)).toBeLessThan(1.5);
+    // On the guest's screen the dolphin is right under them.
+    expect(gap(mountOf(theirs.agents.kaue.body, theirs.world.waterLevel)!, theirs.agents.kaue.body)).toBeLessThan(0.1);
+    room.run(0.1, { theirs: { ...IDLE_INTENT, jump: true } });
+    room.run(1);
+    expect(theirs.agents.kaue.body.mode).toBe('swim');
+    room.run(2.5);
+    room.run(0.02, { theirs: { ...IDLE_INTENT, whistle: true } });
+    room.run(0.5);
+    expect(state.combat.animals[dolphin.id].with).toBe('kaue');
+    expect(room.seen.events.some(({ sound }) => sound?.voice === 'whistle')).toBe(true);
+  });
+
+  it('a wild one throws the guest on both screens', () => {
+    const { room, dolphin, look } = byTheLake();
+    room.run(0.02, { theirs: { ...IDLE_INTENT, affordance: { targetId: dolphin.id, affordanceId: 'hold_fin' } }, each: look });
+    room.run(1);
+    expect(room.guest!.world!.state.agents.kaue.body.mode).toBe('ride');
+    room.run(14);
+    expect(room.world.state.agents.kaue.body.mode).not.toBe('ride');
+    expect(room.guest!.world!.state.agents.kaue.body.mode).not.toBe('ride');
+    expect(room.guest!.world!.state.bonds[dolphin.id].kaue).toBeGreaterThan(0);
   });
 });

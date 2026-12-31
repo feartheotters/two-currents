@@ -27,7 +27,7 @@ export function teleport(state: GameState, agentId: string, to: string | { x: nu
   if (!agent || !spot) return false;
   if (agent.body.canoeId && state.canoes[agent.body.canoeId]) state.canoes[agent.body.canoeId].riderId = null;
   clearPath(agent);
-  Object.assign(agent.body, { x: spot.x, z: spot.z, y: standingHeight(spot.x, spot.z), vx: 0, vy: 0, vz: 0, mode: 'foot', canoeId: null, grounded: true });
+  Object.assign(agent.body, { x: spot.x, z: spot.z, y: standingHeight(spot.x, spot.z), vx: 0, vy: 0, vz: 0, mode: 'foot', canoeId: null, ride: null, grounded: true });
   agent.task = idleTask(spot.x, spot.z);
   return true;
 }

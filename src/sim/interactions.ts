@@ -347,7 +347,7 @@ export function registerBuiltInInteractions(): void {
   });
   registerInteraction('climb_pad', ({ actor, target, state }) => {
     const pad = padOf(padIndex(target.id), state.world.waterLevel);
-    if (!pad || actor.body.mode === 'canoe' || actor.body.mode === 'climb') return;
+    if (!pad || actor.body.mode === 'canoe' || actor.body.mode === 'climb' || actor.body.mode === 'ride') return;
     actor.task = idleTask(actor.body.x, actor.body.z);
     // From water shallow enough to step up out of, they have only to walk on.
     if (padTop(state.world.waterLevel) <= actor.body.y + MOTOR.stepUp) followPoints(actor, [pad]);

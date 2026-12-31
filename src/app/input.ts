@@ -63,6 +63,9 @@ export class Input {
   private pendingAttack = false;
   private pendingWield: string | null | undefined;
   private pendingAgree = false;
+  private pendingWhistle = false;
+  /** When the player last turned the view themselves (performance.now). */
+  lookedAt = -Infinity;
 
   constructor(private readonly element: HTMLElement) {
     element.addEventListener('pointerdown', this.onDown);
@@ -109,6 +112,7 @@ export class Input {
     }
     if (pointer.travelled < TAP_SLOP || !this.enabled) return;
     const sensitivity = event.pointerType === 'touch' ? CAMERA.touchSensitivity : CAMERA.mouseSensitivity;
+    this.lookedAt = performance.now();
     this.yaw -= dx * sensitivity;
     this.pitch = Math.min(CAMERA.maxPitch, Math.max(CAMERA.minPitch, this.pitch + dy * sensitivity));
   };
@@ -158,6 +162,7 @@ export class Input {
     if (event.code === 'KeyE' && !event.repeat) this.onInteractKey();
     if (event.code === 'KeyF' && !event.repeat) this.pendingAttack = true;
     if (event.code === 'KeyR' && !event.repeat) this.onWeaponKey();
+    if (event.code === 'KeyV' && !event.repeat) this.pendingWhistle = true;
   };
 
   private axis(negative: string[], positive: string[]): number {
@@ -175,6 +180,10 @@ export class Input {
 
   pressAttack(): void {
     this.pendingAttack = true;
+  }
+
+  pressWhistle(): void {
+    this.pendingWhistle = true;
   }
 
   /** Takes a weapon in hand, or puts it away with null. */
@@ -213,6 +222,7 @@ export class Input {
   buildIntent(focusId: string | null, dt: number): InputIntent {
     const turn = this.axis(['ArrowLeft', 'KeyQ'], ['ArrowRight']);
     if (this.enabled) this.yaw -= turn * 2.2 * dt;
+    if (turn !== 0) this.lookedAt = performance.now();
     let x = this.axis(['KeyA'], ['KeyD']);
     let y = this.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']);
     if (x === 0 && y === 0 && this.stick.active) {
@@ -239,6 +249,8 @@ export class Input {
     if (this.pendingWield !== undefined) intent.wield = this.pendingWield;
     if (this.pendingAgree) intent.agree = true;
     this.pendingAgree = false;
+    if (this.enabled && this.pendingWhistle) intent.whistle = true;
+    this.pendingWhistle = false;
     this.pendingAttack = false;
     this.pendingWield = undefined;
     this.jumpQueued = false;

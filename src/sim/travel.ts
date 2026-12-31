@@ -62,7 +62,7 @@ export function travelTo(world: World, player: AgentState, x: number, z: number)
     return false;
   }
   const level = state.world.waterLevel;
-  if (player.body.haul) return false;
+  if (player.body.haul || player.body.mode === 'ride') return false;
   const pad = player.body.mode === 'canoe' ? null : padNear(x, z, level);
   if (pad && padUnder(player.body, level)?.index !== pad.index) {
     state.combat.engage = null;

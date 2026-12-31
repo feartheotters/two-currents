@@ -12,7 +12,7 @@ export type Variant = 'masc' | 'fem';
 export type LayerId = 'head' | 'face' | 'torso' | 'legs' | 'feet' | 'adornment';
 export type Heat = 'plain' | 'warm' | 'explicit';
 export type Phase = 'menu' | 'playing' | 'ended';
-export type MoveMode = 'foot' | 'swim' | 'canoe' | 'climb';
+export type MoveMode = 'foot' | 'swim' | 'canoe' | 'climb' | 'ride';
 export type Settlement = 'ita_mirim' | 'igapo_acu';
 export type EndingId = 'ending_a' | 'ending_b' | 'ending_c';
 export type Coda = 'tender' | 'aching';
@@ -54,6 +54,8 @@ export interface Body {
   boat?: Boating | null;
   /** Climbing out of the water onto a lily pad, in mode 'foot'. */
   haul?: Haul | null;
+  /** Holding on to a dolphin, in mode 'ride'. */
+  ride?: Riding | null;
   /** The highest it has been since it last stood on something. What a landing costs is counted from here. */
   peak?: number;
 }
@@ -135,6 +137,33 @@ export interface Haul {
   y: number;
   z: number;
   yaw: number;
+}
+
+/** Someone on a dolphin's back. Where the dolphin is, is worked out from this in sim/riding.ts. */
+export interface Riding {
+  dolphin: string;
+  /** How well it knows this rider, 0 wild to 1 tame. It grows while they ride. */
+  trust: number;
+  /** What is left of their hold, 1 to 0. At 0 they are off. */
+  grip: number;
+  /** Seconds since they took hold. */
+  t: number;
+  speed: number;
+  /** Rate of turn, rad/s. Left is positive. */
+  turn: number;
+  /** What it is doing to be rid of them, how long for, and the seconds until it does so again. */
+  fit: 'none' | 'left' | 'right' | 'dive' | 'leap';
+  at: number;
+  quiet: number;
+  /** Fits so far. What the next one is comes from this. */
+  count: number;
+  /** How far under its riding depth it still is, just after they took hold. */
+  deep: number;
+  /** From the dolphin to the rider, just after they took hold. */
+  offX: number;
+  offZ: number;
+  /** The jump key has been let go since taking hold, so the next press lets go of the fin. */
+  free: boolean;
 }
 
 /** How a body came down: from what height, and into how much water. */
@@ -229,6 +258,8 @@ export interface Speech {
 export interface PendingAct {
   affordanceId: string;
   targetId: string;
+  /** Clock seconds when they give up on something that keeps moving off. */
+  until?: number;
 }
 
 export interface AgentState {
@@ -359,7 +390,8 @@ export interface AnimalRecord {
   z: number;
   yaw: number;
   health: number;
-  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone';
+  /** The last four are for a dolphin that someone rides or has ridden: under them, on its way to a whistle, waiting nearby, going home. */
+  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone' | 'carry' | 'come' | 'stay' | 'leave';
   /** Clock seconds when the mode began. */
   since: number;
   /** Clock hours when a body or an absence ends. */
@@ -371,6 +403,9 @@ export interface AnimalRecord {
   biteAt: number;
   hurtAt: number;
   poison: Poison | null;
+  /** The lover a dolphin is with, and the way it takes to get to them: x0, z0, x1, z1, ... */
+  with?: CharId | null;
+  way?: number[];
 }
 
 export interface Shot {
@@ -505,6 +540,8 @@ export interface GameState {
   reactions: Record<string, Reacting>;
   /** Things put down out of a pack, by the id they are picked up by. */
   dropped: Record<string, Dropped>;
+  /** How well each dolphin knows each lover, 0 to 1, by the dolphin's id. At 1 it is tame, and comes to their whistle. */
+  bonds: Record<string, Partial<Record<CharId, number>>>;
 }
 
 export interface GoalsRecord {
@@ -554,10 +591,12 @@ export interface InputIntent {
   wield?: string | null;
   /** Content to let the hours run while the other player rests. */
   agree?: boolean;
+  /** Whistled this tick, for a tame dolphin. */
+  whistle?: boolean;
 }
 
 export interface WorldEvent {
-  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'climb' | 'landing' | 'plunge' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'goal' | 'fight' | 'hurt' | 'react';
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'climb' | 'landing' | 'plunge' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'goal' | 'fight' | 'hurt' | 'react' | 'ride';
   agentId?: string;
   /** Who did it, when that is someone other than `agentId`. */
   byId?: string;

@@ -12,6 +12,7 @@ import { registerDealings } from './dealings';
 import { registerUses } from './uses';
 import { registerStory } from './story';
 import { registerCombat } from './combat';
+import { registerDolphins } from './dolphins';
 import { registerDrops } from './drops';
 
 let registered = false;
@@ -26,6 +27,7 @@ export function registerContent(): void {
   registerStory();
   registerCombat();
   registerDrops();
+  registerDolphins();
 }
 
 registerContent();

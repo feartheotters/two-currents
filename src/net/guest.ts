@@ -52,7 +52,7 @@ export interface GuestHooks {
   onLost(goodbye: boolean): void;
 }
 
-type Acts = Pick<InputIntent, 'affordance' | 'interact' | 'focus' | 'travel' | 'attack' | 'wield' | 'agree'>;
+type Acts = Pick<InputIntent, 'affordance' | 'interact' | 'focus' | 'travel' | 'attack' | 'wield' | 'agree' | 'whistle'>;
 
 interface Trace {
   at: number;
@@ -245,6 +245,7 @@ export class GuestSession {
     if (intent.travel) acts.travel = intent.travel;
     if (intent.attack) acts.attack = true;
     if (intent.agree) acts.agree = true;
+    if (intent.whistle) acts.whistle = true;
     if (intent.wield !== undefined) acts.wield = intent.wield;
     const moving = Math.hypot(intent.move.x, intent.move.y) > 0.15;
     const asks = Object.keys(acts).length > 0;
@@ -328,7 +329,7 @@ export class GuestSession {
       const agent = state.agents[id];
       if (agent) {
         if (id === state.playerChar && this.steering) continue;
-        Object.assign(agent.body, place, { vx: mix(start.vx, pose.vx), vy: mix(start.vy, pose.vy), vz: mix(start.vz, pose.vz), mode: pose.mode, grounded: pose.grounded, climb: climbBetween(start, pose, share), boat: boatBetween(start, pose, share), haul: pose.haul && { ...pose.haul, t: start.haul?.pad === pose.haul.pad ? mix(start.haul.t, pose.haul.t) : pose.haul.t } });
+        Object.assign(agent.body, place, { vx: mix(start.vx, pose.vx), vy: mix(start.vy, pose.vy), vz: mix(start.vz, pose.vz), mode: pose.mode, grounded: pose.grounded, climb: climbBetween(start, pose, share), boat: boatBetween(start, pose, share), ride: rideBetween(start, pose, share), haul: pose.haul && { ...pose.haul, t: start.haul?.pad === pose.haul.pad ? mix(start.haul.t, pose.haul.t) : pose.haul.t } });
         agent.anim = pose.anim;
       } else if (state.combat.animals[id] && state.combat.animals[id].mode !== 'calm') Object.assign(state.combat.animals[id], place);
     }
@@ -378,7 +379,7 @@ export class GuestSession {
         this.carry -= STEP;
         this.time += STEP;
         player.body = body;
-        const command = wants || body.mode === 'climb' ? steerCommand(world, player, intent) : NO_MOVE;
+        const command = wants || body.mode === 'climb' || body.mode === 'ride' ? steerCommand(world, player, intent) : NO_MOVE;
         stepMotor(body, hampered(world.state, player, command), world.env, STEP / 1000);
         this.trace.push({ at: this.time, x: body.x, y: body.y, z: body.z, yaw: body.yaw, mode: body.mode });
       }
@@ -424,8 +425,8 @@ export class GuestSession {
       for (const axis of ['x', 'y', 'z'] as const) this.off[axis] += change[axis];
       return;
     }
-    // The way a boat points decides where it goes next, so that is put right as well.
-    if (body.mode === 'canoe' && pose.mode === 'canoe') {
+    // The way a boat or a dolphin points decides where it goes next, so that is put right as well.
+    if ((body.mode === 'canoe' || body.mode === 'ride') && pose.mode === body.mode) {
       const turn = angleDelta(a.yaw + angleDelta(a.yaw, b.yaw) * share, pose.yaw) * 0.3;
       body.yaw += turn;
       for (const entry of this.trace) entry.yaw += turn;
@@ -449,6 +450,14 @@ function climbBetween(a: Pose, b: Pose, share: number): Body['climb'] {
   return { ...b.climb, angle: a.climb.angle + angleDelta(a.climb.angle, b.climb.angle) * share, height: a.climb.height + (b.climb.height - a.climb.height) * share };
 }
 
+/** A ride part of the way from one snapshot to the next. */
+function rideBetween(a: Pose, b: Pose, share: number): Body['ride'] {
+  if (!b.ride) return null;
+  if (!a.ride || a.ride.dolphin !== b.ride.dolphin || a.ride.count !== b.ride.count || a.ride.fit !== b.ride.fit) return { ...b.ride };
+  const mix = (key: 'at' | 'turn' | 'deep' | 'offX' | 'offZ' | 'speed' | 'grip' | 't'): number => a.ride![key] + (b.ride![key] - a.ride![key]) * share;
+  return { ...b.ride, at: mix('at'), turn: mix('turn'), deep: mix('deep'), offX: mix('offX'), offZ: mix('offZ'), speed: mix('speed'), grip: mix('grip'), t: mix('t') };
+}
+
 /** A stroke or a step part of the way from one snapshot to the next. */
 function boatBetween(a: Pose, b: Pose, share: number): Body['boat'] {
   if (!b.boat) return null;
@@ -460,6 +469,6 @@ function boatBetween(a: Pose, b: Pose, share: number): Body['boat'] {
 }
 
 function bodyFrom(pose: Pose, old: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb, boat, haul } = pose;
-  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, haul: haul && { ...haul }, airTime: 0, jumpBuffer: 0 };
+  const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb, boat, haul, ride } = pose;
+  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, haul: haul && { ...haul }, ride: ride && { ...ride }, airTime: 0, jumpBuffer: 0 };
 }
