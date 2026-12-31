@@ -395,6 +395,11 @@ export class Holder {
     this.put(side, { at, fingers, palm, grip }, share, elbow);
   }
 
+  /** Where a knee is now. */
+  knee(side: Side): THREE.Vector3 {
+    return place(this.bone(`calf_${side}`));
+  }
+
   /** Sets a sole against a surface. `at` is under the ankle, `sole` points into the surface, and the knee goes toward `knee`. */
   tread(side: Side, at: THREE.Vector3, toes: THREE.Vector3, sole: THREE.Vector3, knee: THREE.Vector3, share: number): void {
     const foot = this.bone(`foot_${side}`);

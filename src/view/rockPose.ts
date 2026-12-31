@@ -18,6 +18,9 @@ const BEHIND = 0.2;
 const AHEAD = 0.2;
 const SWING = 0.24;
 const LIFT = 0.08;
+/** Metres a knee is kept from the rock, and how fast it turns out or in to stay there. */
+const KNEE_ROOM = 0.11;
+const KNEE_TURN = 60;
 
 interface Spot {
   at: THREE.Vector3;
@@ -36,9 +39,11 @@ interface Limb {
   next: Spot | null;
   /** 0 to 1 on the way to `next`. */
   t: number;
+  /** For a leg, how far the knee is turned out: only as far as the rock in front of it asks, 0 to 1. */
+  splay: number;
 }
 
-const limb = (part: Limb['part'], side: Limb['side'], pair: Limb['pair'], high: number, wide: number): Limb => ({ part, side, pair, high, wide, held: null, next: null, t: 0 });
+const limb = (part: Limb['part'], side: Limb['side'], pair: Limb['pair'], high: number, wide: number): Limb => ({ part, side, pair, high, wide, held: null, next: null, t: 0, splay: 0.5 });
 
 export class RockPose {
   private readonly limbs: Limb[] = [limb('hand', 'l', 0, 1.72, 0.24), limb('foot', 'r', 0, 0.22, 0.16), limb('hand', 'r', 1, 1.6, 0.24), limb('foot', 'l', 1, 0.34, 0.16)];
@@ -107,9 +112,14 @@ export class RockPose {
       if (next) at.addScaledVector(out, Math.max(0, off * 0.04 - faceAt(at.x, at.y, at.z).gap));
       // Fingers and toes lie along the rock, not along the body.
       const flat = (way: THREE.Vector3): THREE.Vector3 => way.addScaledVector(out, -way.dot(out));
-      const [fingers, toes] = [flat(up.clone().addScaledVector(aside, 0.25)), flat(up.clone().addScaledVector(aside, 1))];
+      const [fingers, toes] = [flat(up.clone().addScaledVector(aside, 0.25)), flat(up.clone().addScaledVector(aside, 0.5))];
       if (one.part === 'hand') poser.press(one.side, at.addScaledVector(out, 0.022), fingers, out.negate(), lerp(0.42, 0.15, off), share, aside.clone().multiplyScalar(0.8).addScaledVector(up, -0.7).addScaledVector(front, -0.7));
-      else poser.tread(one.side, at.addScaledVector(out, 0.03), toes, out.negate().addScaledVector(up, -0.5), aside.clone().multiplyScalar(1.3).addScaledVector(front, 0.1).addScaledVector(up, 0.45), share);
+      else {
+        const knee = aside.clone().multiplyScalar(lerp(0.4, 1.9, one.splay)).addScaledVector(up, lerp(0.85, 0.35, one.splay)).addScaledVector(front, 0.05);
+        poser.tread(one.side, at.addScaledVector(out, 0.03), toes, out.negate().addScaledVector(up, -0.5), knee, share);
+        const bend = poser.knee(one.side);
+        one.splay = clamp(one.splay + clamp((KNEE_ROOM * size - faceAt(bend.x, bend.y, bend.z).gap) * KNEE_TURN, -3, 12) * dt, 0, 1);
+      }
     }
   }
 }
