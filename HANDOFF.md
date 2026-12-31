@@ -331,6 +331,7 @@ Whatever the player uses is moved by their hands: the person reaches, steps up, 
 - `fabric` (`src/view/fabric.ts`) is what it is made of. Cloth, plaited palm and fibre use pictures the houses already load, so they cost no memory. Body paint is a stencil drawn in code, with skin between the lines.
 - `src/view/drape.ts` shapes skirts and headbands. A skirt is one open sheet that wraps past a full turn, with uneven folds. Each point of it follows the leg as much as the skin beneath does, so it lies over the thighs of someone sitting.
 - Every garment mesh needs `uv` and `color`. Without `color` it is drawn black. `tests/look.test.ts` checks this.
+- A `pendant` is skinned: each point of its cord moves with the skin it lies on. The cord is laid where a line from inside the neck leaves the skin, because the bodies have a mouth and throat inside that would otherwise be met first.
 - `shell` garments are cut from the wearer's own surface, straight along the edges of their bands. The mesh does not need edge loops there.
 
 ## Packed pictures for Low
