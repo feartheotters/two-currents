@@ -5,6 +5,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { apart, curveDrop, nearTo } from '../data/planet';
 import { narrate } from '../sim/config';
 import type { GameState } from '../sim/types';
 import type { StickView } from './input';
@@ -44,7 +45,8 @@ export class WorldOverlay {
    * With a margin, the node is kept whole on screen: this far from the sides, and under the top edge.
    */
   private place(node: HTMLElement, camera: THREE.Camera, x: number, y: number, z: number, margin = 0): boolean {
-    this.point.set(x, y, z).project(camera);
+    // Where it looks to be: across the seam of the world, and sunk with the curve of it.
+    this.point.set(nearTo(x, camera.position.x), y - curveDrop(apart({ x, z }, camera.position)), nearTo(z, camera.position.z)).project(camera);
     if (this.point.z > 1 || Math.abs(this.point.x) > 1.1 || this.point.y < -1.1 || this.point.y > (margin ? 2.5 : 1.1)) return false;
     const edge = Math.min(margin, window.innerWidth / 2);
     const sx = Math.min(window.innerWidth - edge, Math.max(edge, (this.point.x * 0.5 + 0.5) * window.innerWidth));
@@ -82,7 +84,7 @@ export class WorldOverlay {
     if (showWorld) {
       for (const agent of Object.values(state.agents)) {
         if (!agent.speech || agent.speech.until <= state.clock.seconds) continue;
-        if (camera.position.distanceTo(this.point.set(agent.body.x, agent.body.y, agent.body.z)) > BUBBLE_RANGE) continue;
+        if (camera.position.distanceTo(this.point.set(nearTo(agent.body.x, camera.position.x), agent.body.y, nearTo(agent.body.z, camera.position.z))) > BUBBLE_RANGE) continue;
         const node = this.bubbleFor(agent.id, agent.speech.proseId, narrate(agent.speech.proseId, agent.speech.vars));
         if (!this.place(node, camera, agent.body.x, agent.body.y + 2.0, agent.body.z, 122)) this.hide(node);
       }

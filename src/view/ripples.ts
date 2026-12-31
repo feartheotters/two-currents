@@ -3,6 +3,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { BEND } from './curve';
 import { leaveOut } from './leaveOut';
 
 const MOST = 40;
@@ -32,7 +33,7 @@ export class Ripples {
       depthWrite: false,
       uniforms: { tone: this.tone },
       vertexShader: /* glsl */ `attribute float age; varying float vAge; varying vec2 vAt;
-        void main() { vAge = age; vAt = position.xz; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+        void main() { vAge = age; vAt = position.xz; vec4 mvPosition = viewMatrix * instanceMatrix * vec4(position, 1.0); ${BEND} gl_Position = projectionMatrix * mvPosition; }`,
       fragmentShader: /* glsl */ `uniform vec3 tone; varying float vAge; varying vec2 vAt;
         void main() {
           float r = length(vAt);

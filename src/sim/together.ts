@@ -20,6 +20,7 @@ import { flagKey, partnerOf } from './stats';
 import { MOTOR } from '../data/rules';
 import type { AgentState, CharId, GameState, MoveCommand } from './types';
 import type { World } from './world';
+import { distance } from './math';
 
 /** Starts a game for two. The one who opens the room is `state.playerChar`; the other one is `state.other`. */
 export function startTogether(previous: GameState, hostChar: CharId, seed: number): GameState {
@@ -85,7 +86,7 @@ export function goAlone(world: World, agent: AgentState, dt: number): MoveComman
     if (state.meta.tick % 60 === 0) {
       const shore = nearestPassable(ISLAND.x, ISLAND.z, level, 'canoe', 48);
       // Nowhere to go but the nearest bank, however far.
-      if (!shore || Math.hypot(shore.x - body.x, shore.z - body.z) < 4 || !walkTo(agent, shore.x, shore.z, level, 'canoe')) disembark(world, agent);
+      if (!shore || distance(shore.x, shore.z, body.x, body.z) < 4 || !walkTo(agent, shore.x, shore.z, level, 'canoe')) disembark(world, agent);
     }
     return NO_MOVE;
   }

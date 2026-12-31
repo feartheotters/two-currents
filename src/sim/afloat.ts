@@ -8,7 +8,7 @@
 import { type FloatRule, FLOATS, LOOSENS, SEAT_FLOATS, SINKS } from '../data/afloat';
 import { PROP_USES } from '../data/uses';
 import { getLayout } from './layout';
-import { smoothstep } from './math';
+import { distance, smoothstep } from './math';
 import { getSeats } from './repose';
 import { standingHeight } from './state';
 import { deckAt, groundHeight } from './terrain';
@@ -54,7 +54,7 @@ export function getFloating(): ReadonlyMap<string, Floating> {
         const [toX, toZ] = [Math.sin(angle) * far, Math.cos(angle) * far];
         const [x, z] = [one.x + toX, one.z + toZ];
         if (deckAt(x, z) !== null || groundHeight(x, z) > one.ground + 0.1 || colliders.clearance(x, z) < ROOM) continue;
-        if (placed.some((other) => Math.hypot(other.x - x, other.z - z) < APART)) continue;
+        if (placed.some((other) => distance(other.x, other.z, x, z) < APART)) continue;
         Object.assign(one, { toX, toZ });
         placed.push({ x, z });
         return;

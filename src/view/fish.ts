@@ -8,6 +8,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { BEND } from './curve';
 import { leaveOut } from './leaveOut';
 import { findObject } from '../sim/layout';
 import { playerAgent } from '../sim/state';
@@ -229,7 +230,9 @@ function fishMaterial(kind: SwimmerKind, sky: Sky, level: THREE.IUniform, time: 
         vWorld = world.xyz;
         vNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
         vColor = color;
-        gl_Position = projectionMatrix * viewMatrix * world;
+        vec4 mvPosition = viewMatrix * world;
+        ${BEND}
+        gl_Position = projectionMatrix * mvPosition;
       }`,
     fragmentShader: /* glsl */ `
       uniform float level; uniform float fade; uniform float flash; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 horizon; uniform float night;

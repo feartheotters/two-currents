@@ -6,7 +6,7 @@
 /*  It reads a MoveCommand, never raw input.                           */
 /* ================================================================== */
 
-import { WORLD_HALF } from '../data/places';
+import { wrap } from '../data/planet';
 import { MOTOR } from '../data/rules';
 import { stepCanoe } from './boating';
 import { stepClimb } from './climb';
@@ -42,12 +42,12 @@ function steer(body: Body, cmd: MoveCommand, topSpeed: number, accel: number, de
   const targetZ = magnitude > 0.01 ? (cmd.dirZ / Math.max(magnitude, 1e-5)) * magnitude * topSpeed : 0;
   const dx = targetX - body.vx;
   const dz = targetZ - body.vz;
-  const gap = Math.hypot(dx, dz);
-  if (gap < 1e-6) return;
+  const change = Math.hypot(dx, dz);
+  if (change < 1e-6) return;
   const rate = magnitude > 0.01 ? accel : decel;
-  const step = Math.min(gap, rate * dt);
-  body.vx += (dx / gap) * step;
-  body.vz += (dz / gap) * step;
+  const step = Math.min(change, rate * dt);
+  body.vx += (dx / change) * step;
+  body.vz += (dz / change) * step;
 }
 
 function face(body: Body, cmd: MoveCommand, rate: number, dt: number): void {
@@ -75,9 +75,7 @@ function slide(body: Body, env: MotorEnv, dx: number, dz: number): { x: number; 
   for (const [mx, mz] of tries) {
     const length = Math.hypot(mx, mz);
     if (length < 1e-6 || blockedBySlope(body, env, mx, mz, length)) continue;
-    const nx = clamp(body.x + mx, -WORLD_HALF + 3, WORLD_HALF - 3);
-    const nz = clamp(body.z + mz, -WORLD_HALF + 3, WORLD_HALF - 3);
-    return env.resolve(nx, nz, MOTOR.radius);
+    return env.resolve(body.x + mx, body.z + mz, MOTOR.radius);
   }
   return { x: body.x, z: body.z };
 }
@@ -156,8 +154,15 @@ export function shouldSwim(body: Body, env: MotorEnv): boolean {
   return depth > MOTOR.wadeDepth && body.y <= env.waterLevel - MOTOR.wadeDepth + 0.25;
 }
 
-/** Advances one body by `dt` seconds. Returns how it landed, on the tick that it does. */
+/** Advances one body by `dt` seconds. Returns how it landed, on the tick that it does. Whoever crosses the seam of the world comes in on its other side. */
 export function stepMotor(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing | null {
+  const landing = move(body, cmd, env, dt);
+  body.x = wrap(body.x);
+  body.z = wrap(body.z);
+  return landing;
+}
+
+function move(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing | null {
   if (body.mode === 'canoe') {
     stepCanoe(body, cmd, env, dt);
     return null;

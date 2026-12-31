@@ -7,6 +7,7 @@
 /*  right by degrees when the host's answer comes back.                */
 /* ================================================================== */
 
+import { gap, wrap } from '../data/planet';
 import { isWeapon, WEAPONS } from '../data/weapons';
 import type { Sighting } from '../sim/combat';
 import { hampered } from '../sim/combat';
@@ -321,9 +322,9 @@ export class GuestSession {
       if (!id) continue;
       const was = before.get(pose.n) ?? pose;
       // In a canoe, the place of the body is the middle of the hull, so getting in or out moves it all at once.
-      const leap = Math.hypot(pose.x - was.x, pose.z - was.z) > SMOOTH.jump || !pose.boat !== !was.boat;
+      const leap = Math.hypot(gap(pose.x - was.x), gap(pose.z - was.z)) > SMOOTH.jump || !pose.boat !== !was.boat;
       const start = leap ? pose : was;
-      const place = { x: mix(start.x, pose.x) + pose.vx * late, y: mix(start.y, pose.y), z: mix(start.z, pose.z) + pose.vz * late, yaw: start.yaw + angleDelta(start.yaw, pose.yaw) * share };
+      const place = { x: wrap(start.x + gap(pose.x - start.x) * share + pose.vx * late), y: mix(start.y, pose.y), z: wrap(start.z + gap(pose.z - start.z) * share + pose.vz * late), yaw: start.yaw + angleDelta(start.yaw, pose.yaw) * share };
       const agent = state.agents[id];
       if (agent) {
         if (id === state.playerChar && this.steering) continue;
@@ -409,7 +410,7 @@ export class GuestSession {
     if (after < 1) return;
     const [a, b] = [this.trace[after - 1], this.trace[after]];
     const share = (at - a.at) / Math.max(1e-6, b.at - a.at);
-    const error = { x: pose.x - a.x - (b.x - a.x) * share, y: pose.y - a.y - (b.y - a.y) * share, z: pose.z - a.z - (b.z - a.z) * share };
+    const error = { x: gap(pose.x - a.x - gap(b.x - a.x) * share), y: pose.y - a.y - (b.y - a.y) * share, z: gap(pose.z - a.z - gap(b.z - a.z) * share) };
     // On land here and in the water there: once may be the moment of stepping in. Twice is not.
     this.astray = b.mode === pose.mode ? 0 : this.astray + 1;
     const size = Math.hypot(error.x, error.y, error.z);
@@ -419,8 +420,8 @@ export class GuestSession {
       Object.assign(body, bodyFrom(pose, body));
       this.trace = [];
       this.astray = 0;
-      const gap = apart(from, body);
-      for (const axis of ['x', 'y', 'z'] as const) this.off[axis] += gap[axis];
+      const change = apart(from, body);
+      for (const axis of ['x', 'y', 'z'] as const) this.off[axis] += change[axis];
       return;
     }
     // The way a boat points decides where it goes next, so that is put right as well.
@@ -440,7 +441,7 @@ export class GuestSession {
   }
 }
 
-const apart = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): { x: number; y: number; z: number } => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const apart = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): { x: number; y: number; z: number } => ({ x: gap(a.x - b.x), y: a.y - b.y, z: gap(a.z - b.z) });
 
 function climbBetween(a: Pose, b: Pose, share: number): Body['climb'] {
   if (!b.climb) return null;

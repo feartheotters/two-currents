@@ -85,21 +85,19 @@ describe('trunks', () => {
 
 describe('the drawn forest', () => {
   it('stands each trunk exactly where the climber finds it', async () => {
-    const { standingPlants } = await import('../src/view/flora');
-    const standing = standingPlants();
-    const kinds = new Map<string, number>();
+    const { standingTree } = await import('../src/view/planting');
     const byPlace = new Map(everyTrunk().map((trunk) => [`${trunk.x},${trunk.z}`, trunk]));
     let seen = 0;
-    for (const plant of standing) {
-      const nth = kinds.get(plant.kind) ?? 0;
-      kinds.set(plant.kind, nth + 1);
+    for (const index of getLayout().trees.keys()) {
+      const plant = standingTree(index);
+      if (!plant) continue;
       const trunk = plant.kind in TRUNKS ? byPlace.get(`${plant.x},${plant.z}`) : undefined;
       if (!trunk) continue;
       seen += 1;
       expect(trunk.form).toBe(TRUNKS[plant.kind as keyof typeof TRUNKS]);
       expect(trunk.y).toBeCloseTo(plant.y, 6);
       expect(trunk.yaw).toBe(plant.yaw);
-      stretchOf(nth).forEach((share, axis) => expect(trunk.size[axis]).toBeCloseTo(share * plant.scale, 6));
+      stretchOf(plant.nth).forEach((share, axis) => expect(trunk.size[axis]).toBeCloseTo(share * plant.scale, 6));
     }
     expect(seen).toBe(everyTrunk().length);
   });

@@ -6,7 +6,6 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { WORLD_HALF } from '../data/places';
 import { groundHeight } from '../sim/terrain';
 import type { Quality } from './quality';
 import type { Water } from './waterMesh';
@@ -28,7 +27,7 @@ export function riverAhead(camera: THREE.PerspectiveCamera, level: number): bool
   const half = Math.min(Math.PI, Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) / Math.max(0.3, Math.hypot(look.x, look.z)));
   return AHEAD.some((far) => ASIDE.some((side) => {
     const [px, pz] = [x + Math.sin(heading + side * half) * far, z + Math.cos(heading + side * half) * far];
-    return Math.abs(px) > WORLD_HALF || Math.abs(pz) > WORLD_HALF || groundHeight(px, pz) < level;
+    return groundHeight(px, pz) < level;
   }));
 }
 

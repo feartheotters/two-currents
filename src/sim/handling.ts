@@ -5,6 +5,7 @@
 /*  walking off ends it like any other task.                           */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { HAND_AHEAD, HAND_AT, HAND_NEAR, HANDLING, type HandlingDef, type HandlingId } from '../data/handling';
 import type { Target } from './affordances';
 import { findObject } from './layout';
@@ -34,7 +35,7 @@ export function handle(state: GameState, agent: AgentState, move: HandlingId, th
 export function handAt({ id, type, x, y, z }: Target, { body }: AgentState): { x: number; y: number; z: number } {
   // A hanging basket is tapped on its cord.
   const hung = type === 'basket' && findObject(id)?.tag === 'hanging' ? -0.32 : 0;
-  const [dx, dz] = [x - body.x, z - body.z];
+  const [dx, dz] = [gap(x - body.x), gap(z - body.z)];
   const away = Math.hypot(dx, dz);
   const reach = Math.max(away - (HAND_NEAR[type] ?? 0), HAND_AHEAD);
   const [sin, cos] = away > 0.05 ? [dx / away, dz / away] : [Math.sin(body.yaw), Math.cos(body.yaw)];

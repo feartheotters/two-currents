@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { nearTo, WORLD_SIZE } from '../data/planet';
 import { leaveOut } from './leaveOut';
 import { getLayout } from '../sim/layout';
 import { deckAt, groundBlend, groundHeight } from '../sim/terrain';
@@ -13,14 +14,22 @@ import type { Assets } from './assets';
 import { Surface3, chance, v3 } from './geo';
 import { leafMaterial, leafShadowMaterial } from './leafMaterial';
 import { MOST_UNDERGROWTH, QUALITY, type Quality } from './quality';
+import { mod } from './roll';
 import { LEAF, blade, card } from './trees';
 
 /** How far the small plants reach. Beyond it the ground itself turns green where they would stand (terrainMesh.ts). */
 export const plantsReach = { value: QUALITY.low.undergrowth.reach };
+/** Waves to a metre. Each goes a whole number of times into the world, so that they meet at the seam. */
+const WAVES = [60, 39, 49, 18].map((times) => ((times * 2 * Math.PI) / WORLD_SIZE).toPrecision(8));
 /** Where they grow thick, 0 to 1. Thickets and bare patches, not an even lawn. The same sum works here and in a shader. */
-export const THICK = '0.5 + 0.5 * sin(x * 0.17 + sin(z * 0.11) * 2.0) * cos(z * 0.14 - x * 0.05)';
+export const THICK = `0.5 + 0.5 * sin(x * ${WAVES[0]} + sin(z * ${WAVES[1]}) * 2.0) * cos(z * ${WAVES[2]} - x * ${WAVES[3]})`;
 
-const SQUARE = 1.35;
+/** Goes evenly into the world. */
+const SQUARE = 1.375;
+const AROUND = WORLD_SIZE / SQUARE;
+/** More squares than this are not remembered. */
+const REMEMBERED = 30000;
+const [AX, AZ, BZ, BX] = WAVES.map(Number);
 const MOVED = 2;
 
 type Plant = 'fern' | 'heart' | 'grass' | 'seedling';
@@ -102,8 +111,10 @@ export class Undergrowth {
   }
 
   /** What grows in a square. Worked out once: paths, houses and water edges do not move. */
-  private square(i: number, j: number): Square | null {
-    const key = (i + 4096) * 8192 + (j + 4096);
+  private square(across: number, down: number): Square | null {
+    // Counted from the middle of the world, so the same whichever way round you came.
+    const [i, j] = [mod(across + AROUND / 2, AROUND) - AROUND / 2, mod(down + AROUND / 2, AROUND) - AROUND / 2];
+    const key = (i + AROUND / 2) * AROUND + j + AROUND / 2;
     const known = this.squares.get(key);
     if (known !== undefined) return known;
     const seed = i * 57.3 + j * 131.7;
@@ -111,7 +122,7 @@ export class Undergrowth {
     const z = (j + chance(seed + 1)) * SQUARE;
     const { earth, mud } = groundBlend(x, z);
     // As in THICK.
-    const thick = 0.5 + 0.5 * Math.sin(x * 0.17 + Math.sin(z * 0.11) * 2) * Math.cos(z * 0.14 - x * 0.05);
+    const thick = 0.5 + 0.5 * Math.sin(x * AX + Math.sin(z * AZ) * 2) * Math.cos(z * BZ - x * BX);
     const room = (0.2 + 0.6 * thick) * (1 - earth * 1.6);
     const grows = room > 0 && deckAt(x, z) === null && getLayout().colliders.clearance(x, z) > 0.05;
     let found: Square | null = null;
@@ -131,6 +142,7 @@ export class Undergrowth {
     if (Math.hypot(x - this.last.x, z - this.last.z) < MOVED && Math.abs(waterLevel - this.lastLevel) < 0.05) return;
     this.last.copy(camera.position);
     this.lastLevel = waterLevel;
+    if (this.squares.size > REMEMBERED) this.squares.clear();
     const counts = PLANTS.map(() => 0);
     const span = Math.ceil(this.spread.reach / SQUARE);
     const [ci, cj] = [Math.floor(x / SQUARE), Math.floor(z / SQUARE)];
@@ -139,7 +151,11 @@ export class Undergrowth {
         if ((i - ci) ** 2 + (j - cj) ** 2 > span * span) continue;
         const grown = this.square(i, j);
         if (!grown || grown.rank >= this.spread.density || grown.y < waterLevel - 0.12) continue;
-        (this.meshes[grown.plant].instanceMatrix.array as Float32Array).set(grown.matrix, counts[grown.plant] * 16);
+        const array = this.meshes[grown.plant].instanceMatrix.array as Float32Array;
+        const from = counts[grown.plant] * 16;
+        array.set(grown.matrix, from);
+        array[from + 12] = nearTo(array[from + 12], x);
+        array[from + 14] = nearTo(array[from + 14], z);
         counts[grown.plant] += 1;
       }
     }

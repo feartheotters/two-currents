@@ -4,10 +4,11 @@
 /* ================================================================== */
 
 import { BLUFF, ISLAND, PORT } from './places';
+import { REGIONS } from './regions';
 import type { ObjectType } from '../sim/types';
 
-/** Names painted on the map. `big` ones show at every zoom. */
-export const MAP_LABELS: ReadonlyArray<{ text: string; x: number; z: number; big?: boolean }> = [
+/** Names painted on the map. `big` ones show at every zoom. One with a `flag` is written once that has been set: a place has to be found first. */
+export const MAP_LABELS: ReadonlyArray<{ text: string; x: number; z: number; big?: boolean; flag?: string }> = [
   { text: 'Itá-Mirim', x: BLUFF.x, z: BLUFF.z - 34, big: true },
   { text: 'Igapó-Açu', x: PORT.x, z: PORT.z - 22, big: true },
   { text: 'Great Samaúma', x: ISLAND.x, z: ISLAND.z - 22, big: true },
@@ -16,6 +17,7 @@ export const MAP_LABELS: ReadonlyArray<{ text: string; x: number; z: number; big
   { text: 'Gravel ford', x: 112, z: 128 },
   { text: 'Portage flats', x: 0, z: 136 },
   { text: 'Blackwater', x: 10, z: 262 },
+  ...REGIONS.map(({ id, title, x, z }) => ({ text: title, x, z: z - 20, big: true, flag: `found_${id}` })),
 ];
 
 export interface MapMark {

@@ -5,11 +5,11 @@
 /*  world call this. Numbers: BOAT in data/rules.ts.                   */
 /* ================================================================== */
 
-import { WORLD_HALF } from '../data/places';
+import { gap, nearTo } from '../data/planet';
 import { BOAT, MOTOR } from '../data/rules';
 import type { MotorEnv } from './controller';
 import { getLayout, mooringAt, type LadderDef } from './layout';
-import { angleDelta, clamp, lerp, smoothstep, yawOf } from './math';
+import { angleDelta, clamp, distance, lerp, smoothstep, yawOf } from './math';
 import { deckAt, groundHeight } from './terrain';
 import type { Ashore, Boating, BoatStep, Body, GameState, MoveCommand } from './types';
 
@@ -111,8 +111,8 @@ function shift(body: Body, boat: Boating, env: MotorEnv, dt: number): void {
   const [dx, dz] = [body.vx * dt, body.vz * dt];
   const way = ([[dx, dz], [dx, 0], [0, dz]] as const).find(([x, z]) => Math.hypot(x, z) > 1e-7 && open(x, z));
   if (way) {
-    body.x = clamp(body.x + way[0], -WORLD_HALF + 3, WORLD_HALF - 3);
-    body.z = clamp(body.z + way[1], -WORLD_HALF + 3, WORLD_HALF - 3);
+    body.x = body.x + way[0];
+    body.z = body.z + way[1];
   }
   if (!way || way[0] !== dx || way[1] !== dz) {
     // The bank takes the way off her quickly, but not at once.
@@ -214,7 +214,7 @@ export function spotBeside(place: Place, level: number, from: number, near: { x:
     const at = onHull(place, left, ahead);
     const y = footing(at.x, at.z, level);
     if (y === null) return;
-    const cost = Math.max(0, level - y - 0.1) * 1.6 + Math.max(0, y - level) * 0.6 + Math.abs(along - from) * 0.22 + (side === 0 ? 0.25 : 0) + (near ? Math.hypot(near.x - at.x, near.z - at.z) * 0.5 : 0);
+    const cost = Math.max(0, level - y - 0.1) * 1.6 + Math.max(0, y - level) * 0.6 + Math.abs(along - from) * 0.22 + (side === 0 ? 0.25 : 0) + (near ? distance(near.x, near.z, at.x, at.z) * 0.5 : 0);
     if (cost >= least) return;
     least = cost;
     best = { ...at, y, along, side };
@@ -227,7 +227,7 @@ export function spotBeside(place: Place, level: number, from: number, near: { x:
 /** Whether another canoe lies at the foot of a ladder. */
 function taken(state: GameState, ladder: number, canoeId: string | null): boolean {
   const spot = mooringAt(getLayout().ladders[ladder], 0);
-  return Object.entries(state.canoes).some(([id, canoe]) => id !== canoeId && Math.hypot(canoe.x - spot.x, canoe.z - spot.z) < 3);
+  return Object.entries(state.canoes).some(([id, canoe]) => id !== canoeId && distance(canoe.x, canoe.z, spot.x, spot.z) < 3);
 }
 
 /** Heads for the nearest bank or ladder, to step out there. False if there is none near. */
@@ -252,7 +252,7 @@ export function makeForShore(state: GameState, body: Body, within: number = BOAT
     getLayout().ladders.forEach((ladder, i) => {
       if (ladder.top < level + 0.95) return;
       const berth = mooringAt(ladder, body.yaw);
-      const away = Math.hypot(berth.x - body.x, berth.z - body.z);
+      const away = distance(berth.x, berth.z, body.x, body.z);
       if (away > Math.min(within, least + 4) || taken(state, i, body.canoeId)) return;
       least = Math.max(0, away - 4);
       best = { x: berth.x, z: berth.z, ladder: i, left: 18, dock: null };
@@ -263,11 +263,11 @@ export function makeForShore(state: GameState, body: Body, within: number = BOAT
 }
 
 function towardShore(body: Body, ashore: Ashore, level: number): MoveCommand {
-  const [dx, dz] = [ashore.x - body.x, ashore.z - body.z];
-  const gap = Math.hypot(dx, dz);
+  const [dx, dz] = [gap(ashore.x - body.x), gap(ashore.z - body.z)];
+  const left = Math.hypot(dx, dz);
   const here = ashore.ladder === null && spotBeside(body, level, HULL.stern) !== null;
-  const amount = here || gap < 0.3 ? 0 : clamp(gap / 14, 0.32, 0.6);
-  return { dirX: (dx / Math.max(gap, 1e-5)) * amount, dirZ: (dz / Math.max(gap, 1e-5)) * amount, sprint: false, jump: false, jumpHeld: false, speed: 0, hold: true };
+  const amount = here || left < 0.3 ? 0 : clamp(left / 14, 0.32, 0.6);
+  return { dirX: (dx / Math.max(left, 1e-5)) * amount, dirZ: (dz / Math.max(left, 1e-5)) * amount, sprint: false, jump: false, jumpHeld: false, speed: 0, hold: true };
 }
 
 /** Coming in to land. Once slow enough beside a place to stand, it becomes a step out. True while it moves the boat itself. */
@@ -287,7 +287,7 @@ function comeIn(body: Body, boat: Boating, ashore: Ashore, env: MotorEnv, dt: nu
   const ladder = getLayout().ladders[ashore.ladder];
   const berth = mooringAt(ladder, body.yaw);
   if (!ashore.dock) {
-    if (Math.hypot(berth.x - body.x, berth.z - body.z) > 2.4 || speed > 1.3) return false;
+    if (distance(berth.x, berth.z, body.x, body.z) > 2.4 || speed > 1.3) return false;
     ashore.dock = { x: body.x, z: body.z, yaw: body.yaw, share: 0 };
   }
   // The last of the way is lost against the deck, with a hand on the ladder.
@@ -307,7 +307,7 @@ export function getOut(state: GameState, body: Body): boolean {
   const level = state.world.waterLevel;
   const ladder = getLayout().ladders.find((one) => {
     const berth = mooringAt(one, body.yaw);
-    return one.top > level + 0.95 && Math.hypot(berth.x - body.x, berth.z - body.z) < 0.3;
+    return one.top > level + 0.95 && distance(berth.x, berth.z, body.x, body.z) < 0.3;
   });
   const spot = ladder ? null : spotBeside(body, level, HULL[boat.seat]);
   if (ladder) begin(body, boat, upLadder(body, ladder));
@@ -398,7 +398,7 @@ export function boardings(state: GameState, canoe: Place, from: { x: number; y: 
   const found: Boarding[] = [];
   getLayout().ladders.forEach((ladder, i) => {
     const berth = mooringAt(ladder, canoe.yaw);
-    if (ladder.top < level + 0.95 || Math.hypot(berth.x - canoe.x, berth.z - canoe.z) > DRAWN_IN) return;
+    if (ladder.top < level + 0.95 || distance(berth.x, berth.z, canoe.x, canoe.z) > DRAWN_IN) return;
     const at = { x: ladder.x - ladder.outX * STAND_BACK, z: ladder.z - ladder.outZ * STAND_BACK };
     found.push({ by: 'ladder', ...at, spot: { ...at, y: ladder.top, ...ladderSide(berth, ladder) }, ladder: i });
   });
@@ -407,7 +407,7 @@ export function boardings(state: GameState, canoe: Place, from: { x: number; y: 
   const along = seat === 'bow' ? 0.6 : -0.6;
   const left = onHull(canoe, 1, along);
   const right = onHull(canoe, -1, along);
-  const side = Math.hypot(left.x - from.x, left.z - from.z) <= Math.hypot(right.x - from.x, right.z - from.z) ? 1 : -1;
+  const side = distance(left.x, left.z, from.x, from.z) <= distance(right.x, right.z, from.x, from.z) ? 1 : -1;
   const at = side === 1 ? left : right;
   found.push({ by: 'water', ...at, spot: { ...at, y: level - MOTOR.swimSubmerge, along, side }, ladder: null });
   // Someone already in the water does not climb up on the deck to come down again.
@@ -422,7 +422,7 @@ export function getIn(state: GameState, body: Body, canoeId: string, seat: Boati
   const here = { x: body.x, y: body.y, z: body.z };
   const place = { x: canoe.x, z: canoe.z, yaw: canoe.yaw };
   const ways = boardings(state, place, here, seat);
-  const away = (way: Boarding): number => Math.hypot(way.x - here.x, way.z - here.z) + Math.abs(way.spot.y - here.y);
+  const away = (way: Boarding): number => distance(way.x, way.z, here.x, here.z) + Math.abs(way.spot.y - here.y);
   const way = ways.reduce((a, b) => (away(b) < away(a) - 0.2 ? b : a));
   const boat = { ...newBoating(), seat };
   const ladder = way.ladder === null ? null : getLayout().ladders[way.ladder];
@@ -480,7 +480,7 @@ export function riderAt(body: Body, level: number): Standing {
   if (over >= 1) return mix(inside(step.along), inside(seat + 0.38 * (1 - sit)), smoothstep(0, 1, along));
   const edge = outside(step, place, level);
   if (over > 0) return mix(edge, inside(step.along), smoothstep(0.1, 0.9, over));
-  const start = { x: step.x, y: step.y, z: step.z };
+  const start = { x: nearTo(step.x, body.x), y: step.y, z: nearTo(step.z, body.z) };
   if (step.by !== 'ladder') return mix(start, edge, smoothstep(0, 1, down));
   // Off the edge first, then down.
   const flat = mix(start, edge, smoothstep(0, 0.22, down));

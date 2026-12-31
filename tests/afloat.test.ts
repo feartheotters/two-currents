@@ -41,7 +41,7 @@ describe('fires and the flood', () => {
     at(state, 24 + 12 + 50 / 60);
     expect(isLit(state, fire)).toBe(false);
     at(state, 66);
-    const out = getLayout().objects.filter((object) => object.type === 'hearth' && !isLit(state, object));
+    const out = getLayout().objects.filter((object) => object.type === 'hearth' && object.tag !== 'cold' && !isLit(state, object));
     expect(out.map(({ id }) => id)).toEqual(['landing_hearth']);
   });
 

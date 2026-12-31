@@ -2,6 +2,8 @@
 /*  Small math helpers shared by the whole simulation. No three.js.    */
 /* ================================================================== */
 
+import { gap, WORLD_SIZE } from '../data/planet';
+
 export interface Vec2 {
   x: number;
   z: number;
@@ -21,7 +23,7 @@ export function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 export function distance(ax: number, az: number, bx: number, bz: number): number {
-  return Math.hypot(bx - ax, bz - az);
+  return Math.hypot(gap(bx - ax), gap(bz - az));
 }
 
 /** Moves `current` toward `target` by at most `maxDelta`. */
@@ -55,8 +57,9 @@ export function segmentDistance(px: number, pz: number, ax: number, az: number, 
   const dx = bx - ax;
   const dz = bz - az;
   const lengthSq = dx * dx + dz * dz;
-  const t = lengthSq === 0 ? 0 : clamp(((px - ax) * dx + (pz - az) * dz) / lengthSq, 0, 1);
-  return { d: Math.hypot(px - (ax + dx * t), pz - (az + dz * t)), t };
+  const [ox, oz] = [gap(px - ax), gap(pz - az)];
+  const t = lengthSq === 0 ? 0 : clamp((ox * dx + oz * dz) / lengthSq, 0, 1);
+  return { d: Math.hypot(ox - dx * t, oz - dz * t), t };
 }
 
 export function polylineDistance(px: number, pz: number, points: readonly Vec2[]): number {
@@ -111,6 +114,23 @@ function valueNoise(x: number, z: number): number {
 /** Three octaves of value noise, roughly in [-1, 1]. Deterministic. */
 export function fbm(x: number, z: number): number {
   return valueNoise(x, z) * 0.57 + valueNoise(x * 2.03 + 17.1, z * 2.03 - 9.4) * 0.29 + valueNoise(x * 4.01 - 31.7, z * 4.01 + 5.3) * 0.14;
+}
+
+/** One octave of noise that closes on itself: `count` bumps in once round the world, each way. */
+function roundNoise(x: number, z: number, count: number, salt: number): number {
+  const [u, v] = [(x / WORLD_SIZE + 0.5) * count, (z / WORLD_SIZE + 0.5) * count];
+  const [ix, iz] = [Math.floor(u), Math.floor(v)];
+  const [fx, fz] = [u - ix, v - iz];
+  const at = (i: number, j: number): number => hash((((ix + i) % count) + count) % count + salt, (((iz + j) % count) + count) % count - salt);
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  return lerp(lerp(at(0, 0), at(1, 0), ux), lerp(at(0, 1), at(1, 1), ux), uz) * 2 - 1;
+}
+
+/** As `fbm`, but with no seam: the same all the way round the world. `size` is metres from bump to bump. */
+export function roundFbm(x: number, z: number, size: number, salt = 0): number {
+  const count = Math.max(1, Math.round(WORLD_SIZE / size));
+  return roundNoise(x, z, count, salt) * 0.57 + roundNoise(x, z, count * 2, salt + 71) * 0.29 + roundNoise(x, z, count * 4, salt + 137) * 0.14;
 }
 
 /** The same number every time for the same input, 0 to 1. For variety that must not change between runs. */

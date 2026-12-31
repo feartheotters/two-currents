@@ -7,7 +7,7 @@ import { mistAt } from '../src/view/air';
 import { createCanopy } from '../src/view/canopy';
 import { exposureFor } from '../src/view/eye';
 import { River, type Pond } from '../src/view/fishSim';
-import { farThickets } from '../src/view/flora';
+import { farThickets } from '../src/view/planting';
 import { forMany, ownShadow, restWhileHidden, settle } from '../src/view/thrift';
 
 const { ShaderChunk, ShaderLib } = THREE;
@@ -16,7 +16,10 @@ describe('shade under the trees', () => {
   const canopy = createCanopy();
 
   it('is deep in the forest and absent in the plaza', () => {
-    const at = (x: number, z: number) => canopy.thickness(new THREE.Vector3(x, 0, z));
+    const at = (x: number, z: number) => {
+      canopy.follow({ x, z });
+      return canopy.thickness(new THREE.Vector3(x, 0, z));
+    };
     const { trees } = getLayout();
     const thickest = trees.filter((tree) => tree.species === 'canopy').map((tree) => at(tree.x, tree.z));
     expect(Math.max(...thickest)).toBeGreaterThan(0.8);

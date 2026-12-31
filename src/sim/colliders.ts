@@ -3,7 +3,8 @@
 /*  Circles and thick segments in a spatial hash. Bodies are circles.  */
 /* ================================================================== */
 
-import { segmentDistance } from './math';
+import { gap, WORLD_SIZE } from '../data/planet';
+import { distance, segmentDistance } from './math';
 
 export type Collider = (
   | { kind: 'circle'; x: number; z: number; r: number }
@@ -15,8 +16,11 @@ export type Collider = (
 
 const CELL = 8;
 
+/** Cells a side, all the way round the world. */
+const AROUND = WORLD_SIZE / CELL;
+
 function cellKey(cx: number, cz: number): number {
-  return (cx + 512) * 1024 + (cz + 512);
+  return (((cx % AROUND) + AROUND) % AROUND) * AROUND + (((cz % AROUND) + AROUND) % AROUND);
 }
 
 export class ColliderField {
@@ -40,6 +44,15 @@ export class ColliderField {
     }
   }
 
+  /** Takes away the round thing that stands exactly here. */
+  clear(x: number, z: number): void {
+    const here = (collider: Collider): boolean => collider.kind === 'circle' && collider.x === x && collider.z === z;
+    for (const list of [this.all, ...this.cells.values()]) {
+      const at = list.findIndex(here);
+      if (at >= 0) list.splice(at, 1);
+    }
+  }
+
   near(x: number, z: number): readonly Collider[] {
     return this.cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [];
   }
@@ -48,7 +61,7 @@ export class ColliderField {
   clearance(x: number, z: number): number {
     let best = Infinity;
     for (const collider of this.near(x, z)) {
-      const d = collider.kind === 'circle' ? Math.hypot(x - collider.x, z - collider.z) : segmentDistance(x, z, collider.ax, collider.az, collider.bx, collider.bz).d;
+      const d = collider.kind === 'circle' ? distance(x, z, collider.x, collider.z) : segmentDistance(x, z, collider.ax, collider.az, collider.bx, collider.bz).d;
       best = Math.min(best, d - collider.r);
     }
     return best;
@@ -65,12 +78,12 @@ export class ColliderField {
         let nx: number;
         let nz: number;
         if (collider.kind === 'circle') {
-          nx = px - collider.x;
-          nz = pz - collider.z;
+          nx = gap(px - collider.x);
+          nz = gap(pz - collider.z);
         } else {
           const { t } = segmentDistance(px, pz, collider.ax, collider.az, collider.bx, collider.bz);
-          nx = px - (collider.ax + (collider.bx - collider.ax) * t);
-          nz = pz - (collider.az + (collider.bz - collider.az) * t);
+          nx = gap(px - (collider.ax + (collider.bx - collider.ax) * t));
+          nz = gap(pz - (collider.az + (collider.bz - collider.az) * t));
         }
         const d = Math.hypot(nx, nz);
         const overlap = collider.r + radius - d;

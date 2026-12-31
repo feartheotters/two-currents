@@ -5,6 +5,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { BEND } from './curve';
 import { flameOf } from '../sim/fires';
 import { deckAt } from '../sim/terrain';
 import { peakWaterLevel } from '../sim/water';
@@ -15,6 +16,7 @@ import { floatTag, type Floats } from './afloat';
 import { Batch, Surface3, chance, instanced, log, placement, tint, v3 } from './geo';
 import type { Materials, Stuff } from './materials';
 import { stone } from './props';
+import { zoneOf } from './zones';
 import { MALOCA } from './roofShape';
 
 export interface Fires {
@@ -56,7 +58,9 @@ function flameMaterial(): THREE.ShaderMaterial {
         ${CARD}
         vUv = uv; vSeed = foot.x * 1.7 + foot.z * 2.3;
         vec3 world = foot + side * position.x * size + vec3(0.0, position.y * size, 0.0);
-        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+        vec4 mvPosition = viewMatrix * vec4(world, 1.0);
+        ${BEND}
+        gl_Position = projectionMatrix * mvPosition;
       }`,
     fragmentShader: /* glsl */ `
       uniform float time; uniform float power; varying vec2 vUv; varying float vSeed;
@@ -101,7 +105,9 @@ function smokeMaterial(): THREE.ShaderMaterial {
         vUv = uv; vLife = life; vSeed = phase * 31.0; vDense = length(instanceMatrix[1].xyz) / size;
         // Fades when the camera is right in it, so it never fills the screen.
         vDense *= smoothstep(0.6, 2.6, distance(cameraPosition, world));
-        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+        vec4 mvPosition = viewMatrix * vec4(world, 1.0);
+        ${BEND}
+        gl_Position = projectionMatrix * mvPosition;
       }`,
     fragmentShader: /* glsl */ `
       uniform float time; uniform vec3 tone; varying vec2 vUv; varying float vLife; varying float vSeed; varying float vDense;
@@ -195,7 +201,7 @@ export function buildFires(scene: THREE.Scene, materials: Materials, floats: Flo
 
   const lay = (hearths: readonly Spot[]): Laid => {
     const group = new THREE.Group();
-    /** By settlement, so the port's stones are not drawn from the bluff. */
+    /** By settlement or zone, so the port's stones are not drawn from the bluff. */
     const stones = new Map<string, THREE.Matrix4[]>();
     const flames: THREE.Matrix4[] = [];
     const coals: THREE.Matrix4[] = [];
@@ -219,8 +225,8 @@ export function buildFires(scene: THREE.Scene, materials: Materials, floats: Flo
       if (boards) beds.add('clay', set(tint(new THREE.CylinderGeometry(0.82, 0.9, 0.08, 22), '#a8795a', 0.7), 0.04));
       ground.add('ash', set(patch(0.95 * big, 0.95 * big, 1.1, 0.72, [0.62, 0.58, 0.55]), base + 0.03));
       const ring = Math.round(9 * big);
-      const near = stones.get(hearth.settlement ?? 'wild') ?? [];
-      stones.set(hearth.settlement ?? 'wild', near);
+      const near = stones.get(hearth.settlement ?? zoneOf(hearth)) ?? [];
+      stones.set(hearth.settlement ?? zoneOf(hearth), near);
       for (let i = 0; i < ring; i += 1) {
         const a = (i / ring) * Math.PI * 2 + chance(seed + i) * 0.2;
         const r = (0.5 + (chance(seed + i * 2) - 0.5) * 0.06) * big;
