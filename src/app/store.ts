@@ -14,8 +14,11 @@ import type { MoveMode, CharId, EndingId, Heat, Phase } from '../sim/types';
 import type { PackView } from './packView';
 import type { GraphicsChoice, QualityLevel } from '../view/quality';
 
-/** How a ride on a dolphin is going. Read more often than the rest, because it is over in seconds. */
+/** How a ride on an animal is going. Read more often than the rest, because it is over in seconds. */
 export interface RideView {
+  kind: 'boto' | 'tapir' | 'eagle';
+  /** In the air. */
+  flying: boolean;
   /** Its name if it is tame. */
   name: string | null;
   stage: string;
@@ -38,12 +41,14 @@ export interface HudSnapshot {
   armed: boolean;
   /** Who the player is fighting, and how much health they have left, 0 to 1. */
   foes: Array<{ id: string; name: string; health: number }>;
+  /** What is hunting the player: what to do, how bold it is, 0 to 1, and the answers there are to it. */
+  danger: { id: string; name: string; advice: string; nerve: number | null; answers: Array<{ id: string; label: string }> } | null;
   resonance: number;
   trust: number;
   longing: number;
   warmth: number;
   mode: MoveMode;
-  /** They have a tame dolphin to whistle for. */
+  /** They have a tame animal to whistle for. */
   whistle: boolean;
   resting: boolean;
   place: string;
@@ -143,8 +148,10 @@ export interface UiState {
   touch: boolean;
   sprint: boolean;
   hud: HudSnapshot | null;
-  /** The dolphin the player is on. */
+  /** The animal the player is on. */
   ride: RideView | null;
+  /** There is a tapir they could leap onto from where they are. */
+  leap: boolean;
   focus: { id: string; label: string; sublabel: string; action: string } | null;
   wheel: WheelState | null;
   scene: SceneView | null;
@@ -180,6 +187,7 @@ export const useUi = create<UiState>(() => ({
   sprint: false,
   hud: null,
   ride: null,
+  leap: false,
   focus: null,
   wheel: null,
   scene: null,

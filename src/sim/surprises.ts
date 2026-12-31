@@ -237,6 +237,8 @@ export function stepSurprises(state: GameState, emit: (event: WorldEvent) => voi
   }
   // Rain wears at anyone out in it, and a roof is a comfort.
   if (isRaining(state)) bumpStat(state, now.charId, 'endurance', buildingAt(player.body.x, player.body.z) ? 0.02 : -0.02);
+  // Nothing stops someone in the middle of a leap.
+  if (player.body.mode === 'foot' && !player.body.grounded) return;
   for (const surprise of SURPRISES) {
     if (count(state, surprise.id) >= (surprise.times ?? 1)) continue;
     const last = happened(state, surprise.id);

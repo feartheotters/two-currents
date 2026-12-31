@@ -56,8 +56,10 @@ export interface Body {
   haul?: Haul | null;
   /** Diving in head first: in mode 'foot' until the hands touch the water, then in mode 'swim'. */
   dive?: Dive | null;
-  /** Holding on to a dolphin, in mode 'ride'. */
+  /** Riding an animal, in mode 'ride'. */
   ride?: Riding | null;
+  /** In the air on the way to a tapir's back, in mode 'foot'. */
+  leap?: Leap | null;
   /** The highest it has been since it last stood on something. What a landing costs is counted from here. */
   peak?: number;
 }
@@ -162,8 +164,19 @@ export interface Dive {
 }
 
 /** Someone on a dolphin's back. Where the dolphin is, is worked out from this in sim/riding.ts. */
+/** A leap that ends on an animal's back. It stands still for that long, so where it ends is known. */
+export interface Leap {
+  mount: string;
+  x: number;
+  y: number;
+  z: number;
+  done: boolean;
+}
+
+/** Someone on an animal's back. Where the animal is, is worked out from this in sim/riding.ts. */
 export interface Riding {
-  dolphin: string;
+  /** The animal's own id. */
+  mount: string;
   /** How well it knows this rider, 0 wild to 1 tame. It grows while they ride. */
   trust: number;
   /** What is left of their hold, 1 to 0. At 0 they are off. */
@@ -179,12 +192,12 @@ export interface Riding {
   quiet: number;
   /** Fits so far. What the next one is comes from this. */
   count: number;
-  /** How far under its riding depth it still is, just after they took hold. */
+  /** How far under its riding depth a dolphin still is, or how far under their seat the rider of anything else is, just after they got on. */
   deep: number;
-  /** From the dolphin to the rider, just after they took hold. */
+  /** From the animal to the rider, just after they got on. */
   offX: number;
   offZ: number;
-  /** The jump key has been let go since taking hold, so the next press lets go of the fin. */
+  /** The jump key has been let go since getting on, so the next press counts. */
   free: boolean;
 }
 
@@ -202,6 +215,8 @@ export interface MoveCommand {
   sprint: boolean;
   jump: boolean;
   jumpHeld: boolean;
+  /** The way down is held, for whoever is on the eagle. */
+  sink?: boolean;
   /** Slow a canoe down with the paddle when it goes faster than this asks for. */
   hold?: boolean;
   /** Multiplies a canoe's top speed. A good paddle is worth a quarter. */
@@ -267,6 +282,8 @@ export interface Task {
   x: number;
   z: number;
   arrived: boolean;
+  /** Arms up, as big as they can make themselves. */
+  tall?: boolean;
   /** What their hands are doing, for as long as this task lasts. */
   using?: Handling;
 }
@@ -412,8 +429,12 @@ export interface AnimalRecord {
   z: number;
   yaw: number;
   health: number;
-  /** The last four are for a dolphin that someone rides or has ridden: under them, on its way to a whistle, waiting nearby, going home. */
-  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone' | 'carry' | 'come' | 'stay' | 'leave';
+  /**
+   * `carry`, `come`, `stay` and `leave` are for an animal that has to do with someone: one under them, on its way to a
+   * whistle, waiting nearby, going home. The last four are in sim/wildlife.ts: hunting someone, eating what they threw,
+   * leading them somewhere, sitting on their shoulder.
+   */
+  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone' | 'carry' | 'come' | 'stay' | 'leave' | 'stalk' | 'feed' | 'lead' | 'perch';
   /** Clock seconds when the mode began. */
   since: number;
   /** Clock hours when a body or an absence ends. */
@@ -425,9 +446,17 @@ export interface AnimalRecord {
   biteAt: number;
   hurtAt: number;
   poison: Poison | null;
-  /** The lover a dolphin is with, and the way it takes to get to them: x0, z0, x1, z1, ... */
+  /** The lover it is with, or after, and the way it takes: x0, z0, x1, z1, ... */
   with?: CharId | null;
   way?: number[];
+  /** How bold a hunting jaguar is. At 0 it gives up. */
+  nerve?: number;
+  /** Bites left before one that hunts, and was not hurt, has had enough. */
+  bites?: number;
+  /** What it is leading to: a fishing stake, or a kind of fruit. */
+  prize?: string;
+  /** Hunters a macaw on someone's shoulder has already screamed at. */
+  told?: string[];
 }
 
 export interface Shot {
@@ -562,7 +591,7 @@ export interface GameState {
   reactions: Record<string, Reacting>;
   /** Things put down out of a pack, by the id they are picked up by. */
   dropped: Record<string, Dropped>;
-  /** How well each dolphin knows each lover, 0 to 1, by the dolphin's id. At 1 it is tame, and comes to their whistle. */
+  /** How well each animal that can be ridden knows each lover, 0 to 1, by its id. At 1 it is tame, and comes to their whistle. */
   bonds: Record<string, Partial<Record<CharId, number>>>;
 }
 
@@ -613,8 +642,10 @@ export interface InputIntent {
   wield?: string | null;
   /** Content to let the hours run while the other player rests. */
   agree?: boolean;
-  /** Whistled this tick, for a tame dolphin. */
+  /** Whistled this tick, for a tame animal. */
   whistle?: boolean;
+  /** Down, for as long as it is held: the eagle goes lower, and lands. */
+  sink?: boolean;
 }
 
 export interface WorldEvent {

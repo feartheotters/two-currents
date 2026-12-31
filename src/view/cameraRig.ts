@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { nearTo } from '../data/planet';
 import { CAMERA } from '../data/rules';
 import { buildingAt, getLayout } from '../sim/layout';
+import { clamp } from '../sim/math';
 import { standingHeight } from '../sim/state';
 import { headroom, inDoorway, underRoof } from './roofShape';
 
@@ -20,6 +21,9 @@ export class CameraRig {
   private boom: number = CAMERA.distance;
   /** How far the camera is stooping to stay under the beams of a house, in metres. */
   private stoop = 0;
+  /** The height it stays at while someone dives away below it, and how far under that the view is turned down after them. */
+  private high = 0;
+  private dip = 0;
   private started = false;
 
   constructor(aspect: number) {
@@ -49,9 +53,23 @@ export class CameraRig {
     return wanted;
   }
 
-  /** Places the camera for this frame. `yaw`/`pitch` come from the look intent. */
-  update(dt: number, follow: THREE.Vector3, yaw: number, pitch: number, distance: number, waterLevel: number): void {
-    const target = new THREE.Vector3(follow.x, follow.y + CAMERA.height, follow.z);
+  /** Stays up on the edge they dived from, looking over it, and comes down to them once they are in the water. */
+  private lookDown(dt: number, y: number, diving: 'air' | 'under' | null): void {
+    if (!this.started || (diving === null && this.high - y < 0.02)) this.high = y;
+    else if (diving === 'air') this.high = clamp(this.high, y, y + CAMERA.dive.above);
+    else {
+      // Not down onto the pier or the bank itself: first it has to be past the edge.
+      const { x, y: eye, z } = this.camera.position;
+      const clear = standingHeight(x, z) + CAMERA.dive.clear - (eye - this.high);
+      this.high = Math.max(y, Math.min(this.high, clear), y + (this.high - y) * Math.exp(-CAMERA.dive.down * dt));
+    }
+    this.dip += ((this.high - y) * CAMERA.dive.turn - this.dip) * (1 - Math.exp(-CAMERA.dive.eases * dt));
+  }
+
+  /** Places the camera for this frame. `yaw`/`pitch` come from the look intent. `diving` says how far along someone is who dives in. */
+  update(dt: number, follow: THREE.Vector3, yaw: number, pitch: number, distance: number, waterLevel: number, diving: 'air' | 'under' | null = null): void {
+    this.lookDown(dt, follow.y, diving);
+    const target = new THREE.Vector3(follow.x, this.high + CAMERA.height, follow.z);
     if (!this.started) {
       this.focus.copy(target);
       this.started = true;
@@ -74,7 +92,7 @@ export class CameraRig {
     // Stoop at once on the way in, and straighten up slowly on the way out.
     this.stoop = stoop > this.stoop ? stoop : this.stoop + (stoop - this.stoop) * (1 - Math.exp(-4 * dt));
     this.camera.position.y -= this.stoop;
-    this.camera.lookAt(this.focus.x, this.focus.y + 0.15, this.focus.z);
+    this.camera.lookAt(this.focus.x, this.focus.y + 0.15 - this.dip, this.focus.z);
   }
 
   /** Puts the camera somewhere outright, for menus and scenes. */

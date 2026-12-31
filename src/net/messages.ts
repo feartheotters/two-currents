@@ -6,7 +6,6 @@
 import { WORLD_HALF } from '../data/planet';
 import { LAYER_IDS, type InputIntent, type LayerId, type WorldEvent } from '../sim/types';
 import type { Sighting } from '../sim/combat';
-import type { Quarry } from '../data/weapons';
 import { LONGEST_DEAL } from '../sim/trading';
 import type { Op } from './patch';
 
@@ -23,7 +22,7 @@ export type Order =
 
 export type FromGuest =
   | { k: 'hello'; build: string; token: string }
-  /** `m`: move x, y, look yaw, pitch, and 1 jump + 2 sprint. The rest of the intent goes in `act`. */
+  /** `m`: move x, y, look yaw, pitch, and 1 jump + 2 sprint + 4 down. The rest of the intent goes in `act`. */
   | { k: 'i'; s: number; m: [number, number, number, number, number]; attend?: string }
   | { k: 'act'; s: number; m: [number, number, number, number, number]; attend?: string; act: Partial<InputIntent> }
   | { k: 'animals'; seen: Sighting[] }
@@ -70,8 +69,8 @@ export function readIntent(raw: Json): InputIntent {
   let [x, y] = [number(m[0], 1), number(m[1], 1)];
   const length = Math.hypot(x, y);
   if (length > 1) [x, y] = [x / length, y / length];
-  const held = number(m[4], 3);
-  const intent: InputIntent = { move: { x, y }, look: { yaw: number(m[2], 1e4), pitch: number(m[3], 4) }, jump: (held & 1) > 0, sprint: (held & 2) > 0, interact: false, focus: null, affordance: null, attend: name(raw.attend) };
+  const held = number(m[4], 7);
+  const intent: InputIntent = { move: { x, y }, look: { yaw: number(m[2], 1e4), pitch: number(m[3], 4) }, jump: (held & 1) > 0, sprint: (held & 2) > 0, sink: (held & 4) > 0, interact: false, focus: null, affordance: null, attend: name(raw.attend) };
   if (!isRecord(raw.act)) return intent;
   const { act } = raw;
   const [targetId, affordanceId] = isRecord(act.affordance) ? [name(act.affordance.targetId), name(act.affordance.affordanceId)] : [null, null];
@@ -96,7 +95,7 @@ function readOrder(raw: unknown): Order | null {
   return raw.do === 'wear' && layer ? { do: 'wear', layer, garment: name(raw.garment) } : null;
 }
 
-const SPECIES: readonly Quarry[] = ['jaguar', 'caiman', 'otter', 'boto', 'howler', 'macaw'];
+const SPECIES: ReadonlyArray<Sighting['species']> = ['jaguar', 'caiman', 'otter', 'boto', 'howler', 'macaw', 'morpho', 'tapir', 'eagle'];
 
 function readAnimals(raw: unknown): Sighting[] {
   if (!Array.isArray(raw)) return [];

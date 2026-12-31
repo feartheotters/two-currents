@@ -42,10 +42,13 @@ const HA = 4.9;
 
 const ease = (from: number, to: number, rate: number, dt: number): number => from + (to - from) * (1 - Math.exp(-rate * dt));
 
+/** `tall`: arms up and out, to look too big to eat. */
+type Shown = Gesture | 'tall';
+
 export class ReactPose {
   private yaw = 0;
   private pitch = 0;
-  private gesture: Gesture = 'none';
+  private gesture: Shown = 'none';
   private share = 0;
   private readonly mood: Expression = { ...FACES.plain };
 
@@ -63,7 +66,7 @@ export class ReactPose {
     const quick = def ? 10 : 3;
     for (const shape of SHAPES) this.mood[shape] = ease(this.mood[shape], face[shape], quick, dt);
 
-    const wanted = now && distance < GESTURES_WITHIN ? this.wanted(agent, now) : 'none';
+    const wanted: Shown = agent.task.tall ? 'tall' : now && distance < GESTURES_WITHIN ? this.wanted(agent, now) : 'none';
     // One gesture goes down before another comes up.
     if (wanted !== this.gesture && this.share < 0.05) this.gesture = wanted;
     this.share = ease(this.share, wanted === this.gesture && wanted !== 'none' ? 1 : 0, ARM_RATE, dt);
@@ -118,7 +121,7 @@ export class ReactPose {
     return point.add(this.poser.direction(left * size, up * size, front * size));
   }
 
-  private gesticulate(gesture: Exclude<Gesture, 'none'>, agent: AgentState, seconds: number, since: number): void {
+  private gesticulate(gesture: Exclude<Shown, 'none'>, agent: AgentState, seconds: number, since: number): void {
     const { poser, share } = this;
     const size = agent.appearance.scale;
     const way = (left: number, up: number, front: number) => poser.direction(left, up, front);
@@ -126,7 +129,14 @@ export class ReactPose {
     const across = way(1, 0, 0);
     const lean = (angle: number) => ['spine_01', 'spine_02', 'spine_03'].forEach((name) => poser.bend(name, across, (angle / 3) * share));
 
-    if (gesture === 'laugh') {
+    if (gesture === 'tall') {
+      lean(-0.06);
+      const shake = Math.sin(seconds * 11) * 0.025;
+      for (const side of ['l', 'r'] as const) {
+        const out = side === 'l' ? 1 : -1;
+        poser.press(side, this.from(chest(), size, out * (0.42 + shake), 0.56 + shake, 0.08), way(out * 0.35, 1, 0.1), way(-out * 0.1, 0, 1), 0.05, share);
+      }
+    } else if (gesture === 'laugh') {
       const dying = clamp(1.25 - since / 2.6, 0.25, 1);
       const shake = Math.max(0, Math.sin(seconds * HA * Math.PI * 2)) * dying;
       lean(0.14 + shake * 0.09);

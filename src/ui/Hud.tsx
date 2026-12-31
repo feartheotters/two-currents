@@ -1,7 +1,7 @@
 /* Heads-up display: clock, water, stats, toasts and the touch buttons. */
 
 import { actions } from '../app/game';
-import { useUi, type RideView } from '../app/store';
+import { useUi, type HudSnapshot, type RideView } from '../app/store';
 import { RULES } from '../data/rules';
 import { UI } from '../data/ui';
 import { RoomChips } from './Coop';
@@ -23,7 +23,7 @@ function Meter({ value, max, tone }: { value: number; max: number; tone: string 
   );
 }
 
-/** What the rider of a dolphin needs to see: how firm their hold is, which way to push, and how well it knows them. */
+/** What someone on an animal's back needs to see: how firm their hold is, which way to push, and how well it knows them. */
 function RideCard({ ride, touch }: { ride: RideView; touch: boolean }) {
   const slipping = ride.push !== null;
   return (
@@ -41,9 +41,32 @@ function RideCard({ ride, touch }: { ride: RideView; touch: boolean }) {
             <div className="flex items-center gap-2"><span className="w-10">{UI.tameness}</span><Meter value={ride.trust} max={1} tone="bg-jade" /></div>
           </>
         ) : (
-          <div className="text-parchment-dark">{ride.stage}{!touch && <> · <kbd className="font-semibold">Space</kbd> {UI.letGo}</>}</div>
+          <div className="text-parchment-dark">{ride.stage}{!touch && ride.kind !== 'eagle' && <> · <kbd className="font-semibold">Space</kbd> {ride.kind === 'boto' ? UI.letGo : UI.getOff}</>}</div>
+        )}
+        {!touch && ride.kind === 'eagle' && (ride.name !== null || ride.trust > 0.5) && (
+          <div className="text-parchment-dark"><kbd className="font-semibold">Space</kbd> {UI.up} · <kbd className="font-semibold">C</kbd> {UI.down} · <kbd className="font-semibold">Shift</kbd> {UI.faster}</div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Something is hunting them. What to do about it, and the ways to do it. */
+function DangerCard({ danger, touch }: { danger: NonNullable<HudSnapshot['danger']>; touch: boolean }) {
+  return (
+    <div role="alert" className="flex max-w-full flex-col items-center gap-1.5 rounded-2xl border-2 border-red-500/80 bg-earth/90 px-3 py-2 text-center font-ui text-xs text-parchment shadow-lg backdrop-blur-sm">
+      <div className="text-sm font-semibold">{UI.huntsYou.replace('{animal}', danger.name.toLowerCase())}</div>
+      <div>{danger.advice}</div>
+      {danger.nerve !== null && <div className="flex items-center gap-2">{UI.boldness} <Meter value={danger.nerve} max={1} tone="bg-red-600" /></div>}
+      {danger.answers.length > 0 && (
+        <div className="flex flex-wrap justify-center gap-2">
+          {danger.answers.map((answer, i) => (
+            <ThumbButton key={answer.id} label={answer.label} onPress={() => actions.face(danger.id, answer.id)} className="pointer-events-auto min-h-11 rounded-xl border border-terracotta-light bg-terracotta/80 px-3 text-xs font-semibold text-parchment">
+              {answer.label}{!touch && i === 0 && <kbd className="ml-1.5 rounded border border-parchment/50 px-1">E</kbd>}
+            </ThumbButton>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -58,9 +81,11 @@ export function Hud() {
   const sprint = useUi((ui) => ui.sprint);
   const wheel = useUi((ui) => ui.wheel);
   const ride = useUi((ui) => ui.ride);
+  const leap = useUi((ui) => ui.leap);
   const covered = useUi((ui) => ui.ending !== null || ui.panel !== null);
   const bar = useUi((ui) => ui.packView === 'icons') && !covered && !wheel;
   if (!hud) return null;
+  const jumps = ride ? (ride.kind === 'boto' ? UI.letGo : UI.getOff) : leap ? UI.leap : UI.jump;
   return (
     <>
       <div className="absolute left-2 top-2 flex max-w-[70vw] flex-col items-start gap-1.5">
@@ -115,6 +140,7 @@ export function Hud() {
 
       {/* On a phone the goal card takes up the top left, so the messages go under it. */}
       <div className={`absolute left-1/2 flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col items-center gap-1.5 ${covered ? 'top-14' : 'top-52 sm:top-14'}`} aria-live="polite">
+        {!covered && hud.danger && <DangerCard danger={hud.danger} touch={touch} />}
         {!covered && hud.foes.map((foe) => (
           <div key={foe.id} className={CHIP}>
             {foe.name} <Meter value={foe.health} max={1} tone="bg-red-600" />
@@ -141,12 +167,19 @@ export function Hud() {
           <div className="flex items-end gap-3">
             {hud.armed && <ThumbButton label={UI.changeWeapon} onPress={() => actions.nextWeapon()} className={`${ROUND} h-12 w-12 text-lg`}>⇄</ThumbButton>}
             {(hud.weapon || hud.foes.length > 0) && <ThumbButton label={UI.attack} onPress={() => actions.attack()} className={`${ROUND} h-14 w-14 border-red-500/80 bg-red-900/70 text-xs font-semibold`}>{UI.attack}</ThumbButton>}
-            {hud.whistle && !ride && <ThumbButton label={UI.whistle} onPress={() => actions.whistle()} className={`${ROUND} h-12 min-w-12 px-2 text-xs`}>{UI.whistle}</ThumbButton>}
+            {hud.whistle && ride?.kind !== 'boto' && <ThumbButton label={UI.whistle} onPress={() => actions.whistle()} className={`${ROUND} h-12 min-w-12 px-2 text-xs`}>{UI.whistle}</ThumbButton>}
             <ThumbButton label={UI.run} onPress={() => actions.toggleSprint()} className={`${ROUND} h-12 w-12 text-xs ${sprint ? 'border-jade text-jade' : ''}`}>{UI.run}</ThumbButton>
           </div>
           <div className="flex items-end gap-3">
-            {!ride && <ThumbButton label={UI.act} disabled={!focus} onPress={() => actions.interact()} className={`${ROUND} h-16 min-w-16 px-3 text-xs font-semibold ${focus ? 'border-terracotta-light bg-terracotta/80' : 'opacity-40'}`}>{focus ? focus.action : UI.act}</ThumbButton>}
-            <ThumbButton label={ride ? UI.letGo : UI.jump} onPress={() => actions.jump()} className={`${ROUND} h-16 w-16 text-xs`}>{ride ? UI.letGo : UI.jump}</ThumbButton>
+            {(!ride || ride.kind === 'eagle') && <ThumbButton label={UI.act} disabled={!focus} onPress={() => actions.interact()} className={`${ROUND} h-16 min-w-16 px-3 text-xs font-semibold ${focus ? 'border-terracotta-light bg-terracotta/80' : 'opacity-40'}`}>{focus ? focus.action : UI.act}</ThumbButton>}
+            {ride?.kind === 'eagle' ? (
+              <div className="flex flex-col gap-3">
+                <ThumbButton label={UI.up} onPress={() => actions.hold('up', true)} onRelease={() => actions.hold('up', false)} className={`${ROUND} h-16 w-16 text-xs font-semibold`}>{ride.flying ? UI.up : UI.takeOff}</ThumbButton>
+                <ThumbButton label={UI.down} disabled={!ride.flying} onPress={() => actions.hold('down', true)} onRelease={() => actions.hold('down', false)} className={`${ROUND} h-16 w-16 text-xs font-semibold ${ride.flying ? '' : 'opacity-40'}`}>{UI.down}</ThumbButton>
+              </div>
+            ) : (
+              <ThumbButton label={jumps} onPress={() => actions.jump()} className={`${ROUND} h-16 w-16 text-xs ${leap ? 'border-terracotta-light bg-terracotta/80 font-semibold' : ''}`}>{jumps}</ThumbButton>
+            )}
           </div>
         </div>
       )}

@@ -13,6 +13,8 @@ import { registerUses } from './uses';
 import { registerStory } from './story';
 import { registerCombat } from './combat';
 import { registerDolphins } from './dolphins';
+import { registerHerd } from './herd';
+import { registerWildlife } from './wildlife';
 import { registerDrops } from './drops';
 
 let registered = false;
@@ -28,6 +30,8 @@ export function registerContent(): void {
   registerCombat();
   registerDrops();
   registerDolphins();
+  registerHerd();
+  registerWildlife();
 }
 
 registerContent();

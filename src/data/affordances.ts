@@ -6,15 +6,31 @@
 
 import type { AffordanceDef } from '../sim/affordances';
 import { RIDE } from './dolphins';
+import { EAGLE, TAPIR } from './steeds';
+import { FEED, HOWLER, MACAW, MORPHO, OTTER } from './wildlife';
 
 export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'greet', label: 'Greet', glyph: '☀', targets: ['npc'], interaction: 'greet', range: 2.6 },
   { id: 'chat', label: 'Chat', glyph: '❝', targets: ['npc'], rule: { relationshipMin: -30 }, interaction: 'chat', range: 2.2 },
   { id: 'ask', label: 'Ask', glyph: '?', targets: ['npc'], rule: { relationshipMin: -30 }, interaction: 'ask', range: 2.2 },
   { id: 'give', label: 'Give', glyph: '♥', targets: ['npc'], rule: { anyItem: true }, interaction: 'give', ask: 'item', range: 2 },
-  { id: 'hold_fin', label: 'Hold the fin', glyph: '◠', targets: ['animal'], rule: { riding: false }, interaction: 'hold_fin', range: RIDE.reach },
-  { id: 'let_go_fin', label: 'Let go', glyph: '◡', targets: ['animal'], rule: { riding: true }, interaction: 'let_go_fin', range: 99 },
+  { id: 'hold_fin', label: 'Hold the fin', glyph: '◠', targets: ['animal'], rule: { riding: false, beast: ['boto'] }, interaction: 'hold_fin', range: RIDE.reach },
+  { id: 'mount_tapir', label: 'Ride', glyph: '♞', targets: ['animal'], rule: { riding: false, beast: ['tapir'] }, interaction: 'mount', range: TAPIR.reach },
+  { id: 'mount_eagle', label: 'Ride', glyph: '♞', targets: ['animal'], rule: { riding: false, beast: ['eagle'] }, interaction: 'mount', range: EAGLE.reach },
+  { id: 'let_go_fin', label: 'Let go', glyph: '◡', targets: ['animal'], rule: { riding: true, beast: ['boto'] }, interaction: 'let_go_fin', range: 99 },
+  { id: 'leap_tapir', label: 'Leap onto the tapir', glyph: '⤓', targets: ['animal'], rule: { riding: true, beast: ['eagle'], leap: true }, interaction: 'leap_tapir', range: 99 },
+  { id: 'dismount', label: 'Get off', glyph: '◡', targets: ['animal'], rule: { riding: true, beast: ['tapir', 'eagle'], leap: false }, interaction: 'dismount', range: 99 },
   { id: 'dress_game', label: 'Dress it', glyph: '◗', targets: ['animal'], rule: { fallen: true }, interaction: 'dress_game', range: 2.6 },
+  /* The animals. What each of these does is in sim/wildlife.ts. */
+  { id: 'stand_tall', label: 'Stand tall', glyph: '⇑', targets: ['animal'], rule: { beast: ['jaguar'], doing: ['stalk'] }, interaction: 'stand_tall', range: 60, urgent: true, afar: true },
+  { id: 'throw_food', label: 'Throw it food', glyph: '∝', targets: ['animal'], rule: { beast: ['jaguar', 'caiman'], doing: ['calm', 'stalk'], treat: 'fish' }, interaction: 'throw_food', range: FEED.throws, urgent: true, afar: true },
+  { id: 'share_fish', label: 'Share a fish', glyph: '∝', targets: ['animal'], rule: { beast: ['otter'], treat: 'fish' }, interaction: 'share_fish', range: OTTER.asks, afar: true },
+  { id: 'offer_fruit', label: 'Offer fruit', glyph: '❦', targets: ['animal'], rule: { beast: ['tame_macaw'], treat: 'fruit' }, interaction: 'offer_fruit', range: MACAW.asks, afar: true },
+  { id: 'follow_morpho', label: 'Follow it', glyph: '➳', targets: ['animal'], rule: { beast: ['morpho'] }, interaction: 'follow_morpho', range: MORPHO.asks, afar: true },
+  { id: 'listen_howler', label: 'Listen', glyph: '♪', targets: ['animal'], rule: { beast: ['howler'] }, interaction: 'listen_howler', range: HOWLER.hears, afar: true },
+  { id: 'wait_below', label: 'Wait for fruit', glyph: '❦', targets: ['animal'], rule: { beast: ['howler'] }, interaction: 'wait_below', range: 7 },
+  { id: 'watch_macaws', label: 'See where it flies', glyph: '➳', targets: ['animal'], rule: { beast: ['wild_macaw'] }, interaction: 'watch_macaws', range: MACAW.watched, afar: true },
+  { id: 'watch_animal', label: 'Watch', glyph: '◌', targets: ['animal'], rule: { beast: ['jaguar', 'caiman', 'otter', 'tame_macaw'] }, interaction: 'watch_animal', range: 60, afar: true },
   { id: 'barter', label: 'Trade', glyph: '⇄', targets: ['npc'], rule: { trades: true, anyItem: true }, interaction: 'barter', ask: 'deal', range: 2.2 },
   { id: 'barter_refused', label: 'Trade', glyph: '⇄', targets: ['npc'], rule: { trades: false, anyItem: true }, interaction: 'barter', range: 2.2 },
   { id: 'favour', label: 'Favour', glyph: '✦', targets: ['npc'], rule: { resident: true, relationshipMin: -30 }, interaction: 'favour', range: 2.2 },

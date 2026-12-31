@@ -11,7 +11,7 @@ import { gap } from '../data/planet';
 import { DIVE, MOTOR } from '../data/rules';
 import type { MotorEnv } from './controller';
 import { approachAngle, clamp, lerp, smoothstep, yawOf } from './math';
-import { padNear, skirtPads } from './pads';
+import { padNear, padUnder, skirtPads } from './pads';
 import type { Body, Dive, Landing, MoveCommand } from './types';
 
 /* ----------------------------- The way in -------------------------- */
@@ -100,6 +100,8 @@ function begin(body: Body, dive: Omit<Dive, 't' | 'x' | 'z'>): void {
 export function tryDive(body: Body, cmd: MoveCommand, env: MotorEnv): boolean {
   if (env.waterLevel - body.y > DIVE.wades) return false;
   const asked = Math.hypot(cmd.dirX, cmd.dirZ) > 0.15;
+  // A lily pad has water on every side: without a way to go, it is a hop on the pad.
+  if (!asked && env.pads && padUnder(body, env.waterLevel)) return false;
   const pace = Math.hypot(body.vx, body.vz);
   const running = asked && pace > DIVE.runs;
   const yaw = asked ? yawOf(cmd.dirX, cmd.dirZ) : body.yaw;
@@ -110,17 +112,28 @@ export function tryDive(body: Body, cmd: MoveCommand, env: MotorEnv): boolean {
   let step: number = running ? DIVE.gather.run : DIVE.gather.stand;
   let at = push(body, carried, yaw);
   if (running && Math.abs(env.surface(at.x, at.z, body.y) - body.y) > 0.25) [step, at] = [0.02, body];
+  if (running && env.surface(at.x + Math.sin(yaw) * DIVE.edge, at.z + Math.cos(yaw) * DIVE.edge, body.y) > Math.max(env.waterLevel, body.y - 0.3)) return false;
   const found = findDive({ ...at, y: body.y, vy }, yaw, [own, ...DIVE.tries.filter((speed) => speed > own)], env);
   if (!found) return false;
   begin(body, { stage: 'gather', from: running ? 'run' : 'stand', seconds: step, yaw: found.yaw, speed: found.speed, y: body.y, vy, sinks: found.sinks });
   return true;
 }
 
+/** Whether someone who runs on like this for a moment comes to where they could dive. Then the jump they asked for waits for it. */
+export function divesSoon(body: Body, cmd: MoveCommand, env: MotorEnv): boolean {
+  if (Math.hypot(cmd.dirX, cmd.dirZ) < 0.15 || Math.hypot(body.vx, body.vz) < DIVE.runs) return false;
+  return DIVE.runUp.some((t) => {
+    const [x, z] = [body.x + body.vx * t, body.z + body.vz * t];
+    return Math.abs(env.surface(x, z, body.y) - body.y) < 0.25 && tryDive({ ...body, x, z }, cmd, env);
+  });
+}
+
 /** Someone already in the air, off a tree or a bird, who holds Jump: they turn over and go in head first. */
 export function diveFromAir(body: Body, env: MotorEnv): boolean {
   const speed = Math.max(1.2, Math.hypot(body.vx, body.vz));
   const yaw = Math.hypot(body.vx, body.vz) > 0.5 ? yawOf(body.vx, body.vz) : body.yaw;
-  if (body.y - env.waterLevel < 0.8) return false;
+  // A hop along a pier stays one.
+  if (body.y - Math.max(env.waterLevel, env.surface(body.x, body.z, body.y)) < 0.8) return false;
   const found = findDive({ x: body.x, y: body.y, z: body.z, vy: body.vy }, yaw, [speed], env, [0]);
   if (!found || found.flight.seconds < DIVE.time) return false;
   const { peak } = body;
@@ -216,6 +229,7 @@ export function stepDive(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number
       const flight = flightFrom(dive.y, dive.vy, dive.speed, level);
       if (!flight) return finish(body);
       Object.assign(dive, { stage: 'fly', t: dive.t - dive.seconds, seconds: flight.seconds });
+      Object.assign(body, { y: dive.y + dive.vy * dive.t, vy: dive.vy, grounded: false });
     }
   } else if (dive.stage === 'fly') {
     body.yaw = approachAngle(body.yaw, dive.yaw, 6 * dt);
@@ -228,7 +242,7 @@ export function stepDive(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number
       landing = { drop: (body.peak ?? body.y) - level, depth: level - env.ground(body.x, body.z) };
       Object.assign(dive, { stage: 'under', t: dive.t - dive.seconds, y: body.y, vy: body.vy });
       dive.seconds = glides(dive);
-      Object.assign(body, { mode: 'swim', peak: level });
+      Object.assign(body, { mode: 'swim', peak: level, y: underAt(dive, level, dive.t) });
     }
   } else {
     const asks = Math.hypot(cmd.dirX, cmd.dirZ) > 0.15;

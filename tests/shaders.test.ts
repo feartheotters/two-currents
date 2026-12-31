@@ -37,7 +37,7 @@ describe('changes to the shaders of three.js', () => {
     for (const [material, kind] of [
       [groundMaterial(assets), 'standard'],
       [soakWood(new THREE.MeshStandardMaterial()), 'standard'],
-      [animalMaterial(assets), 'standard'],
+      [animalMaterial(assets.animals), 'standard'],
       [createBodyLook(skin, blank).body, 'physical'],
       [createBodyLook(skin, blank, blank).body, 'physical'],
       [leafMaterial(assets, leaf), 'lambert'],

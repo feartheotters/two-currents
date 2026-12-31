@@ -4,12 +4,13 @@
 /*  degree. A lost one is never sent again; the next is on its way.    */
 /* ================================================================== */
 
+import { mountKind, type MountKind } from '../sim/bonds';
 import type { AnimKey, Boating, BoatStep, Climb, Dive, Haul, MoveMode, Riding } from '../sim/types';
 
 /** The number each animation goes by. The type asks for every one, so a new animation has to be added here, at the end. */
 const ANIM_ORDER = { idle: 0, walk: 1, run: 2, sprint: 3, jump: 4, fall: 5, land: 6, climb: 7, swim: 8, swimIdle: 9, sit: 10, sitTalk: 11, talk: 12, gesture: 13, interact: 14, pickup: 15, work: 16, harvest: 17, foldArms: 18, carry: 19, eat: 20, paddle: 21, sitGround: 22, lie: 23 } satisfies Record<AnimKey, number>;
 const ANIMS = Object.keys(ANIM_ORDER) as AnimKey[];
-/** The first two bits hold the mode. Someone riding a dolphin is told by this one instead. */
+/** The first two bits hold the mode. Someone riding an animal is told by this one instead. */
 const RIDING = 64;
 const MODES: readonly MoveMode[] = ['foot', 'swim', 'canoe', 'climb'];
 
@@ -31,7 +32,7 @@ export interface Pose {
   boat?: Boating | null;
   /** How far someone is in climbing onto a lily pad. */
   haul?: Haul | null;
-  /** What someone on a dolphin's back is going through. */
+  /** What someone on an animal's back is going through. */
   ride?: Riding | null;
   /** How far someone is through a dive. */
   dive?: Dive | null;
@@ -61,12 +62,14 @@ const CLIMB = 7;
 const BOAT = 5;
 const STEP = 16;
 const HAUL = 5;
-const RIDE = 23;
 const DIVE = 15;
 /** The last bit of the flags. */
 const DIVING = 128;
 const STAGES: ReadonlyArray<Dive['stage']> = ['gather', 'fly', 'under'];
 const STARTS: ReadonlyArray<Dive['from']> = ['stand', 'run', 'air', 'boat'];
+const RIDE = 24;
+/** What someone rides, in two bits. */
+const KINDS: readonly MountKind[] = ['boto', 'tapir', 'eagle'];
 const FITS: ReadonlyArray<Riding['fit']> = ['none', 'left', 'right', 'dive', 'leap'];
 const STROKES: ReadonlyArray<Boating['stroke']> = ['rest', 'drive', 'back'];
 const BY: ReadonlyArray<BoatStep['by']> = ['step', 'ladder', 'water'];
@@ -125,8 +128,8 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
 }
 
 function putRide(view: DataView, at: number, ride: Riding): number {
-  view.setUint8(at, Number(ride.dolphin.slice('boto_'.length)));
-  view.setUint8(at + 1, FITS.indexOf(ride.fit) | (ride.free ? 8 : 0));
+  view.setUint8(at, Number(ride.mount.slice(ride.mount.indexOf('_') + 1)));
+  view.setUint8(at + 1, FITS.indexOf(ride.fit) | (ride.free ? 8 : 0) | (KINDS.indexOf(mountKind(ride.mount) ?? 'boto') << 4));
   view.setUint16(at + 2, Math.round(ride.trust * 65535));
   view.setUint16(at + 4, clamp(Math.max(0, ride.grip) * 65535, 65535));
   view.setUint16(at + 6, Math.min(65535, Math.round(ride.t * 50)));
@@ -135,17 +138,17 @@ function putRide(view: DataView, at: number, ride: Riding): number {
   view.setUint16(at + 12, clamp(ride.at * 1000, 65535));
   view.setInt16(at + 14, clamp(ride.quiet * 1000, 32767));
   view.setUint16(at + 16, ride.count);
-  view.setUint8(at + 18, clamp(ride.deep * 100, 255));
-  view.setInt16(at + 19, clamp(ride.offX * 100, 32767));
-  view.setInt16(at + 21, clamp(ride.offZ * 100, 32767));
+  view.setInt16(at + 18, clamp(ride.deep * 100, 32767));
+  view.setInt16(at + 20, clamp(ride.offX * 100, 32767));
+  view.setInt16(at + 22, clamp(ride.offZ * 100, 32767));
   return at + RIDE;
 }
 
 function takeRide(view: DataView, at: number): Riding {
   const flags = view.getUint8(at + 1);
   return {
-    dolphin: `boto_${view.getUint8(at)}`, fit: FITS[flags & 7] ?? 'none', free: (flags & 8) > 0, trust: view.getUint16(at + 2) / 65535, grip: view.getUint16(at + 4) / 65535, t: view.getUint16(at + 6) / 50,
-    speed: view.getInt16(at + 8) / 1000, turn: view.getInt16(at + 10) / 1000, at: view.getUint16(at + 12) / 1000, quiet: view.getInt16(at + 14) / 1000, count: view.getUint16(at + 16), deep: view.getUint8(at + 18) / 100, offX: view.getInt16(at + 19) / 100, offZ: view.getInt16(at + 21) / 100,
+    mount: `${KINDS[(flags >> 4) & 3] ?? 'boto'}_${view.getUint8(at)}`, fit: FITS[flags & 7] ?? 'none', free: (flags & 8) > 0, trust: view.getUint16(at + 2) / 65535, grip: view.getUint16(at + 4) / 65535, t: view.getUint16(at + 6) / 50,
+    speed: view.getInt16(at + 8) / 1000, turn: view.getInt16(at + 10) / 1000, at: view.getUint16(at + 12) / 1000, quiet: view.getInt16(at + 14) / 1000, count: view.getUint16(at + 16), deep: view.getInt16(at + 18) / 100, offX: view.getInt16(at + 20) / 100, offZ: view.getInt16(at + 22) / 100,
   };
 }
 

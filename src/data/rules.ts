@@ -48,8 +48,12 @@ export const DIVE = {
   tries: [3.3, 4, 4.8],
   /** Faster than this it is a running dive, off one foot. */
   runs: 2,
+  /** Asked for this much too early, in seconds, a running dive waits for the edge. */
+  runUp: [0.15, 0.3, 0.45, 0.6],
+  /** On the run, the edge is no further than this from where the foot pushes off, in metres. */
+  edge: 1.1,
   /** Seconds before the feet leave the ground, and how long the push at the end of that lasts. */
-  gather: { stand: 0.4, run: 0.1, boat: 0.95 },
+  gather: { stand: 0.5, run: 0.1, boat: 0.95 },
   push: 0.2,
   /** Height of the hips over the feet, and from the hips to the hands with the arms stretched ahead. */
   hips: 0.93,
@@ -131,6 +135,8 @@ export const PAD = {
 } as const;
 
 export const CAMERA = {
+  /** Further back on the eagle. */
+  wings: 4.5,
   distance: 5.2,
   minDistance: 1.4,
   maxDistance: 11,
@@ -143,6 +149,8 @@ export const CAMERA = {
   mouseSensitivity: 0.0026,
   touchSensitivity: 0.0052,
   indoorDistance: 2.6,
+  /** Someone who dives in: at most this far above them it stays, turning down after them by this share of it, and then comes down. Rates a second. */
+  dive: { above: 3, turn: 0.85, eases: 9, down: 1.6, clear: 2 },
   /** The close-up on someone answering the player. Angles in radians, lengths in metres, times in seconds. */
   talk: { distance: 1.12, angle: 0.5, rise: 0.06, aim: -0.02, reach: 4, easeIn: 0.55, easeOut: 0.7 },
 } as const;

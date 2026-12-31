@@ -9,11 +9,11 @@ import { createInitialState, playerAgent, startGame } from '../src/sim/state';
 import { groundHeight } from '../src/sim/terrain';
 import type { GameState } from '../src/sim/types';
 import { waterLevelAt } from '../src/sim/water';
-import { ANIMAL_MODELS, reach, Rig } from '../src/view/animals';
+import { ANIMAL_MODELS, STEED_MODELS, reach, Rig } from '../src/view/animals';
 import type { Assets } from '../src/view/assets';
 import { createFauna, type Fauna } from '../src/view/fauna';
 import { createFlora } from '../src/view/flora';
-import { blankSurfaces, loadAnimals } from './viewHelpers';
+import { blankSurfaces, loadAnimals, loadSteeds } from './viewHelpers';
 
 describe('animals', () => {
   const scene = new THREE.Scene();
@@ -36,7 +36,7 @@ describe('animals', () => {
   };
 
   beforeAll(async () => {
-    assets = { ...blankSurfaces(), animals: { models: await loadAnimals(), map: new THREE.Texture(), data: new THREE.Texture() } } as unknown as Assets;
+    assets = { ...blankSurfaces(), animals: { models: await loadAnimals(), map: new THREE.Texture(), data: new THREE.Texture() }, steeds: { models: await loadSteeds(), map: new THREE.Texture(), data: new THREE.Texture() } } as unknown as Assets;
     state = startGame(createInitialState(1300), 'yara', 1300);
     const turn = Rig.prototype.turn;
     Rig.prototype.turn = function spy(this: Rig, name: string, ...angles: number[]) {
@@ -48,17 +48,43 @@ describe('animals', () => {
   });
 
   it('has a sound, light model for every kind', () => {
-    for (const model of ANIMAL_MODELS) {
-      const mesh = assets.animals.models.getObjectByName(`${model}_mesh`) as THREE.SkinnedMesh;
+    for (const model of [...ANIMAL_MODELS, ...STEED_MODELS]) {
+      const steed = model === 'tapir' || model === 'eagle';
+      const mesh = assets[steed ? 'steeds' : 'animals'].models.getObjectByName(`${model}_mesh`) as THREE.SkinnedMesh;
       expect(mesh?.isSkinnedMesh, model).toBe(true);
       const { index, attributes } = mesh.geometry;
-      expect((index as THREE.BufferAttribute).count / 3, model).toBeLessThanOrEqual(6500);
+      expect((index as THREE.BufferAttribute).count / 3, model).toBeLessThanOrEqual(steed ? 9500 : 6500);
       for (let i = 0; i < attributes.position.count; i += 1) {
         const [u, v] = [attributes.uv.getX(i), attributes.uv.getY(i)];
         const share = attributes.skinWeight.getX(i) + attributes.skinWeight.getY(i) + attributes.skinWeight.getZ(i) + attributes.skinWeight.getW(i);
         if (u < 0 || u > 1 || v < 0 || v > 1 || Math.abs(share - 1) > 0.01) throw new Error(`${model} point ${i}`);
       }
     }
+  });
+
+  it('draws the ones that have to do with someone where the sim says they are', () => {
+    const { body } = playerAgent(state)!;
+    const eye = new THREE.Vector3(body.x, body.y + 2, body.z);
+    const cases = [
+      ['jaguar_1', 'jaguar', 'stalk'], ['jaguar_1', 'jaguar', 'feed'], ['caiman_1', 'caiman', 'stalk'], ['caiman_1', 'caiman', 'feed'],
+      ['otter_1', 'otter', 'lead'], ['otter_1', 'otter', 'stay'], ['otter_1', 'otter', 'leave'], ['macaw_perched_1', 'macaw', 'come'], ['macaw_perched_1', 'macaw', 'perch'],
+      ['tapir_1', 'tapir', 'come'], ['tapir_1', 'tapir', 'stay'], ['eagle_1', 'eagle', 'come'], ['eagle_1', 'eagle', 'stay'], ['eagle_1', 'eagle', 'leave'],
+    ] as const;
+    for (const [id, species, mode] of cases) {
+      state.combat.animals = {};
+      noteAnimals(state, [{ id, species, x: body.x + 5, y: body.y, z: body.z, yaw: 1 }]);
+      Object.assign(state.combat.animals[id], { mode, with: 'yara' });
+      for (let i = 0; i < 12; i += 1) fauna.update(state, 500 + i / 30, 12, eye);
+      const { rig } = fauna.rigs.find((animal) => (animal as unknown as { id: string }).id === id)!;
+      if (mode === 'come' && species === 'macaw') expect(rig.root.visible, mode).toBe(false); // the model with open wings is drawn in its place
+      else expect(Math.hypot(rig.root.position.x - body.x - 5, rig.root.position.z - body.z), `${id} ${mode}`).toBeLessThan(0.2);
+      if (mode === 'perch') {
+        fauna.settle(() => ({ at: new THREE.Vector3(1, 2, 3), yaw: 0 }));
+        expect(rig.root.position.distanceTo(new THREE.Vector3(1, 2, 3))).toBeLessThan(0.3);
+      }
+    }
+    state.combat.animals = {};
+    expect([...asked]).toEqual([]);
   });
 
   it('poses them round the clock without a missing bone or a broken number', () => {
@@ -175,7 +201,7 @@ describe('animals', () => {
 
 describe('calls', () => {
   it('sounds each animal when it is seen to do the thing', async () => {
-    const assets = { ...blankSurfaces(), animals: { models: await loadAnimals(), map: new THREE.Texture(), data: new THREE.Texture() } } as unknown as Assets;
+    const assets = { ...blankSurfaces(), animals: { models: await loadAnimals(), map: new THREE.Texture(), data: new THREE.Texture() }, steeds: { models: await loadSteeds(), map: new THREE.Texture(), data: new THREE.Texture() } } as unknown as Assets;
     const state = startGame(createInitialState(1300), 'yara', 1300);
     const fauna = createFauna(new THREE.Scene(), assets, createFlora(new THREE.Scene(), assets, null).forest);
     const listen = (hour: number, seconds: number, eye: THREE.Vector3) => {

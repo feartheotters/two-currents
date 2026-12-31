@@ -189,6 +189,11 @@ export class Holder {
     return place(this.bone(part)).lerp(place(this.bone(`middle_01_${side}`)), PALM);
   }
 
+  /** The top of the left shoulder, a little in from the arm. */
+  shoulder(): THREE.Vector3 {
+    return place(this.bone('upperarm_l')).lerp(place(this.bone('neck_01')), 0.22).add(this.own(0, 0.055, -0.01).multiplyScalar(this.size));
+  }
+
   /** A direction given as the body's own left, up and front. */
   private own(left: number, up: number, front: number): THREE.Vector3 {
     return new THREE.Vector3(left, up, front).applyQuaternion(turnOf(this.root));

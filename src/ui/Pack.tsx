@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { actions } from '../app/game';
+import { useUi } from '../app/store';
 import { findGarment, garmentsFor } from '../data/garments';
 import { findItem, findTool, type ItemDefinition, type ItemKind } from '../data/items';
 import { SKILLS } from '../data/skills';
@@ -35,7 +36,7 @@ const SMALL = `${GHOST} !px-2.5 !py-2 text-xs`;
 const CARD = 'rounded-lg bg-earth-soft/70';
 const NOTE = 'font-ui text-[11px] leading-snug text-parchment-dark/80';
 
-function TabBar({ tab, counts, onPick }: { tab: Tab; counts: Partial<Record<Tab, number>>; onPick: (tab: Tab) => void }) {
+function TabBar({ tab, bare, counts, onPick }: { tab: Tab; bare: boolean; counts: Partial<Record<Tab, number>>; onPick: (tab: Tab) => void }) {
   return (
     <div role="tablist" aria-label={UI.pack} className="grid grid-cols-7 border-b border-earth-line/60 px-1">
       {TABS.map(({ id, icon }) => {
@@ -43,8 +44,8 @@ function TabBar({ tab, counts, onPick }: { tab: Tab; counts: Partial<Record<Tab,
         const chosen = id === tab;
         return (
           <button key={id} role="tab" aria-selected={chosen} aria-label={count > 0 ? `${UI.packTabs[id]}, ${count}` : UI.packTabs[id]} onClick={() => onPick(id)} className={`relative flex min-h-[56px] min-w-0 flex-col items-center justify-center border-b-2 font-ui ${chosen ? 'border-terracotta-light text-parchment' : `border-transparent ${count > 0 || id === 'attire' ? 'text-parchment-dark' : 'text-parchment-dark/50'}`}`}>
-            <span className={count > 0 || id === 'attire' ? '' : 'opacity-40'}><ItemIcon id={icon} size="h-7 w-7" /></span>
-            <span className="mt-1 text-[10px] leading-none">{UI.packTabs[id]}</span>
+            <span className={count > 0 || id === 'attire' ? '' : 'opacity-40'}><ItemIcon id={icon} size={bare ? 'h-9 w-9' : 'h-7 w-7'} /></span>
+            {!bare && <span className="mt-1 text-[10px] leading-none">{UI.packTabs[id]}</span>}
             {count > 0 && <span aria-hidden className="absolute right-0.5 top-0.5 rounded bg-earth/85 px-0.5 text-[10px] font-semibold leading-none text-parchment">{count}</span>}
           </button>
         );
@@ -76,6 +77,37 @@ export function ItemActions({ item, count, hurt, onUse }: { item: ItemDefinition
       <button onClick={() => actions.drop(item.id, false)} aria-label={`${count > 1 ? UI.dropOne : UI.drop}: ${item.name}`} className={SMALL}>{count > 1 ? UI.dropOne : UI.drop}</button>
       {count > 1 && <button onClick={() => actions.drop(item.id, true)} aria-label={`${UI.dropAll}: ${item.name}`} className={SMALL}>{UI.dropAll}</button>}
     </div>
+  );
+}
+
+/** One thing by itself: its name, what it is good for, and what can be done with it. Opened by tapping its icon. */
+export function ThingCard({ state, charId, id, onUse }: { state: GameState; charId: CharId; id: string; onUse: () => void }) {
+  const { inventory, stats } = state.characters[charId];
+  const item = findItem(id);
+  const count = inventory.filter((held) => held === id).length;
+  const use = item ? undefined : toolUse(state, charId, id);
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <ItemIcon id={id} />
+        <div className="min-w-0">
+          <div className="font-display text-sm leading-tight">{item?.name ?? findTool(id)?.name}{count > 1 && <span className="whitespace-nowrap font-ui text-xs font-semibold"> × {count}</span>}</div>
+          <div className={NOTE}>{item ? aboutItem(item, count) : findTool(id)?.use}</div>
+        </div>
+      </div>
+      {item && <ItemActions item={item} count={count} hurt={stats.health < 100} onUse={onUse} />}
+      {use && <button onClick={() => { use.run(); onUse(); }} className={`${SMALL} mt-1.5`}>{use.label}</button>}
+    </>
+  );
+}
+
+/** A thing as its icon alone. The name is there for screen readers, and for a mouse that rests on it. */
+function Tile({ id, name, count = 1, chosen, onPick }: { id: string; name: string; count?: number; chosen: boolean; onPick: () => void }) {
+  return (
+    <button aria-label={count > 1 ? `${name}, ${count}` : name} aria-pressed={chosen} title={name} onClick={onPick} className={`relative rounded-lg border-2 ${chosen ? 'border-terracotta-light' : 'border-transparent'}`}>
+      <ItemIcon id={id} size="h-12 w-12" />
+      {count > 1 && <span aria-hidden className="absolute bottom-0 right-0 rounded bg-earth/85 px-1 font-ui text-[11px] font-semibold leading-tight">{count}</span>}
+    </button>
   );
 }
 
@@ -129,6 +161,36 @@ function Craft({ charId, pack }: { charId: CharId; pack: readonly string[] }) {
   );
 }
 
+/** The craft in icons: what goes in, and what comes out. Tapping what comes out says how it is made. */
+function BareCraft({ charId, pack }: { charId: CharId; pack: readonly string[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const skill = SKILLS[charId];
+  const held = (itemId: string): number => pack.filter((id) => id === itemId).length;
+  const step = skill.steps.find(({ id }) => id === open);
+  return (
+    <section aria-label={`${UI.yourCraft}: ${skill.name}`} className="mb-3 space-y-1.5 border-b border-earth-line/60 pb-3">
+      {skill.steps.map(({ id, needs, makes }) => (
+        <div key={id} className="flex items-center gap-2">
+          {needs.map(([itemId, count]) => (
+            <span key={itemId} role="img" aria-label={`${findItem(itemId)?.name}, ${Math.min(held(itemId), count)}/${count}`} title={findItem(itemId)?.name} className={`flex items-center gap-1 font-ui text-xs ${held(itemId) >= count ? '' : 'opacity-60'}`}>
+              <ItemIcon id={itemId} size="h-9 w-9" />{Math.min(held(itemId), count)}/{count}
+            </span>
+          ))}
+          <span aria-hidden className="font-ui text-parchment-dark">→</span>
+          <Tile id={makes} name={findItem(makes)?.name ?? makes} chosen={open === id} onPick={() => setOpen(open === id ? null : id)} />
+        </div>
+      ))}
+      {step && (
+        <div className={`${CARD} p-2`}>
+          <div className="font-display text-sm">{findItem(step.makes)?.name}</div>
+          <p className={NOTE}>{step.place && `${step.label} ${step.place}. `}{skill.hint}</p>
+          {!step.place && <button disabled={!step.needs.every(([itemId, count]) => held(itemId) >= count)} onClick={() => actions.useOnSelf(step.id)} className={`${SMALL} mt-1.5`}>{step.label}</button>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** What can be done with a tool from here, if anything. */
 export function toolUse(state: GameState, charId: CharId, toolId: string): { label: string; run: () => void } | undefined {
   if (isWeapon(toolId)) {
@@ -166,9 +228,21 @@ function Tools({ state, charId }: { state: GameState; charId: CharId }) {
   );
 }
 
-function Attire({ state }: { state: GameState }) {
+function Attire({ state, bare }: { state: GameState; bare: boolean }) {
   const layers = playerAgent(state)?.appearance.layers;
   if (!layers) return null;
+  if (bare) {
+    return (
+      <div className="space-y-1.5">
+        {LAYER_IDS.filter((layer) => garmentsFor(layer).length > 0).map((layer) => (
+          <div key={layer} role="group" aria-label={UI.layers[layer]} className="flex flex-wrap gap-1.5">
+            <button aria-label={UI.nothing} aria-pressed={layers[layer] === null} title={UI.nothing} onClick={() => actions.wear(layer, null)} className={`flex h-[52px] w-[52px] items-center justify-center rounded-lg border-2 bg-earth-soft/70 font-ui text-xl text-parchment-dark ${layers[layer] === null ? 'border-terracotta-light' : 'border-transparent'}`}>∅</button>
+            {garmentsFor(layer).map(({ id, label }) => <Tile key={id} id={id} name={label} chosen={layers[layer] === id} onPick={() => actions.wear(layer, id)} />)}
+          </div>
+        ))}
+      </div>
+    );
+  }
   const chosen = (on: boolean): string => `${GHOST} flex items-center gap-2 !px-2 !py-1 min-h-[44px] ${on ? 'border-terracotta-light' : ''}`;
   return (
     <div className="space-y-2">
@@ -189,6 +263,8 @@ function Attire({ state }: { state: GameState }) {
 
 export function Pack({ state }: { state: GameState }) {
   const [tab, setTab] = useState<Tab>(lastTab);
+  const [open, setOpen] = useState<string | null>(null);
+  const bare = useUi((ui) => ui.packView === 'icons');
   const charId = state.playerChar;
   if (!charId) return null;
   const { inventory: pack, tools, stats } = state.characters[charId];
@@ -200,11 +276,30 @@ export function Pack({ state }: { state: GameState }) {
   const show = (next: Tab): void => {
     lastTab = next;
     setTab(next);
+    setOpen(null);
   };
+  const places = UI.places.replace('{filled}', String(packFilled(state, charId))).replace('{limit}', String(packLimit(state, charId)));
+  if (bare) {
+    const things = tab === 'tools' ? tools.map((id) => ({ id, count: 1 })) : shown.map(({ itemId, count }) => ({ id: itemId, count }));
+    const mark = <span role="img" aria-label={places} className="flex items-center gap-2 font-ui text-sm"><ItemIcon id="carry_basket" size="h-7 w-7" />{packFilled(state, charId)}/{packLimit(state, charId)}</span>;
+    return (
+      <Sheet title={UI.pack} mark={mark} head={<TabBar tab={tab} bare counts={counts} onPick={show} />}>
+        <div role="tabpanel" aria-label={UI.packTabs[tab]} className="min-h-[52px]">
+          {tab === 'carrier' && <BareCraft charId={charId} pack={pack} />}
+          {counts[tab] === 0 && <p className="sr-only">{UI.emptyTabs[tab]}</p>}
+          <div className="flex flex-wrap gap-1.5">
+            {things.map(({ id, count }) => <Tile key={id} id={id} count={count} name={findItem(id)?.name ?? findTool(id)?.name ?? id} chosen={open === id} onPick={() => setOpen(open === id ? null : id)} />)}
+          </div>
+          {things.some(({ id }) => id === open) && open && <div className={`${CARD} mt-2 p-2`}><ThingCard state={state} charId={charId} id={open} onUse={() => setOpen(null)} /></div>}
+          {tab === 'attire' && <Attire state={state} bare />}
+        </div>
+      </Sheet>
+    );
+  }
   return (
-    <Sheet title={UI.pack} head={<TabBar tab={tab} counts={counts} onPick={show} />}>
+    <Sheet title={UI.pack} head={<TabBar tab={tab} bare={false} counts={counts} onPick={show} />}>
       <div role="tabpanel" aria-label={UI.packTabs[tab]}>
-        {tab !== 'tools' && tab !== 'attire' && <p className="mb-2 font-ui text-xs text-parchment-dark">{UI.places.replace('{filled}', String(packFilled(state, charId))).replace('{limit}', String(packLimit(state, charId)))}</p>}
+        {tab !== 'tools' && tab !== 'attire' && <p className="mb-2 font-ui text-xs text-parchment-dark">{places}</p>}
         {tab === 'carrier' && <Craft charId={charId} pack={pack} />}
         {counts[tab] === 0 && <p className="font-ui text-sm text-parchment-dark">{UI.emptyTabs[tab]}</p>}
         <ul className="grid grid-cols-2 gap-1.5">
@@ -212,7 +307,7 @@ export function Pack({ state }: { state: GameState }) {
         </ul>
         {tab === 'carrier' && <p className={`${NOTE} mt-2`}>{UI.roomNote.replace('{base}', String(USES.packBase)).replace('{room}', String(findItem('carry_basket')?.room)).replace('{most}', String(USES.carriersInUse))}</p>}
         {tab === 'tools' && tools.length > 0 && <Tools state={state} charId={charId} />}
-        {tab === 'attire' && <Attire state={state} />}
+        {tab === 'attire' && <Attire state={state} bare={false} />}
       </div>
     </Sheet>
   );

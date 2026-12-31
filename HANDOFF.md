@@ -30,6 +30,8 @@ Controls
 - Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, click a person or object for the wheel, double-click a place to go there, J journal, I pack, G goals, Esc menu, backquote dev panel.
 - Trees: jump into a trunk, or use Act, to take hold. Forward climbs, back comes down, left and right go round, Jump leaps clear, Act slides down.
 - Dolphins: E or the on-screen button takes hold of a fin, V or Whistle calls a tame one. See "Riding dolphins".
+- Tapirs and the giant eagle: E or the on-screen button gets on. On the eagle, hold Space or "Up" to rise and C or "Down" to come down and land. See "Riding tapirs and the giant eagle".
+- Diving: Jump toward water at least 1.35 m deep goes in head first. In a canoe, alone, Jump dives over the side. Hold Jump in the air, off a tree or a bird, to turn the fall into a dive.
 - Lily pads: swim up to one and press Jump or Act to climb on. Act again sits. Walk or jump off.
 - Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, double-tap a place to go there, Act / Jump / Run buttons. Attack and ⇄ (change weapon) appear once there is a weapon to use.
 - The buttons a thumb plays with are `ThumbButton`s (`src/ui/ThumbButton.tsx`). They act on touch, not on click: a phone sends no click while the other thumb is on the stick.
@@ -273,7 +275,7 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - The pack holds 8 kinds of thing, and 3 more for each basket or pot in it (`room` in `src/data/items.ts`), up to three of each (`USES.carriersInUse`). Those in use take no place themselves; a fourth is goods and does. `wouldSpill` in `src/sim/pack.ts` says whether parting with one would leave things with nothing to carry them in, and dropping, giving and trading ask it first. Each town spares one basket from its stacks. A save from when the basket was a tool turns it into an item.
 - The pack panel (`src/ui/Pack.tsx`) has a tab for each `kind` of item, and one each for tools and clothes. A new item needs a `kind`.
 - `src/ui/ItemIcon.tsx` shows a thing's picture. The pack, the trade sheet and the list of things to give or use all use it.
-- The Pack setting (`packView`, kept in the browser by `src/app/packView.ts`) is `icons` or `words`. With `icons`, `src/ui/IconBar.tsx` keeps a row of what is carried and the tools at the bottom during play. Tapping one opens a small card with what can be done with it. The full pack, with words, opens from the end of the bar, the Pack button or I. With `words` there is no bar. The bar moves its own scrolling, because a browser does not scroll for a second thumb while the first is on the stick.
+- The Pack setting (`packView`, kept in the browser by `src/app/packView.ts`) is `icons` or `words`. With `icons`, `src/ui/IconBar.tsx` keeps a row of what is carried and the tools at the bottom during play. Tapping one opens a small card with what can be done with it. The full pack opens from the end of the bar, the Pack button or I, and with `icons` it shows no words either: names are `aria-label`s, and tapping an icon opens the same card (`ThingCard`). With `words` there is no bar, and the full pack has names, notes and buttons on every card. The bar moves its own scrolling, because a browser does not scroll for a second thumb while the first is on the stick.
 - The pack holds kinds of thing, not single things. `inventory` is still a plain list with one entry for each thing, so old saves and co-op need nothing special. `src/sim/pack.ts` groups it: `stacksOf` for showing it, `whatFits(state, charId, coming, going)` before anything is added. There is no limit to how many of one kind fit. Anything that swaps one thing for another has to ask `whatFits` first, because the last of a stack may not be what is leaving.
 - Things can be put down (`src/sim/drops.ts`, drawn by `src/view/drops.ts`). They are kept in `state.dropped`, saved and shared with a guest, and lie there until someone takes them. One pile is one kind of thing, drawn as one mesh per material with five things in it at most. Nothing can be put down in water, in a canoe, up a tree or on a lily pad. What the flood covers can be swum to: light things float where they are, and heavy ones (`SINKS` in `src/data/afloat.ts`) stay on the bottom. Tools cannot be put down; they take no place. Picking up a pile is never theft: its action is `pick_up`, not `take_…`.
 - From the pack: eat, drink from the gourd, unroll the mat and rest, put down. These go through the same affordance system, with the target `self`.
@@ -628,7 +630,7 @@ Tests in `tests/nature.test.ts` hold these: the forest stays inside its share of
 
 ## Animals
 
-Seven models, one shared material and one shared pair of pictures. They live in the view only.
+Seven models, one shared material and one shared pair of pictures. Left alone they live in the view only. What they do with people is under "Animals and people".
 
 - `tools/gen_animals.py`: each animal's shape, skeleton and coat. `tools/sculpt.py` is the kit it uses, `tools/glb.py` writes the file. It takes about a minute. How to run it is in tools/README.md.
 - `src/data/species.ts`: which animals there are, how many and where. Also the tame macaws on roofs (`ROOF_MACAWS`) and where caimans lie in the sun (`BASKING`).
@@ -649,6 +651,29 @@ What they do
 
 Tests in `tests/fauna.test.ts` hold these: every bone the code names exists, nothing swims aground, the jaguar's paws do not slide or sink and it never walks through a tree.
 
+## Animals and people
+
+Each kind has its own dealings with the lovers. Two are dangerous, the rest help. Dolphins, tapirs and the giant eagle have their own sections.
+
+| Animal | What happens | How to do it |
+| --- | --- | --- |
+| Jaguar | Hunts someone on foot, at night, within 19 m. By day only if walked into. | Do not run. Stand still and she loses her nerve, or Stand tall to hurry it. Fire within 10 m, a village, a house, deep water or a canoe ends it, and so does a thrown fish or meat. Whoever runs is chased and bitten twice at most. |
+| Black caiman | Hunts whoever swims or wades within 9.5 m. On the bank it hisses at whoever is within 3.2 m. One bite, after a warning of about 3 seconds. | Get out, step back, or throw it a fish. Canoes and dolphin riders are safe. |
+| Giant otters | Share a fish, and the family leads the way by water to a fishing stake. It waits for stragglers. There the fish bite sooner and one more comes up for 8 hours, and they leave a tucunaré. | While they are about, no caiman comes near. |
+| Tame macaw (roofs) | Offer fruit, and it sits on a shoulder for half a day. It gives a feather once a day, says where the other lover is, and screams at a jaguar or caiman within 32 m. | It flies home from someone who swims, climbs or rides. |
+| Wild macaws | See where it flies: the way to the nearest place not yet found, with a pin if there is a map and no pin on it. | |
+| Howlers | Listen: which way the nearest jaguar keeps her ground, marked on the map for a day. Wait for fruit: açaí, or dung. | |
+| Blue morpho | Follow it to fallen fruit, two of a kind, once every 3 hours. | |
+
+- `src/data/wildlife.ts`: every number, and what each eats.
+- `src/sim/wildlife.ts`: the rules. An animal in one of the modes `stalk`, `feed`, `lead`, `come`, `perch`, `stay` or `leave` is moved here. Taking its record away gives it back to the view, so end on something that is out of sight.
+- `src/sim/combat.ts` runs the bites. A record with `bites` is a hunt that nobody has struck back at. Once it is hurt it is a full fight.
+- In `src/data/affordances.ts`, `urgent` is what the Act key does at once, and `afar` is what can be done from out of reach. The words are in `prose/wildlife.prose.ts`.
+- `DangerCard` in `src/ui/Hud.tsx` is the red card with the answers as buttons.
+- A new jaguar: add it at the end of `WILD_ANIMALS`.
+
+What is known and what is made up. Known: giant otters live in families and drive off caimans; tame macaws were kept for their feathers; morphos drink from fallen fruit; howlers may foul whoever stands under them; the usual advice for a big cat is to face it and not run. Made up: otters and butterflies that lead people, howlers that point out a jaguar, and all distances and times. Tests: `tests/wildlife.test.ts`.
+
 ## Riding dolphins
 
 Six river dolphins live in the world, two in each of three stretches (`src/data/dolphins.ts`). Someone in deep water or in a canoe can take hold of one by the fin. At first it throws them off within seconds. About 90 seconds of holding on, over as many rides as it takes, tames that dolphin for that rider. A tame one goes where it is steered, never throws anyone, and comes to a whistle.
@@ -661,6 +686,27 @@ Six river dolphins live in the world, two in each of three stretches (`src/data/
 - `src/sim/waterways.ts`: whether deep water joins two places at today's level, and the way there. The whistle works wherever it finds a way from the dolphin's home, so a dry ford can cut one off.
 - `src/view/dolphinPose.ts`: the rider's pose.
 - New dolphins: add a pod at the end of `WILD_ANIMALS` in `src/data/species.ts`, so that the ids of the others stay as saves know them, and names at the end of the list in `src/data/dolphins.ts`. Its home needs water 1.6 m deep at dawn, or it is not drawn.
+
+## Riding tapirs and the giant eagle
+
+Five tapirs and three giant harpy eagles (the uiraçu of the stories) can be ridden. They fight a new rider and grow tame with riding, as dolphins do. Someone on the eagle, or up a tree, can leap onto the back of a tapir below them.
+
+| Where (x, z) | Tapir | Eagle |
+| --- | --- | --- |
+| By Itá-Mirim, where Kauê starts | -32, -176 | -66, -193 |
+| By Igapó-Açu, where Yara starts | -223, 164 | -204, 150 |
+| East of the middle of the valley | 90, -9 | |
+| Healers' grove | 148, 699 | |
+| Old mounds | 589, -97 | 622, -130 |
+
+- Taming takes about 45 seconds on a tapir and 75 on the eagle, in as many rides as it takes. Push the way the arrow points to stay on. A tapir's rider slides off. The eagle comes down low first, so losing hold never hurts.
+- The eagle: hold Space or "Up" to rise, C or "Down" to sink and land, Run to go faster. It hovers when nothing is pushed. It keeps clear of ground, trunks and houses by itself. "Get off" is refused more than `LEAP.dares` metres up, unless there is deep water below.
+- Leaping: when a tapir is in reach below, the button and the marker say so. One press does it (E on the eagle, Space or "Leap" in a tree). The way through the air is worked out so that it always lands. The tapir stands still for it, and there is no fall damage. Someone who simply falls onto a tapir lands on it too. A leap onto a wild one counts toward taming it.
+- V or "Whistle" calls the tame ones of every kind. The tapir comes from about 40 m off, and waits under a rider who is flying. The eagle lands where there is room within 22 m.
+- All the numbers are in `src/data/steeds.ts`. `src/sim/steeds.ts` has the two rides and the leap, `src/sim/herd.ts` getting on and off, calling and going home, `src/sim/temper.ts` the fight to stay on (dolphins use it too), and `src/sim/bonds.ts` trust.
+- `src/view/steeds.ts` moves the animals and `src/view/steedPose.ts` seats the rider. `EAGLE.stands` is the height of the eagle's middle over its feet, and must change with the model.
+- Someone flying over the island has not reached it until they land. New places are found from the air, and the map fills in further out the higher they are.
+- New ones: add a row at the end of `WILD_ANIMALS` in `src/data/species.ts`. A tapir needs a trunk more than 8 m tall within 6 m, and the eagle 3 m of open ground. `tests/steeds.test.ts` checks both.
 
 ## Canoes
 
@@ -679,13 +725,24 @@ The numbers are `BOAT` and `MOTOR.canoeCruise`/`canoeSpeed` in `src/data/rules.t
 Any floating pad holds a person. `src/sim/pads.ts` has the rules, and `PAD` in `src/data/rules.ts` the numbers.
 
 - **Getting on**: Jump beside one, Act, the wheel, or a double tap from further off, which swims there first. All of them end in `startHaul`. `body.haul` then runs for three seconds in mode `foot`, and `stepHaul` moves the body from the water to where it will stand. From water shallow enough to step out of, they just walk on.
-- **On it** they walk, jump, sit (`sit_pad`) and rest as on a deck. `padUnder(body, level)` says which pad someone is on. Walking or jumping off the edge drops them in. The motor gets the leaf as a floor from `padFloor`, not from `surfaceHeight`, because canoes must not take a leaf for a deck.
+- **On it** they walk, jump, sit (`sit_pad`) and rest as on a deck. `padUnder(body, level)` says which pad someone is on. Walking off the edge drops them in, and a jump with the stick held toward open water dives. A jump without a direction is a hop on the pad. The motor gets the leaf as a floor from `padFloor`, not from `surfaceHeight`, because canoes must not take a leaf for a deck.
 - **In the water** a leaf is solid: swimmers and waders are turned aside at its edge (`skirtPads`). A fall of more than about two metres goes through it. Canoes still pass over pads.
 - A pad is never the dry ground a tired swimmer is carried back to.
 - `src/view/haulPose.ts` holds the climb as eight moments: palms on the leaf, press up, one knee, the other, a foot, stand. `src/view/lilies.ts` draws the leaves and tips a loaded one. A lid in the depth buffer keeps the river from being drawn on a leaf that is pressed below it, as in the canoes.
 - Real giant lily leaves carry about a child's weight unless it is spread out. Holding a grown person is a liberty of the game.
 - Residents and the companion do not use them.
 - `tests/pads.test.ts` holds these.
+
+## Diving
+
+Any jump that would come down in water deep enough becomes a dive. `src/sim/dive.ts` moves the body, `src/view/divePose.ts` poses it, `src/view/splash.ts` throws the drops. The numbers are `DIVE` in `data/rules.ts`.
+
+- **Setting off**: `tryDive` (from a floor), `diveFromAir` (Jump held while falling) and `diveFromBoat` work out the whole flight first, and look for things in the way, pads, canoes and depth along the glide. If none of the ways they try is clear, it stays an ordinary jump. A dive from higher up asks for deeper water.
+- **On the run** the push comes within `DIVE.edge` of the edge. Jump pressed up to 0.6 s too early waits for it (`divesSoon`).
+- **On the way**: `body.dive` goes through `gather`, `fly` and `under`. The mode stays `foot` until the hands touch, then it is `swim`. `stepDive` returns the landing on that tick. Anything that takes hold of a body (mounting, falling down in a fight, a scene) sets `body.dive` to null.
+- **The pose** is worked out on top of the `idle` clip, blending from the pose before and into the first swimming stroke. From high up the arms open wide and close before the water.
+- **The camera** stays above the edge and turns down after the diver, then comes down once it is clear of the pier or bank (`CameraRig.lookDown`, `CAMERA.dive`).
+- **Playing together**: the dive is part of the body in each snapshot, and the guest works out their own with the same motor.
 
 ## Weapons and fighting
 

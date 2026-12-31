@@ -24,15 +24,27 @@ const ANKLE = 0.08;
 /** Seconds to leave the pose they were in, by how the dive began, and to go over into swimming. */
 const LEAVES: Record<Dive['from'], number> = { stand: 0.2, run: 0.16, air: 0.3, boat: 0.5 };
 const TO_SWIM = 0.6;
+/** Seconds the feet take to come up behind after the push. */
+const TRAILS = 0.2;
 
-/** One value over time: share of the way, then value. Eased between. */
+/** One value over time: share of the way, then value. The curve through them is level at each peak and dip, and still moving at both ends. */
 type Track = ReadonlyArray<readonly [number, number]>;
 
 function read(track: Track, at: number): number {
   let i = 0;
   while (i < track.length - 2 && track[i + 1][0] <= at) i += 1;
+  const rate = (k: number): number => (track[k + 1][1] - track[k][1]) / (track[k + 1][0] - track[k][0]);
+  const slope = (k: number): number => {
+    if (k === 0) return rate(0);
+    if (k === track.length - 1) return rate(k - 1);
+    const [before, after] = [rate(k - 1), rate(k)];
+    // The gentler of the two counts for more, so the curve never swings past a point.
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
+  };
   const [[from, a], [to, b]] = [track[i], track[i + 1]];
-  return lerp(a, b, smoothstep(from, to, at));
+  const t = clamp((at - from) / (to - from), 0, 1);
+  const [t2, t3] = [t * t, t * t * t];
+  return a * (2 * t3 - 3 * t2 + 1) + b * (3 * t2 - 2 * t3) + ((t3 - 2 * t2 + t) * slope(i) + (t3 - t2) * slope(i + 1)) * (to - from);
 }
 
 /** What the body does, apart from where it is and how its line lies. Angles in radians. */
@@ -58,7 +70,7 @@ const CROUCH = {
   hips: [[0, 0.92], [0.52, 0.66], [0.6, 0.67], [1, 0.96]] as Track,
   behind: [[0, 0], [0.5, 0.13], [1, 0]] as Track,
   lean: [[0, 0.04], [0.5, 0.92], [0.62, 0.9], [1, DIVE.lean]] as Track,
-  arms: [[0, 3.05], [0.46, 4.1], [0.56, 4.05], [1, 0.95]] as Track,
+  arms: [[0, 3.05], [0.42, 3.95], [0.72, 2.75], [1, 1.2]] as Track,
   heels: [[0, 0], [0.6, 0.1], [1, 1]] as Track,
 };
 
@@ -151,14 +163,16 @@ export class DivePose {
     const { face, across, up, line, front } = axes;
     for (const [side, way] of SIDES) {
       const { hip, length } = poser.leg(side);
-      if (dive.stage === 'gather' && dive.from !== 'run') {
-        // The feet stay where they stood while the hips go forward, up onto the toes.
-        const heels = read(CROUCH.heels, s);
-        const ankle = new THREE.Vector3(body.x, body.y, body.z).addScaledVector(face, -pushedOff(dive) + 0.07 * heels * size).addScaledVector(across, way * 0.1 * size).addScaledVector(up, (ANKLE + 0.09 * heels) * size);
+      /** The feet stay where they stood while the hips go forward, up onto the toes. */
+      const plant = (heels: number, moved: number, share: number): void => {
+        const ankle = new THREE.Vector3(body.x, dive.y, body.z).addScaledVector(face, -moved + 0.07 * heels * size).addScaledVector(across, way * 0.1 * size).addScaledVector(up, (ANKLE + 0.09 * heels) * size);
         const tip = 1.0 * heels;
         const toes = face.clone().multiplyScalar(Math.cos(tip)).addScaledVector(up, -Math.sin(tip));
         const sole = up.clone().multiplyScalar(-Math.cos(tip)).addScaledVector(face, -Math.sin(tip));
-        poser.tread(side, ankle.addScaledVector(sole, ANKLE * size), toes, sole, face.clone().addScaledVector(up, 0.3).addScaledVector(across, way * 0.12), 1);
+        poser.tread(side, ankle.addScaledVector(sole, ANKLE * size), toes, sole, face.clone().addScaledVector(up, 0.3).addScaledVector(across, way * 0.12), share);
+      };
+      if (dive.stage === 'gather' && dive.from !== 'run') {
+        plant(read(CROUCH.heels, s), pushedOff(dive), 1);
         continue;
       }
       let [angle, straight] = [shape.fold, 0.985];
@@ -183,6 +197,8 @@ export class DivePose {
       // Toes pointed. The sole then looks back and a little down.
       const toes = down.clone().addScaledVector(back, -0.22);
       poser.tread(side, ankle.addScaledVector(back, ANKLE * size), toes, back, front.clone().addScaledVector(line, 0.2), 1);
+      // The toes are the last to leave, and are drawn up into line.
+      if (dive.stage === 'fly' && dive.t < TRAILS && (dive.from === 'stand' || dive.from === 'boat')) plant(1, dive.speed * (DIVE.push / 2 + dive.t), 1 - smoothstep(0, TRAILS, dive.t));
     }
   }
 
@@ -226,7 +242,7 @@ function fly(dive: Dive, s: number, level: number): Shape {
   const lean = diveLean(dive, level);
   // Over the top the hips fold a little and open again. With more time the back arches instead.
   const fold = lerp(read([[0, 0.02], [0.42, 0.5], [0.86, 0.02], [1, 0]], s), read([[0, 0], [0.4, -0.2], [0.75, -0.1], [1, 0]], s), wide);
-  const start = dive.from === 'air' ? 2.7 : dive.from === 'run' ? 1.0 : 0.95;
+  const start = dive.from === 'air' ? 2.7 : dive.from === 'run' ? 1.0 : 1.2;
   return {
     lean,
     fold,

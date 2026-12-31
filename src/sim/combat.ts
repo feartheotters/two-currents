@@ -11,7 +11,9 @@ import { MOTOR } from '../data/rules';
 import { ANIMAL_HOURS, FIGHT, fighterOf, isWeapon, QUARRY, REMEDIES, WEAPONS, type Quarry, type WeaponDef } from '../data/weapons';
 import { registerInteraction, type InteractionContext } from './affordances';
 import { NO_MOVE } from './controller';
+import { carriesPeople } from './bonds';
 import { betray, stepDolphins } from './dolphins';
+import { stepHerd } from './herd';
 import { canBeFought, isDown, isPoisoned, weaponOf } from './fighters';
 import { handle } from './handling';
 import { getLayout } from './layout';
@@ -20,9 +22,11 @@ import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover'
 import { whatFits } from './pack';
 import { draw, drawRange } from './rng';
 import { asPlayer, isPlayer, nearestPlayer, players } from './players';
-import { letGoOfFin } from './riding';
+import { letGoOfMount } from './riding';
 import { idleTask, playerAgent, standingHeight } from './state';
 import { bumpStat, setStat } from './stats';
+import { JAGUAR } from '../data/wildlife';
+import { stepWildlife } from './wildlife';
 import { emit, say, stopResting, type World } from './world';
 import type { AgentState, AnimalRecord, CharId, FightMove, FoeRecord, GameState, InputIntent, MoveCommand, Shot } from './types';
 import type { VoiceId } from '../data/sounds';
@@ -65,7 +69,7 @@ function standDown(world: World, agent: AgentState): void {
 export function calmEveryone(world: World): void {
   foesOf(world.state).forEach((agent) => standDown(world, agent));
   world.state.combat.engage = null;
-  for (const animal of Object.values(world.state.combat.animals)) if (animal.mode === 'charge' && nearestPlayer(world.state, animal)?.id === world.state.playerChar) turnTail(world, animal);
+  for (const animal of Object.values(world.state.combat.animals)) if ((animal.mode === 'charge' || animal.mode === 'stalk') && nearestPlayer(world.state, animal)?.id === world.state.playerChar) turnTail(world, animal);
 }
 
 /** Nobody touches the player for the moment: they are watching a scene, or are not there. */
@@ -124,7 +128,7 @@ export function pickFoe(state: GameState, actor: AgentState, yaw: number, weapon
     const gap = flat(actor.body, mark) - mark.radius;
     if (gap > reach || (!weapon.shot && Math.abs(mark.y - actor.body.y - 0.9) > 1.7)) continue;
     const off = Math.abs(angleDelta(yaw, bearing(actor.body, mark)));
-    const hostile = Boolean(state.combat.people[id]?.foe) || state.combat.animals[id]?.mode === 'charge';
+    const hostile = Boolean(state.combat.people[id]?.foe) || ['charge', 'stalk'].includes(state.combat.animals[id]?.mode ?? '');
     // A bystander has to be looked straight at, so that a wild swing starts no feuds.
     if (off > (hostile ? 1.5 : id in state.agents ? 0.4 : 0.6)) continue;
     const score = gap / reach + off * 1.2 - (hostile ? 1 : 0);
@@ -342,8 +346,8 @@ function fall(world: World, agent: AgentState): void {
   state.combat.moves[agent.id] = { kind: 'down', weapon: '', at: t, until: t + lies, targetId: null, yaw: agent.body.yaw, done: false, side: 0 };
   Object.assign(agent.body, { vx: 0, vz: 0 });
   // Beaten in deep water, the current brings them back to where they last stood.
-  if (agent.body.mode === 'ride') letGoOfFin(agent.body, state.world.waterLevel);
   agent.body.dive = null;
+  if (agent.body.mode === 'ride') letGoOfMount(agent.body, state.world.waterLevel);
   const dry = agent.body.mode === 'swim' ? world.dryGround.get(agent.id) : undefined;
   if (dry) Object.assign(agent.body, { ...dry, y: standingHeight(dry.x, dry.z), mode: 'foot' });
   sound(world, 'body_fall', agent.body);
@@ -525,7 +529,7 @@ export function hampered(state: GameState, agent: AgentState, cmd: MoveCommand):
 
 export interface Sighting {
   id: string;
-  species: Quarry;
+  species: Quarry | 'morpho';
   x: number;
   y: number;
   z: number;
@@ -538,23 +542,23 @@ export function noteAnimals(state: GameState, seen: readonly Sighting[]): void {
   const listed = new Set(seen.map(({ id }) => id));
   for (const { id, species, x, y, z, yaw } of seen) {
     const known = animals[id];
-    if (!known) animals[id] = { species, x, y, z, yaw, health: QUARRY[species].health, mode: 'calm', since: 0, endsAt: 0, homeX: x, homeZ: z, nextBite: 0, biteAt: -99, hurtAt: -99, poison: null };
+    if (!known) animals[id] = { species, x, y, z, yaw, health: species === 'morpho' ? 1 : QUARRY[species].health, mode: 'calm', since: 0, endsAt: 0, homeX: x, homeZ: z, nextBite: 0, biteAt: -99, hurtAt: -99, poison: null };
     else if (known.mode === 'calm') Object.assign(known, { x, y, z, yaw });
   }
   for (const [id, animal] of Object.entries(animals)) if (animal.mode === 'calm' && !listed.has(id)) delete animals[id];
 }
 
-function setMode(world: World, animal: AnimalRecord, mode: AnimalRecord['mode'], hours = 0): void {
+export function setMode(world: World, animal: AnimalRecord, mode: AnimalRecord['mode'], hours = 0): void {
   Object.assign(animal, { mode, since: now(world), endsAt: world.state.clock.hours + hours });
 }
 
-function turnTail(world: World, animal: AnimalRecord): void {
+export function turnTail(world: World, animal: AnimalRecord): void {
   const player = nearestPlayer(world.state, animal);
   if (player) animal.yaw = bearing(player.body, animal);
   setMode(world, animal, 'flee');
 }
 
-const CRY: Record<Quarry, VoiceId> = { jaguar: 'jaguar_growl', caiman: 'caiman_hiss', otter: 'otter_snort', boto: 'boto_blow', howler: 'howl_high', macaw: 'macaw_2' };
+export const CRY: Record<Quarry, VoiceId> = { jaguar: 'jaguar_growl', caiman: 'caiman_hiss', otter: 'otter_snort', boto: 'boto_blow', howler: 'howl_high', macaw: 'macaw_2', tapir: 'tapir_whistle', eagle: 'eagle_scream' };
 
 function hurtAnimal(world: World, id: string, animal: AnimalRecord, amount: number, by: AgentState | null): void {
   const { state } = world;
@@ -564,16 +568,18 @@ function hurtAnimal(world: World, id: string, animal: AnimalRecord, amount: numb
   animal.hurtAt = now(world);
   // Poison works without a word, many times a second.
   if (by) emit(world, { type: 'hurt', targetId: id, byId: by.id, value: amount });
-  if (species === 'boto' && (by || animal.health <= 0)) betray(state, id, by?.charId ?? null, animal.health <= 0);
+  if (carriesPeople(species) && (by || animal.health <= 0)) betray(state, id, by?.charId ?? null, animal.health <= 0);
   if (animal.health <= 0) {
     animal.poison = null;
     setMode(world, animal, 'down', ANIMAL_HOURS.lies);
     if (state.combat.engage === id) state.combat.engage = null;
     sound(world, CRY[species], animal);
-    emit(world, { type: 'fight', targetId: id, byId: by?.id, proseId: species === 'boto' ? 'toast_hunt_boto' : 'toast_hunt_down', vars: { animal: (def.temper === 'fly' ? 'macaw' : species) } });
+    emit(world, { type: 'fight', targetId: id, byId: by?.id, proseId: species === 'boto' ? 'toast_hunt_boto' : species === 'eagle' ? 'toast_hunt_eagle' : 'toast_hunt_down', vars: { animal: species } });
     return;
   }
   if (by) sound(world, CRY[species], animal);
+  // Once it has been hurt it fights in earnest.
+  if (by) delete animal.bites;
   if (animal.mode === 'charge' || animal.mode === 'flee' || animal.mode === 'down' || animal.mode === 'gone') {
     if (animal.mode === 'charge' && animal.health < def.health * 0.22) turnTail(world, animal);
     return;
@@ -601,13 +607,15 @@ function stepCharge(world: World, animal: AnimalRecord, dt: number): void {
   const def = QUARRY[animal.species as Quarry];
   const player = nearestPlayer(world.state, animal);
   const t = now(world);
-  if (!player || !def.bite || isDown(world.state, player.id) || player.body.mode === 'canoe' || distance(player.body.x, player.body.z, animal.homeX, animal.homeZ) > def.leash + 3 || t - Math.max(animal.hurtAt, animal.biteAt) > 14) return turnTail(world, animal);
+  // One that nobody has hurt is after a meal, and goes faster and farther for it.
+  const hunts = animal.species === 'jaguar' && animal.bites !== undefined;
+  if (!player || !def.bite || isDown(world.state, player.id) || player.body.mode === 'canoe' || distance(player.body.x, player.body.z, animal.homeX, animal.homeZ) > (hunts ? JAGUAR.leash : def.leash + 3) || t - Math.max(animal.hurtAt, animal.biteAt) > 14) return turnTail(world, animal);
   const gap = flat(animal, player.body);
-  const slowed = animal.poison ? FIGHT.poisonedPace : 1;
+  const pace = (hunts ? JAGUAR.chase : def.speed) * (animal.poison ? FIGHT.poisonedPace : 1);
   const yaw = bearing(animal, player.body);
   if (gap > def.bite.reach * 0.92) {
     // Round a trunk rather than into it.
-    if (!prowl(world, animal, yaw, def.speed * slowed, dt)) prowl(world, animal, yaw + 0.9, def.speed * slowed, dt);
+    if (!prowl(world, animal, yaw, pace, dt)) prowl(world, animal, yaw + 0.9, pace, dt);
   } else animal.yaw += clamp(angleDelta(animal.yaw, yaw), -7 * dt, 7 * dt);
   if (gap > def.bite.reach || t < animal.nextBite || Math.abs(player.body.y - animal.y) > 1.8) return;
   animal.nextBite = t + def.bite.every;
@@ -615,6 +623,9 @@ function stepCharge(world: World, animal: AnimalRecord, dt: number): void {
   sound(world, CRY[animal.species as Quarry], animal);
   sound(world, 'blow_land', player.body);
   hurtPerson(world, player, def.bite.damage * drawRange(world.state.meta, 0.85, 1.15), '', true);
+  if (animal.bites === undefined) return;
+  animal.bites -= 1;
+  if (animal.bites <= 0) turnTail(world, animal);
 }
 
 function stepFlee(world: World, animal: AnimalRecord, dt: number): void {
@@ -629,6 +640,8 @@ function stepFlee(world: World, animal: AnimalRecord, dt: number): void {
     if (!prowl(world, animal, animal.yaw, speed, dt)) animal.yaw += 1.7 * dt * 4;
     // Dolphins and otters go under.
     if (def.temper === 'dive') animal.y = Math.max(world.state.world.waterLevel - 1.7, animal.y - 1.4 * dt);
+    // So do caimans, where it is deep enough.
+    if (animal.species === 'caiman') animal.y = Math.max(standingHeight(animal.x, animal.z) + 0.2, world.state.world.waterLevel - 0.05 - fled * 0.45);
   }
   const player = nearestPlayer(world.state, animal);
   const away = player ? flat(animal, player.body) : 99;
@@ -687,8 +700,10 @@ export function stepCombat(world: World, dt: number, cinematic: boolean): void {
   }
   for (const shot of combat.shots) if (!shot.stuck) forActor(world, shot.from, () => stepShot(world, shot, dt));
   if (combat.shots.some((shot) => shot.until <= t)) combat.shots = combat.shots.filter((shot) => shot.until > t);
+  stepWildlife(world, dt);
   stepAnimals(world, dt);
   stepDolphins(world, dt);
+  stepHerd(world, dt);
   for (const { id } of players(state)) asPlayer(world, id, () => stepOwnWounds(world, dt));
   stepWounds(world, dt);
   stepFallen(world);
@@ -705,7 +720,7 @@ function dressGame(context: InteractionContext): void {
   const animal = state.combat.animals[target.id];
   if (animal?.mode !== 'down') return;
   const { yields } = QUARRY[animal.species as Quarry];
-  if (yields.length === 0) return context.emit({ type: 'toast', proseId: 'toast_hunt_leave_boto' });
+  if (yields.length === 0) return context.emit({ type: 'toast', proseId: animal.species === 'eagle' ? 'toast_hunt_leave_eagle' : 'toast_hunt_leave_boto' });
   const taken = whatFits(state, charId, yields);
   if (taken.length === 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
   state.characters[charId].inventory.push(...taken);

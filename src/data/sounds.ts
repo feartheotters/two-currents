@@ -4,7 +4,7 @@
 /* ================================================================== */
 
 export type VoiceId =
-  | 'howl_deep' | 'howl_high' | 'macaw_1' | 'macaw_2' | 'macaw_chat' | 'boto_blow' | 'boto_dive' | 'otter_call' | 'otter_snort' | 'caiman_hiss' | 'caiman_bellow' | 'jaguar_saw' | 'jaguar_growl'
+  | 'howl_deep' | 'howl_high' | 'macaw_1' | 'macaw_2' | 'macaw_chat' | 'boto_blow' | 'boto_dive' | 'otter_call' | 'otter_snort' | 'caiman_hiss' | 'caiman_bellow' | 'jaguar_saw' | 'jaguar_growl' | 'tapir_whistle' | 'eagle_scream'
   | 'piha' | 'tinamou' | 'toucan' | 'wren' | 'oropendola' | 'antbird' | 'potoo' | 'nightjar' | 'siren_cicada' | 'frog_trill'
   | 'swing' | 'blow_land' | 'body_fall' | 'bow_loose' | 'dart_puff' | 'shaft_stick' | 'grunt' | 'gasp' | 'whistle' | 'laugh_low' | 'laugh_high'
   | 'step_earth' | 'step_leaf' | 'step_wood' | 'step_wade' | 'paddle'
@@ -33,6 +33,8 @@ export const SOUNDS: Record<VoiceId, VoiceInfo> = {
   caiman_bellow: { label: 'Caiman rumble', level: 0.6, carry: 30 },
   jaguar_saw: { label: 'Jaguar calling', level: 0.7, carry: 45 },
   jaguar_growl: { label: 'Jaguar growl', level: 0.65, carry: 11 },
+  tapir_whistle: { label: 'Tapir whistling', level: 0.34, carry: 22 },
+  eagle_scream: { label: 'Giant eagle', level: 0.6, carry: 70 },
   piha: { label: 'Screaming piha', level: 0.4, carry: 46 },
   tinamou: { label: 'Tinamou', level: 0.24, carry: 46 },
   toucan: { label: 'Toucan', level: 0.28, carry: 44 },
@@ -51,7 +53,7 @@ export const SOUNDS: Record<VoiceId, VoiceInfo> = {
   shaft_stick: { label: 'An arrow sticking', level: 0.42, carry: 12 },
   grunt: { label: 'Someone hurt', level: 0.4, carry: 12 },
   gasp: { label: 'Someone startled', level: 0.26, carry: 7 },
-  whistle: { label: 'Whistling for a dolphin', level: 0.42, carry: 40 },
+  whistle: { label: 'Whistling for an animal', level: 0.42, carry: 40 },
   laugh_low: { label: 'A man laughing', level: 0.34, carry: 11 },
   laugh_high: { label: 'A woman laughing', level: 0.34, carry: 11 },
   step_earth: { label: 'Step on earth', level: 0.3, carry: 6 },

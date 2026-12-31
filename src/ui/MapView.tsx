@@ -13,6 +13,7 @@ import { ROUTES } from '../data/places';
 import { apart, gap, nearTo, VALLEY_HALF, WORLD_HALF, WORLD_SIZE, wrap } from '../data/planet';
 import { LOVERS } from '../data/residents';
 import { UI } from '../data/ui';
+import { JAGUAR_GROUNDS } from '../data/wildlife';
 import { findObject, getLayout } from '../sim/layout';
 import { isSeen, isSeenCell, MAP_CELL, MAP_CELLS, seenShare } from '../sim/mapping';
 import { askedNow } from '../sim/goals';
@@ -265,6 +266,13 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
     if (rumour && state.playerChar && onMap(rumour.x, rumour.z)) {
       write('?', sx(rumour.x), sy(rumour.z), 15, '#b3401f');
       write(LOVERS[partnerOf(state.playerChar)].name, sx(rumour.x), sy(rumour.z) + 11 * unit, 8, '#b3401f');
+    }
+    // Whose ground it is, for a day after the howlers have told.
+    for (const { id, x, z } of JAGUAR_GROUNDS) {
+      const heard = state.flags[`heard_${id}`];
+      if (heard === undefined || state.clock.hours - heard > 24 || !onMap(x, z)) continue;
+      write('✕', sx(x), sy(z), 13, '#8f1d14');
+      write('Jaguar', sx(x), sy(z) + 11 * unit, 8, '#8f1d14');
     }
     // A length to measure by, and which way is north.
     const measure = win.span > 800 ? 500 : 100;

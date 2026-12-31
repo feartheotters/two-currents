@@ -792,4 +792,5 @@ def main():
     cv2.imwrite(f'{OUT}/animals_data.png', data[:, :, ::-1])
 
 
-main()
+if __name__ == '__main__':
+    main()

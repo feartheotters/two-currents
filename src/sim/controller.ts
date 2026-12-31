@@ -2,8 +2,8 @@
 /*  Character motor. One function moves any body, player or NPC:       */
 /*  acceleration and braking, turning, jump with coyote time and       */
 /*  buffering, slopes and steps, wading and swimming. Canoes are in    */
-/*  boating.ts, trunks in climb.ts, pads in pads.ts, dolphins in       */
-/*  riding.ts, dives in dive.ts.                                       */
+/*  boating.ts, trunks in climb.ts, pads in pads.ts, dives in dive.ts, */
+/*  and riding an animal in riding.ts.                                */
 /*  It reads a MoveCommand, never raw input.                           */
 /* ================================================================== */
 
@@ -11,10 +11,11 @@ import { wrap } from '../data/planet';
 import { MOTOR } from '../data/rules';
 import { stepCanoe } from './boating';
 import { stepClimb } from './climb';
-import { diveFromAir, stepDive, tryDive } from './dive';
+import { diveFromAir, divesSoon, stepDive, tryDive } from './dive';
 import { approach, approachAngle, clamp, yawOf } from './math';
 import { padFloor, skirtPads, stepHaul } from './pads';
 import { stepRide } from './riding';
+import { stepLeap } from './steeds';
 import type { Body, Landing, MoveCommand } from './types';
 
 /** The world as the motor sees it. */
@@ -105,6 +106,10 @@ function tryJump(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void 
   const canJump = body.grounded || body.airTime < MOTOR.coyoteTime;
   if (body.jumpBuffer > 0 && canJump && body.vy <= 0.01) {
     if (body.grounded && tryDive(body, cmd, env)) return;
+    if (body.grounded && divesSoon(body, cmd, env)) {
+      body.jumpBuffer = MOTOR.jumpBuffer;
+      return;
+    }
     body.vy = MOTOR.jumpSpeed;
     body.grounded = false;
     body.airTime = MOTOR.coyoteTime;
@@ -190,6 +195,10 @@ function move(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing 
     return null;
   }
   if (body.dive) return stepDive(body, cmd, env, dt);
+  if (body.leap) {
+    stepLeap(body, dt);
+    return null;
+  }
   const falling = body.mode === 'foot' && !body.grounded;
   body.mode = shouldSwim(body, env) ? 'swim' : 'foot';
   if (body.mode === 'foot') return stepFoot(body, cmd, env, dt);

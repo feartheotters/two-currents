@@ -3,7 +3,7 @@ import { DOLPHINS, findDolphin, RIDE } from '../src/data/dolphins';
 import { apart, wrap } from '../src/data/planet';
 import { affordancesFor, describeTarget } from '../src/sim/affordances';
 import { noteAnimals } from '../src/sim/combat';
-import { isTame, nameFor, trustOf } from '../src/sim/dolphins';
+import { isTame, nameFor, trustOf } from '../src/sim/bonds';
 import { yawOf } from '../src/sim/math';
 import { players } from '../src/sim/players';
 import { mountOf, pushFor } from '../src/sim/riding';
@@ -21,7 +21,7 @@ import { CharacterLayer } from '../src/view/characters';
 import { initCharacterFactory } from '../src/view/character';
 import type { Assets } from '../src/view/assets';
 import { newWorld } from './helpers';
-import { loadAnimals, loadCharacterAssets } from './viewHelpers';
+import { loadAnimals, loadSteeds, loadCharacterAssets } from './viewHelpers';
 
 const HOME = DOLPHINS[0];
 const STEP = 1 / 30;
@@ -265,7 +265,7 @@ describe('what becomes of a dolphin', () => {
     const text = serialize(world.state);
     const again = deserialize(text)!;
     expect(trustOf(again, HOME.id, 'yara')).toBeGreaterThanOrEqual(0.5);
-    expect(again.agents.yara.body.ride?.dolphin).toBe(HOME.id);
+    expect(again.agents.yara.body.ride!.mount).toBe(HOME.id);
     const old = JSON.parse(text);
     const inner = old.bonds ? old : old.state;
     delete inner.bonds;
@@ -294,6 +294,7 @@ describe('how it looks', () => {
   beforeAll(async () => {
     assets = await loadCharacterAssets();
     assets.animals.models = (await loadAnimals()) as THREE.Group;
+    assets.steeds.models = (await loadSteeds()) as THREE.Group;
     initCharacterFactory(assets);
   }, 30000);
 
