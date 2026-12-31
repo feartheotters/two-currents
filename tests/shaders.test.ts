@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { animalMaterial } from '../src/view/animals';
 import { createBodyLook } from '../src/view/bodyLook';
 import { impostorMaterial } from '../src/view/impostors';
-import { leafMaterial, leafShadowMaterial } from '../src/view/leafMaterial';
+import { leafMaterial, leafShadowMaterial, shapeBoughs } from '../src/view/leafMaterial';
 import { swap } from '../src/view/shaderEdit';
 import '../src/view/roomLight';
 import '../src/view/skyLight';
@@ -39,8 +39,13 @@ describe('changes to the shaders of three.js', () => {
       [soakWood(new THREE.MeshStandardMaterial()), 'standard'],
       [animalMaterial(assets), 'standard'],
       [createBodyLook(skin, blank).body, 'physical'],
+      [createBodyLook(skin, blank, blank).body, 'physical'],
       [leafMaterial(assets, leaf), 'lambert'],
       [leafShadowMaterial(assets, leaf), 'depth'],
+      [leafMaterial(assets, { ...leaf, loose: 0.9, boughs: true }), 'lambert'],
+      [shapeBoughs(new THREE.MeshLambertMaterial(), 0.9), 'lambert'],
+      [shapeBoughs(new THREE.MeshDepthMaterial(), 0.9), 'depth'],
+      [createBodyLook(skin, blank).hair, 'standard'],
       [impostorMaterial({ texture: blank, sizes: [] }), 'lambert'],
     ] as const) expect(edited(material, kind)).not.toMatchObject({ vertexShader: ShaderLib[kind].vertexShader, fragmentShader: ShaderLib[kind].fragmentShader });
   });

@@ -48,6 +48,9 @@ interface Tints {
 const SHEET = { width: 1024, height: 1280 };
 const EYES = { left: 14, right: 246, top: 1038, radius: 60, leftMiddle: [173.5, 1106.2], rightMiddle: [82.1, 1196.6] } as const;
 
+/** Where a face of one's own lies in the sheet, in dots: left, top, width, height. tools/fit_face.py has the same numbers. */
+const FACE = [752, 400, 232, 256] as const;
+
 let detail: { value: THREE.Texture } | null = null;
 
 /**
@@ -81,7 +84,7 @@ const STRAND_LIGHT = swap(THREE.ShaderChunk.lights_physical_pars_fragment, [
 		float lit = saturate( dot( geometryNormal, directLight.direction ) * 0.8 + 0.2 );
 		float sharp = pow( max( 0.0, 1.0 - first * first ), 110.0 );
 		float wide = pow( max( 0.0, 1.0 - second * second ), 16.0 );
-		reflectedLight.directSpecular += lit * directLight.color * strandTone * ( vec3( 0.05 ) * sharp + ( material.diffuseColor * 0.6 + 0.012 ) * wide );
+		reflectedLight.directSpecular += lit * directLight.color * strandTone * ( vec3( 0.05 ) * sharp + ( material.diffuseColor * 0.6 + 0.008 ) * wide );
 	}`,
 ], [
   'vec3 diffuse = irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - singleScattering - multiScattering );',
@@ -105,7 +108,7 @@ const PORES = swap(THREE.ShaderChunk.normal_fragment_maps, [
  * tone never stains the eyes or the cloth. Green is roughness: eyes are smooth, and the two pieces of cloth are painted
  * at two different roughnesses to tell them apart.
  */
-function bodyMaterial({ map, normalMap, arm }: SkinMaps, tints: Tints): THREE.MeshPhysicalMaterial {
+function bodyMaterial({ map, normalMap, arm }: SkinMaps, tints: Tints, face: THREE.Texture | null): THREE.MeshPhysicalMaterial {
   const material = new THREE.MeshPhysicalMaterial({
     name: 'body',
     map,
@@ -124,10 +127,10 @@ function bodyMaterial({ map, normalMap, arm }: SkinMaps, tints: Tints): THREE.Me
   });
   material.onBeforeCompile = (shader) => {
     detail ??= { value: skinDetail() };
-    Object.assign(shader.uniforms, tints, { skinDetail: detail });
+    Object.assign(shader.uniforms, tints, { skinDetail: detail }, face ? { ownFace: { value: face } } : {});
     shader.fragmentShader = swap(
       shader.fragmentShader,
-      ['#include <common>', '#include <common>\nuniform vec3 skinTint;\nuniform vec3 briefTint;\nuniform vec3 bandTint;\nuniform vec2 gaze;\nuniform sampler2D skinDetail;\nfloat skinAmount = 0.0;'],
+      ['#include <common>', `#include <common>\nuniform vec3 skinTint;\nuniform vec3 briefTint;\nuniform vec3 bandTint;\nuniform vec2 gaze;\nuniform sampler2D skinDetail;\n${face ? 'uniform sampler2D ownFace;\n' : ''}float skinAmount = 0.0;`],
       ['#include <lights_physical_pars_fragment>', SOFT_LIGHT],
       ['#include <map_fragment>',
         `vec2 dot2 = vMapUv * vec2( ${SHEET.width}.0, ${SHEET.height}.0 );
@@ -135,7 +138,10 @@ function bodyMaterial({ map, normalMap, arm }: SkinMaps, tints: Tints): THREE.Me
   float leftEye = step( ${(EYES.leftMiddle[0] + EYES.rightMiddle[0] - EYES.leftMiddle[1] - EYES.rightMiddle[1]) / 2}, dot2.x - dot2.y );
   vec2 onEye = ( dot2 - mix( vec2( ${EYES.rightMiddle.join(', ')} ), vec2( ${EYES.leftMiddle.join(', ')} ), leftEye ) ) / ${EYES.radius}.0;
   vec4 sampledDiffuseColor = texture2D( map, vMapUv + eye * gaze * vec2( mix( 1.0, -1.0, leftEye ), 1.0 ) );
-  diffuseColor *= sampledDiffuseColor;
+  ${face ? `// Its edges are clear, so outside it nothing changes.
+  vec4 own = texture2D( ownFace, ( dot2 - vec2( ${FACE[0]}.0, ${FACE[1]}.0 ) ) / vec2( ${FACE[2]}.0, ${FACE[3]}.0 ) );
+  sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, own.rgb, own.a );
+  ` : ''}diffuseColor *= sampledDiffuseColor;
   // Whites are never quite white. The picture has a red iris, and everyone here has brown eyes.
   float iris = eye * ( 1.0 - smoothstep( 0.1, 0.3, sampledDiffuseColor.g ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, mix( diffuseColor.rgb * vec3( 1.06, 0.97, 0.86 ), diffuseColor.r * vec3( 1.5, 0.66, 0.27 ), iris ), eye );
@@ -161,13 +167,13 @@ function bodyMaterial({ map, normalMap, arm }: SkinMaps, tints: Tints): THREE.Me
   #include <opaque_fragment>`],
     );
   };
-  material.customProgramCacheKey = () => 'body';
+  material.customProgramCacheKey = () => (face ? 'body with a face' : 'body');
   return material;
 }
 
-export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture): BodyLook {
+export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture, face: THREE.Texture | null = null): BodyLook {
   const tints: Tints = { skinTint: { value: new THREE.Color(1, 1, 1) }, briefTint: { value: new THREE.Color(1, 1, 1) }, bandTint: { value: new THREE.Color(1, 1, 1) }, gaze: { value: new THREE.Vector2() } };
-  const body = bodyMaterial(skin, tints);
+  const body = bodyMaterial(skin, tints, face);
   const hair = new THREE.MeshStandardMaterial({ name: 'hair', map: hairMap, roughness: 0.6, metalness: 0, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide });
   const sway = { value: new THREE.Vector2() };
   hair.onBeforeCompile = (shader) => {
@@ -193,6 +199,10 @@ export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture): BodyLook
   strandTone = mix( 1.0, clamp( sampledDiffuseColor.g / max( studio, 0.02 ), 0.35, 1.9 ), isHair );
   sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( ${HAIR_GREY} * mix( 1.0, strandTone, 0.75 ) ), isHair );
   strandAlong = dot( vStrand, vStrand ) > 1e-4 ? normalize( vStrand ) : vec3( 0.0 );
+  // Hair that lies under other hair is in its shade.
+  float open = mix( 1.0, clamp( length( vStrand ) * 1.12, 0.0, 1.0 ), isHair );
+  strandTone *= open;
+  sampledDiffuseColor.rgb *= open;
   diffuseColor *= sampledDiffuseColor;`],
     );
   };
