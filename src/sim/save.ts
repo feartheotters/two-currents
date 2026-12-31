@@ -12,7 +12,7 @@ import { MOMENTARY, statKey, STATS, type StatDefinition } from '../data/stats';
 import { nudityOf } from './appearance';
 import { waterLevelAt } from './water';
 import { SAVE_VERSION, createInitialState, startGame, standingHeight } from './state';
-import { CHAR_IDS, LAYER_IDS, type AppearanceRecord, type CharId, type Clue, type GameState } from './types';
+import { CHAR_IDS, LAYER_IDS, type AppearanceRecord, type CharId, type Clue, type GameState, type Riding } from './types';
 
 export const SAVE_PREFIX = 'two-currents-3d/save/';
 export const LATEST_KEY = 'two-currents-3d/latest';
@@ -137,6 +137,11 @@ function hydrate(raw: unknown): GameState | null {
     if (!tools.includes('carry_basket')) continue;
     tools.splice(tools.indexOf('carry_basket'), 1);
     inventory.push('carry_basket');
+  }
+  // Dolphins were once the only animals to ride.
+  for (const { body } of Object.values(state.agents)) {
+    const ride = body.ride as (Riding & { dolphin?: string }) | null | undefined;
+    if (ride && !ride.mount) ride.mount = ride.dolphin ?? '';
   }
   if (!isRecord(raw.goals)) adoptOldStory(state);
   state.meta.version = SAVE_VERSION;

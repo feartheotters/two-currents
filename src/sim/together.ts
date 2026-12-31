@@ -18,7 +18,7 @@ import { advanceScene, availableChoices, beginScene, chooseOption, getScene, isC
 import { idleTask, startGame } from './state';
 import { flagKey, partnerOf } from './stats';
 import { MOTOR } from '../data/rules';
-import { letGoOfFin } from './riding';
+import { letGoOfMount } from './riding';
 import type { AgentState, CharId, GameState, MoveCommand } from './types';
 import type { World } from './world';
 import { distance } from './math';
@@ -44,7 +44,7 @@ export function takeOver(world: World, charId: CharId): void {
   for (const flag of ['resting', 'agrees']) state.flags[flagKey(charId, flag)] = 0;
   letGoOfEverything(agent);
   if (agent.body.mode === 'climb') letGo(agent.body);
-  if (agent.body.mode === 'ride') letGoOfFin(agent.body, state.world.waterLevel);
+  if (agent.body.mode === 'ride') letGoOfMount(agent.body, state.world.waterLevel);
   state.flags[flagKey(charId, STRAY)] = agent.body.mode === 'canoe' || agent.body.mode === 'swim' ? 1 : 0;
   let nearest = Infinity;
   companionPlan(charId).forEach((leg, index) => {

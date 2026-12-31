@@ -217,8 +217,8 @@ export class HostSession {
       second.inbox.push(intent);
     } else if (acts) {
       // Late, so newer steering stands. What it asks for is still done.
-      const { move, look, sprint } = second.inbox[second.inbox.length - 1] ?? second.held;
-      second.inbox.unshift({ ...intent, move, look, sprint });
+      const { move, look, sprint, sink } = second.inbox[second.inbox.length - 1] ?? second.held;
+      second.inbox.unshift({ ...intent, move, look, sprint, sink });
     }
   }
 

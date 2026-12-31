@@ -28,6 +28,7 @@ export function blankSurfaces(): Omit<Assets, 'bodies' | 'hair'> {
     pottery: blank,
     foliage: { map: blank, data: blank },
     animals: { models: new THREE.Group(), map: blank, data: blank },
+    steeds: { models: new THREE.Group(), map: blank, data: blank },
     clouds: blank,
   };
 }
@@ -35,6 +36,12 @@ export function blankSurfaces(): Omit<Assets, 'bodies' | 'hair'> {
 /** The real animal models, with no pictures on them. */
 export async function loadAnimals(): Promise<THREE.Object3D> {
   const file = readFileSync(new URL('../src/assets/models/animals.glb', import.meta.url));
+  return (await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '')).scene;
+}
+
+/** The tapir and the eagle, in the same way. */
+export async function loadSteeds(): Promise<THREE.Object3D> {
+  const file = readFileSync(new URL('../src/assets/models/steeds.glb', import.meta.url));
   return (await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '')).scene;
 }
 

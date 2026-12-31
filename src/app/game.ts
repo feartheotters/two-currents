@@ -13,7 +13,7 @@ import { CARRIED, isWeapon, QUARRY, type Quarry } from '../data/weapons';
 import { nearestLandmark } from '../data/places';
 import { getProse } from '../data/prose';
 import { LOVERS } from '../data/residents';
-import { CLOCK, RULES } from '../data/rules';
+import { CAMERA, CLOCK, RULES } from '../data/rules';
 import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
 import { JAGUAR } from '../data/wildlife';
@@ -29,10 +29,10 @@ import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
 import { foesOf, noteAnimals } from '../sim/combat';
 import { spawnNpc, teleport } from '../sim/debug';
-import { stageOf, tameOnes } from '../sim/dolphins';
+import { findMount, mountKind, stageOf, tameOnes } from '../sim/bonds';
+import { tapirBelow } from '../sim/herd';
 import { angleDelta, clamp } from '../sim/math';
 import { pushFor } from '../sim/riding';
-import { findDolphin } from '../data/dolphins';
 import { healthShare } from '../sim/fighters';
 import { unlockScene } from '../sim/gallery';
 import { hasMap, MAP_TOOL, setPin, toPin } from '../sim/mapping';
@@ -235,7 +235,7 @@ function handleEvents(events: WorldEvent[]): void {
     if ((event.type === 'scene' || event.type === 'ending') && event.sceneId) playScene(event.sceneId);
     // What the story asks next is already on the screen, under the clock. Only its last word needs saying.
     else if (event.type === 'story' && event.targetId !== AFTER) continue;
-    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, { how: useUi.getState().touch ? UI.whistleTouch : UI.whistleKeys, ...event.vars }), event.type === 'surprise' || event.type === 'story' || (event.type === 'goal' && event.value) || event.proseId === 'hint_ride' ? 11 : 4.5);
+    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, { how: useUi.getState().touch ? UI.whistleTouch : UI.whistleKeys, fly: useUi.getState().touch ? UI.flyTouch : UI.flyKeys, ...event.vars }), event.type === 'surprise' || event.type === 'story' || (event.type === 'goal' && event.value) || event.proseId.startsWith('hint_') ? 11 : 4.5);
     if (event.type === 'tool' && isWeapon(event.targetId)) {
       actions.wield(event.targetId);
       pushToast(tell(current, 'hint_weapon', { how: useUi.getState().touch ? UI.howTouch : UI.howKeys }), 8);
@@ -253,7 +253,7 @@ function handleEvents(events: WorldEvent[]): void {
 }
 
 /** What a surprise sounds like, and whether the screen flashes. */
-const WONDER_VOICE: Record<string, VoiceId> = { jaguar_eyes: 'jaguar_growl', boto_escort: 'boto_blow', dolphin_tame: 'boto_blow', stranger: 'boto_blow', macaw_feather: 'macaw_chat', giant_fish: 'boto_dive' };
+const WONDER_VOICE: Record<string, VoiceId> = { jaguar_eyes: 'jaguar_growl', boto_escort: 'boto_blow', dolphin_tame: 'boto_blow', tapir_tame: 'tapir_whistle', eagle_tame: 'eagle_scream', tapir_seen: 'tapir_whistle', eagle_seen: 'eagle_scream', stranger: 'boto_blow', macaw_feather: 'macaw_chat', giant_fish: 'boto_dive' };
 
 function wonder(id: string): void {
   if (WONDER_VOICE[id]) sound.sample(WONDER_VOICE[id]);
@@ -632,7 +632,11 @@ export const actions = {
     const owned: Array<string | null> = [null, ...CARRIED.filter((id) => tools.includes(id))];
     actions.wield(owned[(owned.indexOf(current.combat.wielding[current.playerChar] ?? null) + 1) % owned.length]);
   },
-  /** Calls the tame dolphin. */
+  /** Up or down on the eagle, while the button is held. */
+  hold(way: 'up' | 'down', on: boolean): void {
+    game?.input.hold(way, on);
+  },
+  /** Calls whatever is tame. */
   whistle(): void {
     if (!runner) game?.input.pressWhistle();
   },
@@ -855,10 +859,10 @@ function rideView(current: GameState, live: Game): RideView | null {
   const ride = player?.body.mode === 'ride' ? player.body.ride : null;
   if (!player || !ride) return null;
   const push = pushFor(player.body);
-  return { name: ride.trust >= 1 ? findDolphin(ride.dolphin)?.name ?? null : null, stage: stageOf(ride.trust), trust: ride.trust, grip: ride.grip, push: push === null ? null : live.input.yaw - push };
+  return { kind: mountKind(ride.mount) ?? 'boto', flying: mountKind(ride.mount) === 'eagle' && !player.body.grounded, name: ride.trust >= 1 ? findMount(ride.mount)?.name ?? null : null, stage: stageOf(ride.trust), trust: ride.trust, grip: ride.grip, push: push === null ? null : live.input.yaw - push };
 }
 
-/** On a dolphin the view comes round behind it by itself, unless the player has just turned it. */
+/** On an animal the view comes round behind it by itself, unless the player has just turned it. */
 function lookAhead(live: Game, player: AgentState, dt: number): void {
   if (player.body.mode !== 'ride' || performance.now() - live.input.lookedAt < 1400) return;
   live.input.yaw += angleDelta(live.input.yaw, player.body.yaw) * (1 - Math.exp(-1.7 * dt));
@@ -923,7 +927,9 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
   const { x, y, z } = player.body.boat?.step ? watched(player.body, current.world.waterLevel) : player.body;
   const follow = new THREE.Vector3(x, y, z);
   const { rig, characters } = live.view;
-  rig.update(frameDt, follow, live.input.yaw, live.input.pitch, live.input.distance, current.world.waterLevel);
+  // Nine metres of wings need room in the picture.
+  const away = live.input.distance + (mountKind(player.body.ride?.mount ?? '') === 'eagle' && player.body.mode === 'ride' ? CAMERA.wings : 0);
+  rig.update(frameDt, follow, live.input.yaw, live.input.pitch, away, current.world.waterLevel);
   talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.yaw, live.input.pitch, frameDt, attended());
 }
 
@@ -1047,7 +1053,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     // The pad under someone's own feet needs no name in front of them.
     const onIt = focus?.type === 'lily_pad' && padUnder(playerAgent(current)!.body, current.world.waterLevel) !== null;
     const guide = ui.wheel || ui.panel || ui.ending ? null : guideNow(current);
-    const marker = guide ?? (focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null);
+    const below = ui.leap ? current.combat.animals[tapirBelow(current, playerAgent(current)!) ?? ''] : undefined;
+    const marker = (below && !ui.panel && !ui.ending ? { x: below.x, y: below.y + 1.5, z: below.z, text: !ui.touch && playerAgent(current)?.body.mode === 'climb' ? `${UI.leapKey} · ${UI.leapHere}` : UI.leapHere } : null) ?? guide ?? (focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null);
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
     sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls, rain: isRaining(current) });
 
@@ -1066,6 +1073,9 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
       updateFocus(current, live);
       const riding = runner ? null : rideView(current, live);
       if (riding || ui.ride) useUi.setState({ ride: riding });
+      const me = playerAgent(current);
+      const leap = !runner && me !== null && tapirBelow(current, me) !== null;
+      if (leap !== ui.leap) useUi.setState({ leap });
     }
     if (timers.hud > 0.25) {
       timers.hud = 0;

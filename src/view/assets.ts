@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import animalsUrl from '../assets/models/animals.glb?url';
+import steedsUrl from '../assets/models/steeds.glb?url';
 import femUrl from '../assets/models/fem.glb?url';
 import mascUrl from '../assets/models/masc.glb?url';
 import type { Variant } from '../sim/types';
@@ -52,6 +53,13 @@ export interface BodyAsset {
   old: SkinMaps;
 }
 
+/** Skinned models that share one pair of pictures. */
+export interface AnimalPack {
+  models: THREE.Object3D;
+  map: THREE.Texture;
+  data: THREE.Texture;
+}
+
 export interface Assets {
   bodies: Record<Variant, BodyAsset>;
   /** Every hairstyle, brow and lash, for both bodies. Grey, so a person's colour can tint it. */
@@ -68,7 +76,9 @@ export interface Assets {
   /** Leaves, fronds and plants in 4 x 4 cells. `data` is R = normal x, G = cut-out, B = normal y. */
   foliage: { map: THREE.Texture; data: THREE.Texture };
   /** One skinned model for each kind of animal, by name, and the two pictures they share. */
-  animals: { models: THREE.Object3D; map: THREE.Texture; data: THREE.Texture };
+  animals: AnimalPack;
+  /** The tapir and the giant eagle, on a sheet of their own. */
+  steeds: AnimalPack;
   /** The upper half of a sky. R = brightness, G = cover. */
   clouds: THREE.Texture;
 }
@@ -251,8 +261,9 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     picture('foliage_data', false),
     picture('clouds', false),
   ]);
-  const [animals, masc, fem, mascSkins, femSkins, hair, yara, ...surfaces] = await Promise.all([
+  const [animals, steeds, masc, fem, mascSkins, femSkins, hair, yara, ...surfaces] = await Promise.all([
     Promise.all([counted(loadGlb(gltf, animalsUrl)), flat('animals_albedo', true), flat('animals_data', false)]),
+    Promise.all([counted(loadGlb(gltf, steedsUrl)), flat('steeds_albedo', true), flat('steeds_data', false)]),
     counted(loadGlb(gltf, mascUrl)).then(unpackBody),
     counted(loadGlb(gltf, femUrl)).then(unpackBody),
     skins('masc'),
@@ -286,6 +297,7 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     pottery,
     foliage: { map: leaves, data: leafData },
     animals: { models: animals[0].scene, map: animals[1], data: animals[2] },
+    steeds: { models: steeds[0].scene, map: steeds[1], data: steeds[2] },
     clouds,
   };
 }

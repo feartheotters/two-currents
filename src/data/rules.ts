@@ -91,6 +91,8 @@ export const PAD = {
 } as const;
 
 export const CAMERA = {
+  /** Further back on the eagle. */
+  wings: 4.5,
   distance: 5.2,
   minDistance: 1.4,
   maxDistance: 11,

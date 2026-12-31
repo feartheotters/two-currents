@@ -122,6 +122,33 @@ function otterCall(rng: Rng): Float32Array {
   return finish(tape.data, rate);
 }
 
+/** A thin squeal that slides up and wavers. A big animal with a very small voice. */
+function tapirWhistle(rng: Rng): Float32Array {
+  const rate = FULL;
+  const tape = new Tape(1.5, rate);
+  for (const [at, hz, long] of [[0.02, 1500, 0.62], [0.8, 1750, 0.42]]) {
+    const n = Math.round(long * rate);
+    const waver = wander(n, rate, 11, rng);
+    const pitch = line([[0, hz * 0.8], [long * 0.35, hz * 1.25], [long, hz * 0.95]], n, rate).map((f, i) => f * (1 + waver[i] * 0.05));
+    tape.add(shape(sum([whistle(pitch, rate, [1, 0.35, 0.12]), 1], [band(hiss(n, rng), rate, 2100, 3), 0.25]), line([[0, 0], [0.06, 0.8], [long * 0.6, 1], [long, 0]], n, rate)), at);
+  }
+  return finish(tape.data, rate);
+}
+
+/** Three long falling screams, lower and rougher than any bird of an ordinary size. */
+function eagleScream(rng: Rng): Float32Array {
+  const rate = FULL;
+  const tape = new Tape(2.6, rate);
+  for (const [at, hz, long, level] of [[0.02, 1250, 0.95, 1], [1.05, 1120, 0.7, 0.8], [1.8, 1020, 0.6, 0.6]]) {
+    const n = Math.round(long * rate);
+    const rough = wander(n, rate, 42, rng);
+    const pitch = line([[0, hz * 0.7], [0.07, hz * 1.2], [long * 0.4, hz], [long, hz * 0.62]], n, rate).map((f, i) => f * (1 + rough[i] * 0.06));
+    const cry = sum([whistle(pitch, rate, [1, 0.75, 0.55, 0.35, 0.2]), 1], [band(hiss(n, rng), rate, 2600, 1.4), 0.4]);
+    tape.add(shape(cry, rough.map((v) => 0.75 + v * 0.3), line([[0, 0], [0.04, 1], [long * 0.6, 0.75], [long, 0]], n, rate)), at, level);
+  }
+  return finish(tape.data, rate);
+}
+
 function otterSnort(rng: Rng): Float32Array {
   const rate = FULL;
   const tape = new Tape(0.55, rate);
@@ -513,6 +540,8 @@ const MAKERS: Record<VoiceId, readonly [rate: number, make: (rng: Rng) => Float3
   boto_dive: [FULL, (rng) => slosh(rng, 0.9, 640, 20)],
   otter_call: [FULL, otterCall],
   otter_snort: [FULL, otterSnort],
+  tapir_whistle: [FULL, tapirWhistle],
+  eagle_scream: [FULL, eagleScream],
   caiman_hiss: [FULL, caimanHiss],
   caiman_bellow: [LOW, caimanBellow],
   jaguar_saw: [LOW, jaguarSaw],

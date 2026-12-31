@@ -64,6 +64,9 @@ export class Input {
   private pendingWield: string | null | undefined;
   private pendingAgree = false;
   private pendingWhistle = false;
+  /** Thumbs on the Up and Down buttons. */
+  private rising = false;
+  private sinking = false;
   /** When the player last turned the view themselves (performance.now). */
   lookedAt = -Infinity;
 
@@ -182,6 +185,12 @@ export class Input {
     this.pendingAttack = true;
   }
 
+  /** Up or down for as long as it is held, on the eagle. */
+  hold(way: 'up' | 'down', on: boolean): void {
+    if (way === 'down') this.sinking = on;
+    else this.rising = on;
+  }
+
   pressWhistle(): void {
     this.pendingWhistle = true;
   }
@@ -234,7 +243,7 @@ export class Input {
       x /= length;
       y /= length;
     }
-    const held = this.keys.has('Space') || performance.now() < this.jumpHoldUntil;
+    const held = this.keys.has('Space') || this.rising || performance.now() < this.jumpHoldUntil;
     const intent: InputIntent = {
       move: this.enabled ? { x, y } : { x: 0, y: 0 },
       look: { yaw: this.yaw, pitch: this.pitch },
@@ -246,6 +255,7 @@ export class Input {
       travel: this.pendingTravel,
       attack: this.enabled && this.pendingAttack,
     };
+    if (this.enabled && (this.sinking || this.keys.has('KeyC'))) intent.sink = true;
     if (this.pendingWield !== undefined) intent.wield = this.pendingWield;
     if (this.pendingAgree) intent.agree = true;
     this.pendingAgree = false;

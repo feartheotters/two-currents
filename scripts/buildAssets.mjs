@@ -86,6 +86,11 @@ async function buildSmallParts() {
     await save(sharp(join(RAW, 'drawn', 'animals_albedo.png')), 'animals_albedo', 84);
     await save(sharp(join(RAW, 'drawn', 'animals_data.png')), 'animals_data', 80);
   }
+  if (wants('steeds')) {
+    // From tools/gen_steeds.py: the tapir and the giant eagle.
+    await save(sharp(join(RAW, 'drawn', 'steeds_albedo.png')), 'steeds_albedo', 84);
+    await save(sharp(join(RAW, 'drawn', 'steeds_data.png')), 'steeds_data', 80);
+  }
   if (wants('clouds')) await save(sharp(join(RAW, 'drawn', 'clouds.png')), 'clouds', 72);
   if (wants('pottery')) await save(sharp(join(RAW, 'drawn', 'pottery.png')), 'pottery_albedo', 76);
 }

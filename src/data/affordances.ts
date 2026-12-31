@@ -6,6 +6,7 @@
 
 import type { AffordanceDef } from '../sim/affordances';
 import { RIDE } from './dolphins';
+import { EAGLE, TAPIR } from './steeds';
 import { FEED, HOWLER, MACAW, MORPHO, OTTER } from './wildlife';
 
 export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
@@ -13,8 +14,12 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'chat', label: 'Chat', glyph: '❝', targets: ['npc'], rule: { relationshipMin: -30 }, interaction: 'chat', range: 2.2 },
   { id: 'ask', label: 'Ask', glyph: '?', targets: ['npc'], rule: { relationshipMin: -30 }, interaction: 'ask', range: 2.2 },
   { id: 'give', label: 'Give', glyph: '♥', targets: ['npc'], rule: { anyItem: true }, interaction: 'give', ask: 'item', range: 2 },
-  { id: 'hold_fin', label: 'Hold the fin', glyph: '◠', targets: ['animal'], rule: { riding: false }, interaction: 'hold_fin', range: RIDE.reach },
-  { id: 'let_go_fin', label: 'Let go', glyph: '◡', targets: ['animal'], rule: { riding: true }, interaction: 'let_go_fin', range: 99 },
+  { id: 'hold_fin', label: 'Hold the fin', glyph: '◠', targets: ['animal'], rule: { riding: false, beast: ['boto'] }, interaction: 'hold_fin', range: RIDE.reach },
+  { id: 'mount_tapir', label: 'Ride', glyph: '♞', targets: ['animal'], rule: { riding: false, beast: ['tapir'] }, interaction: 'mount', range: TAPIR.reach },
+  { id: 'mount_eagle', label: 'Ride', glyph: '♞', targets: ['animal'], rule: { riding: false, beast: ['eagle'] }, interaction: 'mount', range: EAGLE.reach },
+  { id: 'let_go_fin', label: 'Let go', glyph: '◡', targets: ['animal'], rule: { riding: true, beast: ['boto'] }, interaction: 'let_go_fin', range: 99 },
+  { id: 'leap_tapir', label: 'Leap onto the tapir', glyph: '⤓', targets: ['animal'], rule: { riding: true, beast: ['eagle'], leap: true }, interaction: 'leap_tapir', range: 99 },
+  { id: 'dismount', label: 'Get off', glyph: '◡', targets: ['animal'], rule: { riding: true, beast: ['tapir', 'eagle'], leap: false }, interaction: 'dismount', range: 99 },
   { id: 'dress_game', label: 'Dress it', glyph: '◗', targets: ['animal'], rule: { fallen: true }, interaction: 'dress_game', range: 2.6 },
   /* The animals. What each of these does is in sim/wildlife.ts. */
   { id: 'stand_tall', label: 'Stand tall', glyph: '⇑', targets: ['animal'], rule: { beast: ['jaguar'], doing: ['stalk'] }, interaction: 'stand_tall', range: 60, urgent: true, afar: true },

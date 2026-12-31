@@ -144,7 +144,7 @@ describe('the jaguar', () => {
   it('has grounds in the new land, on dry earth', () => {
     expect(JAGUAR_GROUNDS).toHaveLength(3);
     for (const { x, z } of JAGUAR_GROUNDS) expect(standingHeight(x, z)).toBeGreaterThan(newWorld().state.world.waterLevel);
-    expect(WILD_ANIMALS.slice(-2).every(({ species }) => species === 'jaguar')).toBe(true);
+    expect(WILD_ANIMALS.filter(({ species }) => species === 'jaguar').length === 2).toBe(true);
   });
 });
 

@@ -8,16 +8,18 @@
 
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import type { Assets } from './assets';
+import type { AnimalPack, Assets } from './assets';
 import { swap } from './shaderEdit';
 import { ownShadow, restWhileHidden } from './thrift';
 
-export type AnimalModel = 'jaguar' | 'caiman' | 'howler' | 'otter' | 'boto' | 'macaw' | 'macaw_perched';
+export type AnimalModel = 'jaguar' | 'caiman' | 'howler' | 'otter' | 'boto' | 'macaw' | 'macaw_perched' | 'tapir' | 'eagle';
 export const ANIMAL_MODELS: readonly AnimalModel[] = ['jaguar', 'caiman', 'howler', 'otter', 'boto', 'macaw', 'macaw_perched'];
+/** The two that are ridden on land and in the air. They come from tools/gen_steeds.py, with pictures of their own. */
+export const STEED_MODELS: readonly AnimalModel[] = ['tapir', 'eagle'];
+export const packOf = (assets: Assets, model: AnimalModel): AnimalPack => (STEED_MODELS.includes(model) ? assets.steeds : assets.animals);
 
 /** Fur, feathers, hide and wet skin. The second picture holds the lean of the skin in R and G, and roughness in B. */
-export function animalMaterial(assets: Assets): THREE.MeshStandardMaterial {
-  const { map, data } = assets.animals;
+export function animalMaterial({ map, data }: AnimalPack): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ map, normalMap: data, roughness: 1, metalness: 0, alphaTest: 0.5 });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = swap(
@@ -43,7 +45,7 @@ export class Rig {
   private mesh: THREE.SkinnedMesh | null = null;
 
   constructor(assets: Assets, model: AnimalModel, material: THREE.Material) {
-    const source = assets.animals.models.getObjectByName(model);
+    const source = packOf(assets, model).models.getObjectByName(model);
     if (!source) throw new Error(`No model for ${model}`);
     this.root = restWhileHidden(clone(source));
     this.root.updateMatrixWorld(true);
@@ -76,6 +78,11 @@ export class Rig {
   turnPair(name: string, x = 0, y = 0, z = 0): void {
     this.turn(`${name}_l`, x, y, z);
     this.turn(`${name}_r`, x, -y, -z);
+  }
+
+  /** Shrinks what hangs on a bone toward it, down to nothing at 0. For wings, of which the eagle has a set to spare. */
+  size(name: string, share: number): void {
+    this.bones.get(name)?.scale.setScalar(Math.max(0.002, share));
   }
 
   /** Where a joint is at rest, in the animal's own space. */

@@ -16,7 +16,7 @@ import { distance } from './math';
 
 function onIsland(state: GameState, agentId: string): boolean {
   const body = state.agents[agentId].body;
-  return body.mode !== 'canoe' && distance(body.x, body.z, ISLAND.x, ISLAND.z) <= ISLAND.arriveRadius && body.y > state.world.waterLevel - 0.6;
+  return body.mode !== 'canoe' && !(body.mode === 'ride' && !body.grounded) && distance(body.x, body.z, ISLAND.x, ISLAND.z) <= ISLAND.arriveRadius && body.y > state.world.waterLevel - 0.6;
 }
 
 export function bothAtIsland(state: GameState): boolean {

@@ -72,4 +72,6 @@ What `npm run bodies` (`scripts/packBodies.mjs`) does
 2. Copy `animals_albedo.png` and `animals_data.png` to `RAW/drawn`, then `node scripts/buildAssets.mjs RAW animals`.
 3. Copy `animals.glb` to `src/assets/models`.
 
+The tapir and the giant eagle have a sheet of their own, made the same way: `python3 tools/gen_steeds.py /tmp/steeds`, copy the two pictures to `RAW/drawn`, `node scripts/buildAssets.mjs RAW steeds`, `node scripts/compressTextures.mjs steeds_albedo steeds_data`, and copy `steeds.glb` to `src/assets/models`.
+
 To add an animal: write a function that returns a `Body` and a `paint` function, and give it a place on the sheet in `KINDS`. Then add its name to `AnimalModel` in `src/view/animals.ts` and a behaviour to `src/view/fauna.ts`.

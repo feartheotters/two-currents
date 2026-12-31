@@ -15,6 +15,7 @@ import { LANDMARKS, nearestLandmark } from '../data/places';
 import { LOVERS } from '../data/residents';
 import { CLOCK } from '../data/rules';
 import { beastOf, CAIMAN, FEED, FLYWAYS, HOWLER, JAGUAR, JAGUAR_GROUNDS, MACAW, MORPHO, OTTER, TREATS } from '../data/wildlife';
+import { carriesPeople } from './bonds';
 import { registerInteraction, type InteractionContext } from './affordances';
 import { CRY, setMode, turnTail } from './combat';
 import { horizontalSpeed } from './controller';
@@ -530,7 +531,7 @@ export function stepWildlife(world: World, dt: number): void {
   if (state.phase !== 'playing') return;
   for (const [id, animal] of Object.entries(state.combat.animals)) {
     const { species, mode } = animal;
-    if (species === 'boto') continue;
+    if (carriesPeople(species)) continue;
     const player = players(state).find((one) => one.id === animal.with && !world.absent.has(one.id)) ?? null;
     if (species === 'jaguar' || species === 'caiman') {
       if (mode === 'calm' && state.meta.tick % 6 === 0) takeInterest(world, id, animal);

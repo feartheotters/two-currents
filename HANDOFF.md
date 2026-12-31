@@ -30,6 +30,7 @@ Controls
 - Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, click a person or object for the wheel, double-click a place to go there, J journal, I pack, G goals, Esc menu, backquote dev panel.
 - Trees: jump into a trunk, or use Act, to take hold. Forward climbs, back comes down, left and right go round, Jump leaps clear, Act slides down.
 - Dolphins: E or the on-screen button takes hold of a fin, V or Whistle calls a tame one. See "Riding dolphins".
+- Tapirs and the giant eagle: E or the on-screen button gets on. On the eagle, hold Space or "Up" to rise and C or "Down" to come down and land. See "Riding tapirs and the giant eagle".
 - Lily pads: swim up to one and press Jump or Act to climb on. Act again sits. Walk or jump off.
 - Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, double-tap a place to go there, Act / Jump / Run buttons. Attack and ⇄ (change weapon) appear once there is a weapon to use.
 - The buttons a thumb plays with are `ThumbButton`s (`src/ui/ThumbButton.tsx`). They act on touch, not on click: a phone sends no click while the other thumb is on the stick.
@@ -651,7 +652,7 @@ Tests in `tests/fauna.test.ts` hold these: every bone the code names exists, not
 
 ## Animals and people
 
-Each kind has its own dealings with the lovers. Two are dangerous, the rest help. Dolphins have their own section.
+Each kind has its own dealings with the lovers. Two are dangerous, the rest help. Dolphins, tapirs and the giant eagle have their own sections.
 
 | Animal | What happens | How to do it |
 | --- | --- | --- |
@@ -684,6 +685,27 @@ Six river dolphins live in the world, two in each of three stretches (`src/data/
 - `src/sim/waterways.ts`: whether deep water joins two places at today's level, and the way there. The whistle works wherever it finds a way from the dolphin's home, so a dry ford can cut one off.
 - `src/view/dolphinPose.ts`: the rider's pose.
 - New dolphins: add a pod at the end of `WILD_ANIMALS` in `src/data/species.ts`, so that the ids of the others stay as saves know them, and names at the end of the list in `src/data/dolphins.ts`. Its home needs water 1.6 m deep at dawn, or it is not drawn.
+
+## Riding tapirs and the giant eagle
+
+Five tapirs and three giant harpy eagles (the uiraçu of the stories) can be ridden. They fight a new rider and grow tame with riding, as dolphins do. Someone on the eagle, or up a tree, can leap onto the back of a tapir below them.
+
+| Where (x, z) | Tapir | Eagle |
+| --- | --- | --- |
+| By Itá-Mirim, where Kauê starts | -32, -176 | -66, -193 |
+| By Igapó-Açu, where Yara starts | -223, 164 | -204, 150 |
+| East of the middle of the valley | 90, -9 | |
+| Healers' grove | 148, 699 | |
+| Old mounds | 589, -97 | 622, -130 |
+
+- Taming takes about 45 seconds on a tapir and 75 on the eagle, in as many rides as it takes. Push the way the arrow points to stay on. A tapir's rider slides off. The eagle comes down low first, so losing hold never hurts.
+- The eagle: hold Space or "Up" to rise, C or "Down" to sink and land, Run to go faster. It hovers when nothing is pushed. It keeps clear of ground, trunks and houses by itself. "Get off" is refused more than `LEAP.dares` metres up, unless there is deep water below.
+- Leaping: when a tapir is in reach below, the button and the marker say so. One press does it (E on the eagle, Space or "Leap" in a tree). The way through the air is worked out so that it always lands. The tapir stands still for it, and there is no fall damage. Someone who simply falls onto a tapir lands on it too. A leap onto a wild one counts toward taming it.
+- V or "Whistle" calls the tame ones of every kind. The tapir comes from about 40 m off, and waits under a rider who is flying. The eagle lands where there is room within 22 m.
+- All the numbers are in `src/data/steeds.ts`. `src/sim/steeds.ts` has the two rides and the leap, `src/sim/herd.ts` getting on and off, calling and going home, `src/sim/temper.ts` the fight to stay on (dolphins use it too), and `src/sim/bonds.ts` trust.
+- `src/view/steeds.ts` moves the animals and `src/view/steedPose.ts` seats the rider. `EAGLE.stands` is the height of the eagle's middle over its feet, and must change with the model.
+- Someone flying over the island has not reached it until they land. New places are found from the air, and the map fills in further out the higher they are.
+- New ones: add a row at the end of `WILD_ANIMALS` in `src/data/species.ts`. A tapir needs a trunk more than 8 m tall within 6 m, and the eagle 3 m of open ground. `tests/steeds.test.ts` checks both.
 
 ## Canoes
 
