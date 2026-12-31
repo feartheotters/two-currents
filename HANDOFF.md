@@ -384,6 +384,7 @@ Builds (`src/view/build.ts`)
 Feet (`src/view/footing.ts`)
 
 - A foot on the ground is locked at the ball of the foot, and follows the height and slope there. Steps are as long as the speed needs. Someone who stands brings their feet together, shifts their weight, and takes small steps to turn.
+- On the move, the knee keeps to the way the clip bends it, straight ahead. It falls a little outward only at ease or in a crouch (`loose` in `setFoot`, `src/view/hold.ts`).
 - It runs for people within 32 m and only while they are on foot. Anyone readying a weapon keeps the clip's wide stance.
 - `pace` in `src/data/animations.ts` is measured from the clips. If a clip changes, measure it again, or feet slide.
 - About 0.2 ms a frame for eight people on a cloud machine. Not measured on a phone.
