@@ -278,15 +278,15 @@ function stepHold(body: Body, swing: Swing, cmd: MoveCommand, env: MotorEnv, dt:
   const way = wish(cmd, swing, vine);
 
   if (!cmd.jump) swing.ready = true;
-  else if (swing.ready) {
+  else if (swing.ready && (swing.goal === null || swing.t > SWING.twice)) {
     swing.ready = false;
-    // Asked twice, they let go whatever they were waiting for.
+    // Asked again, they let go whatever they were waiting for.
     const next = swing.goal === null ? nextFrom(vine, way ? yawOf(way.x, way.z) : cmd.aim ?? body.yaw, env) : null;
     if (next === null) {
       body.vy += SWING.hop;
       return dropOff(body);
     }
-    Object.assign(swing, { goal: next, sliding: false });
+    Object.assign(swing, { goal: next, sliding: false, t: 0 });
   }
   if (swing.goal !== null) {
     const launch = leapFrom(hands, body, swing.goal, env);

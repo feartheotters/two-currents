@@ -163,6 +163,11 @@ describe('swinging', () => {
     expect(holds(body, from)).toBe(true);
     steps(0.05, { jump: true });
     steps(0.05);
+    // A double tap is not a change of mind.
+    steps(0.05, { jump: true });
+    expect(body.mode).toBe('swing');
+    steps(0.6);
+    expect(holds(body, from)).toBe(true);
     steps(0.05, { jump: true });
     expect(body.mode).toBe('foot');
     steps(2);

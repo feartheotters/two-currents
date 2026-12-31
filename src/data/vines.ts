@@ -55,6 +55,8 @@ export const SWING = {
   flight: [0.3, 1.2],
   /** Letting go with nothing to leap to: speed upward. */
   hop: 1.6,
+  /** A second press of Jump this soon after the first, in seconds, is a double tap and not a change of mind. */
+  twice: 0.6,
   /** A jump from the ground catches a vine this near, and a leap out of a tree one this near. The Act key is offered from `offer`. */
   jump: 3.3,
   fromTree: 7.5,
