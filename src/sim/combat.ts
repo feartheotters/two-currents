@@ -249,7 +249,7 @@ function stepShot(world: World, shot: Shot, dt: number): void {
     }
     const floor = standingHeight(shot.x, shot.z);
     // Trunks, posts and walls stop it. Not the one it was shot from beside.
-    const blocked = shot.flown > 0.9 && shot.y < floor + 3.5 && getLayout().colliders.clearance(shot.x, shot.z) < 0.05;
+    const blocked = shot.flown > 0.9 && shot.y < floor + 3.5 && getLayout().colliders.clearance(shot.x, shot.z, false) < 0.05;
     if (shot.y > floor && !blocked) continue;
     shot.stuck = true;
     shot.until = now(world) + 25;

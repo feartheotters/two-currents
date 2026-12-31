@@ -5,6 +5,7 @@
 
 import { gap } from '../data/planet';
 import { SOUNDS, type VoiceId } from '../data/sounds';
+import { boulderTop } from '../sim/boulders';
 import { getLayout } from '../sim/layout';
 import { deckAt, groundBlend, groundHeight } from '../sim/terrain';
 import { depthAt } from '../sim/water';
@@ -119,6 +120,8 @@ export function gustAt(time: number, x: number, z: number): number {
 export function stepSound(x: number, y: number, z: number, waterLevel: number): VoiceId {
   const deck = deckAt(x, z);
   if (deck !== null && Math.abs(deck - y) < 0.5) return 'step_wood';
+  const stone = boulderTop(x, z);
+  if (stone !== null && Math.abs(stone - y) < 0.4) return 'step_earth';
   if (depthAt(x, z, waterLevel) > 0.12) return 'step_wade';
   return groundBlend(x, z).earth > 0.5 ? 'step_earth' : 'step_leaf';
 }

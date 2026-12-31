@@ -8,6 +8,7 @@ import { SETTLEMENT_SPAWN } from '../data/places';
 import { LOVERS, RESIDENTS, type PersonDef } from '../data/residents';
 import { CLOCK } from '../data/rules';
 import { statKey, statsOfScope, type StatScope } from '../data/stats';
+import { boulderTop } from './boulders';
 import { DEFAULT_HEAT } from './config';
 import { emptyMap } from './mapping';
 import { createBody } from './controller';
@@ -25,11 +26,11 @@ function seedBag(scope: StatScope): Record<string, number> {
   return Object.fromEntries(statsOfScope(scope).map((stat) => [statKey(stat.path), stat.initial]));
 }
 
-/** Top walkable height at a point: a deck if there is one, else the ground. */
+/** Top walkable height at a point: a deck or a boulder if there is one, else the ground. */
 export function standingHeight(x: number, z: number): number {
   const ground = groundHeight(x, z);
   const deck = deckAt(x, z);
-  return deck !== null && deck > ground ? deck : ground;
+  return Math.max(ground, deck ?? -Infinity, boulderTop(x, z) ?? -Infinity);
 }
 
 export function idleTask(x: number, z: number): Task {

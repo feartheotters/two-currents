@@ -19,6 +19,8 @@ import { poseRider } from './dolphinPose';
 import { poseAstride } from './steedPose';
 import { mountKind } from '../sim/bonds';
 import { poseClimber } from './climbPose';
+import { ON_ROCK } from '../sim/climb';
+import { RockPose } from './rockPose';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
 import { OUT_OF_WATER, poseHaul } from './haulPose';
@@ -54,6 +56,9 @@ interface Avatar {
   riding: BoatPose;
   /** How far the hands and feet have gone to the bark of a tree, 0 to 1. */
   holding: number;
+  /** Made the first time they climb a rock. `lean` is how far the body is tipped to it: it straightens up a little after they let go. */
+  onRock?: RockPose;
+  lean: number;
   /** Metres this body is raised so that the water comes to the right place on it. Eases in and out of a swim. */
   buoyancy: number;
   /** How far through a swimming stroke it was last frame, or null. */
@@ -180,7 +185,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(restWhileHidden(character.root));
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, wet: agent.body.mode === 'swim', dipped: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, wet: agent.body.mode === 'swim', dipped: null, holding: 0, lean: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -228,6 +233,15 @@ export class CharacterLayer {
     avatar.dipped = dipped;
   }
 
+  /** Tips someone forward to lie along a rock, or straightens them up. Null does it at once. */
+  private tip(avatar: Avatar, lean: number | null, rate: number): void {
+    avatar.lean += ((lean ?? 0) - avatar.lean) * (lean === null ? 1 : 1 - Math.exp(-rate * avatar.sinceUpdate));
+    if (lean === 0 && Math.abs(avatar.lean) < 0.01) avatar.lean = 0;
+    const { root } = avatar.character;
+    root.rotation.set(0, avatar.yaw, 0);
+    root.rotateX(avatar.lean);
+  }
+
   update(state: GameState, camera: THREE.Camera, dt: number): void {
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.matrix);
@@ -251,7 +265,7 @@ export class CharacterLayer {
       avatar.buoyancy += (afloat - avatar.buoyancy) * (1 - Math.exp(-6 * dt));
       character.root.position.set(body.x, body.y + avatar.buoyancy, body.z);
       // A rider's whole body was turned with the animal. It is turned anew from upright.
-      if (body.ride) character.root.rotation.set(0, avatar.yaw, 0);
+      if (body.ride || avatar.lean !== 0) character.root.rotation.set(0, avatar.yaw, 0);
       else character.root.rotation.y = avatar.yaw;
       // Stepping back from something, still facing it, is the walk played the other way.
       const backward = body.mode === 'foot' && body.vx * Math.sin(body.yaw) + body.vz * Math.cos(body.yaw) < -0.2;
@@ -289,13 +303,19 @@ export class CharacterLayer {
         const climbing = body.mode === 'climb' && !staged;
         avatar.holding = climbing ? Math.min(1, avatar.holding + avatar.sinceUpdate / 0.25) : 0;
         if (climbing) {
+          const rock = body.climb?.tree === ON_ROCK;
+          if (rock) this.tip(avatar, body.climb?.lean ?? 0, 8);
           character.root.updateMatrixWorld(true);
-          poseClimber(character.poser, body, agent.appearance.scale, avatar.holding);
+          if (rock) (avatar.onRock ??= new RockPose()).update(character.root, character.poser, body, agent.appearance.scale, avatar.holding, avatar.sinceUpdate);
+          else poseClimber(character.poser, body, agent.appearance.scale, avatar.holding);
+        } else {
+          avatar.onRock?.drop();
+          if (avatar.lean !== 0) this.tip(avatar, body.mode === 'foot' && !staged ? 0 : null, 11);
         }
         const mount = body.ride && !staged && visible ? mountOf(body, state.world.waterLevel) : null;
         if (mount && body.ride) (onDolphin(body) ? poseRider : poseAstride)(character.root, character.poser, mount, body.ride, agent.appearance.scale, state.clock.seconds);
         else if (body.haul && !staged && visible) poseHaul(character.root, character.poser, body.haul, state.world.waterLevel, agent.appearance.scale);
-        else if (character.root.rotation.x !== 0 && body.mode !== 'canoe' && !avatar.repose.lying) character.root.rotation.set(0, avatar.yaw, 0);
+        else if (character.root.rotation.x !== 0 && avatar.lean === 0 && body.mode !== 'canoe' && !avatar.repose.lying) character.root.rotation.set(0, avatar.yaw, 0);
         avatar.sinceUpdate = 0;
         if (visible) this.strokes(avatar, body);
         this.wade(avatar, body, visible);

@@ -29,6 +29,7 @@ Controls
 
 - Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, click a person or object for the wheel, double-click a place to go there, J journal, I pack, G goals, Esc menu, backquote dev panel.
 - Trees: jump into a trunk, or use Act, to take hold. Forward climbs, back comes down, left and right go round, Jump leaps clear, Act slides down.
+- Rock: jump at a boulder or a cliff of bare stone, or use Act, to take hold. Forward climbs the face the camera looks at, and goes down one it looks away from. Left and right go across, Jump leaps clear, Act slides down. Walk over an edge and you turn and hold on; run and you go over.
 - Dolphins: E or the on-screen button takes hold of a fin, V or Whistle calls a tame one. See "Riding dolphins".
 - Tapirs and the giant eagle: E or the on-screen button gets on. On the eagle, hold Space or "Up" to rise and C or "Down" to come down and land. See "Riding tapirs and the giant eagle".
 - Lily pads: swim up to one and press Jump or Act to climb on. Act again sits. Walk or jump off.
@@ -445,6 +446,15 @@ Climbing and falls
 - `src/view/climbPose.ts` puts hands and feet on the bark after the animation has run.
 - A fall is measured from its highest point. The first 3 metres are free, then each metre costs 9 health. Deep water (1.6 metres or more) costs nothing. The cost goes through `hurtPerson` in `src/sim/combat.ts`, so falls and fights share one health value.
 - `tests/climb.test.ts` and `tests/climbPose.test.ts` hold these. `SHOW=1` prints how far each hand and foot is from the bark.
+
+Rock
+
+- `src/sim/boulders.ts` holds the shape of every boulder. `src/view/boulders.ts` draws it, `colliders.ts` keeps bodies out of it at the height they are at (`outline`), and `boulderTop` is the floor on top of it. Change the shape there only. They used to be circles narrower than the drawn stone, which is why people sank in.
+- Bare stone ground (`look().rock` of a region) is counted as the flat faces that are drawn, not the smooth curve: `groundHeight` in `terrain.ts`. On a cliff the two are up to a metre apart. `GROUND_CELL` must stay the size of the fine squares in `terrainMesh.ts`.
+- `src/sim/rockClimb.ts` finds the nearest face and how it lies, and moves the climber along it. Any new boulder, or any region with steep bare stone, can be climbed without more work. Numbers: `ROCK` in `src/data/trunks.ts`.
+- `src/view/rockPose.ts` gives each hand and foot a place on the rock that it keeps until the body has left it behind.
+- `clearance` counts boulders unless told not to. The camera and arrows leave them out, because `standingHeight` already has them.
+- `tests/rocks.test.ts` holds these. `SHOW=1` prints how far each limb is from the rock.
 
 To add another body
 
@@ -983,7 +993,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 - Goals: the lover from the port starts with friends there, and the one from the bluff likewise, so winning over the home town by friendship is the easiest knot. Most roads were walked in tests that set the state for each step; no one has played all of them from start to finish by hand.
 - Playing together: no chat or voice. A phone that is locked or switches app stops its game; if it was the host, the other player is offered to go on. Some work and school networks block the connection.
-- Kapoks and the Great Samaúma are too broad to climb, peach palms have spines and cacao is too small. Nobody can stand on a bough. Residents and the companion do not climb.
+- Kapoks and the Great Samaúma are too broad to climb, peach palms have spines and cacao is too small. Nobody can stand on a bough. Residents and the companion do not climb, trees or rocks. Climbing takes no strength.
 - Eyes blink but do not look around on their own; heads turn. Faces show fear, surprise and anger with the eyelids and mouth only, since the models have no moving brows. People react to players, not to each other's falls or to animals passing by.
 - The player's own lips stay shut in a conversation: they have no lines.
 - Short hair and buns do not move. Long hair swings as one piece, and can pass through a shoulder.

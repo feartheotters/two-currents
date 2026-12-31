@@ -11,7 +11,7 @@ import { apart, gap, wrap } from '../data/planet';
 import { CALLED, EAGLE, findSteed, LEAP, TAPIR, type SteedKind } from '../data/steeds';
 import { registerInteraction, type InteractionContext, type Target } from './affordances';
 import { canHold, isTame, learn, mountKind, nameFor, riderOf, setTrust, tameOnes, trustOf } from './bonds';
-import { letGo as letGoOfTrunk, trunkOf } from './climb';
+import { letGo as letGoOfTrunk, ON_ROCK, trunkOf } from './climb';
 import { addJournal } from './interactions';
 import { buildingAt, getLayout } from './layout';
 import { angleDelta, approach, clamp } from './math';
@@ -94,7 +94,7 @@ export function tapirBelow(state: GameState, { body }: AgentState): string | nul
     if (animal.species !== 'tapir' || !['calm', 'stay', 'come'].includes(animal.mode)) continue;
     const [drop, away] = [body.y - animal.y - TAPIR.seat, apart(body, animal)];
     if (drop < LEAP.drop || away >= nearest || away > reach * fallTime(LEAP.up, drop)) continue;
-    // Not through the trunk they are holding.
+    // Not through the trunk or the rock they are holding.
     if (body.climb && Math.cos(angleDelta(Math.atan2(gap(animal.z - body.z), gap(animal.x - body.x)), body.climb.angle)) < 0.05) continue;
     [best, nearest] = [id, away];
   }
@@ -317,7 +317,7 @@ function fly(state: GameState, animal: AnimalRecord, goal: Spot, y: number, spee
   animal.yaw += clamp(angleDelta(animal.yaw, headingTo(animal, goal)), -2.2 * dt, 2.2 * dt);
   const off = Math.abs(angleDelta(animal.yaw, headingTo(animal, goal)));
   const go = Math.min(speed * (off > 0.8 ? 0.45 : 1) * dt, apart(animal, goal));
-  const to = flyTo(animal, { x: animal.x + Math.sin(animal.yaw) * go, z: animal.z + Math.cos(animal.yaw) * go }, animal.y, { ground: standingHeight, resolve: (px, pz, radius) => getLayout().colliders.resolve(px, pz, radius) });
+  const to = flyTo(animal, { x: animal.x + Math.sin(animal.yaw) * go, z: animal.z + Math.cos(animal.yaw) * go }, animal.y, { ground: standingHeight, resolve: (px, pz, radius, y) => getLayout().colliders.resolve(px, pz, radius, undefined, y) });
   animal.x = wrap(to.x);
   animal.z = wrap(to.z);
   const least = Math.max(standingHeight(animal.x, animal.z), state.world.waterLevel) + EAGLE.stands;
@@ -405,7 +405,7 @@ export function stepHerd(world: World, dt: number): void {
 /** Whether the climber's jump key means a leap onto a tapir. The press that took hold of the trunk does not count. */
 export function leapsFromTree(state: GameState, actor: AgentState): string | null {
   const { body } = actor;
-  return body.mode === 'climb' && body.climb?.ready && trunkOf(body.climb.tree) && isPlayer(state, actor.id) ? tapirBelow(state, actor) : null;
+  return body.mode === 'climb' && body.climb?.ready && (body.climb.tree === ON_ROCK || trunkOf(body.climb.tree)) && isPlayer(state, actor.id) ? tapirBelow(state, actor) : null;
 }
 
 export function registerHerd(): void {

@@ -14,7 +14,8 @@ import { ANIMALS, WILD_ANIMALS } from '../data/species';
 import { beastOf, TREATS, type Beast } from '../data/wildlife';
 import { QUARRY, type Quarry } from '../data/weapons';
 import { driftOf, pileHeight } from './afloat';
-import { treeObject, trunkAt } from './climb';
+import { holdsTo, treeObject } from './climb';
+import { rockTarget } from './rockClimb';
 import { canPlaceClue, unreadClueAt } from './clues';
 import { canHold, carriesPeople, holdsOn, nameFor, stageOf, trustOf } from './bonds';
 import { canBeFought, inFight } from './fighters';
@@ -66,6 +67,8 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
     const { x, z, count } = pile;
     return { id, type: 'dropped', label: dropped.name, sublabel: count > 1 ? `× ${count}` : '', x, y: pileHeight(pile.item, heightAt(x, z), state.world.waterLevel) + PILE_LIFT, z, standX: x, standZ: z, agent: null };
   }
+  const rock = rockTarget(id);
+  if (rock) return { id, type: 'rock', label: 'Rock', sublabel: '', ...rock, agent: null };
   const object = findObject(id) ?? treeObject(id);
   if (!object) return null;
   const canoe = state.canoes[id];
@@ -124,7 +127,7 @@ export interface AffordanceRule {
   fallen?: boolean;
   /** The actor has lost health. */
   hurt?: boolean;
-  /** Whether the actor is up this very tree. */
+  /** Whether the actor is up this very tree, or on the rock. */
   climbing?: boolean;
   /** Whether the actor is on this very lily pad. */
   onPad?: boolean;
@@ -244,7 +247,7 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   }
   if (rule.treat && !TREATS[rule.treat].some((id) => record.inventory.includes(id))) return false;
   if (rule.hurt && record.stats.health >= 100) return false;
-  if (rule.climbing !== undefined && (actor.body.mode === 'climb' && actor.body.climb?.tree === trunkAt(target.x, target.z)?.index) !== rule.climbing) return false;
+  if (rule.climbing !== undefined && holdsTo(actor.body, target) !== rule.climbing) return false;
   if (rule.onPad !== undefined && (actor.body.mode === 'canoe' || Boolean(actor.body.haul) || (padUnder(actor.body, state.world.waterLevel)?.index === padIndex(target.id)) !== rule.onPad)) return false;
   if (rule.riding !== undefined && !(rule.riding ? holdsOn(actor, target.id) : canHold(state, actor, target.id))) return false;
   if (rule.leap !== undefined && rule.leap !== (tapirBelow(state, actor) !== null)) return false;

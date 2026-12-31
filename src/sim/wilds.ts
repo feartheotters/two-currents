@@ -8,6 +8,7 @@
 import { VALLEY_HALF, WORLD_HALF, WORLD_SIZE } from '../data/planet';
 import { REGIONS } from '../data/regions';
 import { WORLD_SEED } from '../data/rules';
+import { makeBoulder, registerBoulder } from './boulders';
 import { addDecorColliders, furnishHouses } from './decor';
 import { addMaloca, addTrailPosts, makeObject, plant, type Layout } from './layout';
 import { roundFbm, smoothstep } from './math';
@@ -62,8 +63,10 @@ function addPlaces(layout: Layout): void {
     }
     for (const [dx, dz, size] of region.boulders ?? []) {
       const spot = at([dx, dz]);
-      layout.boulders.push({ ...spot, size });
-      layout.colliders.add({ kind: 'circle', ...spot, r: size * 0.82 });
+      const stone = makeBoulder(spot.x, spot.z, size, groundHeight(spot.x, spot.z));
+      registerBoulder(stone);
+      layout.boulders.push(stone);
+      layout.colliders.add({ kind: 'boulder', ...spot, r: stone.most, stone });
     }
     for (const [i, { species, at: where, scale }] of (region.plants ?? []).entries()) {
       const spot = at(where);

@@ -62,6 +62,29 @@ export const CLIMB = {
   leapUp: 3.4,
 } as const;
 
+/** Climbing boulders and cliffs. Metres, seconds and radians. */
+export const ROCK = {
+  up: 1.05,
+  down: 1.25,
+  around: 0.85,
+  slide: 2.4,
+  /** A face is climbed where it is steeper than this, and stood on where it is gentler than that: metres up for each metre along. */
+  steep: 1.35,
+  gentle: 1.05,
+  /** Rock that ends less than this far above the feet is stepped or jumped onto, not climbed. */
+  least: 1.1,
+  /** How near the face must be to take hold of it with a jump, and to be offered it by the Act key, from the middle of the body. */
+  grab: 1.05,
+  offer: 1.5,
+  /** The body tips this far back under a bulge, and this far forward over a brow. */
+  leansBack: -0.12,
+  leansIn: 0.8,
+  /** Walking off a brow, someone turns and holds on. Faster than this they go over it. */
+  holdsBelow: 4.6,
+  /** How far off the face the body keeps: height along it from the feet, and the least room there. */
+  room: [[0.1, 0.07], [0.5, 0.22], [0.9, 0.23], [1.3, 0.2], [1.62, 0.14]],
+} as const;
+
 /** What a drop costs. Heights are in metres, from the highest point to the landing. */
 export const FALL = {
   /** No harm up to here. A standing jump is 0.8 m. */

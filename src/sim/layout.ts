@@ -9,6 +9,7 @@
 import { BLUFF, ISLAND, PORT, ROUTES, SETTLEMENT_SPAWN, VALLEY_ROUTES } from '../data/places';
 import { gap, wrap } from '../data/planet';
 import { WORLD_SEED } from '../data/rules';
+import type { Boulder } from './boulders';
 import { ColliderField } from './colliders';
 import { addDecorColliders, buildDecor, type DecorDef } from './decor';
 import { distance, pointAlong, polylineDistance, polylineLength, type Vec2 } from './math';
@@ -73,7 +74,7 @@ export interface Layout {
   wildFrom: number;
   lilies: Vec2[];
   /** Stones too big to step over: middle, and half the width. */
-  boulders: Array<{ x: number; z: number; size: number }>;
+  boulders: Boulder[];
   /** Palisade post positions (visual) on the ring. */
   palisade: Vec2[];
   racks: Array<{ x: number; z: number; y: number; yaw: number }>;
