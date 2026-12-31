@@ -3,6 +3,7 @@ import { nearestFocus } from '../src/app/picking';
 import { MOTOR } from '../src/data/rules';
 import { affordancesFor, describeTarget } from '../src/sim/affordances';
 import { canHail, stillWith } from '../src/sim/attention';
+import { noteAnimals, type Sighting } from '../src/sim/combat';
 import { teleport } from '../src/sim/debug';
 import { getLayout } from '../src/sim/layout';
 import { standingHeight } from '../src/sim/state';
@@ -28,6 +29,12 @@ function someone(world: World, at: { x: number; z: number }): AgentState {
   const npc = Object.values(world.state.agents).find((agent) => agent.kind === 'resident')!;
   teleport(world.state, npc.id, at);
   return npc;
+}
+
+/** Animals north of the spot on the pier, each at so many metres off and so high. */
+function put(world: World, them: Record<string, [Sighting['species'], number, number]>): World['state']['combat']['animals'] {
+  noteAnimals(world.state, Object.entries(them).map(([id, [species, dz, y]]) => ({ id, species, x: PIER.x, y, z: PIER.z + dz, yaw: 0 })));
+  return world.state.combat.animals;
 }
 
 describe('a floor between', () => {
@@ -101,5 +108,37 @@ describe('a floor between', () => {
     expect(events.some((event) => event.type === 'clue_placed')).toBe(false);
     expect(events.some((event) => event.proseId === 'toast_no_way')).toBe(true);
     expect(me(world).pending).toBeNull();
+  });
+
+  it('holds for the animals, but never keeps a rider from getting off', () => {
+    const world = newWorld('yara');
+    const { tapir_1: tapir, eagle_1: eagle } = put(world, { otter_1: ['otter', 2, -0.1], tapir_1: ['tapir', 2, 3.6], eagle_1: ['eagle', 0, 8] });
+    swimAt(world, PIER.x, PIER.z);
+    expect(offered(world, 'otter_1')).toContain('watch_animal');
+    expect(offered(world, 'tapir_1')).toEqual([]);
+    teleport(world.state, 'yara', PIER);
+    expect(offered(world, 'otter_1')).toEqual([]);
+    expect(offered(world, 'tapir_1')).toContain('mount_tapir');
+    // On the eagle, over a tapir: on the boards it can be leapt onto, under them it cannot.
+    Object.assign(me(world).body, { y: 8, mode: 'ride', grounded: false, ride: { mount: 'eagle_1', trust: 1 } });
+    expect(offered(world, 'eagle_1')).toEqual(['leap_tapir']);
+    tapir.y = 0;
+    expect(offered(world, 'eagle_1')).toEqual(['dismount']);
+    // Low over the water, with the bird half over the edge of the deck.
+    Object.assign(me(world).body, { x: -161.5, y: 1 });
+    Object.assign(eagle, { x: -163.6, y: 1.5 });
+    expect(offered(world, 'eagle_1')).toEqual(['dismount']);
+  });
+
+  it('keeps a caiman that follows a swimmer in the water under the boards', () => {
+    const world = newWorld('yara');
+    const { caiman_1: caiman } = put(world, { caiman_1: ['caiman', 6, -0.05] });
+    for (let i = 0; i < 120; i += 1) {
+      swimAt(world, PIER.x, PIER.z);
+      run(world, 1 / 30);
+      expect(caiman.y).toBeLessThan(1);
+    }
+    expect(['stalk', 'charge']).toContain(caiman.mode);
+    expect(caiman.z).toBeLessThan(PIER.z + 5);
   });
 });
