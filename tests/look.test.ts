@@ -68,6 +68,44 @@ describe('clothes', () => {
   });
 });
 
+describe('a stone on a cord', () => {
+  it('goes all the way round the neck, on the skin, however the body moves', () => {
+    const point = new THREE.Vector3();
+    const normal = new THREE.Vector3();
+    for (const { id, variant, look } of Object.values(LOVERS)) {
+      const character = createCharacter(variant, { id, appearance: look });
+      const [pendant] = character.garments.get('adornment') as THREE.SkinnedMesh[];
+      const body = pendant.parent?.children.find((child) => (child as THREE.SkinnedMesh).geometry?.morphAttributes.position) as THREE.SkinnedMesh;
+      const rest = body.geometry.attributes.position as THREE.BufferAttribute;
+      const rests = Array.from({ length: rest.count }, (_, i) => i).filter((i) => rest.getY(i) > 1.42 && rest.getY(i) < 1.7 && Math.abs(rest.getX(i)) < 0.16);
+      for (const [pose, turn] of [['idle', 0], ['idle', 0.4], ['idle', -0.4], ['sprint', 0], ['swim', 0], ['climb', 0]] as const) {
+        character.setAnim(pose, 5);
+        for (let i = 0; i < 6; i += 1) character.update(0.11);
+        for (const name of ['neck_01', 'Head']) character.root.getObjectByName(name)?.rotateY(turn);
+        character.root.updateMatrixWorld(true);
+        const skin = rests.map((i) => {
+          normal.fromBufferAttribute(body.geometry.attributes.normal as THREE.BufferAttribute, i);
+          const at = body.getVertexPosition(i, new THREE.Vector3());
+          const above = point.fromBufferAttribute(rest, i).addScaledVector(normal, 0.01);
+          return { at, out: body.applyBoneTransform(i, above).clone().sub(body.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(rest, i))).normalize() };
+        });
+        // The cord comes before the stone: rings of 5 points, as 56 segments of 5 sides of 2 triangles.
+        const rings = Array.from({ length: 56 }, (_, ring) => {
+          const middle = new THREE.Vector3();
+          for (let k = 0; k < 30; k += 1) middle.add(pendant.getVertexPosition(ring * 30 + k, point));
+          return middle.divideScalar(30);
+        });
+        rings.forEach((at, ring) => {
+          const near = skin.reduce((best, next) => (next.at.distanceToSquared(at) < best.at.distanceToSquared(at) ? next : best));
+          const off = at.clone().sub(near.at).dot(near.out);
+          expect(off, `${id} ${pose} ${turn} at ${ring}`).toBeGreaterThan(-0.002);
+          expect(off, `${id} ${pose} ${turn} at ${ring}`).toBeLessThan(0.012);
+        });
+      }
+    }
+  }, 30000);
+});
+
 describe('eyes', () => {
   const face = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(3, 1.6, -2); // looks along +X, so their left is -Z
 
