@@ -23,7 +23,6 @@ npm run check        # single file, web build, tests, size limits, in that order
 - If the world cannot start (for example, the viewer has no WebGL), the page says so and shows the reason.
 - `npm run assets -- /path/to/raw` rebuilds the textures of the ground, buildings and objects from the raw CC0 downloads (see CREDITS.md). Add names to rebuild only those. `python3 tools/draw_textures.py /path/to/raw/drawn` redraws the two that are drawn rather than photographed: the thatch fringe and the pottery paint.
 - `npm run bodies` packs both bodies from `build/bodies/` into the game. See tools/README.md.
-- `npm run placeholders` rewrites the placeholder image for every slot in the image manifest.
 
 Controls
 
@@ -76,7 +75,7 @@ src/audio/    Makes every sound from numbers, and works out how each is heard. N
 src/ui/       React overlay. Reads the zustand store. Never runs per frame.
 src/data/     Content: places, rules, residents, garments, affordances, stats, prose, scenes, images.
 tests/        Vitest suites.
-scripts/      Asset pipeline and placeholder generator.
+scripts/      Asset pipeline, and the page that takes stills.
 tools/        Blender scripts that generate, retarget and simplify realistic bodies. See tools/README.md.
 build/bodies/ Output of those scripts, before packing. Not in git.
 ```
@@ -195,7 +194,7 @@ Heat variants: add an entry with `variantOf: '<base id>'` and `heat: 'warm'` or 
 
 ## Scene format
 
-- A scene is a list of beats. Each beat may have `camera`, `proseId`, `imageSlot`, `choices`, `effects`, `when`, `stage`, `dark`.
+- A scene is a list of beats. Each beat may have `camera`, `proseId`, `choices`, `effects`, `when`, `stage`, `dark`.
 - `camera` is `{ target, framing, duration }`.
   - `target`: `player`, `companion`, an agent id, a world object id, or a place key (`bluff`, `port`, `pier`, `island`, `causeway`, `river`).
   - `framing`: `close`, `medium`, `over_shoulder`, `wide`, `orbit`, `high` (shot table in `src/app/cinema.ts`).
@@ -819,7 +818,9 @@ Mixamo to ours. The full table, with fingers, is `tools/bone_map.json`. Prefixes
 
 - `src/data/images.ts` lists every slot as `{ id, ratio, alt }`. Portraits are 3:4, scene art is 16:9.
 - `<ImageSlot slotId>` (`src/ui/ImageSlot.tsx`) is the only way an image reaches the screen. A missing slot or file falls back to a labelled box.
-- Replace `src/assets/slots/<id>.svg` with real art of the same name. Nothing else changes.
+- The files are `src/assets/slots/<id>.webp`, stills from the game on High. `scripts/stills.ts` says where the camera, the light and the people are for each.
+- To retake one: `npm run dev`, open `/scripts/stills.html?still=<id>` in a window of 960x540 (480x640 for a portrait), wait until the page's title says `ready`, take a screenshot, and save it as `.webp` over the old file. Retake them when the look of the game changes much.
+- The menu shows the two portraits. The card at the end of the story shows the rest.
 
 ## Debug handle
 
@@ -866,8 +867,8 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Budgets, as measured
 
-- Web build, shipped: 20.31 MB in 126 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
-- Single file, not shipped: 15.05 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
+- Web build, shipped: 20.67 MB in 132 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- Single file, not shipped: 15.50 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail. Those are from before shadows were merged: the middle of the plaza on Low at 10:00 then took 260 and now takes 200.

@@ -129,7 +129,6 @@ function sceneView(current: GameState, active: SceneRunner): SceneView {
     text: proseId ? tell(current, proseId) : '',
     mood: (proseId ? getProse(config.content.variantOf(proseId))?.mood : undefined) ?? 'calm',
     choices: availableChoices(active, current).map((choice) => ({ id: choice.id, label: tell(current, choice.labelId) })),
-    imageSlot: active.imageSlot,
     dark: active.current?.dark ?? false,
     step: active.step,
   };
