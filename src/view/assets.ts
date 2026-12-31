@@ -56,6 +56,8 @@ export interface Assets {
   bodies: Record<Variant, BodyAsset>;
   /** Every hairstyle, brow and lash, for both bodies. Grey, so a person's colour can tint it. */
   hair: THREE.Texture;
+  /** A face of one's own, for those who have one: the front of the head, laid over the body's skin (tools/fit_face.py). */
+  faces: Record<string, THREE.Texture>;
   surfaces: Record<SurfaceName, Surface>;
   plain: Record<PlainName, PlainSurface>;
   /** Cut-outs: white is solid. */
@@ -249,13 +251,14 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     picture('foliage_data', false),
     picture('clouds', false),
   ]);
-  const [animals, masc, fem, mascSkins, femSkins, hair, ...surfaces] = await Promise.all([
+  const [animals, masc, fem, mascSkins, femSkins, hair, yara, ...surfaces] = await Promise.all([
     Promise.all([counted(loadGlb(gltf, animalsUrl)), flat('animals_albedo', true), flat('animals_data', false)]),
     counted(loadGlb(gltf, mascUrl)).then(unpackBody),
     counted(loadGlb(gltf, femUrl)).then(unpackBody),
     skins('masc'),
     skins('fem'),
     flat('hair', true),
+    flat('yara_face', true),
     ...names.map((name) => counted(loadSurface(load, name))),
   ]);
   const asset = (body: UnpackedBody, { young, old }: Awaited<ReturnType<typeof skins>>): BodyAsset => ({
@@ -275,6 +278,7 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
   return {
     bodies: { masc: asset(masc, mascSkins), fem: asset(fem, femSkins) },
     hair,
+    faces: { yara },
     surfaces: bySurface,
     plain: Object.fromEntries(plain) as Record<PlainName, PlainSurface>,
     fringeAlpha,

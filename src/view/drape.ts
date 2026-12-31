@@ -51,17 +51,19 @@ function drawnTight(outline: ReadonlyArray<number | null>, fallback: number): nu
 const BAND = { around: 40, colours: ['#b3261e', '#1f5fa8', '#e0b22c'], tip: '#20242c' };
 
 /** A strip of plaited palm round the head and over the hair, with any feathers standing behind it. `centre` is the middle of the band. */
-export function headbandGeometry(parts: { head: THREE.BufferGeometry; hair: THREE.BufferGeometry; metrics: BodyMetrics }, band: { centre: THREE.Vector3; half: number; radius: number; color: string; feathers: number }): THREE.BufferGeometry {
+export function headbandGeometry(parts: { head: THREE.BufferGeometry; hair: THREE.BufferGeometry; metrics: BodyMetrics }, band: { centre: THREE.Vector3; half: number; radius: number; color: string; feathers: number; /** How far hair may stand off the head and still go under the band, as a share of height. */ over: number }): THREE.BufferGeometry {
   const { centre, half, radius } = band;
   const { around } = BAND;
-  const most = parts.metrics.height * 0.007;
+  const most = parts.metrics.height * band.over;
   const thick = parts.metrics.height * 0.0009;
+  // Long hair is made of strips, and one that crosses between two places measured here must not cut through the band.
+  const clear = band.over > 0.01 ? 2.6 : 1;
   const levels = [-1, 0, 1].map((side) => {
     const y = centre.y + side * half;
     const head = drawnTight(outlineAt(parts.head, y, centre.z, around), radius);
     const hair = outlineAt(parts.hair, y, centre.z, around);
     // Hair counts only where it lies close. A band pulls the rest in, and a bun is not part of it.
-    return drawnTight(head.map((out, i) => out + THREE.MathUtils.clamp((hair[i] ?? 0) - out, 0, most)), radius).map((out) => out + thick);
+    return drawnTight(head.map((out, i) => out + THREE.MathUtils.clamp((hair[i] ?? 0) - out, 0, most)), radius).map((out, i) => out + thick * (out - head[i] > most * 0.1 ? clear : 1));
   });
   const positions: number[] = [];
   const colors: number[] = [];

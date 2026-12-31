@@ -61,7 +61,8 @@ describe('clothes', () => {
       const gaps = own.slice(0, 5).map((out, i) => (out ?? NaN) - (head[i] ?? NaN));
       gaps.forEach((gap) => {
         expect(gap / metrics.height, variant).toBeGreaterThan(0);
-        expect(gap / metrics.height, variant).toBeLessThan(0.0098);
+        // At the temples there is hair under it.
+        expect(gap / metrics.height, variant).toBeLessThan(0.0125);
       });
     }
   });

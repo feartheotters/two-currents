@@ -20,6 +20,7 @@ export function blankSurfaces(): Omit<Assets, 'bodies' | 'hair'> {
   const blank = new THREE.Texture();
   const set = { map: blank, normalMap: blank, arm: blank };
   return {
+    faces: {},
     surfaces: { earth: set, forest: set, mud: set, thatch: set, bark: set, cane: set, mat: set, timber: set },
     plain: { weave: set, cloth: set, clay: set, floor: set, ash: set, rock: set, rope: set, fringe: set, trunk: set, palm: set },
     fringeAlpha: blank,

@@ -189,7 +189,8 @@ describe('detail', () => {
     for (const variant of VARIANTS) {
       const character = dressed(variant, { legs: 'cotton_kilt' });
       const [close, draws] = [triangles(ownMeshes(character)), countDrawCalls(character.root).total];
-      expect(close).toBeLessThan(34500);
+      // Long hair up close is 10k of these.
+      expect(close).toBeLessThan(40000);
       expect(draws).toBeLessThanOrEqual(5);
       character.setNear(false);
       expect(triangles(ownMeshes(character))).toBeLessThan(close * 0.35);

@@ -425,7 +425,7 @@ function buildRings(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { k
       const y = template.face.y + (metrics.height - template.face.y) * shape.lift;
       const slice = sliceAt(template.geometry, y);
       const centre = new THREE.Vector3(0, y, slice ? (slice.minZ + slice.maxZ) / 2 : 0);
-      const geometry = sharedGeometry(template, `${garment.id}|${style}`, () => headbandGeometry({ head: template.geometry, hair: hairFor(template, style).near, metrics }, { centre, half: radius * shape.tube, radius, color: garment.color, feathers: shape.feathers ?? 0 }));
+      const geometry = sharedGeometry(template, `${garment.id}|${style}`, () => headbandGeometry({ head: template.geometry, hair: strandsFor(template, style).near, metrics }, { centre, half: radius * shape.tube, radius, color: garment.color, feathers: shape.feathers ?? 0, over: style === 'long' ? 0.024 : 0.007 }));
       const band = new THREE.Mesh(geometry, fabrics?.plaited ?? TRIM_MATERIAL);
       attachToBone(bone, band, centre);
       made.push(band);
@@ -703,9 +703,9 @@ class Person {
   private style: HairStyle | null = null;
   private near = true;
 
-  constructor(id: string, asset: BodyAsset, hairMap: THREE.Texture, private readonly template: BodyTemplate, private readonly addSkinned: Wearer['addSkinned']) {
+  constructor(id: string, asset: BodyAsset, hairMap: THREE.Texture, face: THREE.Texture | null, private readonly template: BodyTemplate, private readonly addSkinned: Wearer['addSkinned']) {
     this.features = featuresOf(id);
-    this.look = createBodyLook(this.features.old >= OLD_SKIN ? asset.old : asset.young, hairMap);
+    this.look = createBodyLook(this.features.old >= OLD_SKIN ? asset.old : asset.young, hairMap, face);
     this.body = { near: addSkinned(template.geometry, this.look.body, true), far: addSkinned(template.crowd, this.look.body, true) };
     this.shapeFace(this.body.near);
     this.setNear(true);
@@ -832,7 +832,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     holder.add(mesh);
     return mesh;
   };
-  const person = new Person(opts.id, base, assets.hair, template, addSkinned);
+  const person = new Person(opts.id, base, assets.hair, assets.faces[opts.id] ?? null, template, addSkinned);
 
   const find = (name: string) => skeleton.bones.find((bone) => bone.name === name);
   const head = find('Head') ?? rig;

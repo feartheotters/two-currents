@@ -361,7 +361,7 @@ How a person is drawn
 | | Near | Far |
 |---|---|---|
 | Triangles, body with teeth | 29k | 7.5k |
-| Triangles, hair with brows and lashes | 1.6k to 4.7k | 0.7k to 2.2k |
+| Triangles, hair with brows and lashes | 1.6k to 4.7k, long hair 10.5k | 0.7k to 2.2k |
 
 Skin and eyes (`src/view/bodyLook.ts`)
 
@@ -369,6 +369,7 @@ Skin and eyes (`src/view/bodyLook.ts`)
 - Pores and patches of redder or oilier skin come from one small picture made in code (`src/view/skinDetail.ts`).
 - Eyes turn by sliding their picture over the eyeball, so it costs no bones and no draws. `EYES` says where the packer puts them.
 - `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
+- A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today only Yara does. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points, and must be of someone who does not exist or has agreed.
 - Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid.
 
 Faces
@@ -397,8 +398,10 @@ The close-up (`src/app/talkCamera.ts`)
 Hair
 
 - `hairStyle` picks one of four: `long`, `bun`, `cropped`, `short`. The woman's body has no `short`, so it falls back to `cropped`. No named resident needs it.
-- `src/view/hairStrands.ts` works out which way the strands lie at every point and grows loose locks over the smooth shell, in the same mesh. Short hair gets them only above its hem: the shell goes on below the hair in its picture, and locks there look like crumbs.
+- `src/view/hairStrands.ts` works out which way the strands lie at every point and grows loose locks over the smooth shell of short hair and buns, in the same mesh. Short hair gets them only above its hem: the shell goes on below the hair in its picture, and locks there look like crumbs.
 - `src/view/bodyLook.ts` shines light along the strands. The picture is divided by a blurred copy of itself, because it has the light of its own studio painted in.
+- Long hair is laid in strips up close (`src/view/hairStrips.ts`): four layers from the parting down, darker the deeper they lie (`LAYERS`), and fine short hairs along the hairline. The shell stays underneath, drawn in and dark. From afar there is only the shell.
+- `tools/draw_hair.py` draws the strips strand by strand into the top left of `hair.webp`. Run it after `npm run bodies`, which writes that sheet afresh. Where each strip lies is written in both files.
 - `src/view/hairSway.ts` is one weight on a spring per person, for people in full detail. The shader bends long hair to it. None in water.
 
 Builds (`src/view/build.ts`)
@@ -613,6 +616,9 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/mirror.ts`: on High, the world drawn once more from under the river at half size, and only when there is river within 55 metres in front of the camera. It costs some 30 to 70 draw calls. To turn it down, lower `mirrored.size` in `QUALITY` or set it to null. Things in or on the water, and small things, are marked with `leaveOut`; mark new ones too. Houses use their plainest version in it.
 - `src/view/wet.ts`: earth and wood near the river's level are dark and shiny. It goes by height alone and follows the flood.
 - `tools/draw_foliage.py`: makes the leaf sheet and the cloud map from the CC0 photographs in CREDITS.md.
+
+- `tools/draw_twigs.py`: puts branches made from a picture of twigs into two cells of that sheet, `laurel` and `sparse`. Run it after `npm run assets`, then `node scripts/compressTextures.mjs foliage_albedo`. Their stems are at the bottom of the cell, so `branching` lays each card from stem to tip along its twig. The other trees use the same cells.
+- One kind, `canopy_round`, has a crown that is grown (`branching` in `trees.ts`): boughs fork into branches, and sprays of leaves sit along them. The others are still clumps of cards (`broadleaf`). A grown crown needs `boughs: true` in `TREES`, so that its bark takes each tree's own shape along with the leaves (`shapeBoughs`).
 
 To add a kind of tree: add it to `TreeKind` and `TREES`, and map its species in `kindOf` in `planting.ts`. If it is tall, add its crown to `CROWNS` in `waterMesh.ts` so the river mirrors it.
 

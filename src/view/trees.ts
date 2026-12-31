@@ -290,6 +290,9 @@ interface BroadleafShape {
   ferns?: number;
 }
 
+/** Branches on each bough, sprays of leaves on each branch, and half the width of a spray in metres. */
+const TWIGS = { branches: 6, sprays: 5, size: 0.62 };
+
 function clumpsOf(shape: BroadleafShape): Clump[] {
   const { wide, tall, low, clumps, radius, flat = 0 } = shape.crown;
   const { seed } = shape.trunk;
@@ -323,6 +326,66 @@ function broadleaf(shape: BroadleafShape, close: boolean, extraWood: THREE.Buffe
     leaves.push(extra.build());
   }
   return { wood: mergeIndexed(wood), leaves: mergeIndexed(leaves) };
+}
+
+/**
+ * A crown that has grown: each bough forks into branches, and each branch carries sprays of leaves toward its end, turned
+ * up to the light. The boughs run where those of `broadleaf` do, so monkeys and climbers find them in the same place.
+ */
+function branching(shape: BroadleafShape, close: boolean): TreeParts {
+  const full: TrunkShape = { ...shape.trunk, sides: close ? 11 : 6, rings: close ? 9 : 3 };
+  const clumps = clumpsOf(shape);
+  const { wide, tall, low, radius } = shape.crown;
+  const top = trunkLine(full, 1);
+  const centre = v3(top.x, low + tall * 0.8, top.z);
+  const [spanX, spanY] = [wide + radius, tall + radius];
+  const base = rgb(shape.tone);
+  const wood = [trunk(full)];
+  const surface = new Surface3();
+  boughLines(full, clumps, 0.62).forEach(([start, middle, end, t], c) => {
+    const { seed } = full;
+    const bough = shape.branch * (1 - 0.3 * t);
+    if (close || c % 2 === 0) wood.push(tube([start, middle, end], bough, { sides: close ? 5 : 3, taper: 0.4, seed: c + seed, color: full.color, tile: 1.4 }));
+    const curve = new THREE.QuadraticBezierCurve3(start, middle, end);
+    const run = end.clone().sub(middle).normalize();
+    const reach = clumps[c].radius;
+    const hue = 0.86 + chance(seed + c * 3.1) * 0.28;
+    for (let b = 0; b < TWIGS.branches; b += 1) {
+      const k = seed + c * 41 + b * 2.7;
+      const along = 0.5 + (0.5 * (b + 0.6)) / TWIGS.branches;
+      const from = curve.getPoint(along);
+      const turn = b * 2.4 + c * 1.3;
+      const way = v3(Math.cos(turn), 0.12 + 0.75 * chance(k), Math.sin(turn)).addScaledVector(run, 0.7).normalize();
+      const long = reach * (0.75 + 0.6 * chance(k + 1));
+      // Up first, then level under the weight of its own leaves.
+      const bend = from.clone().addScaledVector(way, long * 0.55).add(v3(0, long * 0.12, 0));
+      const tip = from.clone().addScaledVector(way, long).add(v3(0, -long * 0.06, 0));
+      if (close) wood.push(tube([from, bend, tip], bough * 0.36, { sides: 3, taper: 0.3, seed: k, color: full.color, tile: 0.9 }));
+      const twig = new THREE.QuadraticBezierCurve3(from, bend, tip);
+      const sprays = close ? TWIGS.sprays : 2;
+      for (let i = 0; i < sprays; i += 1) {
+        const n = k + i * 1.71;
+        const last = i + 1 === sprays;
+        const at = twig.getPoint(0.36 + (0.64 * (i + 0.5)) / sprays).add(v3(0, 0.02 + 0.06 * chance(n + 1), 0));
+        // Sprays stand out to the left and right by turns, and the last one goes on where the twig ends.
+        const aside = v3(-way.z, 0, way.x).multiplyScalar(last ? (chance(n) - 0.5) * 0.4 : (i % 2 ? 1 : -1) * (0.8 + 0.5 * chance(n)));
+        const lie = v3(way.x * 0.35 + aside.x * 0.35 + (chance(n + 2) - 0.5) * 0.9, 0.8, way.z * 0.35 + aside.z * 0.35 + (chance(n + 3) - 0.5) * 0.9).normalize();
+        const up = way.clone().add(aside).projectOnPlane(lie).normalize();
+        const right = new THREE.Vector3().crossVectors(up, lie);
+        const half = (close ? TWIGS.size : TWIGS.size * 1.5) * (0.75 + 0.5 * chance(n + 4));
+        at.addScaledVector(up, half * 0.8);
+        const [x, y, z] = [(at.x - centre.x) / spanX, (at.y - centre.y) / spanY, (at.z - centre.z) / spanX];
+        const normal = v3(x, y * 1.1 + 0.25, z).normalize().multiplyScalar(0.6).addScaledVector(lie, 0.6).normalize();
+        const light = (0.45 + 0.55 * Math.min(1, Math.hypot(x, y, z))) * (0.72 + 0.34 * THREE.MathUtils.clamp(y / 2 + 0.5, 0, 1)) * hue * (0.9 + 0.2 * chance(n + 5));
+        card(surface, { centre: at, right: right.multiplyScalar(half), up: up.multiplyScalar(half), cell: shape.cells[(i + b + c) % shape.cells.length], tone: [base[0] * light, base[1] * light, base[2] * light], normal, fold: close && i % 2 ? half * 0.3 : 0 });
+      }
+    }
+  });
+  if (close) {
+    lianas({ wood, leaves: surface }, clumps, full.seed, shape.vines ?? 0);
+    epiphytes(surface, full, full.seed + 4, shape.ferns ?? 0);
+  }
+  return { wood: mergeIndexed(wood), leaves: surface.build() };
 }
 
 /* -------------------------------- Palms ---------------------------- */
@@ -368,7 +431,7 @@ function palm(stems: PalmStem[], radius: number, color: string, fronds: number, 
 export type TreeKind = 'canopy_round' | 'canopy_tall' | 'canopy_flat' | 'copaiba' | 'igapo' | 'samauma' | 'acai' | 'peach_palm' | 'cacao' | 'manioc' | 'bush' | 'heliconia';
 
 const CANOPY: Record<'canopy_round' | 'canopy_tall' | 'canopy_flat', BroadleafShape> = {
-  canopy_round: { trunk: { ...TRUNKS.canopy_round, color: '#a39a8c', moss: 0.8 }, crown: { wide: 3.7, tall: 2.2, low: 9.4, clumps: 13, radius: 1.65 }, cells: [LEAF.laurel, LEAF.broad], tone: '#eef2e4', branch: 0.13, vines: 2, ferns: 1 },
+  canopy_round: { trunk: { ...TRUNKS.canopy_round, color: '#a39a8c', moss: 0.8 }, crown: { wide: 3.7, tall: 2.2, low: 9.4, clumps: 13, radius: 1.65 }, cells: [LEAF.laurel, LEAF.sparse], tone: '#eef2e4', branch: 0.13, vines: 2, ferns: 1 },
   canopy_tall: { trunk: { ...TRUNKS.canopy_tall, color: '#8f8577', moss: 0.6 }, crown: { wide: 3.1, tall: 3.3, low: 11.0, clumps: 13, radius: 1.6 }, cells: [LEAF.broad], tone: '#dfe9d8', branch: 0.13, vines: 3, ferns: 1 },
   canopy_flat: { trunk: { ...TRUNKS.canopy_flat, color: '#b3a897', moss: 1 }, crown: { wide: 4.6, tall: 1.3, low: 10.2, clumps: 13, radius: 1.6, flat: 1 }, cells: [LEAF.laurel], tone: '#fbfbe6', branch: 0.13, vines: 1, ferns: 2 },
 };
@@ -475,8 +538,8 @@ function heliconia(close: boolean): TreeParts {
 }
 
 /** What each kind is made of, and how far away it changes to a lighter version. */
-export const TREES: Record<TreeKind, { bark: Bark; build(close: boolean): TreeParts; near: number; middle: number; sway: number; tall: number }> = {
-  canopy_round: { bark: 'trunk', build: (close) => broadleaf(CANOPY.canopy_round, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
+export const TREES: Record<TreeKind, { bark: Bark; build(close: boolean): TreeParts; near: number; middle: number; sway: number; tall: number; /** Its branches show, so they bend with its leaves (leafMaterial.ts). */ boughs?: boolean }> = {
+  canopy_round: { bark: 'trunk', build: (close) => branching(CANOPY.canopy_round, close), near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
   canopy_tall: { bark: 'trunk', build: (close) => broadleaf(CANOPY.canopy_tall, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
   canopy_flat: { bark: 'trunk', build: (close) => broadleaf(CANOPY.canopy_flat, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
   copaiba: { bark: 'trunk', build: (close) => broadleaf({ trunk: { ...TRUNKS.copaiba, color: '#b08a72', moss: 0.4 }, crown: { wide: 3.5, tall: 2.6, low: 10.8, clumps: 12, radius: 2.0 }, cells: [LEAF.fine], tone: '#eef0dc', branch: 0.14, vines: 2, ferns: 1 }, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
