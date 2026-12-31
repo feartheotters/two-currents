@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { roundFbm } from '../sim/math';
-import { groundBlend, groundHeight } from '../sim/terrain';
+import { GROUND_CELL, groundBlend, groundHeight } from '../sim/terrain';
 import { PATCH } from '../sim/woods';
 import { surfaceMaterial, type Assets } from './assets';
 import { edgeOf, PatchWindow, Roll, spend, type Patch } from './roll';
@@ -18,7 +18,7 @@ import { soak, wetLevel } from './wet';
 
 const TILE = 5.5;
 /** Squares a side of a patch, and patches kept to each side of the camera's own. */
-const FINE = { squares: 27, reach: 2 };
+const FINE = { squares: Math.round(PATCH / GROUND_CELL), reach: 2 };
 const COARSE = { squares: 10, reach: 7 };
 /** Metres that the edge of a patch hangs down, to close the cracks between fine and coarse. */
 const SKIRT = 3;

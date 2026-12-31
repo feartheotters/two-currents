@@ -145,6 +145,12 @@ export const RULES = {
   nearMissResonance: 1,
   nearMissRange: 14,
   swimEnduranceSec: 7,
+  /** Climbing rock tires as swimming does. Coming down takes this share of that, and holding still this share. */
+  climbEnduranceSec: 7,
+  climbDownShare: 0.5,
+  climbHoldShare: 0.25,
+  /** Climbers hear that their arms are tiring when they have this much left. */
+  climbWarns: 1.5,
   sprintEnduranceSec: 60,
   restEndurancePerHour: 1.6,
   forageEndurance: 1,

@@ -12,7 +12,7 @@ import { isWeapon, WEAPONS } from '../data/weapons';
 import type { Sighting } from '../sim/combat';
 import { hampered } from '../sim/combat';
 import { NO_MOVE, stepMotor } from '../sim/controller';
-import { angleDelta } from '../sim/math';
+import { angleDelta, lerp } from '../sim/math';
 import { deserialize } from '../sim/save';
 import { playerAgent } from '../sim/state';
 import type { AgentState, Body, GameState, InputIntent, WorldEvent } from '../sim/types';
@@ -447,7 +447,7 @@ const apart = (a: { x: number; y: number; z: number }, b: { x: number; y: number
 function climbBetween(a: Pose, b: Pose, share: number): Body['climb'] {
   if (!b.climb) return null;
   if (!a.climb || a.climb.tree !== b.climb.tree) return b.climb;
-  return { ...b.climb, angle: a.climb.angle + angleDelta(a.climb.angle, b.climb.angle) * share, height: a.climb.height + (b.climb.height - a.climb.height) * share };
+  return { ...b.climb, angle: a.climb.angle + angleDelta(a.climb.angle, b.climb.angle) * share, height: a.climb.height + (b.climb.height - a.climb.height) * share, ...(b.climb.lean === undefined ? {} : { lean: lerp(a.climb.lean ?? 0, b.climb.lean, share) }) };
 }
 
 /** A ride part of the way from one snapshot to the next. */

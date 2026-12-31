@@ -177,6 +177,16 @@ export function trunkAt(x: number, z: number): Trunk | null {
 
 /* ------------------------------- Holding --------------------------- */
 
+/** In place of a tree's number, for someone holding on to rock. See rockClimb.ts. */
+export const ON_ROCK = -1;
+
+/** Whether a body is up this very tree, or on rock if that is what the target is. */
+export function holdsTo(body: Body, target: { type: string; x: number; z: number }): boolean {
+  if (body.mode !== 'climb' || !body.climb) return false;
+  if (target.type === 'rock') return body.climb.tree === ON_ROCK;
+  return body.climb.tree === trunkAt(target.x, target.z)?.index;
+}
+
 /** The trunk a body is pressed against and heading into, if there is one to take hold of. */
 export function trunkAhead(body: Body, dirX: number, dirZ: number): Trunk | null {
   const length = Math.hypot(dirX, dirZ);
@@ -206,14 +216,15 @@ export function letGo(body: Body, grounded = false): void {
   body.peak = body.y;
 }
 
-/** The player's stick and keys, as a climber takes them: forward is up whichever way the camera looks. */
+/** The player's stick and keys, as a climber takes them. On a trunk forward is up whichever way the camera looks. On rock, forward is where it looks: up a face in front of it, and down one behind it. */
 export function climbCommand(body: Body, intent: InputIntent): MoveCommand['climb'] {
   // Seen from the far side of the trunk, the climber's right is the player's left.
   const mirrored = Math.cos(angleDelta(intent.look.yaw, body.yaw)) < 0 ? -1 : 1;
-  return { up: intent.move.y, around: intent.move.x * mirrored, leap: intent.jump, yaw: intent.look.yaw };
+  return { up: intent.move.y * (body.climb?.tree === ON_ROCK ? mirrored : 1), around: intent.move.x * mirrored, leap: intent.jump, yaw: intent.look.yaw };
 }
 
-function leap(body: Body, angle: number, yaw: number): void {
+/** Jumps clear of a trunk or a rock that faces along `angle`. */
+export function leapClear(body: Body, angle: number, yaw: number): void {
   const out = { x: Math.cos(angle), z: Math.sin(angle) };
   const look = { x: Math.sin(yaw), z: Math.cos(yaw) };
   // Where the player looks, unless the trunk is in the way: then straight back from it.
@@ -230,7 +241,7 @@ export function stepClimb(body: Body, command: MoveCommand['climb'], waterLevel:
   if (!climb || !trunk || distance(body.x, body.z, trunk.x, trunk.z) > 3.5) return letGo(body);
   const { up = 0, around = 0, leap: jump = false, yaw = 0 } = command ?? {};
   if (!jump) climb.ready = true;
-  else if (climb.ready) return leap(body, climb.angle, yaw);
+  else if (climb.ready) return leapClear(body, climb.angle, yaw);
   if (Math.abs(up) > 0.15 || Math.abs(around) > 0.15) climb.sliding = false;
 
   const speed = climb.sliding ? -CLIMB.slide : up > 0 ? up * CLIMB.up : up * CLIMB.down;

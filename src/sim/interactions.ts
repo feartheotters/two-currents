@@ -25,6 +25,7 @@ import { bedTaken, lieDown } from './repose';
 import { bumpStat, flagKey, markTaken, partnerOf } from './stats';
 import { answer, ownUp, refuse } from './dealings';
 import { noteGift } from './deeds';
+import { holdRockAt } from './rockClimb';
 import { idleTask, standingHeight } from './state';
 import { felt, feelingToward, giftWorth, greetingOf, temperamentOf } from './temperament';
 import { routeStatus } from './water';
@@ -336,11 +337,13 @@ export function registerBuiltInInteractions(): void {
   registerInteraction('eat', eat);
   registerInteraction('forage', forage);
   registerInteraction('climb', ({ actor, target, state, emit }) => {
-    const trunk = trunkAt(target.x, target.z);
-    if (!trunk || actor.body.mode === 'canoe') return;
-    takeHold(actor.body, trunk);
+    if (actor.body.mode === 'canoe') return;
+    const rock = target.type === 'rock';
+    const trunk = rock ? null : trunkAt(target.x, target.z);
+    if (trunk) takeHold(actor.body, trunk);
+    else if (!rock || !holdRockAt(actor.body, target)) return;
     actor.task = idleTask(actor.body.x, actor.body.z);
-    if (once(state, 'world.climbed')) emit({ type: 'climb', proseId: 'hint_climb' });
+    if (once(state, rock ? 'world.climbed_rock' : 'world.climbed')) emit({ type: 'climb', proseId: rock ? 'hint_rock' : 'hint_climb' });
   });
   registerInteraction('climb_down', ({ actor }) => {
     if (actor.body.climb) actor.body.climb.sliding = true;

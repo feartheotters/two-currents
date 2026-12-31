@@ -59,7 +59,8 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'tap_copaiba', label: 'Tap for oil', glyph: '◊', targets: ['copaiba'], interaction: 'tap_copaiba', close: true },
   { id: 'drum', label: 'Drum on the root', glyph: '♪', targets: ['drum_root'], interaction: 'drum', close: true },
   { id: 'climb', label: 'Climb', glyph: '↥', targets: ['tree', 'acai', 'copaiba'], rule: { climbing: false }, interaction: 'climb', range: 2.4 },
-  { id: 'climb_down', label: 'Climb down', glyph: '↧', targets: ['tree', 'acai', 'copaiba'], rule: { climbing: true }, interaction: 'climb_down', range: 99 },
+  { id: 'climb_rock', label: 'Climb', glyph: '↥', targets: ['rock'], rule: { climbing: false }, interaction: 'climb', range: 0.35 },
+  { id: 'climb_down', label: 'Climb down', glyph: '↧', targets: ['tree', 'acai', 'copaiba', 'rock'], rule: { climbing: true }, interaction: 'climb_down', range: 99 },
   /* House and yard. */
   { id: 'cook', label: 'Cook', glyph: '♨', targets: ['hearth', 'cook_set'], rule: { lit: true }, interaction: 'cook', ask: 'item', close: true },
   { id: 'feed_fire', label: 'Feed the fire', glyph: '✹', targets: ['hearth'], rule: { hasItem: 'firewood', lit: true }, interaction: 'feed_fire', close: true },

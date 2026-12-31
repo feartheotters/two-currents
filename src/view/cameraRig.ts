@@ -38,7 +38,7 @@ export class CameraRig {
       const y = Math.min(target.y + direction.y * d, ceiling);
       const z = target.z + direction.z * d;
       const floor = Math.max(standingHeight(x, z), waterLevel) + 0.3;
-      const nearWall = y - floor < 2.1 && colliders.clearance(x, z) < 0.22;
+      const nearWall = y - floor < 2.1 && colliders.clearance(x, z, false) < 0.22;
       // Indoors, stay below the thatch. The view may leave only by the open door.
       if (room && !outside && !underRoof(room, x, y, z, 0.35)) {
         if (inDoorway(room, x, y, z)) outside = true;

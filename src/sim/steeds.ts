@@ -103,7 +103,7 @@ export function stepTapir(body: Body, ride: Riding, cmd: MoveCommand, env: Motor
   const { push, turn } = rein(body, cmd, TAPIR.turnRate);
   const open = (yaw: number, ahead: number): boolean => {
     const [x, z] = [at.x + Math.sin(yaw) * ahead, at.z + Math.cos(yaw) * ahead];
-    return footing(x, z) - y <= TAPIR.slope * ahead && !env.resolve(x, z, 0.5).hit;
+    return footing(x, z) - y <= TAPIR.slope * ahead && !env.resolve(x, z, 0.5, y).hit;
   };
   // By itself it goes round what is in its way. A rider who steers it at a trunk stops at the trunk.
   const own = open(body.yaw, 2.2) ? 0.7 * Math.sin(ride.t * 0.9 + ride.count) : ([0.6, -0.6, 1.2, -1.2, 1.9, -1.9].find((off) => open(body.yaw + off, 2.2)) ?? 2.6) * 3;
@@ -123,7 +123,7 @@ export function stepTapir(body: Body, ride: Riding, cmd: MoveCommand, env: Motor
     if (length < 1e-5) continue;
     const [nx, nz] = [(mx / length) * 0.6, (mz / length) * 0.6];
     if (footing(at.x + nx, at.z + nz) - y > TAPIR.slope * 0.6) continue;
-    to = env.resolve(at.x + mx, at.z + mz, 0.45);
+    to = env.resolve(at.x + mx, at.z + mz, 0.45, y);
     break;
   }
   const went = Math.hypot(gap(to.x - at.x), gap(to.z - at.z));
@@ -179,7 +179,7 @@ export function flyTo(from: Spot, to: Spot, y: number, env: Pick<MotorEnv, 'reso
   const over = y - env.ground(to.x, to.z);
   if (buildingAt(to.x, to.z) && over < OVER_ROOFS - 0.5 && !buildingAt(from.x, from.z)) return from;
   const clear = roundTrees(to.x, to.z, y);
-  return over < EAGLE.walls ? env.resolve(clear.x, clear.z, 0.7) : clear;
+  return over < EAGLE.walls ? env.resolve(clear.x, clear.z, 0.7, y - EAGLE.stands) : clear;
 }
 
 export function stepEagle(body: Body, ride: Riding, cmd: MoveCommand, env: MotorEnv, dt: number): void {
@@ -201,7 +201,7 @@ export function stepEagle(body: Body, ride: Riding, cmd: MoveCommand, env: Motor
     ride.turn = approach(ride.turn, turn, 8 * dt);
     body.yaw += ride.turn * dt;
     ride.speed = approach(ride.speed, push * EAGLE.walks * say, 5 * dt);
-    const to = env.resolve(at.x + Math.sin(body.yaw) * ride.speed * dt, at.z + Math.cos(body.yaw) * ride.speed * dt, 0.7);
+    const to = env.resolve(at.x + Math.sin(body.yaw) * ride.speed * dt, at.z + Math.cos(body.yaw) * ride.speed * dt, 0.7, y - EAGLE.stands);
     const there = floorAt(to.x, to.z, y + 0.5, env);
     const goes = there.dry && Math.abs(there.y - y) < 0.5;
     carry(body, ride, goes ? to : at, dt);

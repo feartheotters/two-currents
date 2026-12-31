@@ -5,7 +5,7 @@ import type { ProseEntry, ProseMood } from './types';
 const line = (id: string, mood: ProseMood, text: string): ProseEntry => ({ id, act: 2, beat: 'found', mood, text });
 
 const entries: ProseEntry[] = [
-  line('found_carved_rock', 'hopeful', 'The Painted Rock. It stands out of the forest like the back of some great animal, and red hands and deer and dancing people run along its foot. The way up is from the east.'),
+  line('found_carved_rock', 'hopeful', 'The Painted Rock. It stands out of the forest like the back of some great animal, and red hands and deer and dancing people run along its foot. The easy way up is from the east.'),
   line('found_earthworks', 'wistful', 'The ground drops away into a ditch, and rises, and drops again: a square as wide as a town, with a ring inside it. Somebody dug this, basket by basket, before anyone your grandmother could name.'),
   line('found_deep_lake', 'calm', 'The Deep Lake. A bend the river left behind, black and still and deeper than any pole. Something very large rolls at the surface, breathes, and is gone.'),
   line('found_cove', 'tender', 'The still cove. High ground on both sides, a beach, and water with no current in it. You catch yourself working out where a house would stand.'),
