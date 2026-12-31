@@ -486,7 +486,7 @@ describe('how it looks', () => {
     camera.lookAt(body.x, body.y + 0.8, body.z);
     camera.updateMatrixWorld(true);
     const fauna = createFauna(scene, assets, createFlora(new THREE.Scene(), assets, null).forest);
-    const people = new CharacterLayer(scene);
+    const people = new CharacterLayer(scene, undefined, null, null, null, fauna.steed);
     for (let i = 0; i < 60; i += 1) {
       fauna.update(state, 100 + i / 60, 10, camera.position);
       people.update(state, camera, 1 / 60);
@@ -503,5 +503,60 @@ describe('how it looks', () => {
     expect(Math.abs(lowest - standingHeight(root.position.x, root.position.z))).toBeLessThan(0.16);
     expect(Math.abs(gap(root.position.x - body.x))).toBeLessThan(0.1);
     expect(seatHeight(steed)).toBeLessThan(body.y + 0.6);
+  });
+
+  it('the rider of a tapir has their legs along its sides, moves with its steps, and swings off it to the ground', () => {
+    const world = newWorld();
+    const { state } = world;
+    const { body } = state.agents.yara;
+    tame(world, TAPIR_1);
+    beside(world, TAPIR_1, { x: 120, z: 5 });
+    getOn(world, TAPIR_1);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 300);
+    const fauna = createFauna(scene, assets, createFlora(new THREE.Scene(), assets, null).forest);
+    const people = new CharacterLayer(scene, undefined, null, null, null, fauna.steed);
+    let time = 100;
+    const frame = (intent: InputIntent): void => {
+      submitIntent(world, intent);
+      stepWorld(world, STEP);
+      time += STEP;
+      camera.position.set(body.x + 6, body.y + 2, body.z);
+      camera.lookAt(body.x, body.y + 0.8, body.z);
+      camera.updateMatrixWorld(true);
+      fauna.update(state, time, 10, camera.position);
+      people.update(state, camera, STEP);
+      scene.updateMatrixWorld(true);
+    };
+    frame(IDLE_INTENT);
+    const person = people.get('yara')!;
+    const on = (name: string): THREE.Vector3 => fauna.steed(TAPIR_1.id)!.root.worldToLocal(person.poser.joint(name));
+    for (let i = 0; i < 60; i += 1) frame(push(0.5));
+    const seen: Record<string, THREE.Vector3[]> = { pelvis: [], Head: [], calf_l: [], calf_r: [], foot_l: [], foot_r: [] };
+    for (let i = 0; i < 30; i += 1) {
+      frame(push(0.5));
+      for (const name of Object.keys(seen)) seen[name].push(on(name));
+    }
+    const range = (name: string, axis: 'x' | 'y' | 'z'): number => Math.max(...seen[name].map((at) => at[axis])) - Math.min(...seen[name].map((at) => at[axis]));
+    for (const name of ['calf_l', 'calf_r', 'foot_l', 'foot_r']) {
+      // The tapir is about 0.6 m wide there.
+      for (const at of seen[name]) expect(Math.abs(at.x), name).toBeLessThan(0.45);
+      expect(range(name, 'y') + range(name, 'z'), name).toBeGreaterThan(0.015);
+    }
+    for (const at of seen.foot_l) expect(at.y).toBeLessThan(seen.calf_l[0].y - 0.2);
+    expect(range('pelvis', 'x') + range('pelvis', 'y') + range('pelvis', 'z')).toBeGreaterThan(0.03);
+    expect(range('Head', 'y')).toBeLessThan(0.12);
+
+    // Off it, upright, with no jump from one place to another.
+    for (let i = 0; i < 40; i += 1) frame(IDLE_INTENT);
+    let last = person.poser.joint('pelvis');
+    for (let i = 0; i < 40; i += 1) {
+      frame({ ...IDLE_INTENT, jump: i < 8 });
+      const now = person.poser.joint('pelvis');
+      expect(now.distanceTo(last), `frame ${i}`).toBeLessThan(0.3);
+      last = now;
+    }
+    expect(body.mode).toBe('foot');
+    expect(new THREE.Vector3(0, 1, 0).applyQuaternion(person.root.quaternion).y).toBeGreaterThan(0.99);
   });
 });

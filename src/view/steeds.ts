@@ -61,7 +61,7 @@ export function tapir(rig: Rig, def: AnimalDef, seed: number): SteedView {
   const [arm, fore, hand] = ['arm_l', 'fore_l', 'hand_l'].map(side);
   const [thigh, shin, foot, toes] = ['thigh_l', 'shin_l', 'foot_l', 'toes_l'].map(side);
   const pace = pacer();
-  let [phase, along, last, graze, wet] = [0, seed * 7, 0, 0, 0];
+  let [phase, along, last, graze, wet, fast] = [0, seed * 7, 0, 0, 0, 0];
 
   const pose = (at: At, mount: Mount | null, alarmed: boolean, now: Moment): boolean => {
     const { time, level, person, call } = now;
@@ -71,19 +71,25 @@ export function tapir(rig: Rig, def: AnimalDef, seed: number): SteedView {
     const going = smooth(0.08, 0.5, speed);
     const deep = level - standingHeight(at.x, at.z) > TAPIR.floats + 0.02 && at.y < level;
     wet += ((deep ? 1 : 0) - wet) * min(1, dt * 5);
-    const fast = gait === GALLOP ? going : 0;
+    fast += ((gait === GALLOP ? going : 0) - fast) * min(1, dt * 7);
+    const steps = going * (1 - wet);
+    // The back is lowest while the feet carry it, and highest just before they come down again.
+    const trot = smooth(1, 2.6, speed) * (1 - fast);
+    const rise = steps * (-(0.008 + 0.02 * trot) * (1 - fast) * cos(4 * PI * (phase - gait.down / 2)) + 0.045 * fast * cos(2 * PI * (phase - 0.95)));
+    // It rolls a little toward the hind foot that bears it.
+    const roll = 0.035 * steps * (1 - fast) * (1 - 0.5 * trot) * sin(2 * PI * phase);
     const [fx, fz] = [sin(at.yaw) * 0.6, cos(at.yaw) * 0.6];
     const slope = deep ? 0 : -Math.atan2(standingHeight(at.x + fx, at.z + fz) - standingHeight(at.x - fx, at.z - fz), 1.2);
     const rock = 0.075 * sin(phase * 2 * PI + 1) * fast;
-    rig.root.position.set(at.x, at.y + 0.012 * sin(phase * 4 * PI) * going * (1 - wet), at.z);
-    rig.root.rotation.set((mount ? mount.pitch : clamp(slope, -0.6, 0.6)) + rock * (mount ? 0.5 : 1) - wet * 0.1, at.yaw, mount?.roll ?? 0);
+    rig.root.position.set(at.x, at.y + rise, at.z);
+    rig.root.rotation.set((mount ? mount.pitch : clamp(slope, -0.6, 0.6)) + rock * (mount ? 0.5 : 1) - wet * 0.1, at.yaw, (mount?.roll ?? 0) + roll);
     for (const tag of ['l', 'r'] as const) {
       const still = tag === 'l' ? 0.05 : -0.04;
       const paddle = time * 6 + (tag === 'l' ? 0 : PI);
       const step = (which: 'fore' | 'hind'): ReturnType<typeof pawAt> => pawAt(phase + gait.start[`${which}_${tag}`], gait);
       const [front, back] = [step('fore'), step('hind')];
       const swim = (by: number): Side => ({ y: 0.16 + 0.1 * sin(paddle + by), z: 0.2 * cos(paddle + by) });
-      const mix = (own: Side, by: number, rest: number): Side => ({ y: lerp(own.y * going, swim(by).y, wet), z: lerp(own.z * going + rest * (1 - going), swim(by).z, wet) });
+      const mix = (own: Side, by: number, rest: number): Side => ({ y: lerp(own.y * going - rise, swim(by).y, wet), z: lerp(own.z * going + rest * (1 - going), swim(by).z, wet) });
       const [f, b] = [mix(front, 0, still), mix(back, 2, -still)];
       const bend = reach(arm, fore, hand, { y: hand.y + f.y, z: hand.z + f.z });
       rig.turn(`arm_${tag}`, bend.upper);
@@ -116,6 +122,7 @@ export function tapir(rig: Rig, def: AnimalDef, seed: number): SteedView {
       rig.turn(`ear_${tag}`, 0.1 * sin(time * 0.8 + sign) - fast * 0.5, sign * (flick * 0.7 - seen.keen * 0.2), 0);
     }
     rig.turn('tail', 0.1, 0.3 * sin(time * 2.2) * (0.4 + going));
+    rig.tell({ phase, going: steps, gallop: fast, rise, speed, turned });
     // Only a wild one has anything to say about being watched.
     if (!mount && euclideanModulo(time + seed * 13, 47) < dt) call('tapir_whistle', rig.root.position);
     return true;
@@ -159,7 +166,9 @@ export function eagle(rig: Rig, def: AnimalDef, seed: number): SteedView {
     const pitch = lerp(stoop, flight, spread);
     // It stands on its feet however far it leans.
     const lift = (hips(EAGLE.stoops) - hips(pitch)) * (1 - spread);
-    rig.root.position.set(at.x, at.y + lift, at.z);
+    // Each beat lifts it a little, and it sinks between them.
+    const heave = -0.09 * sin(beat - 1.1) * power * spread;
+    rig.root.position.set(at.x, at.y + lift + heave, at.z);
     rig.root.rotation.set(pitch, at.yaw, (mount ? mount.roll : clamp(-turned * 0.5, -0.8, 0.8)) * spread);
 
     // Hard beats to rise or to hover, a few easy ones along the way, and a long glide down.
@@ -190,6 +199,7 @@ export function eagle(rig: Rig, def: AnimalDef, seed: number): SteedView {
     rig.turn('jaw', 0.4 * screams);
     if (!mount && euclideanModulo(time + seed * 11, 58) < dt) call('eagle_scream', rig.root.position);
     rig.turn('tail', lerp(0.25, 0.05 + 0.1 * stroke(2) - clamp(rise * 0.03, -0.15, 0.2), spread), 0, clamp(turned * 0.3, -0.4, 0.4) * spread);
+    rig.tell({ phase: beat / (2 * PI), going: power * spread, gallop: 0, rise: heave, speed, turned });
     // Straight down to the ground, or drawn up behind.
     const tuck = smooth(0.2, 1, open) * smooth(0.6, 2.2, at.y - ground - EAGLE.stands + 0.6);
     const gone = speed > 0.2 && !up ? sin(time * 9) * 0.3 : 0;

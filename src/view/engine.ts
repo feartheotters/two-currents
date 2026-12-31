@@ -108,7 +108,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const characters = new CharacterLayer(scene, (moment, x, z) => {
     fauna.ripples.add(x, z, now, { surface: 0.8, kick: 1.3, dip: 0.7, lift: 0.5 }[moment], moment === 'kick' || moment === 'surface' ? 2.2 : 1.7);
     if ((moment === 'kick' || moment === 'dip') && fauna.calls.length < 32) fauna.calls.push({ voice: 'paddle', x, y: level, z });
-  }, settlements.materials, settlements.pieces, settlements.boat);
+  }, settlements.materials, settlements.pieces, settlements.boat, fauna.steed);
   const shots = new Shots(scene);
 
   let jump = false;

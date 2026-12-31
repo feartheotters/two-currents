@@ -684,7 +684,7 @@ Six river dolphins live in the world, two in each of three stretches (`src/data/
 - `src/sim/riding.ts`: the ride. The rider is a body in mode `ride`, and `mountOf` says where the dolphin is from the rider, so the two never part. What it does next comes from the ride itself, not from the world's dice, so a guest foresees the same lurch as the host.
 - `src/sim/dolphins.ts`: trust, the whistle and what a dolphin does between rides. Record modes `carry`, `come`, `stay` and `leave` belong to the sim. Deleting the record gives the dolphin back to its own route in `src/view/fauna.ts`.
 - `src/sim/waterways.ts`: whether deep water joins two places at today's level, and the way there. The whistle works wherever it finds a way from the dolphin's home, so a dry ford can cut one off.
-- `src/view/dolphinPose.ts`: the rider's pose.
+- `src/view/dolphinPose.ts`: the rider's pose. Each beat of the tail goes through them from the hips to the feet, and the legs swing late round a turn.
 - New dolphins: add a pod at the end of `WILD_ANIMALS` in `src/data/species.ts`, so that the ids of the others stay as saves know them, and names at the end of the list in `src/data/dolphins.ts`. Its home needs water 1.6 m deep at dawn, or it is not drawn.
 
 ## Riding tapirs and the giant eagle
@@ -705,7 +705,7 @@ Five tapirs and three giant harpy eagles (the uiraçu of the stories) can be rid
 - V or "Whistle" calls the tame ones of every kind. The tapir comes from about 40 m off, and waits under a rider who is flying. The eagle lands where there is room within 22 m. A tame one that is being ridden answers from where it is.
 - The jump press that gets someone off an animal does nothing more until it is let go (`body.spent`, `unspent` in `src/sim/world.ts`). Only a fall of `LEAP.drop` or more lands on a tapir's back by itself.
 - All the numbers are in `src/data/steeds.ts`. `src/sim/steeds.ts` has the two rides and the leap, `src/sim/herd.ts` getting on and off, calling and going home, `src/sim/temper.ts` the fight to stay on (dolphins use it too), and `src/sim/bonds.ts` trust.
-- `src/view/steeds.ts` moves the animals and `src/view/steedPose.ts` seats the rider. `EAGLE.stands` is the height of the eagle's middle over its feet, and must change with the model.
+- `src/view/steeds.ts` moves the animals and `src/view/steedPose.ts` seats the rider. A ridden animal says how it is moving (`rig.tell`, `Stride`), and the rider's hips, back, head, arms and legs go with that. `SEATS` is where hips, knees, feet and hands go, in metres from the animal's middle. `Spring` makes a body late to start, stop and turn. A skirt has a second shape, drawn in round the thighs, for sitting astride (`gather`). Getting off is eased in `characters.ts` (`SLIDES`), since the sim puts the rider on the ground at once. `EAGLE.stands` is the height of the eagle's middle over its feet, and must change with the model.
 - Someone flying over the island has not reached it until they land. New places are found from the air, and the map fills in further out the higher they are.
 - New ones: add a row at the end of `WILD_ANIMALS` in `src/data/species.ts`. A tapir needs a trunk more than 8 m tall within 6 m, and the eagle 3 m of open ground. `tests/steeds.test.ts` checks both.
 
