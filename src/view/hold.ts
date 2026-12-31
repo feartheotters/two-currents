@@ -285,6 +285,12 @@ export class Holder {
     return { hip, ankle, ball, turn: turnOf(this.bone(`foot_${side}`)), length: hip.distanceTo(knee) + knee.distanceTo(ankle) };
   }
 
+  /** Where one arm hangs from, and how far it reaches to the middle of the palm. */
+  arm(side: Side): { shoulder: THREE.Vector3; length: number } {
+    const [shoulder, elbow, wrist] = [`upperarm_${side}`, `lowerarm_${side}`, `hand_${side}`].map((name) => place(this.bone(name)));
+    return { shoulder, length: shoulder.distanceTo(elbow) + elbow.distanceTo(wrist) + this.shapes[side].length * PALM * this.size };
+  }
+
   /** From the ground to the joint at the ball of the foot, standing flat, at scale 1. */
   ballHeight(side: Side): number {
     return this.feet[side].ball;

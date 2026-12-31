@@ -452,9 +452,9 @@ Rock
 - `src/sim/boulders.ts` holds the shape of every boulder. `src/view/boulders.ts` draws it, `colliders.ts` keeps bodies out of it at the height they are at (`outline`), and `boulderTop` is the floor on top of it. Change the shape there only. They used to be circles narrower than the drawn stone, which is why people sank in.
 - Bare stone ground (`look().rock` of a region) is counted as the flat faces that are drawn, not the smooth curve: `groundHeight` in `terrain.ts`. On a cliff the two are up to a metre apart. `GROUND_CELL` must stay the size of the fine squares in `terrainMesh.ts`.
 - `src/sim/rockClimb.ts` finds the nearest face and how it lies, and moves the climber along it. Any new boulder, or any region with steep bare stone, can be climbed without more work. Numbers: `ROCK` in `src/data/trunks.ts`.
-- `src/view/rockPose.ts` gives each hand and foot a place on the rock that it keeps until the body has left it behind.
+- `src/view/rockPose.ts` moves the limbs the way people climb: one sets off each quarter of a round, a foot steps up, the leg pushes until it is long, the hand across from it reaches on, and the weight goes over the standing foot. How far each limb goes depends on the distance climbed, not on time, so nobody folds up at any speed. Arms hold about 0.7 of their length above the shoulder. If you make climbing faster than about 0.9 m/s, lengthen `ROUND` too, or it looks like scurrying.
 - `clearance` counts boulders unless told not to. The camera and arrows leave them out, because `standingHeight` already has them.
-- `tests/rocks.test.ts` holds these. `SHOW=1` prints how far each limb is from the rock.
+- `tests/rocks.test.ts` holds these, with how far the elbows and knees open. `SHOW=1` prints the numbers.
 
 To add another body
 

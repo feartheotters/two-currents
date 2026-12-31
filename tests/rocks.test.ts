@@ -252,4 +252,47 @@ describe('hands and feet on rock', () => {
       });
     }
   }
+
+  for (const id of ['yara', 'kaue'] as CharId[]) {
+    it(`${id} climbs up and down on long arms and legs, one limb after another`, () => {
+      const world = newWorld(id);
+      const yaw = stand(world, table.x, table.z, 43, 2);
+      const agent = at(world);
+      const { body } = agent;
+      grab(world, yaw, 3);
+      hold(world, 4, yaw, ahead);
+      expect(body.mode).toBe('climb');
+      const character = createCharacter(agent.variant as Variant, { id, appearance: agent.appearance });
+      const { root } = character;
+      const pose = new RockPose();
+      const joint = (name: string): THREE.Vector3 => root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+      const bend = (from: string, middle: string, to: string): number => THREE.MathUtils.radToDeg(joint(from).sub(joint(middle)).angleTo(joint(to).sub(joint(middle))));
+      for (const way of [1, -1]) {
+        const [arms, legs]: number[][] = [[], []];
+        for (let i = 0; i < 180; i += 1) {
+          hold(world, 1 / 60, yaw, { move: { x: 0, y: way } });
+          root.position.set(body.x, body.y, body.z);
+          root.rotation.set(0, body.yaw, 0);
+          root.rotateX(body.climb?.lean ?? 0);
+          character.update(1 / 60);
+          root.updateMatrixWorld(true);
+          pose.update(root, character.poser, body, agent.appearance.scale, 1, 1 / 60);
+          // The first round is spent turning back.
+          if (i < 60) continue;
+          root.updateMatrixWorld(true);
+          for (const side of ['l', 'r']) {
+            arms.push(bend(`upperarm_${side}`, `lowerarm_${side}`, `hand_${side}`));
+            legs.push(bend(`thigh_${side}`, `calf_${side}`, `foot_${side}`));
+          }
+        }
+        const share = (angles: number[], over: number): number => angles.filter((angle) => angle > over).length / angles.length;
+        if (process.env.SHOW) console.log(id, way, ...[arms, legs].map((angles) => [0, 0.25, 0.5, 0.75, 0.999].map((part) => angles.sort((a, b) => a - b)[Math.floor(part * angles.length)].toFixed(0)).join(' ')));
+        // They used to fold up like a crab: feet at the hips on the way down, and both knees out.
+        expect(share(arms, 110)).toBeGreaterThan(0.5);
+        expect(share(legs, 110)).toBeGreaterThan(0.5);
+        expect(share(legs, 145)).toBeGreaterThan(0.15);
+        expect(Math.min(...legs)).toBeGreaterThan(55);
+      }
+    });
+  }
 });
