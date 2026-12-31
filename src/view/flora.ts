@@ -14,6 +14,7 @@ import type { Assets } from './assets';
 import { FAR_TREES, Forest } from './forest';
 import { leafMaterial, updateLeaves } from './leafMaterial';
 import { LilyPads } from './lilies';
+import { Litter } from './litter';
 import type { Quality } from './quality';
 import { samauma } from './trees';
 import { Undergrowth } from './undergrowth';
@@ -45,6 +46,7 @@ export function createFlora(scene: THREE.Scene, assets: Assets, renderer: THREE.
   const layout = getLayout();
   const forest = new Forest(scene, assets, renderer);
   const undergrowth = new Undergrowth(scene, assets);
+  const litter = new Litter(scene);
   const great = layout.trees.find((tree) => tree.species === 'great_samauma');
   const giant = great ? addGreatSamauma(scene, assets, great) : [];
 
@@ -58,11 +60,13 @@ export function createFlora(scene: THREE.Scene, assets: Assets, renderer: THREE.
       for (const mesh of giant) mesh.visible = apart(mesh.position, camera.position) < FAR_TREES * 1.4;
       forest.update(camera);
       undergrowth.update(camera, waterLevel);
+      litter.update(camera, waterLevel);
       lilies.update(waterLevel, time, bodies);
     },
     setQuality(quality) {
       forest.setQuality(quality);
       undergrowth.setQuality(quality);
+      litter.setQuality(quality);
     },
   };
 }

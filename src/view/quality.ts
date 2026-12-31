@@ -28,6 +28,8 @@ export interface Quality {
   leafShadows: boolean;
   /** Small plants: metres around the camera, and how thickly they grow. */
   undergrowth: { reach: number; density: number };
+  /** Fallen leaves, twigs and pebbles: metres around the camera, and the share of them that is there. */
+  litter: { reach: number; density: number };
   /** Multiplies the distances at which houses and household things lose detail. */
   houses: number;
   /** People in full detail: within this many metres, and at most this many. */
@@ -55,6 +57,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     trees: { near: 1, middle: 1 },
     leafShadows: false,
     undergrowth: { reach: 30, density: 1.5 },
+    litter: { reach: 12, density: 0.7 },
     houses: 1,
     people: { near: 15, most: 5 },
     animalShadows: 42,
@@ -72,6 +75,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     trees: { near: 2, middle: 1.8 },
     leafShadows: true,
     undergrowth: { reach: 60, density: 2 },
+    litter: { reach: 20, density: 0.95 },
     houses: 1.9,
     people: { near: 30, most: 12 },
     animalShadows: 80,
@@ -84,6 +88,9 @@ export const QUALITY: Record<QualityLevel, Quality> = {
 
 /** The furthest any setting grows small plants. */
 export const MOST_UNDERGROWTH = Math.max(...Object.values(QUALITY).map(({ undergrowth }) => undergrowth.reach));
+
+/** The furthest any setting strews leaves and pebbles. */
+export const MOST_LITTER = Math.max(...Object.values(QUALITY).map(({ litter }) => litter.reach));
 
 export function dotsPerPixel({ dots }: Quality, screen: { width: number; height: number; ratio: number }): number {
   const wanted = Math.min(dots.max, Math.max(dots.min, screen.ratio));
