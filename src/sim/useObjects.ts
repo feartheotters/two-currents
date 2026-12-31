@@ -1,7 +1,7 @@
 /* ================================================================== */
 /*  Turns the world's props into things that can be used, and adds     */
 /*  the things of the river and forest: fishing stakes, mussel beds    */
-/*  and pens, clay banks, copaíba trees to tap, and the drumming root. */
+/*  and pens, clay banks, arumã cane, copaíba trees to tap, and the drumming root. */
 /*  Pure data, worked out from the terrain, the same in every game.    */
 /* ================================================================== */
 
@@ -159,5 +159,14 @@ export function addUseObjects(layout: Layout): void {
   }
   const bar = shoreNear(layout, 146, 134, WEIR_BAR, [...beds, ...stakes], (spot) => waterBelow(spot.x, spot.z, 12, WEIR_BAR - 1.1) !== null);
   const pool = bar && waterBelow(bar.x, bar.z, 12, WEIR_BAR - 1.1);
+  // Arumã grows in wet ground above the flood. After everything else, so that nothing already placed moves.
+  let stands = 0;
+  for (const near of [{ x: PORT.x + 34, z: PORT.z - 22 }, { x: PORT.x - 30, z: PORT.z - 26 }, { x: -150, z: -38 }, { x: -30, z: 140 }, { x: 120, z: 120 }, { x: ISLAND.x + 10, z: ISLAND.z + 12 }]) {
+    const spot = shoreNear(layout, near.x, near.z, PEAK + 0.35, [...beds, ...stakes]);
+    if (!spot) continue;
+    add(object(`aruma_${stands}`, 'aruma', 'Arumã cane', spot, standBeside(layout, spot.x, spot.z, near), 1.0));
+    beds.push(spot);
+    stands += 1;
+  }
   if (bar && pool) add(object('ford_weir', 'weir_site', 'Gravel bar at the ford', bar, bar, 0.8, `${pool.x.toFixed(1)},${pool.z.toFixed(1)}`));
 }

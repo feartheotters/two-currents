@@ -131,6 +131,12 @@ function hydrate(raw: unknown): GameState | null {
   for (const stat of momentary()) for (const bag of bagsOf(state, stat)) bag[statKey(stat.path)] = stat.initial;
   for (const map of [state.map, state.other?.map]) if (map) map.seen = refit(map.seen);
   hydrateClothes(state, raw);
+  // The carrying basket used to be a tool. Now it is a thing like any other, that can be traded or put down.
+  for (const { tools, inventory } of CHAR_IDS.map((id) => state.characters[id])) {
+    if (!tools.includes('carry_basket')) continue;
+    tools.splice(tools.indexOf('carry_basket'), 1);
+    inventory.push('carry_basket');
+  }
   state.meta.version = SAVE_VERSION;
   return state;
 }

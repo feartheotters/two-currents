@@ -1,6 +1,7 @@
 /* Title menu, drawn over the living world. Pick a lover to start walking. */
 
 import { actions } from '../app/game';
+import { PACK_VIEWS } from '../app/packView';
 import { useUi } from '../app/store';
 import { portraitSlotId } from '../data/images';
 import { LOVERS } from '../data/residents';
@@ -15,6 +16,7 @@ import { BUTTON, GHOST, LABEL, PANEL } from './styles';
 export function Settings() {
   const heat = useUi((ui) => ui.heat);
   const graphics = useUi((ui) => ui.graphics);
+  const packView = useUi((ui) => ui.packView);
   const muted = useUi((ui) => ui.muted);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -29,6 +31,15 @@ export function Settings() {
       <div className="flex items-center gap-2">
         <span className={LABEL}>{UI.sound}</span>
         <button onClick={() => actions.toggleMute()} className={GHOST}>{muted ? UI.off : UI.on}</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={LABEL}>{UI.pack}</span>
+        {PACK_VIEWS.map((view) => (
+          <button key={view} onClick={() => actions.setPackView(view)} aria-pressed={packView === view} className={`${GHOST} ${packView === view ? 'border-terracotta-light text-terracotta-light' : ''}`}>
+            {UI.packViews[view]}
+          </button>
+        ))}
+        <span className="font-ui text-xs text-parchment-dark/80" role="status">{UI.packViewHelp[packView]}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className={LABEL}>{UI.graphics}</span>

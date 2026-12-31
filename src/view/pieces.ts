@@ -7,7 +7,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { findTool } from '../data/items';
+import { findItem, findTool } from '../data/items';
 import type { GameState } from '../sim/types';
 import type { PieceTag } from './geo';
 
@@ -166,7 +166,8 @@ export class Pieces {
       const up = (state.flags[`drying_${owner}`] ?? 0) > 0;
       return up && (state.flags[`ready_dry_${owner}`] ?? 0) <= hours === (thing === 'dried');
     }
-    if (findTool(thing)) return order >= (state.flags[`took_${thing}_${owner}`] ?? 0);
+    // Tools, and the baskets of a stack, stay gone. The rest grows back.
+    if (findTool(thing) || findItem(thing)?.kind === 'carrier') return order >= (state.flags[`took_${thing}_${owner}`] ?? 0);
     return order > 0 || (state.flags[`ready_${owner}`] ?? 0) <= hours;
   }
 
