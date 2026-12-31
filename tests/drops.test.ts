@@ -96,7 +96,8 @@ describe('putting things down', () => {
     act(world, SELF, 'drop', 'clay', 2.2);
     state.characters.yara.inventory = kinds(USES.packBase, 'clay');
     const [id] = Object.keys(state.dropped);
-    expect(said(act(world, id, 'pick_up', undefined, 3))).toEqual(['toast_pack_full']);
+    // What fills the pack also moves a goal on, which is said too.
+    expect(said(act(world, id, 'pick_up', undefined, 3)).filter((line) => line !== 'toast_goal_step')).toEqual(['toast_pack_full']);
     expect(state.dropped[id].count).toBe(1);
   });
 

@@ -26,6 +26,8 @@ import { isDown } from './fighters';
 import { firesDrowned } from './fires';
 import { getLayout } from './layout';
 import { stepFishing } from './fishing';
+import { stepGoals } from './goals';
+import { noteDid } from './deeds';
 import { followPartner, stepStory } from './story';
 import { stepSurprises } from './surprises';
 import { stepHearsay } from './dealings';
@@ -311,6 +313,7 @@ function performPending(world: World, actor: AgentState): void {
   const [before, since] = [actor.task, world.events.length];
   handler?.({ state: world.state, actor, charId: actor.charId, target, arg: world.pendingArgs.get(actor.id) ?? null, emit: (event) => emit(world, event) });
   noteAct(world, actor, affordance.id, target, world.events.slice(since), actor.task !== before);
+  noteDid(world.state, actor.charId, affordance.id, target.id, world.events.slice(since), actor.task !== before);
 }
 
 export function stopResting(world: World, actor: AgentState): void {
@@ -684,6 +687,7 @@ export function stepWorld(world: World, dt: number, options: StepOptions = {}): 
   if (!options.cinematic) stepTriggers(world);
   for (const { id } of players(state)) asPlayer(world, id, () => stepOwn(world, options.cinematic ?? false));
   if (state.meta.tick % 15 === 0 && !options.cinematic) stepStory(state, (event) => emit(world, event));
+  if (state.meta.tick % 15 === 7 && !options.cinematic) stepGoals(state, (event) => emit(world, event));
   if (state.other) settleRest(world);
   const ending = options.cinematic ? null : dueEnding(state);
   if (ending) {

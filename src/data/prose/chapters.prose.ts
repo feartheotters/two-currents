@@ -20,17 +20,13 @@ const entries: ProseEntry[] = [
   line('reunion_2', 'tender', 'Neither of them says anything clever. {partner} wades the last of it. The two halves of the greenstone frog have lain side by side on the root all night. Two hands pick them up at once.'),
   line('reunion_3', 'tender', 'They came on different tides. It turns out an island does not mind.'),
 
-  /* A Roof of Our Own: for those with no town to go home to. */
-  note('chapter_roof_title', 'A Roof of Our Own'),
-  line('chapter_roof', 'calm', 'Neither town will have you both, and the water holds you here in any case. Then this is where you live.'),
-  line('chapter_roof_done', 'tender', 'A roof, a pen of mussels, and a hearth that is nobody else\'s.'),
+  /* A Place of Your Own: a roof on the island. */
   note('step_gather_roof', 'Gather three lengths of palm fibre and three of wood. Açaí and peach palms give fibre. Driftwood lies on the east side of the island.'),
   note('step_raise_roof', 'Raise the shelter on the level ground between the roots: posts, then rafters, then thatch.'),
   note('step_seed_pen', 'Seed the mussel pen on the island shore, so there is food that waits for you. Gather mussels from a bed in the shallows first.'),
   note('step_first_meal', 'Cook something at your own fire. It takes a piece of firewood.'),
   line('roof_open_b', 'wistful', 'They did not get far. A day upriver the current stood up like a wall, and the only dry ground that belonged to nobody was the island they had left. They turned the bow around.'),
   line('roof_open_c', 'wistful', 'There is still a ban between two towns, and neither will take in the other\'s child. The water would not let them leave in any case.'),
-  line('roof_open_2', 'hopeful', 'So: a roof. Then food that will wait, so that not every day begins with hunger. Then a meal at a fire that is nobody\'s but theirs. People have started with less.'),
   note('toast_roof_1', 'Two posts stand, footed in the clay and wedged with stones.'),
   note('toast_roof_2', 'Rafters lashed. It has the shape of a roof now, and a roof\'s shadow.'),
   line('toast_roof_3', 'tender', 'The last frond is tied down. It is small, it leaks at one corner, and it is yours.'),
@@ -38,9 +34,6 @@ const entries: ProseEntry[] = [
   line('roof_done_2', 'tender', 'In the morning the leak at the corner has made a small clean pool. Kauê says he meant it for washing, and Yara lets him.'),
 
   /* The Fever. */
-  note('chapter_fever_title', 'The Fever'),
-  line('chapter_fever', 'ominous', 'Fever in both towns after the flood. Ubirajara the healer is down with it himself.'),
-  line('chapter_fever_done', 'hopeful', 'The fever has broken in both towns.'),
   note('step_gather_cure', 'Gather two bundles of healing herbs, and tap a copaíba for its oil. Herbs hang drying in the houses of both towns. Copaíbas stand beside the trails.'),
   note('step_pound_cure', 'Pound the herbs into remedy at a mortar. The mortars are on the bluff. Two doses.'),
   note('step_carry_cure', 'Give a dose and the oil to Ubirajara the healer in Itá-Mirim, and a dose to Yacy, elder of the port.'),
@@ -55,22 +48,16 @@ const entries: ProseEntry[] = [
 
   /* A Night of Your Own. */
   note('chapter_quiet_title', 'A Night of Your Own'),
-  line('chapter_quiet', 'calm', 'Enough for now. Go home.'),
+  line('chapter_quiet', 'calm', 'Enough for now. The councils can wait one night.'),
   line('chapter_quiet_done', 'tender', 'One night that belonged to nobody else.'),
   note('step_come_home', 'Go home to the island and rest by your own fire.'),
 
   /* The Shared Weir. */
-  note('chapter_weir_title', 'The Shared Weir'),
-  line('chapter_weir', 'calm', 'The water is falling. When it leaves the forest, the fish will leave with it.'),
-  line('chapter_weir_done', 'hopeful', 'The weir at the ford is feeding both towns.'),
   note('step_water_falls', 'Wait for the river to fall and uncover the gravel bar at the ford. Resting passes the time.'),
   note('step_gather_weir', 'Gather three lengths of wood for stakes and three of palm fibre for wattle.'),
   note('step_build_weir', 'Build the weir on the gravel bar at the ford: stakes, then wattle, then the basket.'),
   note('step_empty_weir', 'The run has begun. Empty the weir.'),
   note('step_share_catch', 'Give a fish from the weir to Tainá of the bluff\'s council, and one to Yacy, elder of the port.'),
-  line('weir_1', 'calm', 'The river has begun to give the forest back. On every trunk there is a pale band where the water stood, a hand wider each morning.'),
-  line('weir_2', 'calm', 'When the flood drains off the forest floor the fish go with it, down every channel at once. For a few days a weir in the right place feeds a town for a season. Both towns had weirs. The crest took both.'),
-  line('weir_3', 'hopeful', 'There is one place where a single weir would catch what comes off both shores: the gravel bar at the ford. It belongs to neither town, because both have always claimed it.'),
   note('toast_weir_1', 'A row of stakes driven into the gravel, leaning a little upstream, as they should.'),
   note('toast_weir_2', 'Wattle woven between the stakes. The current already sounds different going through it.'),
   line('toast_weir_3', 'hopeful', 'The basket is set in the gap. Now the river does the work.'),
@@ -96,13 +83,13 @@ const entries: ProseEntry[] = [
   line('joining_1', 'calm', 'They come at dusk from both shores, the bluff\'s council by the ford and the port\'s by canoe. They stop on opposite sides of the fire, as people do who have forgotten how to stand near each other.'),
   line('joining_2', 'hopeful', 'It is the food that does it. Yacy says the mussels want more smoke. Tainá says the port has never understood smoke. Somebody laughs, and after that there is only one side of the fire.'),
   line('joining_3', 'tender', 'When the eating is done, Yara and Kauê stand under the samaúma and hold up the greenstone frog, whole, so that both councils can see there is no telling where it was broken. Then each ties a knot in the same cord. That is all the ceremony there is. It is enough.'),
-  line('joining_a', 'hopeful', 'The towns will quarrel again. Towns do. But there is a weir at the ford that both of them built, a fire on the island that both of them have eaten at, and two people who know every trail between.'),
-  line('joining_b', 'tender', 'They do not go back to live in either town. They stay on the island under the roof that leaks at one corner, where both towns must come to them. And both towns do.'),
-  line('joining_c', 'tender', 'They came on different tides and missed each other by a single night. It took a falling flood, a fever and a weir to bring them to the same fire. Neither would now give up the long way round.'),
-  line('joining_summary_a', 'hopeful', 'The peace made in haste at the solstice was made again, slowly, over a feast. The weir at the ford feeds both towns.'),
-  line('joining_summary_b', 'tender', 'The towns that closed their doors came to the island as guests. Yara and Kauê stayed under their own roof, between the two.'),
-  line('joining_summary_c', 'tender', 'They missed each other at the crest and found each other after it. A fire, a drum, a remedy and a weir did what the signs alone could not.'),
-  note('toast_story_told', 'Their story is told, as far as it goes. The world is still yours to walk.'),
+  line('joining_a', 'hopeful', 'The towns will quarrel again. Towns do. But there is a fire on the island that both of them have eaten at, a cord with their own knots in it, and two people who know every trail between.'),
+  line('joining_b', 'tender', 'They do not go back to live in either town. They stay where the two currents meet, where both towns must come to them. And both towns do.'),
+  line('joining_c', 'tender', 'They came on different tides and missed each other by a single night. It took everything tied into that cord to bring two towns to the same fire. Neither would now give up the long way round.'),
+  line('joining_summary_a', 'hopeful', 'The peace made in haste at the solstice was made again, slowly, over a feast. The quarrel between the two towns is over.'),
+  line('joining_summary_b', 'tender', 'The towns that closed their doors came to the island as guests. The quarrel is over, and Yara and Kauê live between the two.'),
+  line('joining_summary_c', 'tender', 'They missed each other at the crest and found each other after it. What they did on the long way round brought two towns to one fire.'),
+  line('toast_story_told', 'tender', 'Their story is told, and the quarrel is over. The world is still yours to walk, and any knot still loose is still yours to tie.'),
 
   /* Looking at the places before their time. */
   note('look_shelter_site', 'Level ground between two buttress roots, dry and out of the wind. Someone could raise a roof here.'),

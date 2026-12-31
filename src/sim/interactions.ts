@@ -24,7 +24,7 @@ import { padIndex, padOf, padTop, padUnder, startHaul } from './pads';
 import { bedTaken, lieDown } from './repose';
 import { bumpStat, flagKey, markTaken, partnerOf } from './stats';
 import { answer, ownUp, refuse } from './dealings';
-import { noteGift } from './story';
+import { noteGift } from './deeds';
 import { idleTask, standingHeight } from './state';
 import { felt, feelingToward, giftWorth, greetingOf, temperamentOf } from './temperament';
 import { routeStatus } from './water';
@@ -71,6 +71,8 @@ export function townAt(x: number, z: number): Settlement | null {
 
 /** True when someone in that town thinks well enough of the actor to vouch for them. */
 export function welcomeIn(context: Pick<InteractionContext, 'state' | 'actor'>, town: Settlement): boolean {
+  // A town that has opened its gate keeps it open.
+  if (context.state.goals.done[town === 'ita_mirim' ? 'bluff' : 'port']) return true;
   return Object.values(context.state.agents).some((agent) => agent.kind === 'resident' && agent.settlement === town && (agent.relationships[context.actor.id] ?? 0) >= 45);
 }
 

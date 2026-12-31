@@ -530,6 +530,8 @@ export interface GameState {
   fishing: Fishing | null;
   /** Where the story after the flood has got to. Null until an ending has been reached and gone on from. */
   story: StoryRecord | null;
+  /** The seven goals: how far along each road is, and which are done. */
+  goals: GoalsRecord;
   /** Weapons in hand, blows, wounds and arrows. */
   combat: CombatRecord;
   /** The second player, in co-op. Null when one person plays. */
@@ -540,6 +542,15 @@ export interface GameState {
   dropped: Record<string, Dropped>;
   /** How well each dolphin knows each lover, 0 to 1, by the dolphin's id. At 1 it is tame, and comes to their whistle. */
   bonds: Record<string, Partial<Record<CharId, number>>>;
+}
+
+export interface GoalsRecord {
+  /** By road id: the step it is at, and the clock hours when that step began. */
+  roads: Record<string, { step: number; since: number }>;
+  /** By goal id: the road that reached it, and when. */
+  done: Record<string, { route: string; hours: number }>;
+  /** The road each player has picked to follow. */
+  follow: Partial<Record<CharId, string>>;
 }
 
 export interface StoryRecord {
@@ -585,7 +596,7 @@ export interface InputIntent {
 }
 
 export interface WorldEvent {
-  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'climb' | 'landing' | 'plunge' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'fight' | 'hurt' | 'react' | 'ride';
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'climb' | 'landing' | 'plunge' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'goal' | 'fight' | 'hurt' | 'react' | 'ride';
   agentId?: string;
   /** Who did it, when that is someone other than `agentId`. */
   byId?: string;
