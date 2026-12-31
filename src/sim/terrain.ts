@@ -12,6 +12,7 @@ import { gap, VALLEY_HALF, wrap } from '../data/planet';
 import { REGIONS } from '../data/regions';
 import type { GroundLook, Region } from '../data/regions/types';
 import { blackwaterAt, clearwaterAt, halfWidth, WEST_HOLLOW } from '../data/rivers';
+import { boulderTop } from './boulders';
 import { clamp, distance, fbm, lerp, polylineDistance, roundFbm, smoothstep, type Vec2 } from './math';
 
 const RIVER_BED = -3.6;
@@ -144,10 +145,47 @@ function wildHeight(x: number, z: number): number {
   return way < 12 ? lerp(h, Math.max(h, DRY_WAY), 1 - smoothstep(3, 12, way)) : h;
 }
 
-/** Height of the bare ground at a point, in metres. Water level 0 is the dawn river. */
+/** Metres between the corners of the ground as it is drawn near the camera. Goes evenly into a patch of it (view/terrainMesh.ts). */
+export const GROUND_CELL = 50 / 27;
+/** Heights already worked out at corners on bare stone, of which there are few. */
+const corners = new Map<number, number>();
+
+function cornerHeight(i: number, j: number): number {
+  const key = i * 100003 + j;
+  const known = corners.get(key);
+  if (known !== undefined) return known;
+  const h = smoothHeight(wrap(i * GROUND_CELL), wrap(j * GROUND_CELL));
+  corners.set(key, h);
+  return h;
+}
+
+/** How much of the ground at a point is bare stone, 0 to 1. */
+export function bareRock(atX: number, atZ: number): number {
+  const [x, z] = [wrap(atX), wrap(atZ)];
+  return regionsAt(x, z).reduce((most, region) => Math.max(most, region.look?.(gap(x - region.x), gap(z - region.z)).rock ?? 0), 0);
+}
+
+/**
+ * Height of the bare ground at a point, in metres. Water level 0 is the dawn river.
+ * A cliff bends so sharply that its drawn faces would stand up to a metre off the true curve, and people would sink into
+ * them. So on bare stone the ground is those flat faces.
+ */
 export function groundHeight(atX: number, atZ: number): number {
   const [x, z] = [wrap(atX), wrap(atZ)];
   const valley = inValley(x, z);
+  if (valley === 1 || bareRock(x, z) <= 0.02) return smoothHeight(x, z, valley);
+  const [i, j] = [Math.floor(x / GROUND_CELL + 1e-6), Math.floor(z / GROUND_CELL + 1e-6)];
+  const [u, v] = [Math.max(0, x / GROUND_CELL - i), Math.max(0, z / GROUND_CELL - j)];
+  const [east, south] = [cornerHeight(i + 1, j), cornerHeight(i, j + 1)];
+  if (u + v <= 1) {
+    const here = cornerHeight(i, j);
+    return here + u * (east - here) + v * (south - here);
+  }
+  const far = cornerHeight(i + 1, j + 1);
+  return far + (1 - u) * (south - far) + (1 - v) * (east - far);
+}
+
+function smoothHeight(x: number, z: number, valley = inValley(x, z)): number {
   if (valley === 1) return valleyHeight(x, z);
   return valley === 0 ? wildHeight(x, z) : lerp(wildHeight(x, z), valleyHeight(x, z), valley);
 }
@@ -227,12 +265,14 @@ export function deckAt(atX: number, atZ: number): number | null {
 
 /**
  * Height a body stands on. A deck counts only if the body is already level with it
- * (within `stepUp`), so you can walk under the stilts but not pop up through the floor.
+ * (within `stepUp`), so you can walk under the stilts but not pop up through the floor. The same goes for the top of a boulder.
  */
 export function surfaceHeight(x: number, z: number, bodyY: number, stepUp: number): number {
   const ground = groundHeight(x, z);
   const deck = deckAt(x, z);
-  return deck !== null && deck <= bodyY + stepUp && deck > ground ? deck : ground;
+  const floor = deck !== null && deck <= bodyY + stepUp && deck > ground ? deck : ground;
+  const stone = boulderTop(x, z);
+  return stone !== null && stone <= bodyY + stepUp && stone > floor ? stone : floor;
 }
 
 /* ------------------------------ Zones ------------------------------ */

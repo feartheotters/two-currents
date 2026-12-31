@@ -6,6 +6,7 @@
 
 import { mountKind, type MountKind } from '../sim/bonds';
 import type { AnimKey, Boating, BoatStep, Climb, Dive, Haul, MoveMode, Riding } from '../sim/types';
+import { ON_ROCK } from '../sim/climb';
 
 /** The number each animation goes by. The type asks for every one, so a new animation has to be added here, at the end. */
 const ANIM_ORDER = { idle: 0, walk: 1, run: 2, sprint: 3, jump: 4, fall: 5, land: 6, climb: 7, swim: 8, swimIdle: 9, sit: 10, sitTalk: 11, talk: 12, gesture: 13, interact: 14, pickup: 15, work: 16, harvest: 17, foldArms: 18, carry: 19, eat: 20, paddle: 21, sitGround: 22, lie: 23 } satisfies Record<AnimKey, number>;
@@ -58,7 +59,7 @@ export type Led = (typeof LED)[number];
 
 const HEAD = 41;
 const POSE = 21;
-const CLIMB = 7;
+const CLIMB = 8;
 const BOAT = 5;
 const STEP = 16;
 const HAUL = 5;
@@ -119,9 +120,11 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
     if (pose.ride) at = putRide(view, at, pose.ride);
     if (pose.dive) at = putDive(view, at, pose.dive);
     if (!pose.climb) continue;
-    view.setUint16(at, pose.climb.tree);
+    // Rock has no number of its own: it goes as the last one there is.
+    view.setUint16(at, pose.climb.tree === ON_ROCK ? 65535 : pose.climb.tree);
     view.setInt16(at + 2, clamp(wrap(pose.climb.angle) * TURN, 32767));
     view.setInt16(at + 4, clamp(pose.climb.height * 100, 32767));
+    view.setInt16(at + 6, clamp((pose.climb.lean ?? 0) * TURN, 32767));
     at += CLIMB;
   }
   return buffer;
@@ -251,7 +254,9 @@ export function decode(buffer: ArrayBuffer): Snapshot | null {
     }
     if (flags & 8) {
       if (at + CLIMB > buffer.byteLength) return null;
-      pose.climb = { tree: view.getUint16(at), angle: view.getInt16(at + 2) / TURN, height: view.getInt16(at + 4) / 100, ready: (held & 1) > 0, sliding: (held & 2) > 0 };
+      const tree = view.getUint16(at);
+      pose.climb = { tree, angle: view.getInt16(at + 2) / TURN, height: view.getInt16(at + 4) / 100, ready: (held & 1) > 0, sliding: (held & 2) > 0 };
+      if (tree === 65535) Object.assign(pose.climb, { tree: ON_ROCK, lean: view.getInt16(at + 6) / TURN });
       at += CLIMB;
     }
     snapshot.poses.push(pose);

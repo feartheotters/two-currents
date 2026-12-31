@@ -48,7 +48,7 @@ export interface Body {
   /** Seconds left in which a jump press still counts. */
   jumpBuffer: number;
   canoeId: string | null;
-  /** The trunk this body is holding on to, in mode 'climb'. */
+  /** The trunk or rock this body is holding on to, in mode 'climb'. */
   climb?: Climb | null;
   /** How this body sits in its canoe and what the paddle is doing, in mode 'canoe'. */
   boat?: Boating | null;
@@ -118,17 +118,20 @@ export interface Ashore {
   dock: { x: number; z: number; yaw: number; share: number } | null;
 }
 
+/** Holding on to a trunk, or to rock. */
 export interface Climb {
-  /** Index in the layout's list of trees. */
+  /** Index in the layout's list of trees, or `ON_ROCK`. */
   tree: number;
-  /** The side of the trunk the climber is on: 0 is +x, turning toward +z. */
+  /** The side of the trunk the climber is on, or the way the rock faces: 0 is +x, turning toward +z. */
   angle: number;
-  /** Metres from the foot of the trunk to the climber's feet. */
+  /** Metres from the foot of the trunk, or from the ground under the rock, to the climber's feet. */
   height: number;
   /** The jump key has been let go since taking hold, so the next press is a leap. */
   ready: boolean;
   /** Letting themselves down to the ground. */
   sliding: boolean;
+  /** On rock only: how far the body tips forward to lie along it, in radians. */
+  lean?: number;
 }
 
 export interface Haul {
@@ -676,7 +679,7 @@ export type ObjectType =
   | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'floor_mat' | 'drying' | 'mats' | 'paddles'
   | 'bow_rack' | 'weapon_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'
   /* Things of the river and the forest. */
-  | 'tree' | 'lily_pad' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'aruma' | 'copaiba' | 'drum_root'
+  | 'tree' | 'rock' | 'lily_pad' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'aruma' | 'copaiba' | 'drum_root'
   /* Things the story after the flood has you use and build. */
   | 'driftwood' | 'shelter_site' | 'weir_site' | 'feast_site';
 

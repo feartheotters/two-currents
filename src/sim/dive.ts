@@ -60,7 +60,7 @@ function roomFor(from: Start, yaw: number, speed: number, flight: Flight, env: M
     const lean = lerp(DIVE.lean, Math.atan2(speed, flight.vy), i / 8);
     const [hx, hz, hands] = [x + dx * DIVE.reach * Math.sin(lean), z + dz * DIVE.reach * Math.sin(lean), hips + DIVE.reach * Math.cos(lean)];
     if (i < 8 && env.surface(hx, hz, hips) > hands - 0.25) return null;
-    if (env.resolve(x, z, MOTOR.radius * 0.8).hit) return null;
+    if (env.resolve(x, z, MOTOR.radius * 0.8, hips - DIVE.hips).hit) return null;
   }
   const drop = Math.max(0, from.y - level);
   const need = Math.min(DIVE.deepest, DIVE.shallowest + DIVE.deeper * drop);

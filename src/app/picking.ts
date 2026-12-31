@@ -6,10 +6,11 @@
 
 import * as THREE from 'three';
 import { affordancesFor, describeTarget, type Target } from '../sim/affordances';
-import { gapTo, targetIdOf, trunkOf, trunksNear } from '../sim/climb';
+import { gapTo, ON_ROCK, targetIdOf, trunkOf, trunksNear } from '../sim/climb';
 import { buildingAt, getLayout, type BuildingDef } from '../sim/layout';
 import { angleDelta, distance } from '../sim/math';
 import { padIndex, padNear, padsNear, padUnder } from '../sim/pads';
+import { rockAtPoint, rockId, rockInReach } from '../sim/rockClimb';
 import { standingHeight } from '../sim/state';
 import { hunterOf } from '../sim/wildlife';
 import { treesNear } from '../sim/woods';
@@ -61,9 +62,14 @@ function candidates(state: GameState, player: AgentState, within = Infinity): Ta
   return targets;
 }
 
-/** The tree the player is up. Nothing else can be used from there. */
+/** The tree or the rock the player is up. Nothing else can be used from there. */
 function treeHeld(state: GameState, player: AgentState): Target | null {
-  const trunk = player.body.mode === 'climb' && player.body.climb ? trunkOf(player.body.climb.tree) : null;
+  const { climb } = player.body;
+  if (climb?.tree === ON_ROCK) {
+    const target = describeTarget(state, rockId(player.body, Math.cos(climb.angle), Math.sin(climb.angle)), standingHeight);
+    return target && { ...target, y: player.body.y + 2.1 };
+  }
+  const trunk = player.body.mode === 'climb' && climb ? trunkOf(climb.tree) : null;
   const target = trunk && describeTarget(state, targetIdOf(trunk), standingHeight);
   return target && { ...target, y: player.body.y + 2.1 };
 }
@@ -99,13 +105,26 @@ function treeUnder(state: GameState, player: AgentState, ray: THREE.Ray, limit: 
   return best;
 }
 
-/** The tree right in front of the player, for the Act key. */
+/** The tree or the rock right in front of the player, for the Act key. */
 function treeAtHand(state: GameState, player: AgentState, cameraYaw: number): Target | null {
   if (player.body.mode === 'canoe') return null;
   const near = trunksNear(player.body.x, player.body.z, 3)
     .filter((trunk) => gapTo(trunk, player.body.x, player.body.z) < CLIMB.offer && Math.abs(angleDelta(cameraYaw, Math.atan2(gap(trunk.x - player.body.x), gap(trunk.z - player.body.z)))) < 1.1)
     .sort((a, b) => gapTo(a, player.body.x, player.body.z) - gapTo(b, player.body.x, player.body.z));
-  return near.length > 0 ? describeTarget(state, targetIdOf(near[0]), standingHeight) : null;
+  const id = near.length > 0 ? targetIdOf(near[0]) : rockInReach(player.body, cameraYaw);
+  return id === null ? null : describeTarget(state, id, standingHeight);
+}
+
+/** The face of a rock near enough to walk up to, if that is what the ray comes to first. */
+function rockUnder(state: GameState, player: AgentState, ray: THREE.Ray, limit: number): Target | null {
+  for (let t = 1; t < limit; t += 0.2) {
+    const { x, y, z } = along(ray, t);
+    if (y > standingHeight(x, z)) continue;
+    if (distance(x, z, player.body.x, player.body.z) > TREE_RANGE) return null;
+    const id = rockAtPoint(wrap(x), y, wrap(z), player.body);
+    return id === null ? null : describeTarget(state, id, standingHeight);
+  }
+  return null;
 }
 
 /** A point along the ray, in the flat world of the simulation. What is drawn has sunk with the curve of the world (view/curve.ts). */
@@ -137,7 +156,7 @@ function doorstep(house: BuildingDef): { x: number; z: number } {
 }
 
 function atTrunk(x: number, y: number, z: number): boolean {
-  if (getLayout().colliders.clearance(x, z) > 0 || y > standingHeight(x, z) + TRUNK.height) return false;
+  if (getLayout().colliders.clearance(x, z, false) > 0 || y > standingHeight(x, z) + TRUNK.height) return false;
   const { trees } = getLayout();
   return treesNear(x, z, TRUNK.reach).some((index) => distance(trees[index].x, trees[index].z, x, z) < TRUNK.reach);
 }
@@ -172,7 +191,7 @@ export function placeAt(state: GameState, player: AgentState, camera: THREE.Came
 /** The nearest usable target under a screen point, or null. */
 export function pickAt(state: GameState, player: AgentState, camera: THREE.Camera, clientX: number, clientY: number): Target | null {
   const ray = aim(camera, clientX, clientY);
-  if (player.body.mode === 'climb') return treeUnder(state, player, ray, MAX_RANGE) && treeHeld(state, player);
+  if (player.body.mode === 'climb') return (player.body.climb?.tree === ON_ROCK ? rockUnder(state, player, ray, MAX_RANGE) : treeUnder(state, player, ray, MAX_RANGE)) && treeHeld(state, player);
   if (player.body.mode === 'ride') return null;
   const limit = groundDistance(ray, state.world.waterLevel) + 1.5;
   let best: Target | null = null;
@@ -204,7 +223,7 @@ export function pickAt(state: GameState, player: AgentState, camera: THREE.Camer
   }
   // Someone standing in front of a pile is who was meant.
   if (pile && !best?.agent && pile.off < bestOff) return pile.target;
-  return best ?? treeUnder(state, player, ray, limit);
+  return best ?? treeUnder(state, player, ray, limit) ?? rockUnder(state, player, ray, limit);
 }
 
 /** The animal the player is on. Both hands are holding on to it. */

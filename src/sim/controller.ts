@@ -2,19 +2,20 @@
 /*  Character motor. One function moves any body, player or NPC:       */
 /*  acceleration and braking, turning, jump with coyote time and       */
 /*  buffering, slopes and steps, wading and swimming. Canoes are in    */
-/*  boating.ts, trunks in climb.ts, pads in pads.ts, dives in dive.ts, */
-/*  and riding an animal in riding.ts.                                */
+/*  boating.ts, trunks in climb.ts, rock in rockClimb.ts, pads in      */
+/*  pads.ts, dives in dive.ts, and riding an animal in riding.ts.      */
 /*  It reads a MoveCommand, never raw input.                           */
 /* ================================================================== */
 
 import { wrap } from '../data/planet';
 import { MOTOR } from '../data/rules';
 import { stepCanoe } from './boating';
-import { stepClimb } from './climb';
+import { ON_ROCK, stepClimb } from './climb';
 import { diveFromAir, divesSoon, stepDive, tryDive } from './dive';
 import { approach, approachAngle, clamp, yawOf } from './math';
 import { padFloor, skirtPads, stepHaul } from './pads';
 import { stepRide } from './riding';
+import { catchBrow, stepRock } from './rockClimb';
 import { stepLeap } from './steeds';
 import type { Body, Landing, MoveCommand } from './types';
 
@@ -23,11 +24,14 @@ export interface MotorEnv {
   waterLevel: number;
   ground(x: number, z: number): number;
   surface(x: number, z: number, bodyY: number): number;
-  resolve(x: number, z: number, radius: number): { x: number; z: number; hit: boolean };
+  /** `y` is the height of the feet: what is no higher than a step above them is not in the way. */
+  resolve(x: number, z: number, radius: number, y?: number): { x: number; z: number; hit: boolean };
   /** Whether lily pads float here. A bare test world has none. */
   pads?: boolean;
   /** Whether a canoe lies on the water here. */
   boatAt?(x: number, z: number): boolean;
+  /** Whether steep rock is held on to. */
+  rocks?: boolean;
 }
 
 export const NO_MOVE: MoveCommand = { dirX: 0, dirZ: 0, sprint: false, jump: false, jumpHeld: false, speed: MOTOR.runSpeed };
@@ -81,7 +85,7 @@ function slide(body: Body, env: MotorEnv, dx: number, dz: number): { x: number; 
   for (const [mx, mz] of tries) {
     const length = Math.hypot(mx, mz);
     if (length < 1e-6 || blockedBySlope(body, env, mx, mz, length)) continue;
-    return env.resolve(body.x + mx, body.z + mz, MOTOR.radius);
+    return env.resolve(body.x + mx, body.z + mz, MOTOR.radius, body.y);
   }
   return { x: body.x, z: body.z };
 }
@@ -187,7 +191,8 @@ function move(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing 
     return null;
   }
   if (body.mode === 'climb') {
-    stepClimb(body, cmd.climb, env.waterLevel, dt);
+    if (body.climb?.tree === ON_ROCK) stepRock(body, cmd.climb, env, dt);
+    else stepClimb(body, cmd.climb, env.waterLevel, dt);
     return null;
   }
   if (body.haul) {
@@ -201,7 +206,12 @@ function move(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing 
   }
   const falling = body.mode === 'foot' && !body.grounded;
   body.mode = shouldSwim(body, env) ? 'swim' : 'foot';
-  if (body.mode === 'foot') return stepFoot(body, cmd, env, dt);
+  if (body.mode === 'foot') {
+    const stood = body.grounded;
+    const landing = stepFoot(body, cmd, env, dt);
+    if (env.rocks) catchBrow(body, env, stood);
+    return landing;
+  }
   const drop = (body.peak ?? body.y) - env.waterLevel;
   stepSwim(body, cmd, env, dt);
   body.peak = body.y;

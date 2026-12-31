@@ -10,6 +10,7 @@ import { SOUNDS, UNSEEN, type Call, type VoiceId } from '../data/sounds';
 import { beds, gustAt, hear, stepSound, survey, type Ear, type Heard, type Place } from '../audio/ear';
 import { makeAllVoices } from '../audio/studio';
 import type { Voice } from '../audio/voices';
+import { ON_ROCK } from '../sim/climb';
 import { isLit } from '../sim/fires';
 import type { AgentState, GameState } from '../sim/types';
 
@@ -246,11 +247,13 @@ export class SoundScape {
 
   private steps(body: AgentState['body'], waterLevel: number, dt: number): void {
     if (body.mode === 'climb') {
-      // Hands and feet on bark, one after the other.
-      this.stride += Math.abs(body.vy) * dt;
+      // Hands and feet on bark or stone, one after the other.
+      const rock = body.climb?.tree === ON_ROCK;
+      this.stride += (rock ? Math.hypot(body.vx, body.vy, body.vz) : Math.abs(body.vy)) * dt;
       if (this.stride < 0.31) return;
       this.stride = 0;
-      this.play('step_leaf', { gain: SOUNDS.step_leaf.level * (0.5 + Math.random() * 0.25), pan: 0, cut: 5000, echo: 0.03 }, 0.7 + Math.random() * 0.2, true);
+      const voice = rock ? 'step_earth' : 'step_leaf';
+      this.play(voice, { gain: SOUNDS[voice].level * (0.5 + Math.random() * 0.25), pan: 0, cut: 5000, echo: 0.03 }, 0.7 + Math.random() * 0.2, true);
       return;
     }
     const speed = Math.hypot(body.vx, body.vz);
