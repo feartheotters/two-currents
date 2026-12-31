@@ -15,7 +15,7 @@ import { USES } from '../data/uses';
 import { driftOf } from './afloat';
 import { stepAttention } from './attention';
 import { affordancesFor, describeTarget, getAffordance, getInteraction, isCutOff, reachOf, SELF, selfTarget, type AffordanceDef, type Target } from './affordances';
-import { boardings, crewStepping, HULL, onHull, overHull } from './boating';
+import { boardings, crewStepping, HULL, onHull } from './boating';
 import { climbCommand, fallHarm, holdsTo, letGo, ON_ROCK, takeHold, trunkAhead } from './climb';
 import { fightCommand, hampered, hurtPerson, leaveAlone, playerFight, stepCombat } from './combat';
 import { updateCompanion } from './companion';
@@ -27,7 +27,6 @@ import { catchFall, chaseSteed, leapOnto, leapsFromTree, noteSteed } from './her
 import { dueEnding } from './endings';
 import { isDown } from './fighters';
 import { firesDrowned } from './fires';
-import { getLayout } from './layout';
 import { stepFishing } from './fishing';
 import { stepGoals } from './goals';
 import { noteDid } from './deeds';
@@ -45,9 +44,11 @@ import { besidePad, padAhead, padIndex, padNear, padOf, padUnder, startHaul } fr
 import { reposeOf, seatOf } from './repose';
 import { bumpStat, flagKey } from './stats';
 import { holdRock } from './rockClimb';
+import { createEnv } from './env';
+import { dropOff, hangsOn, jumpForVine, vineAhead, vineFromTree } from './swing';
 import { idleTask, playerAgent, standingHeight } from './state';
 import { goAlone } from './together';
-import { surfaceHeight, groundHeight } from './terrain';
+import { groundHeight } from './terrain';
 import { travelCommand, travelTo, type Travel } from './travel';
 import { LocalTransport, type Msg, type Transport } from './transport';
 import { canWade, waterLevelAt } from './water';
@@ -87,21 +88,6 @@ export interface World {
 }
 
 export { IDLE_INTENT };
-
-function createEnv(state: GameState): MotorEnv {
-  const colliders = getLayout().colliders;
-  return {
-    get waterLevel() {
-      return state.world.waterLevel;
-    },
-    ground: groundHeight,
-    surface: (x, z, bodyY) => surfaceHeight(x, z, bodyY, MOTOR.stepUp),
-    resolve: (x, z, radius, y) => colliders.resolve(x, z, radius, state.world.waterLevel, y),
-    pads: true,
-    boatAt: (x, z) => Object.values(state.canoes).some((canoe) => overHull(canoe, x, z)),
-    rocks: true,
-  };
-}
 
 /** Wraps a state in a runnable world and wires the transport. */
 export function createWorld(state: GameState, transport: Transport = new LocalTransport()): World {
@@ -193,8 +179,8 @@ export function requestAffordance(world: World, actor: AgentState, targetId: str
   const affordance = getAffordance(affordanceId);
   if (!target || !affordance || !actor.charId) return false;
   if (!affordancesFor(world.state, actor, target).includes(affordance)) return false;
-  const climbing = actor.body.mode === 'climb';
-  if (climbing && target.type !== 'self' && !holdsTo(actor.body, target)) {
+  const climbing = actor.body.mode === 'climb' || actor.body.mode === 'swing';
+  if (climbing && target.type !== 'self' && !holdsTo(actor.body, target) && !hangsOn(actor.body, target.id)) {
     emit(world, { type: 'toast', proseId: 'toast_up_a_tree' });
     return false;
   }
@@ -257,7 +243,7 @@ function goToBoard(world: World, actor: AgentState, canoeId: string): boolean {
 function goToPad(world: World, actor: AgentState, id: string): boolean {
   const level = world.state.world.waterLevel;
   const pad = padOf(padIndex(id), level);
-  if (!pad || actor.body.mode === 'climb') return false;
+  if (!pad || actor.body.mode === 'climb' || actor.body.mode === 'swing') return false;
   if (padNear(actor.body.x, actor.body.z, level, PAD.reach)?.index === pad.index) return true;
   const { x, z } = besidePad(pad, actor.body);
   return walkTo(actor, x, z, level, 'swim');
@@ -320,7 +306,7 @@ function performPending(world: World, actor: AgentState): void {
   clearPath(actor);
   if (!affordancesFor(world.state, actor, target).includes(affordance)) return;
   // A boat does not turn because someone in it looks at something.
-  if (target.type !== 'self' && actor.body.mode !== 'ride' && actor.body.mode !== 'climb' && actor.body.mode !== 'canoe') actor.body.yaw = Math.atan2(gap(target.x - actor.body.x), gap(target.z - actor.body.z));
+  if (target.type !== 'self' && actor.body.mode !== 'ride' && actor.body.mode !== 'climb' && actor.body.mode !== 'swing' && actor.body.mode !== 'canoe') actor.body.yaw = Math.atan2(gap(target.x - actor.body.x), gap(target.z - actor.body.z));
   const handler = getInteraction(affordance.interaction);
   const [before, since] = [actor.task, world.events.length];
   handler?.({ state: world.state, actor, charId: actor.charId, target, arg: world.pendingArgs.get(actor.id) ?? null, emit: (event) => emit(world, event) });
@@ -369,8 +355,13 @@ function paddled(world: World, player: AgentState, command: MoveCommand): MoveCo
 /** How the player's own steering moves them, on foot, in the water, in a canoe or on a trunk. A guest foresees its own steps with this. */
 export function steerCommand(world: World, player: AgentState, given: InputIntent): MoveCommand {
   const intent = unspent(player.body, given);
-  if (player.body.mode === 'climb') return { ...NO_MOVE, climb: climbCommand(player.body, intent) };
+  if (player.body.mode === 'climb') {
+    const vine = intent.jump && player.body.climb?.ready ? vineFromTree(player.body, intent.look.yaw, world.env) : null;
+    if (vine && jumpForVine(player.body, vine, world.env)) return NO_MOVE;
+    return { ...NO_MOVE, climb: climbCommand(player.body, intent) };
+  }
   const command = intentToCommand(intent);
+  if (player.body.mode === 'swing') return { ...command, aim: intent.look.yaw };
   if (player.body.mode === 'ride') return command;
   // Until they swim again there is nothing to do but choose which way to glide.
   if (player.body.dive) return { ...command, jump: false, jumpHeld: false };
@@ -380,6 +371,9 @@ export function steerCommand(world: World, player: AgentState, given: InputInten
   if (!trunk) {
     // Or of a rock.
     if (intent.jump && !player.body.haul && (player.body.mode === 'swim' || player.body.grounded) && holdRock(player.body, command.dirX, command.dirZ)) return { ...NO_MOVE, climb: { up: 0, around: 0, leap: true, yaw: 0 } };
+    // Or of a vine that hangs in front of them.
+    const vine = intent.jump && !player.body.haul && (player.body.mode === 'swim' || player.body.grounded) ? vineAhead(player.body, command, intent.look.yaw) : null;
+    if (vine && jumpForVine(player.body, vine, world.env)) return NO_MOVE;
     const pad = intent.jump ? padAhead(player.body, world.state.world.waterLevel, command.dirX, command.dirZ) : null;
     if (!pad) return paddled(world, player, command);
     startHaul(player.body, pad);
@@ -450,6 +444,10 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
     if (!steering && player.body.climb?.tree === ON_ROCK && (world.travel || hasPath(player))) return { ...NO_MOVE, climb: { up: -1, around: 0, leap: false, yaw: 0 } };
     return steerCommand(world, player, intent);
   }
+  if (player.body.mode === 'swing') {
+    hintSwing(world);
+    return steerCommand(world, player, intent);
+  }
   const hop = isHop(world, player, intent);
   if (steering && !hop) {
     world.travel = null;
@@ -473,6 +471,11 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
 function hintClimb(world: World, { body }: AgentState): void {
   const rock = body.climb?.tree === ON_ROCK;
   if (once(world.state, rock ? 'world.climbed_rock' : 'world.climbed')) emit(world, { type: 'climb', proseId: rock ? 'hint_rock' : 'hint_climb' });
+}
+
+/** The same for vines. */
+function hintSwing(world: World): void {
+  if (once(world.state, 'world.swung')) emit(world, { type: 'climb', proseId: 'hint_swing' });
 }
 
 /** What coming down costs the player: nothing from a jump or into deep water, and more with every metre beyond that. */
@@ -501,6 +504,7 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
   const record = world.state.characters[charId];
   if (player.body.mode === 'swim') bumpStat(world.state, charId, 'endurance', -dt / RULES.swimEnduranceSec);
   tireOnRock(world, player, cmd, dt);
+  tireOnVine(world, player, cmd, dt);
   if (cmd.sprint && player.body.mode !== 'ride' && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5) bumpStat(world.state, charId, 'endurance', -dt / RULES.sprintEnduranceSec);
   if ((world.state.flags[flagKey(charId, 'resting')] ?? 0) > 0) {
     if (world.state.world.waterLevel - player.body.y > SOAKED && !padUnder(player.body, world.state.world.waterLevel)) {
@@ -532,6 +536,27 @@ function tireOnRock(world: World, player: AgentState, { climb }: MoveCommand, dt
   const before = stats.endurance;
   bumpStat(world.state, charId, 'endurance', (-share * dt) / RULES.climbEnduranceSec);
   if (before > RULES.climbWarns && stats.endurance <= RULES.climbWarns) emit(world, { type: 'toast', proseId: 'toast_climb_tiring' });
+}
+
+/** A vine takes half of what rock does to swing on, and a quarter to hang from. */
+function tireOnVine(world: World, player: AgentState, cmd: MoveCommand, dt: number): void {
+  const { swing } = player.body;
+  if (player.body.mode !== 'swing' || swing?.stage !== 'hold') return;
+  const charId = player.charId as CharId;
+  const { stats } = world.state.characters[charId];
+  const before = stats.endurance;
+  const share = swing.goal !== null || Math.hypot(cmd.dirX, cmd.dirZ) > 0.15 ? RULES.swingShare : RULES.climbHoldShare;
+  if (!swing.sliding) bumpStat(world.state, charId, 'endurance', (-share * dt) / RULES.climbEnduranceSec);
+  if (before > RULES.climbWarns && stats.endurance <= RULES.climbWarns) emit(world, { type: 'toast', proseId: 'toast_swing_tiring' });
+}
+
+/** With no strength left they come down the vine, whatever they would rather do. */
+function spentOnVine(world: World, player: AgentState, command: MoveCommand): MoveCommand {
+  const { swing } = player.body;
+  if (player.body.mode !== 'swing' || swing?.stage !== 'hold' || world.state.characters[player.charId as CharId].stats.endurance > SPENT) return command;
+  if (!swing.sliding) emit(world, { type: 'toast', proseId: 'toast_climb_spent' });
+  Object.assign(swing, { sliding: true, goal: null });
+  return { ...command, dirX: 0, dirZ: 0, jump: false };
 }
 
 /** Nobody falls for want of strength. They can only let themselves down, or leap. */
@@ -574,6 +599,7 @@ function locomotionAnim(agent: AgentState): AnimKey | null {
   if (body.haul || body.dive) return 'idle';
   if (body.mode === 'canoe') return body.boat?.step ? 'idle' : 'paddle';
   if (body.mode === 'climb') return 'climb';
+  if (body.mode === 'swing') return 'idle';
   if (body.mode === 'ride') return mountKind(body.ride?.mount ?? '') === 'boto' ? 'swimIdle' : 'sit';
   if (body.mode === 'swim') return speed > 0.35 ? 'swim' : 'swimIdle';
   if (!body.grounded && body.airTime > 0.1) return body.vy > 0.5 ? 'jump' : 'fall';
@@ -605,7 +631,7 @@ function separate(agents: AgentState[]): void {
     for (let j = i + 1; j < agents.length; j += 1) {
       const a = agents[i].body;
       const b = agents[j].body;
-      if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || a.mode === 'ride' || b.mode === 'ride' || a.haul || b.haul || a.dive || b.dive || Math.abs(a.y - b.y) > 1.5) continue;
+      if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || a.mode === 'swing' || b.mode === 'swing' || a.mode === 'ride' || b.mode === 'ride' || a.haul || b.haul || a.dive || b.dive || Math.abs(a.y - b.y) > 1.5) continue;
       // Someone in bed is not in the place beside it.
       if ([settled[i], settled[j]].some((kind) => kind === 'bed' || kind === 'hammock')) continue;
       const dx = gap(b.x - a.x);
@@ -645,7 +671,7 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>, cine
       cmd = asPlayer(world, agent.id, () => {
         const command = playerCommand(world, agent, dt);
         stepEndurance(world, agent, command, dt);
-        return spentOnRock(world, agent, command);
+        return spentOnVine(world, agent, spentOnRock(world, agent, command));
       });
     } else if (agent.charId && state.phase !== 'menu') {
       // Before they have met, each travels alone. After, the other one goes where the player goes.
@@ -657,6 +683,7 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>, cine
     if (!played && agent.body.mode === 'climb') cmd = { ...NO_MOVE, climb: { up: -1, around: 0, leap: false, yaw: 0 } };
     if (agent.body.mode === 'canoe' && crewStepping(state, agent.id, agent.body)) cmd = NO_MOVE;
     if (agent.body.mode === 'climb' && isDown(state, agent.id)) letGo(agent.body);
+    if (agent.body.mode === 'swing' && (!played || isDown(state, agent.id))) dropOff(agent.body);
     if (agent.body.haul && isDown(state, agent.id)) Object.assign(agent.body, { haul: null, grounded: false });
     if (agent.body.dive && isDown(state, agent.id)) agent.body.dive = null;
     const [wasAboard, wasLanding] = [agent.body.mode === 'canoe', Boolean(agent.body.boat?.ashore)];

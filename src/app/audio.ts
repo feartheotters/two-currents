@@ -47,6 +47,8 @@ export class SoundScape {
   private readonly nextUnseen = UNSEEN.map((one) => one.gap * Math.random() * 0.6);
   private playing = 0;
   private stride = 0;
+  /** How they hung on a vine a moment ago. */
+  private hung: { stage: string; out: number } | null = null;
   private foot = 1;
   private place: Place | null = null;
   /** A staged scene's fire, heard instead of the nearest hearth. */
@@ -245,6 +247,18 @@ export class SoundScape {
     });
   }
 
+  /** Leaves shaken as hands take hold of a vine or leave it, and the creak of it at the bottom of each swing, where it bears the most. */
+  private swings(body: AgentState['body']): void {
+    const { swing } = body;
+    const now = body.mode === 'swing' && swing ? { stage: swing.stage, out: Math.sign(swing.leanX * body.vx + swing.leanZ * body.vz) } : null;
+    const was = this.hung;
+    this.hung = now;
+    const speed = Math.hypot(body.vx, body.vz);
+    const rustle = (gain: number, pitch: number): void => this.play('step_leaf', { gain: SOUNDS.step_leaf.level * gain, pan: 0, cut: 7000, echo: 0.05 }, pitch * (0.92 + Math.random() * 0.16), true);
+    if (now?.stage !== was?.stage) rustle(now?.stage === 'hold' ? 1.1 : 0.75, now?.stage === 'hold' ? 0.8 : 1.1);
+    else if (now?.stage === 'hold' && was && now.out > 0 && was.out <= 0 && speed > 1.2) this.play('step_wood', { gain: SOUNDS.step_wood.level * Math.min(0.5, speed * 0.07), pan: 0, cut: 2600, echo: 0.05 }, 0.5 + Math.random() * 0.12, true);
+  }
+
   private steps(body: AgentState['body'], waterLevel: number, dt: number): void {
     if (body.mode === 'climb') {
       // Hands and feet on bark or stone, one after the other.
@@ -256,6 +270,7 @@ export class SoundScape {
       this.play(voice, { gain: SOUNDS[voice].level * (0.5 + Math.random() * 0.25), pan: 0, cut: 5000, echo: 0.03 }, 0.7 + Math.random() * 0.2, true);
       return;
     }
+    if (body.mode === 'swing' || this.hung !== null) return this.swings(body);
     const speed = Math.hypot(body.vx, body.vz);
     // A swimmer's strokes are heard as the legs kick, and a paddle as it goes in: see src/view/characters.ts.
     if (body.mode !== 'foot') return;

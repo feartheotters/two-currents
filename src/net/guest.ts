@@ -329,7 +329,7 @@ export class GuestSession {
       const agent = state.agents[id];
       if (agent) {
         if (id === state.playerChar && this.steering) continue;
-        Object.assign(agent.body, place, { vx: mix(start.vx, pose.vx), vy: mix(start.vy, pose.vy), vz: mix(start.vz, pose.vz), mode: pose.mode, grounded: pose.grounded, climb: climbBetween(start, pose, share), boat: boatBetween(start, pose, share), ride: rideBetween(start, pose, share), dive: diveBetween(start, pose, share), haul: pose.haul && { ...pose.haul, t: start.haul?.pad === pose.haul.pad ? mix(start.haul.t, pose.haul.t) : pose.haul.t } });
+        Object.assign(agent.body, place, { vx: mix(start.vx, pose.vx), vy: mix(start.vy, pose.vy), vz: mix(start.vz, pose.vz), mode: pose.mode, grounded: pose.grounded, climb: climbBetween(start, pose, share), boat: boatBetween(start, pose, share), ride: rideBetween(start, pose, share), dive: diveBetween(start, pose, share), swing: swingBetween(start, pose, share), haul: pose.haul && { ...pose.haul, t: start.haul?.pad === pose.haul.pad ? mix(start.haul.t, pose.haul.t) : pose.haul.t } });
         agent.anim = pose.anim;
       } else if (state.combat.animals[id] && state.combat.animals[id].mode !== 'calm') Object.assign(state.combat.animals[id], place);
     }
@@ -379,7 +379,7 @@ export class GuestSession {
         this.carry -= STEP;
         this.time += STEP;
         player.body = body;
-        const command = wants || body.mode === 'climb' || body.mode === 'ride' ? steerCommand(world, player, intent) : NO_MOVE;
+        const command = wants || body.mode === 'climb' || body.mode === 'swing' || body.mode === 'ride' ? steerCommand(world, player, intent) : NO_MOVE;
         stepMotor(body, hampered(world.state, player, command), world.env, STEP / 1000);
         this.trace.push({ at: this.time, x: body.x, y: body.y, z: body.z, yaw: body.yaw, mode: body.mode });
       }
@@ -450,6 +450,14 @@ function climbBetween(a: Pose, b: Pose, share: number): Body['climb'] {
   return { ...b.climb, angle: a.climb.angle + angleDelta(a.climb.angle, b.climb.angle) * share, height: a.climb.height + (b.climb.height - a.climb.height) * share, ...(b.climb.lean === undefined ? {} : { lean: lerp(a.climb.lean ?? 0, b.climb.lean, share) }) };
 }
 
+/** A swing part of the way from one snapshot to the next. */
+function swingBetween(a: Pose, b: Pose, share: number): Body['swing'] {
+  if (!b.swing) return null;
+  if (!a.swing || a.swing.vine !== b.swing.vine || a.swing.stage !== b.swing.stage) return { ...b.swing };
+  const mix = (key: 't' | 'hold' | 'leanX' | 'leanZ'): number => lerp(a.swing![key], b.swing![key], share);
+  return { ...b.swing, t: mix('t'), hold: mix('hold'), leanX: mix('leanX'), leanZ: mix('leanZ') };
+}
+
 /** A dive part of the way from one snapshot to the next. */
 function diveBetween(a: Pose, b: Pose, share: number): Body['dive'] {
   if (!b.dive) return null;
@@ -477,6 +485,6 @@ function boatBetween(a: Pose, b: Pose, share: number): Body['boat'] {
 }
 
 function bodyFrom(pose: Pose, old: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb, boat, haul, ride, dive } = pose;
-  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, haul: haul && { ...haul }, ride: ride && { ...ride }, dive: dive && { ...dive }, airTime: 0, jumpBuffer: 0 };
+  const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb, boat, haul, ride, dive, swing } = pose;
+  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, haul: haul && { ...haul }, ride: ride && { ...ride }, dive: dive && { ...dive }, swing: swing && { ...swing }, airTime: 0, jumpBuffer: 0 };
 }

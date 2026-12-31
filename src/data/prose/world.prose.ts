@@ -49,6 +49,8 @@ const entries: ProseEntry[] = [
   note('flood_marks_cut', 'ominous', 'The water is over the third band. The causeway is cut. Canoe or ridge now.'),
   note('hint_climb', 'calm', 'Forward climbs, back comes down, left and right go round. Jump to leap clear. A long drop hurts, unless there is deep water under you.'),
   note('hint_rock', 'calm', 'Forward climbs the rock you look at. Look away from it, and forward takes you down. Jump leaps clear. Walk over an edge and you turn and hold on, but run and you go over. It tires you as swimming does.'),
+  note('hint_swing', 'calm', 'Hold forward and you swing wider. Press Jump and you leap for the next vine as soon as you can reach it. Press it again, or with nothing ahead, and you let go. Slide down with Act.'),
+  note('toast_swing_tiring', 'tense', 'Your hands are tiring. Find a tree, or slide down.'),
   note('toast_climb_tiring', 'tense', 'Your arms are tiring. Find a place to stand, or start down.'),
   note('toast_climb_spent', 'tense', 'You have no strength left to climb. You let yourself down. Rest or eat first.'),
   note('toast_up_a_tree', 'calm', 'Not from up here. Climb down first.'),

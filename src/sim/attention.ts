@@ -25,7 +25,7 @@ function within(player: AgentState, npc: AgentState, range: number): boolean {
 
 /** On their feet, in the water or in a canoe: not lying beaten, and not up a tree. */
 function canTalk(state: GameState, player: AgentState): boolean {
-  return !isDown(state, player.id) && player.body.mode !== 'climb' && player.body.mode !== 'ride';
+  return !isDown(state, player.id) && player.body.mode !== 'climb' && player.body.mode !== 'swing' && player.body.mode !== 'ride';
 }
 
 /** Whether a tap on this person greets them, rather than only showing what could be done. */

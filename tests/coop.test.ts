@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import '../src/sim/content';
 import { GuestSession } from '../src/net/guest';
+import { nextFrom } from '../src/sim/swing';
+import { vinesNear } from '../src/sim/vines';
 import { HostSession } from '../src/net/host';
 import { Joiner, pieces, pretendLine, type Weather } from '../src/net/link';
 import { readFromGuest, readFromHost } from '../src/net/messages';
@@ -274,6 +276,38 @@ describe('a guest and a host', () => {
     room.run(12);
     expect(gap(mine(), theirs)).toBeLessThan(0.15);
     expect(gap(mirror().canoes.canoe_port_b, theirs)).toBeLessThan(0.15);
+  });
+
+  it('the guest swings from vine to vine, and both agree on where', () => {
+    const room = table({ delay: 60, jitter: 25, loss: 0.05 });
+    const vines = vinesNear(0, 0, 290).filter(({ ground }) => ground > 5);
+    const heading = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.atan2(b.x - a.x, b.z - a.z);
+    const [from, to] = vines.flatMap((a) => vines.filter((b) => a !== b && nextFrom(a, heading(a, b), room.world.env) === b.id).map((b) => [a, b]))[0];
+    const yaw = heading(from, to);
+    teleport(room.world.state, 'kaue', { x: from.x - Math.sin(yaw) * 1.3, z: from.z - Math.cos(yaw) * 1.3 });
+    room.guest = room.call();
+    room.run(1);
+    const mine = () => room.guest!.world!.state.agents.kaue.body;
+    const theirs = room.world.state.agents.kaue.body;
+    const look = { yaw, pitch: 0 };
+    let jerk = 0;
+    let last = { ...mine() };
+    const held = new Set<number>();
+    const each = (): void => {
+      jerk = Math.max(jerk, gap(mine(), last));
+      last = { ...mine() };
+      if (mine().swing?.stage === 'hold') held.add(mine().swing!.vine);
+    };
+    room.run(0.1, { theirs: { ...IDLE_INTENT, look, jump: true }, each });
+    expect(mine().mode).toBe('swing');
+    room.run(1.5, { theirs: { ...IDLE_INTENT, look }, each });
+    room.run(0.05, { theirs: { ...IDLE_INTENT, look, jump: true }, each });
+    room.run(13, { theirs: { ...IDLE_INTENT, look }, each });
+    expect([...held]).toEqual([from.id, to.id]);
+    expect(theirs.swing).toMatchObject({ vine: to.id, stage: 'hold' });
+    expect(jerk).toBeLessThan(0.4);
+    room.run(3, { theirs: { ...IDLE_INTENT, look } });
+    expect(gap(mine(), theirs)).toBeLessThan(0.4);
   });
 
   it('draws the host evenly, a moment behind', () => {

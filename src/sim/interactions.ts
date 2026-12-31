@@ -14,6 +14,7 @@ import { registerInteraction, selfTarget, type InteractionContext } from './affo
 import { getIn, makeForShore } from './boating';
 import { takeHold, trunkAt } from './climb';
 import { placeClue, unreadClueAt } from './clues';
+import { createEnv } from './env';
 import { findBuilding, findObject } from './layout';
 import { between, handAt, handle } from './handling';
 import { clamp, distance } from './math';
@@ -26,6 +27,8 @@ import { bumpStat, flagKey, markTaken, partnerOf } from './stats';
 import { answer, ownUp, refuse } from './dealings';
 import { noteGift } from './deeds';
 import { holdRockAt } from './rockClimb';
+import { jumpForVine } from './swing';
+import { vineAt } from './vines';
 import { idleTask, standingHeight } from './state';
 import { felt, feelingToward, giftWorth, greetingOf, temperamentOf } from './temperament';
 import { routeStatus } from './water';
@@ -348,9 +351,19 @@ export function registerBuiltInInteractions(): void {
   registerInteraction('climb_down', ({ actor }) => {
     if (actor.body.climb) actor.body.climb.sliding = true;
   });
+  registerInteraction('swing', ({ actor, target, state, emit }) => {
+    const vine = vineAt(target.id);
+    if (!vine || (actor.body.mode !== 'foot' && actor.body.mode !== 'swim')) return;
+    if (!jumpForVine(actor.body, vine, createEnv(state))) return;
+    actor.task = idleTask(actor.body.x, actor.body.z);
+    if (once(state, 'world.swung')) emit({ type: 'climb', proseId: 'hint_swing' });
+  });
+  registerInteraction('slide_down', ({ actor }) => {
+    if (actor.body.swing) Object.assign(actor.body.swing, { sliding: true, goal: null });
+  });
   registerInteraction('climb_pad', ({ actor, target, state }) => {
     const pad = padOf(padIndex(target.id), state.world.waterLevel);
-    if (!pad || actor.body.mode === 'canoe' || actor.body.mode === 'climb' || actor.body.mode === 'ride') return;
+    if (!pad || actor.body.mode === 'canoe' || actor.body.mode === 'climb' || actor.body.mode === 'swing' || actor.body.mode === 'ride') return;
     actor.task = idleTask(actor.body.x, actor.body.z);
     // From water shallow enough to step up out of, they have only to walk on.
     if (padTop(state.world.waterLevel) <= actor.body.y + MOTOR.stepUp) followPoints(actor, [pad]);

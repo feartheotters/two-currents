@@ -76,8 +76,8 @@ export const METERS: Record<MeterId, MeterGuide> = {
   endurance: {
     title: 'Endurance',
     glyph: '⚡',
-    about: 'The strength you have for swimming, climbing rocks, running and fighting. If it runs out while you swim, the current carries you back to where you last stood on dry ground. If it runs out on a rock, you let yourself down and cannot climb again until you rest or eat.',
-    drains: [`Swimming: a full bar lasts about ${swimSeconds} seconds`, `Climbing rocks: about ${climbSeconds} seconds going up or across, and longer coming down or holding still`, `Running with Run on: a full bar lasts about ${runMinutes} minutes`, 'Every blow you strike and every shot', 'Rain, while you are out in it'],
+    about: 'The strength you have for swimming, climbing rocks, swinging on vines, running and fighting. If it runs out while you swim, the current carries you back to where you last stood on dry ground. If it runs out on a rock, you let yourself down and cannot climb again until you rest or eat.',
+    drains: [`Swimming: a full bar lasts about ${swimSeconds} seconds`, `Climbing rocks: about ${climbSeconds} seconds going up or across, and longer coming down or holding still`, 'Swinging on vines: half as fast as climbing rocks', `Running with Run on: a full bar lasts about ${runMinutes} minutes`, 'Every blow you strike and every shot', 'Rain, while you are out in it'],
     help: 'Ways to raise it',
     ways: [
       { lead: 'Eat.', text: 'Open the pack, pick some food, and eat it. Grilled fish and roast meat give the most, so cook your catch over a fire.' },

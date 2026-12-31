@@ -12,7 +12,7 @@ export type Variant = 'masc' | 'fem';
 export type LayerId = 'head' | 'face' | 'torso' | 'legs' | 'feet' | 'adornment';
 export type Heat = 'plain' | 'warm' | 'explicit';
 export type Phase = 'menu' | 'playing' | 'ended';
-export type MoveMode = 'foot' | 'swim' | 'canoe' | 'climb' | 'ride';
+export type MoveMode = 'foot' | 'swim' | 'canoe' | 'climb' | 'ride' | 'swing';
 export type Settlement = 'ita_mirim' | 'igapo_acu';
 export type EndingId = 'ending_a' | 'ending_b' | 'ending_c';
 export type Coda = 'tender' | 'aching';
@@ -58,6 +58,8 @@ export interface Body {
   dive?: Dive | null;
   /** Riding an animal, in mode 'ride'. */
   ride?: Riding | null;
+  /** On a vine, or leaping to one, in mode 'swing'. */
+  swing?: Swing | null;
   /** In the air on the way to a tapir's back, in mode 'foot'. */
   leap?: Leap | null;
   /** The highest it has been since it last stood on something. What a landing costs is counted from here. */
@@ -132,6 +134,27 @@ export interface Climb {
   sliding: boolean;
   /** On rock only: how far the body tips forward to lie along it, in radians. */
   lean?: number;
+}
+
+/** Swinging on a vine, or in the air on the way to one. Where the hands are is worked out from the feet and the lean. */
+export interface Swing {
+  /** The vine they hold or fly to. Below 0 it is a tree: -1 less its number. */
+  vine: number;
+  stage: 'hold' | 'fly';
+  /** Seconds in this stage, and how long a flight takes. */
+  t: number;
+  seconds: number;
+  /** From the knot of the vine to the hands. */
+  hold: number;
+  /** The way from the hands to the feet, along x and z. Its length is 1. */
+  leanX: number;
+  leanZ: number;
+  /** What they will leap to as soon as the swing takes them near enough. Counted like `vine`. */
+  goal: number | null;
+  /** The jump key has been let go since taking hold, so the next press counts. */
+  ready: boolean;
+  /** Letting themselves down to the ground. */
+  sliding: boolean;
 }
 
 export interface Haul {
@@ -230,6 +253,8 @@ export interface MoveCommand {
   speed: number;
   /** Keeps facing this way whichever way it moves: a step back, or to the side. */
   facing?: number;
+  /** The way a body on a vine looks, for a leap without steering. */
+  aim?: number;
   /** For a body on a trunk: up, to its own right, and a leap toward `yaw`. */
   climb?: { up: number; around: number; leap: boolean; yaw: number };
 }
@@ -679,7 +704,7 @@ export type ObjectType =
   | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'floor_mat' | 'drying' | 'mats' | 'paddles'
   | 'bow_rack' | 'weapon_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'
   /* Things of the river and the forest. */
-  | 'tree' | 'rock' | 'lily_pad' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'aruma' | 'copaiba' | 'drum_root'
+  | 'tree' | 'rock' | 'vine' | 'lily_pad' | 'fishing_spot' | 'shell_bed' | 'shell_pen' | 'clay_bank' | 'aruma' | 'copaiba' | 'drum_root'
   /* Things the story after the flood has you use and build. */
   | 'driftwood' | 'shelter_site' | 'weir_site' | 'feast_site';
 

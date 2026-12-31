@@ -52,7 +52,7 @@ export function canHold(state: GameState, actor: AgentState, id: string): boolea
   const animal = state.combat.animals[id];
   if (!animal || !mountKind(id) || !['calm', 'stay', 'come'].includes(animal.mode)) return false;
   const { body } = actor;
-  if (body.mode === 'ride' || body.mode === 'climb' || body.haul || body.leap) return false;
+  if (body.mode === 'ride' || body.mode === 'climb' || body.mode === 'swing' || body.haul || body.leap) return false;
   // Only a dolphin can be reached from a canoe.
   return body.mode !== 'canoe' || (animal.species === 'boto' && body.boat?.seat === 'stern' && !body.boat.step);
 }

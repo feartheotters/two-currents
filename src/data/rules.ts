@@ -137,6 +137,8 @@ export const PAD = {
 export const CAMERA = {
   /** Further back on the eagle. */
   wings: 4.5,
+  /** And on a vine, to see where it goes. */
+  vine: 1.6,
   distance: 5.2,
   minDistance: 1.4,
   maxDistance: 11,
@@ -195,6 +197,8 @@ export const RULES = {
   climbEnduranceSec: 7,
   climbDownShare: 0.5,
   climbHoldShare: 0.25,
+  /** Swinging on a vine takes this share of what rock does. */
+  swingShare: 0.5,
   /** Climbers hear that their arms are tiring when they have this much left. */
   climbWarns: 1.5,
   sprintEnduranceSec: 60,

@@ -5,7 +5,7 @@
 /* ================================================================== */
 
 import { mountKind, type MountKind } from '../sim/bonds';
-import type { AnimKey, Boating, BoatStep, Climb, Dive, Haul, MoveMode, Riding } from '../sim/types';
+import type { AnimKey, Boating, BoatStep, Climb, Dive, Haul, MoveMode, Riding, Swing } from '../sim/types';
 import { ON_ROCK } from '../sim/climb';
 
 /** The number each animation goes by. The type asks for every one, so a new animation has to be added here, at the end. */
@@ -35,6 +35,8 @@ export interface Pose {
   haul?: Haul | null;
   /** What someone on an animal's back is going through. */
   ride?: Riding | null;
+  /** How someone holds a vine, or flies to one. */
+  swing?: Swing | null;
   /** How far someone is through a dive. */
   dive?: Dive | null;
 }
@@ -69,6 +71,11 @@ const DIVING = 128;
 const STAGES: ReadonlyArray<Dive['stage']> = ['gather', 'fly', 'under'];
 const STARTS: ReadonlyArray<Dive['from']> = ['stand', 'run', 'air', 'boat'];
 const RIDE = 24;
+const SWING = 18;
+/** In the byte of how things are held. There is no room left for it in the flags. */
+const SWINGING = 4;
+/** Stands for no goal. */
+const NOWHERE = 2147483647;
 /** What someone rides, in two bits. */
 const KINDS: readonly MountKind[] = ['boto', 'tapir', 'eagle'];
 const FITS: ReadonlyArray<Riding['fit']> = ['none', 'left', 'right', 'dive', 'leap'];
@@ -84,7 +91,8 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
   const boats = snapshot.poses.reduce((bytes, { boat }) => bytes + (boat ? BOAT + (boat.step ? STEP : 0) : 0), 0);
   const riders = snapshot.poses.filter(({ ride }) => ride).length;
   const divers = snapshot.poses.filter(({ dive }) => dive).length;
-  const buffer = new ArrayBuffer(HEAD + divers * DIVE + riders * RIDE + snapshot.poses.length * POSE + climbers * CLIMB + boats + snapshot.poses.filter(({ haul }) => haul).length * HAUL);
+  const swingers = snapshot.poses.filter(({ swing }) => swing).length;
+  const buffer = new ArrayBuffer(HEAD + swingers * SWING + divers * DIVE + riders * RIDE + snapshot.poses.length * POSE + climbers * CLIMB + boats + snapshot.poses.filter(({ haul }) => haul).length * HAUL);
   const view = new DataView(buffer);
   view.setUint32(0, snapshot.seq);
   view.setFloat64(4, snapshot.at);
@@ -108,7 +116,7 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
     view.setInt8(at + 17, clamp(pose.vz * 10, 127));
     view.setUint8(at + 18, (pose.ride ? RIDING : Math.max(0, MODES.indexOf(pose.mode))) | (pose.grounded ? 4 : 0) | (pose.climb ? 8 : 0) | (pose.boat ? 16 : 0) | (pose.haul ? 32 : 0) | (pose.dive ? DIVING : 0));
     view.setUint8(at + 19, ANIM_ORDER[pose.anim]);
-    view.setUint8(at + 20, pose.climb ? (pose.climb.ready ? 1 : 0) | (pose.climb.sliding ? 2 : 0) : 0);
+    view.setUint8(at + 20, pose.climb ? (pose.climb.ready ? 1 : 0) | (pose.climb.sliding ? 2 : 0) : pose.swing ? SWINGING | (pose.swing.ready ? 1 : 0) | (pose.swing.sliding ? 2 : 0) | (pose.swing.stage === 'fly' ? 8 : 0) : 0);
     at += POSE;
     if (pose.boat) at = putBoat(view, at, pose.boat);
     if (pose.haul) {
@@ -119,6 +127,7 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
     }
     if (pose.ride) at = putRide(view, at, pose.ride);
     if (pose.dive) at = putDive(view, at, pose.dive);
+    if (pose.swing) at = putSwing(view, at, pose.swing);
     if (!pose.climb) continue;
     // Rock has no number of its own: it goes as the last one there is.
     view.setUint16(at, pose.climb.tree === ON_ROCK ? 65535 : pose.climb.tree);
@@ -152,6 +161,25 @@ function takeRide(view: DataView, at: number): Riding {
   return {
     mount: `${KINDS[(flags >> 4) & 3] ?? 'boto'}_${view.getUint8(at)}`, fit: FITS[flags & 7] ?? 'none', free: (flags & 8) > 0, trust: view.getUint16(at + 2) / 65535, grip: view.getUint16(at + 4) / 65535, t: view.getUint16(at + 6) / 50,
     speed: view.getInt16(at + 8) / 1000, turn: view.getInt16(at + 10) / 1000, at: view.getUint16(at + 12) / 1000, quiet: view.getInt16(at + 14) / 1000, count: view.getUint16(at + 16), deep: view.getInt16(at + 18) / 100, offX: view.getInt16(at + 20) / 100, offZ: view.getInt16(at + 22) / 100,
+  };
+}
+
+function putSwing(view: DataView, at: number, swing: Swing): number {
+  view.setInt32(at, swing.vine);
+  view.setInt32(at + 4, swing.goal ?? NOWHERE);
+  view.setUint16(at + 8, Math.min(65535, Math.round(swing.t * 1000)));
+  view.setUint16(at + 10, clamp(swing.seconds * 1000, 65535));
+  view.setUint16(at + 12, clamp(swing.hold * 1000, 65535));
+  view.setInt16(at + 14, clamp(swing.leanX * 32767, 32767));
+  view.setInt16(at + 16, clamp(swing.leanZ * 32767, 32767));
+  return at + SWING;
+}
+
+function takeSwing(view: DataView, at: number, held: number): Swing {
+  const goal = view.getInt32(at + 4);
+  return {
+    vine: view.getInt32(at), stage: held & 8 ? 'fly' : 'hold', t: view.getUint16(at + 8) / 1000, seconds: view.getUint16(at + 10) / 1000, hold: view.getUint16(at + 12) / 1000,
+    leanX: view.getInt16(at + 14) / 32767, leanZ: view.getInt16(at + 16) / 32767, goal: goal === NOWHERE ? null : goal, ready: (held & 1) > 0, sliding: (held & 2) > 0,
   };
 }
 
@@ -227,7 +255,7 @@ export function decode(buffer: ArrayBuffer): Snapshot | null {
     const pose: Pose = {
       n: view.getUint16(at), x: view.getInt32(at + 2) / 100, y: view.getInt16(at + 10) / 100, z: view.getInt32(at + 6) / 100, yaw: view.getInt16(at + 12) / TURN,
       vx: view.getInt8(at + 14) / 10, vy: view.getInt16(at + 15) / 100, vz: view.getInt8(at + 17) / 10,
-      mode: flags & RIDING ? 'ride' : MODES[flags & 3], grounded: (flags & 4) > 0, anim: ANIMS[view.getUint8(at + 19)] ?? 'idle', climb: null, boat: null,
+      mode: held & SWINGING ? 'swing' : flags & RIDING ? 'ride' : MODES[flags & 3], grounded: (flags & 4) > 0, anim: ANIMS[view.getUint8(at + 19)] ?? 'idle', climb: null, boat: null,
     };
     at += POSE;
     if (flags & 16) {
@@ -251,6 +279,11 @@ export function decode(buffer: ArrayBuffer): Snapshot | null {
       if (at + DIVE > buffer.byteLength) return null;
       pose.dive = takeDive(view, at, pose);
       at += DIVE;
+    }
+    if (held & SWINGING) {
+      if (at + SWING > buffer.byteLength) return null;
+      pose.swing = takeSwing(view, at, held);
+      at += SWING;
     }
     if (flags & 8) {
       if (at + CLIMB > buffer.byteLength) return null;

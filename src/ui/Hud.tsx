@@ -75,10 +75,11 @@ export function Hud() {
   const wheel = useUi((ui) => ui.wheel);
   const ride = useUi((ui) => ui.ride);
   const leap = useUi((ui) => ui.leap);
+  const hangs = useUi((ui) => ui.hangs);
   const covered = useUi((ui) => ui.ending !== null || ui.panel !== null);
   const bar = useUi((ui) => ui.packView === 'icons') && !covered && !wheel;
   if (!hud) return null;
-  const jumps = ride ? (ride.kind === 'boto' ? UI.letGo : UI.getOff) : leap ? UI.leap : UI.jump;
+  const jumps = ride ? (ride.kind === 'boto' ? UI.letGo : UI.getOff) : leap ? UI.leap : hangs ? UI.letGo : UI.jump;
   return (
     <>
       <div className="absolute left-2 top-2 flex max-w-[70vw] flex-col items-start gap-1.5">

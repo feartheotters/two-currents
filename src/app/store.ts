@@ -153,6 +153,8 @@ export interface UiState {
   ride: RideView | null;
   /** There is a tapir they could leap onto from where they are. */
   leap: boolean;
+  /** They hang on a vine: a jump that leads nowhere lets go of it. */
+  hangs: boolean;
   focus: { id: string; label: string; sublabel: string; action: string } | null;
   wheel: WheelState | null;
   scene: SceneView | null;
@@ -189,6 +191,7 @@ export const useUi = create<UiState>(() => ({
   hud: null,
   ride: null,
   leap: false,
+  hangs: false,
   focus: null,
   wheel: null,
   scene: null,

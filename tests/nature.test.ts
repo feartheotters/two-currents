@@ -54,7 +54,8 @@ describe('forest', () => {
       }
     }
     expect(most.calls, JSON.stringify(most)).toBeLessThanOrEqual(80);
-    expect(most.tris, JSON.stringify(most)).toBeLessThanOrEqual(420000);
+    // The vines people swing on are about 6000 of these.
+    expect(most.tris, JSON.stringify(most)).toBeLessThanOrEqual(426000);
   });
 
   it('draws every tree that stands near you in full, whichever way you face', () => {

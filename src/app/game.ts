@@ -31,6 +31,7 @@ import { foesOf, noteAnimals } from '../sim/combat';
 import { spawnNpc, teleport } from '../sim/debug';
 import { findMount, mountKind, stageOf, tameOnes } from '../sim/bonds';
 import { tapirBelow } from '../sim/herd';
+import { leapAhead } from '../sim/swing';
 import { angleDelta, clamp } from '../sim/math';
 import { pushFor } from '../sim/riding';
 import { healthShare } from '../sim/fighters';
@@ -837,6 +838,9 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
   };
 }
 
+/** What a leap from the vine or the tree they are on would end at. Looked for ten times a second. */
+let leapTo: ReturnType<typeof leapAhead> = null;
+
 function updateFocus(current: GameState, live: Game): void {
   const player = playerAgent(current);
   const busy = runner !== null || current.phase === 'menu' || !player;
@@ -930,8 +934,8 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
   const follow = new THREE.Vector3(x, dive ? Math.max(y, current.world.waterLevel - MOTOR.swimSubmerge) : y, z);
   const { rig, characters } = live.view;
   // Nine metres of wings need room in the picture.
-  const away = live.input.distance + (mountKind(player.body.ride?.mount ?? '') === 'eagle' && player.body.mode === 'ride' ? CAMERA.wings : 0);
-  rig.update(frameDt, follow, live.input.yaw, live.input.pitch, away, current.world.waterLevel, dive ? (dive.stage === 'under' ? 'under' : 'air') : null);
+  const away = live.input.distance + (mountKind(player.body.ride?.mount ?? '') === 'eagle' && player.body.mode === 'ride' ? CAMERA.wings : player.body.mode === 'swing' ? CAMERA.vine : 0);
+  rig.update(frameDt, follow, live.input.yaw, live.input.pitch, away, current.world.waterLevel, dive ? (dive.stage === 'under' ? 'under' : 'air') : player.body.mode === 'swing' ? 'swing' : null);
   talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.yaw, live.input.pitch, frameDt, attended());
 }
 
@@ -1056,7 +1060,10 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const onIt = focus?.type === 'lily_pad' && padUnder(playerAgent(current)!.body, current.world.waterLevel) !== null;
     const guide = ui.wheel || ui.panel || ui.ending ? null : guideNow(current);
     const below = ui.leap ? current.combat.animals[tapirBelow(current, playerAgent(current)!) ?? ''] : undefined;
-    const marker = (below && !ui.panel && !ui.ending ? { x: below.x, y: below.y + 1.5, z: below.z, text: !ui.touch && playerAgent(current)?.body.mode === 'climb' ? `${UI.leapKey} · ${UI.leapHere}` : UI.leapHere } : null) ?? guide ?? (focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null);
+    // The vine or the tree that a leap would take them to.
+    const next = ui.panel || ui.ending || runner ? null : leapTo;
+    const ahead = next && { x: next.x, y: next.y, z: next.z, text: next.set ? UI.leapSet : `${ui.touch ? '' : `${UI.leapKey} · `}${UI.leapTo[next.to]}` };
+    const marker = (below && !ui.panel && !ui.ending ? { x: below.x, y: below.y + 1.5, z: below.z, text: !ui.touch && playerAgent(current)?.body.mode === 'climb' ? `${UI.leapKey} · ${UI.leapHere}` : UI.leapHere } : null) ?? ahead ?? guide ?? (focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && playerAgent(current)?.body.mode !== 'swing' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null);
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
     sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls, rain: isRaining(current) });
 
@@ -1076,8 +1083,10 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
       const riding = runner ? null : rideView(current, live);
       if (riding || ui.ride) useUi.setState({ ride: riding });
       const me = playerAgent(current);
-      const leap = !runner && me !== null && tapirBelow(current, me) !== null;
-      if (leap !== ui.leap) useUi.setState({ leap });
+      const tapir = !runner && me !== null && tapirBelow(current, me) !== null;
+      leapTo = !runner && me && !tapir ? leapAhead(me.body, live.input.yaw, live.world.env) : null;
+      const [leap, hangs] = [tapir || (leapTo !== null && !leapTo.set), me?.body.mode === 'swing'];
+      if (leap !== ui.leap || hangs !== ui.hangs) useUi.setState({ leap, hangs });
     }
     if (timers.hud > 0.25) {
       timers.hud = 0;

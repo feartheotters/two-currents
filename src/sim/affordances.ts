@@ -16,6 +16,8 @@ import { QUARRY, type Quarry } from '../data/weapons';
 import { driftOf, pileHeight } from './afloat';
 import { holdsTo, treeObject } from './climb';
 import { rockTarget } from './rockClimb';
+import { hangsOn } from './swing';
+import { vineAt, vineObject } from './vines';
 import { canPlaceClue, unreadClueAt } from './clues';
 import { canHold, carriesPeople, holdsOn, nameFor, stageOf, trustOf } from './bonds';
 import { canBeFought, inFight } from './fighters';
@@ -69,7 +71,7 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
   }
   const rock = rockTarget(id);
   if (rock) return { id, type: 'rock', label: 'Rock', sublabel: '', ...rock, agent: null };
-  const object = findObject(id) ?? treeObject(id);
+  const object = findObject(id) ?? treeObject(id) ?? vineObject(id);
   if (!object) return null;
   const canoe = state.canoes[id];
   const drift = driftOf(id, state.world.waterLevel) ?? { x: 0, y: 0, z: 0 };
@@ -129,6 +131,8 @@ export interface AffordanceRule {
   hurt?: boolean;
   /** Whether the actor is up this very tree, or on the rock. */
   climbing?: boolean;
+  /** Whether the actor is on this very vine. */
+  hanging?: boolean;
   /** Whether the actor is on this very lily pad. */
   onPad?: boolean;
   /** What kind of animal it is, and what it is doing. Left alone, it is calm. */
@@ -248,6 +252,7 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.treat && !TREATS[rule.treat].some((id) => record.inventory.includes(id))) return false;
   if (rule.hurt && record.stats.health >= 100) return false;
   if (rule.climbing !== undefined && holdsTo(actor.body, target) !== rule.climbing) return false;
+  if (rule.hanging !== undefined && (hangsOn(actor.body, target.id) !== rule.hanging || (!rule.hanging && (vineAt(target.id)?.y ?? 0) - 4.8 < state.world.waterLevel))) return false;
   if (rule.onPad !== undefined && (actor.body.mode === 'canoe' || Boolean(actor.body.haul) || (padUnder(actor.body, state.world.waterLevel)?.index === padIndex(target.id)) !== rule.onPad)) return false;
   if (rule.riding !== undefined && !(rule.riding ? holdsOn(actor, target.id) : canHold(state, actor, target.id))) return false;
   if (rule.leap !== undefined && rule.leap !== (tapirBelow(state, actor) !== null)) return false;
