@@ -41,6 +41,8 @@ export interface Fauna {
   ripples: Ripples;
   /** The living, calm animals close enough to the player to be hunted, and where they are. */
   sightings(state: GameState): Sighting[];
+  /** The body of an animal that is drawn and has someone on it. */
+  steed(id: string): Rig | null;
   update(state: GameState, time: number, hour: number, eye: THREE.Vector3): void;
   /** Sets the birds on the shoulders under them. Call once people have been posed. */
   settle(shoulderOf: (id: string) => { at: THREE.Vector3; yaw: number } | null): void;
@@ -341,6 +343,7 @@ function tended(rig: Rig, seed: number): (animal: AnimalRecord, mount: Mount | n
     rig.turn('tail2', beat(1.4) * 0.17 * effort, -bend * 0.7);
     rig.turn('fluke', beat(2.2) * 0.34 * effort);
     rig.turnPair('fin', 0.12 * beat(0.5), -0.2, -0.25 - 0.1 * sin(time * 0.8));
+    rig.tell({ phase: stroke / (Math.PI * 2), going: effort, gallop: 0, rise: 0, speed, turned });
     const [fx, fz] = [sin(at.yaw), cos(at.yaw)];
     const above = y > level - 0.42;
     if (above !== out && !fresh) {
@@ -920,6 +923,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
     },
     calls,
     ripples,
+    steed: (id) => animals.find((animal) => animal.id === id && animal.rig.root.visible)?.rig ?? null,
     sightings(state) {
       const player = playerAgent(state);
       if (!player) return [];

@@ -23,7 +23,7 @@ import { whatFits } from './pack';
 import { draw, drawRange } from './rng';
 import { asPlayer, isPlayer, nearestPlayer, players } from './players';
 import { letGoOfMount } from './riding';
-import { idleTask, playerAgent, standingHeight } from './state';
+import { idleTask, playerAgent, shallowsHeight, standingHeight } from './state';
 import { bumpStat, setStat } from './stats';
 import { JAGUAR } from '../data/wildlife';
 import { stepWildlife } from './wildlife';
@@ -598,7 +598,8 @@ function prowl(world: World, animal: AnimalRecord, yaw: number, speed: number, d
   if (def.temper === 'dive' ? depth < 0.7 : !swims && depth > 0.7) return false;
   animal.x = spot.x;
   animal.z = spot.z;
-  if (def.temper !== 'dive') animal.y = Math.max(standingHeight(spot.x, spot.z) + (animal.species === 'caiman' ? 0.2 : 0), swims ? world.state.world.waterLevel - 0.05 : -99);
+  if (animal.species === 'caiman') animal.y = shallowsHeight(spot.x, spot.z, animal.y, world.state.world.waterLevel);
+  else if (def.temper !== 'dive') animal.y = standingHeight(spot.x, spot.z);
   return true;
 }
 

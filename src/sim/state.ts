@@ -13,7 +13,7 @@ import { DEFAULT_HEAT } from './config';
 import { emptyMap } from './mapping';
 import { createBody } from './controller';
 import { findObject, getLayout } from './layout';
-import { deckAt, groundHeight } from './terrain';
+import { deckAt, groundHeight, surfaceHeight } from './terrain';
 import { waterLevelAt } from './water';
 import type { AgentState, CharId, CharacterRecord, CombatRecord, GameState, Task } from './types';
 import { temperamentOf } from './temperament';
@@ -31,6 +31,11 @@ export function standingHeight(x: number, z: number): number {
   const ground = groundHeight(x, z);
   const deck = deckAt(x, z);
   return Math.max(ground, deck ?? -Infinity, boulderTop(x, z) ?? -Infinity);
+}
+
+/** Height an animal lies at in or beside the water: under a deck it stays under it. */
+export function shallowsHeight(x: number, z: number, y: number, waterLevel: number): number {
+  return Math.max(surfaceHeight(x, z, y, 0) + 0.2, waterLevel - 0.05);
 }
 
 export function idleTask(x: number, z: number): Task {
