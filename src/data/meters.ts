@@ -1,0 +1,92 @@
+/* ================================================================== */
+/*  What the bars at the top of the screen mean, and what to do about  */
+/*  them. Shown when one is tapped. Every line here has to be true of  */
+/*  the game: the numbers come from the rules, and tests/meters.test.ts */
+/*  checks the rest. Change a rule, and look here.                     */
+/* ================================================================== */
+
+import { RULES, WATER } from './rules';
+import { findStat } from './stats';
+import { FALL } from './trunks';
+import { USES } from './uses';
+import { FIGHT, REMEDIES } from './weapons';
+
+export type MeterId = 'river' | 'health' | 'endurance';
+
+export interface MeterGuide {
+  title: string;
+  glyph: string;
+  /** What it is. */
+  about: string;
+  /** What brings it down. The river has none: nobody moves it. */
+  drains: readonly string[];
+  /** Heading for the list below. */
+  help: string;
+  ways: ReadonlyArray<{ lead: string; text: string }>;
+  note?: string;
+  /** The pack holds something for it. */
+  pack: boolean;
+}
+
+export const METER_IDS: readonly MeterId[] = ['river', 'health', 'endurance'];
+
+/** Below these the bar changes colour. */
+export const METER_LOW = { health: 35, endurance: 3 } as const;
+
+const most = (path: string): number => findStat(path)?.max ?? 1;
+const swimSeconds = Math.round(most('endurance') * RULES.swimEnduranceSec);
+const runMinutes = Math.round((most('endurance') * RULES.sprintEnduranceSec) / 60);
+const healMinutes = Math.round(most('health') / FIGHT.healPerSecond / 60);
+const [remedy, oil, herbs] = ['remedy', 'copaiba_oil', 'herbs'].map((id) => REMEDIES[id]);
+
+export const METERS: Record<MeterId, MeterGuide> = {
+  river: {
+    title: 'The river',
+    glyph: '≈',
+    about: `How high the river stands. An empty bar is the river at the first dawn, and a full one is the solstice flood. Nobody can raise or lower it. It climbs by day, crests at dusk on day ${WATER.peakDay}, stands for half a day, and then slowly falls.`,
+    drains: [],
+    help: 'What you can do about it',
+    ways: [
+      { lead: 'Cross on foot early.', text: 'The ford is cut by midday on day 2, and the causeway by that evening. Both can be waded again once the river has fallen.' },
+      { lead: 'Take the ridge trail.', text: 'It stays dry however high the river comes.' },
+      { lead: 'Go by canoe.', text: 'From the first afternoon there is water enough to paddle through the flooded forest between the towns.' },
+      { lead: 'Keep to higher ground.', text: 'At the port landing the flood puts out the fire and sets things adrift. Rest, and leave what you put down, further up.' },
+      { lead: 'Read the flood marker.', text: 'It stands at the port, and says whether the causeway can still be crossed.' },
+    ],
+    pack: false,
+  },
+  health: {
+    title: 'Health',
+    glyph: '✚',
+    about: `How whole your body is. If it runs out you fall, lie there a few seconds, and get up with ${FIGHT.playerUpHealth} of ${most('health')}.`,
+    drains: ['Blows and poisoned darts in a fight', 'Bites from a jaguar or a caiman', `Falls of more than ${FALL.safe} metres, unless you land in deep water`],
+    help: 'Ways to raise it',
+    ways: [
+      { lead: 'Stay out of harm.', text: `Wounds begin to close by themselves ${FIGHT.healAfter} seconds after the last one. All the way back takes about ${healMinutes} minutes.` },
+      { lead: 'Tend your wounds.', text: `Open the pack, pick a remedy, and tend your wounds with it. Fever remedy gives back ${remedy}, copaíba oil ${oil} and healing herbs ${herbs}. Any of them stops poison too.` },
+      { lead: 'Look for herbs and oil.', text: 'Healing herbs hang drying in the houses. Copaíba trees, which give oil, stand beside the trails. The trading mats at the port have both.' },
+      { lead: 'Pound your herbs.', text: 'A mortar turns healing herbs into fever remedy, which is far stronger.' },
+      { lead: 'Rest until time passes.', text: 'Lie in a hammock, on a bed or by a fire. Wounds close as the hours go by.' },
+      { lead: 'Know the animals.', text: 'Never run from a jaguar: stand still and face her. If a caiman comes, get out of the water.' },
+    ],
+    note: 'Food gives endurance, not health.',
+    pack: true,
+  },
+  endurance: {
+    title: 'Endurance',
+    glyph: '⚡',
+    about: 'The strength you have for swimming, running and fighting. If it runs out while you swim, the current carries you back to where you last stood on dry ground.',
+    drains: [`Swimming: a full bar lasts about ${swimSeconds} seconds`, `Running with Run on: a full bar lasts about ${runMinutes} minutes`, 'Every blow you strike and every shot', 'Rain, while you are out in it'],
+    help: 'Ways to raise it',
+    ways: [
+      { lead: 'Eat.', text: 'Open the pack, pick some food, and eat it. Grilled fish and roast meat give the most, so cook your catch over a fire.' },
+      { lead: 'Rest.', text: `Lie in a hammock, on a bed or by a fire. By a fire you have fed with firewood it comes back ${USES.fedFireRest === 2 ? 'twice' : `${USES.fedFireRest} times`} as fast. With a sleeping mat you can rest anywhere dry.` },
+      { lead: 'Drink.', text: `The water jars in the houses are for everyone. Take a gourd and you can carry ${USES.gourdDrinks} more drinks.` },
+      { lead: 'Gather food.', text: 'Pick açaí, peach palm, cacao and manioc, gather mussels, or fish from a stake.' },
+      { lead: 'Ask the healer.', text: 'Once Ubirajara, in Itá-Mirim, thinks well of you, ask for a favour and be tended.' },
+      { lead: 'Reach a goal.', text: 'Each goal you finish fills the whole bar.' },
+      { lead: 'Spare it.', text: 'Cross water in a canoe, or hold on to a dolphin. Neither tires you as swimming does.' },
+    ],
+    pack: true,
+  },
+};

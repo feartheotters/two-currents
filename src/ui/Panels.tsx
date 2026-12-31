@@ -17,6 +17,7 @@ import { readStat } from '../sim/stats';
 import type { GameState, Variant } from '../sim/types';
 import { Goals } from './Goals';
 import { MapPanel } from './MapView';
+import { MeterPanel } from './Meters';
 import { Pack } from './Pack';
 import { Sheet } from './Sheet';
 import { RoomCard } from './Coop';
@@ -252,5 +253,6 @@ export function Panels() {
   if (panel === 'dev') return <Dev state={state} />;
   if (panel === 'goals') return <Sheet title={UI.goals}><Goals state={state} /></Sheet>;
   if (panel === 'map') return <MapPanel state={state} />;
-  return <Pause />;
+  if (panel === 'pause') return <Pause />;
+  return <MeterPanel id={panel} />;
 }
