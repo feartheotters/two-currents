@@ -22,6 +22,7 @@ import { isLit } from './fires';
 import { tapirBelow } from './herd';
 import { findObject } from './layout';
 import { padIndex, padObject, padUnder } from './pads';
+import { floorBetween } from './floors';
 import { standingHeight } from './state';
 import { introduce, willTrade } from './temperament';
 import { canFloat } from './water';
@@ -251,8 +252,17 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   return true;
 }
 
+/** Whether the boards of a pier or a stilt house lie between the actor and the target. */
+export function isCutOff(state: GameState, actor: AgentState, target: Target): boolean {
+  if (target.type === 'self') return false;
+  // A canoe lies on the water, whatever is built over it.
+  const y = target.agent ? target.agent.body.y : target.type === 'canoe' ? state.world.waterLevel : target.y;
+  return floorBetween(actor.body, { x: target.x, y, z: target.z }, target.agent !== null);
+}
+
 /** The affordances valid right now for one actor on one target, in registration order. */
 export function affordancesFor(state: GameState, actor: AgentState, target: Target): AffordanceDef[] {
+  if (isCutOff(state, actor, target)) return [];
   const charId = actor.charId;
   if (!charId) return [];
   // Both hands are busy holding on.

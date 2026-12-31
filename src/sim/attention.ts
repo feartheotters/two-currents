@@ -9,6 +9,7 @@ import { gap } from '../data/planet';
 import { RULES } from '../data/rules';
 import { getAffordance, getInteraction } from './affordances';
 import { inFight, isDown } from './fighters';
+import { floorBetween } from './floors';
 import { clearPath, distanceTo } from './mover';
 import { askToWait, emit, isAsleep, stopResting, targetOf, type World } from './world';
 import type { AgentState, GameState } from './types';
@@ -19,7 +20,7 @@ const LINGER = 0.8;
 const MAX_RISE = 2.5;
 
 function within(player: AgentState, npc: AgentState, range: number): boolean {
-  return distanceTo(player, npc.body.x, npc.body.z) <= range && Math.abs(player.body.y - npc.body.y) < MAX_RISE;
+  return distanceTo(player, npc.body.x, npc.body.z) <= range && Math.abs(player.body.y - npc.body.y) < MAX_RISE && !floorBetween(player.body, npc.body, true);
 }
 
 /** On their feet, in the water or in a canoe: not lying beaten, and not up a tree. */

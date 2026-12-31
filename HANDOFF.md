@@ -260,6 +260,7 @@ Nobody lives beyond the valley yet.
   - People further off, or asleep, get the wheel with Greet on it, as before. Someone in a fight cannot be greeted, and a blow ends the waiting.
   - Going somewhere calls off an attack on someone; pressing attack stops the walk.
   - Neither starts while the player is up a tree.
+- Nothing is offered through a floor. Someone under the pier or a stilt house gets nothing that is on the boards, and someone on the boards gets nothing under them. `floorBetween` in `src/sim/floors.ts` decides, and `affordancesFor` asks it, so it holds for the Act key, taps, the wheel and a guest alike. Someone beside a deck can still talk to a person on it once the river has risen near the boards.
 
 ## Using things
 
