@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AFTER, CHAPTERS } from '../src/data/chapters';
+import { GOALS } from '../src/data/goals';
 import { ISLAND } from '../src/data/places';
 import { getProse } from '../src/data/prose';
 
@@ -9,7 +10,9 @@ import { findObject, getLayout } from '../src/sim/layout';
 import { deserialize, serialize } from '../src/sim/save';
 import { getScene } from '../src/sim/scenes';
 import { standingHeight } from '../src/sim/state';
-import { beginStory, chaptersFor, currentStep, noteGift, storyObjective } from '../src/sim/story';
+import { beginStory, chaptersFor, currentStep, storyObjective } from '../src/sim/story';
+import { noteGift } from '../src/sim/deeds';
+import { askedNow, goalDone } from '../src/sim/goals';
 import { floodPeakHours, peakWaterLevel, waterLevelAt } from '../src/sim/water';
 import type { CharId, EndingId, WorldEvent } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -33,6 +36,14 @@ function ended(id: EndingId, playerChar: CharId = 'yara'): World {
 const pack = (world: World): string[] => world.state.characters[world.state.playerChar!].inventory;
 const scenes = (events: WorldEvent[]): string[] => events.filter((event) => event.type === 'scene').map((event) => event.sceneId ?? '');
 const step = (world: World): string => currentStep(world.state)?.id ?? `(${world.state.story?.chapter})`;
+/** The step a road to a goal has come to, and what is asked for on it. */
+const roadStep = (world: World, roadId: string): string => GOALS.flatMap((goal) => goal.routes).find((route) => route.id === roadId)!.steps[world.state.goals.roads[roadId]?.step ?? 0]?.id ?? '(done)';
+/** Puts the player at a step of a road, with it just begun. */
+const putOn = (world: World, roadId: string, at: number): void => {
+  world.state.goals.roads[roadId] = { step: at, since: world.state.clock.hours };
+  world.state.goals.follow.yara = roadId;
+};
+const asked = (world: World) => askedNow(world.state)!;
 const choices = (world: World, targetId: string): string[] => {
   const player = world.state.agents[world.state.playerChar!];
   const target = describeTarget(world.state, targetId, standingHeight)!;
@@ -61,9 +72,9 @@ describe('the story after the flood', () => {
       beginStory(world.state);
       return chaptersFor(world.state).map((chapter) => chapter.id);
     };
-    expect(road('ending_a')).toEqual(['fever', 'quiet', 'weir', 'joining']);
-    expect(road('ending_b')).toEqual(['roof', 'fever', 'quiet', 'weir', 'joining']);
-    expect(road('ending_c')).toEqual(['other_tide', 'roof', 'fever', 'quiet', 'weir', 'joining']);
+    expect(road('ending_a')).toEqual(['cord', 'quiet', 'joining']);
+    expect(road('ending_b')).toEqual(['cord', 'quiet', 'joining']);
+    expect(road('ending_c')).toEqual(['other_tide', 'cord', 'quiet', 'joining']);
   });
 
   it('does not begin before an ending, and takes the game up again after one', () => {
@@ -75,9 +86,9 @@ describe('the story after the flood', () => {
     expect(world.state.phase).toBe('playing');
     expect(beginStory(world.state)).toBe(false);
     const events = run(world, 1.2);
-    expect(scenes(events)).toContain('fever_opens');
-    expect(events.some((event) => event.type === 'story' && event.proseId === 'step_gather_cure')).toBe(true);
-    expect(storyObjective(world.state)?.stepId).toBe('gather_cure');
+    expect(scenes(events)).toContain('cord_opens');
+    expect(events.some((event) => event.type === 'story' && event.proseId === 'step_tie_knots')).toBe(true);
+    expect(storyObjective(world.state)?.stepId).toBe('tie_knots');
   });
 
   it('lets the river fall after the crest, slowly, and not all the way', () => {
@@ -109,48 +120,48 @@ describe('the story after the flood', () => {
     const events = run(world, 1.2);
     expect(scenes(events)).toContain('reunion');
     expect(Math.hypot(partner.body.x - ISLAND.x, partner.body.z - ISLAND.z)).toBeLessThan(ISLAND.arriveRadius);
-    expect(state.story?.chapter).toBe('roof');
+    expect(state.story?.chapter).toBe('cord');
+    // Lighting the fire and drumming was itself a goal reached.
+    expect(goalDone(state, 'trail')).toBe(true);
   });
 
   it('raises a shelter in three stages, each taking wood and fibre', () => {
     const world = ended('ending_b');
     beginStory(world.state);
     run(world, 1.2);
-    expect(step(world)).toBe('gather_roof');
-    expect(choices(world, 'island_shelter')).toEqual(['look_shelter']);
+    expect(roadStep(world, 'roof')).toBe('gather_roof');
     pack(world).push('palm_fibre', 'palm_fibre', 'palm_fibre');
     for (let i = 0; i < 3; i += 1) act(world, 'island_driftwood', 'take_firewood', undefined, 6);
     run(world, 1);
-    expect(step(world)).toBe('raise_roof');
-    expect(choices(world, 'island_shelter')).toEqual(['build_shelter']);
+    expect(roadStep(world, 'roof')).toBe('raise_roof');
+    expect(choices(world, 'island_shelter')).toEqual(['build_shelter', 'look_shelter']);
     for (let stage = 1; stage <= 3; stage += 1) {
       act(world, 'island_shelter', 'build_shelter', undefined, 8);
       expect(world.state.flags['story.roof']).toBe(stage);
     }
     expect(pack(world)).toEqual([]);
     run(world, 1);
-    expect(step(world)).toBe('seed_pen');
+    expect(roadStep(world, 'roof')).toBe('seed_pen');
     expect(choices(world, 'island_shelter')).toEqual(['rest_shelter']);
     // Nothing to build with means nothing built.
     world.state.flags['story.roof'] = 0;
-    world.state.story!.step = 1;
     act(world, 'island_shelter', 'build_shelter', undefined, 8);
     expect(world.state.flags['story.roof']).toBe(0);
   });
 
-  it('finishes the roof chapter with a seeded pen and a cooked meal', () => {
+  it('ties the knot for a home with a seeded pen and a cooked meal', () => {
     const world = ended('ending_b');
     const { state } = world;
     beginStory(state);
     run(world, 1.2);
-    state.story!.step = 2;
+    putOn(world, 'roof', 2);
     pack(world).push('mussels', 'mussels', 'mussels', 'firewood');
     act(world, 'shell_pen_island', 'seed_pen', undefined, 14);
-    expect(step(world)).toBe('first_meal');
+    expect(roadStep(world, 'roof')).toBe('first_meal');
     const events = act(world, 'island_fire', 'cook', 'mussels', 14);
     expect(pack(world)).toContain('steamed_mussels');
     expect(scenes(events)).toContain('roof_done');
-    expect(state.story?.chapter).toBe('fever');
+    expect(state.goals.done.home?.route).toBe('roof');
   });
 
   it('asks for the pen on the island, whatever was seeded elsewhere before', () => {
@@ -160,12 +171,12 @@ describe('the story after the flood', () => {
     state.flags[`pen_${elsewhere.id}`] = 1;
     beginStory(state);
     run(world, 1.2);
-    state.story!.step = 2;
+    putOn(world, 'roof', 2);
     run(world, 1.2);
-    expect(step(world)).toBe('seed_pen');
+    expect(roadStep(world, 'roof')).toBe('seed_pen');
     state.flags.pen_shell_pen_island = 1;
     run(world, 1.2);
-    expect(step(world)).toBe('first_meal');
+    expect(roadStep(world, 'roof')).toBe('first_meal');
   });
 
   it('shares the catch only with fish given after the weir was emptied', () => {
@@ -175,17 +186,17 @@ describe('the story after the flood', () => {
     noteGift(state, 'piaba', 'taina');
     noteGift(state, 'piaba', 'yacy');
     state.clock.hours += 1;
-    state.story = { ...state.story!, chapter: 'weir', step: 4, since: state.clock.hours };
+    putOn(world, 'weir', 4);
     run(world, 1.2);
-    expect(step(world)).toBe('share_catch');
-    expect(storyObjective(state)).toMatchObject({ progress: '0/2' });
-    expect(storyObjective(state)!.marks).toHaveLength(2);
+    expect(roadStep(world, 'weir')).toBe('share_catch');
+    expect(asked(world)).toMatchObject({ progress: '0/2' });
+    expect(asked(world).marks).toHaveLength(2);
     noteGift(state, 'tucunare', 'taina');
-    expect(storyObjective(state)).toMatchObject({ progress: '1/2' });
-    expect(storyObjective(state)!.marks).toHaveLength(1);
+    expect(asked(world)).toMatchObject({ progress: '1/2' });
+    expect(asked(world).marks).toHaveLength(1);
     noteGift(state, 'surubim', 'yacy');
     run(world, 1.2);
-    expect(state.story?.chapter).toBe('joining');
+    expect(state.goals.done.quarrel?.route).toBe('weir');
   });
 
   it('counts what is given to whom, and is swift or slow about the fever', () => {
@@ -193,28 +204,30 @@ describe('the story after the flood', () => {
       const world = ended('ending_a');
       const { state } = world;
       beginStory(state);
-      run(world, 1.2);
+      state.clock.hours += 7;
+      expect(scenes(run(world, 1.2))).toContain('fever_opens');
+      state.goals.follow.yara = 'cure';
       pack(world).push('remedy', 'remedy', 'copaiba_oil');
       run(world, 1.2);
       run(world, 1.2);
-      expect(step(world)).toBe('carry_cure');
-      expect(storyObjective(state)?.marks).toHaveLength(2);
+      expect(roadStep(world, 'cure')).toBe('carry_cure');
+      expect(asked(world).marks).toHaveLength(2);
       const trust = state.world.communityTrust;
       const near = (id: string): void => void Object.assign(state.agents.yara.body, { x: state.agents[id].body.x + 1, z: state.agents[id].body.z, y: state.agents[id].body.y });
       near('yacy');
       act(world, 'yacy', 'give', 'remedy', 5);
-      expect(storyObjective(state)?.progress).toBe('1/3');
-      expect(storyObjective(state)?.marks).toHaveLength(1);
+      expect(asked(world).progress).toBe('1/3');
+      expect(asked(world).marks).toHaveLength(1);
       near('ubirajara');
       act(world, 'ubirajara', 'give', 'copaiba_oil', 5);
-      expect(step(world)).toBe('carry_cure');
+      expect(roadStep(world, 'cure')).toBe('carry_cure');
       state.clock.hours += hours;
       near('ubirajara');
       const events = act(world, 'ubirajara', 'give', 'remedy', 5);
       expect(scenes(events)).toContain('fever_breaks');
       expect(state.flags['yara.fever_swift']).toBe(swift);
       expect(state.world.communityTrust).toBeGreaterThanOrEqual(trust + 1 + swift);
-      expect(state.story?.chapter).toBe('quiet');
+      expect(state.goals.done.fever?.route).toBe('cure');
     }
   });
 
@@ -222,12 +235,12 @@ describe('the story after the flood', () => {
     const world = ended('ending_a');
     const { state } = world;
     beginStory(state);
-    state.story = { ...state.story!, chapter: 'weir', step: -1 };
+    expect(choices(world, 'ford_weir')).toEqual(['look_weir']);
     run(world, 1.2);
-    expect(step(world)).toBe('water_falls');
+    expect(roadStep(world, 'weir')).toBe('water_falls');
     state.clock.hours = floodPeakHours() + 60;
     run(world, 1.2);
-    expect(step(world)).toBe('gather_weir');
+    expect(roadStep(world, 'weir')).toBe('gather_weir');
     pack(world).push('palm_fibre', 'palm_fibre', 'palm_fibre', 'firewood', 'firewood', 'firewood');
     run(world, 1.2);
     const bar = findObject('ford_weir')!;
@@ -235,10 +248,10 @@ describe('the story after the flood', () => {
     expect(choices(world, 'ford_weir')).toEqual(['build_weir']);
     for (let stage = 1; stage <= 3; stage += 1) act(world, 'ford_weir', 'build_weir', undefined, 6);
     expect(state.flags['story.weir']).toBe(3);
-    expect(step(world)).toBe('empty_weir');
+    expect(roadStep(world, 'weir')).toBe('empty_weir');
     act(world, 'ford_weir', 'empty_weir', undefined, 6);
     expect(pack(world)).toHaveLength(3);
-    expect(step(world)).toBe('share_catch');
+    expect(roadStep(world, 'weir')).toBe('share_catch');
     // Emptied, it needs time.
     const before = pack(world).length;
     act(world, 'ford_weir', 'empty_weir', undefined, 6);

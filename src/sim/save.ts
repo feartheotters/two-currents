@@ -5,6 +5,7 @@
 /*  appears in old saves by itself. Saves are keyed by sessionId.      */
 /* ================================================================== */
 
+import { adoptOldStory } from './goals';
 import { refit } from './mapping';
 import { RULES } from '../data/rules';
 import { MOMENTARY, statKey, STATS, type StatDefinition } from '../data/stats';
@@ -137,6 +138,7 @@ function hydrate(raw: unknown): GameState | null {
     tools.splice(tools.indexOf('carry_basket'), 1);
     inventory.push('carry_basket');
   }
+  if (!isRecord(raw.goals)) adoptOldStory(state);
   state.meta.version = SAVE_VERSION;
   return state;
 }

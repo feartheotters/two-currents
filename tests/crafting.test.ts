@@ -90,7 +90,7 @@ describe('what each lover makes', () => {
     act(world, id, 'shape_pot', undefined, 5);
     expect(pack(world)).toEqual(['unfired_pot']);
     pack(world).push('firewood');
-    expect(said(act(world, id, 'fire_pot', undefined, 5))).toEqual(['toast_made', 'toast_room']);
+    expect(said(act(world, id, 'fire_pot', undefined, 5))).toEqual(['toast_made', 'toast_room', 'toast_goal_step']);
     expect(pack(world)).toEqual(['painted_pot']);
     expect(packLimit(world.state, 'kaue')).toBe(USES.packBase + 3);
     expect(world.state.flags['kaue.made_painted_pot']).toBe(1);
@@ -101,7 +101,7 @@ describe('what each lover makes', () => {
     const world = at(id, 'yara', 'palm_fibre');
     act(world, id, 'cut_cane', undefined, 3);
     expect(said(act(world, id, 'cut_cane', undefined, 2))).toEqual(['toast_picked_clean']);
-    expect(said(act(world, SELF, 'weave_basket', undefined, 5))).toEqual(['toast_made', 'toast_room']);
+    expect(said(act(world, SELF, 'weave_basket', undefined, 5))).toEqual(['toast_made', 'toast_room', 'toast_goal_step']);
     expect(pack(world)).toEqual(['carry_basket']);
     expect(world.state.flags['yara.made_carry_basket']).toBe(1);
   });

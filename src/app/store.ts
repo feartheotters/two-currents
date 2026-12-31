@@ -46,7 +46,11 @@ export interface HudSnapshot {
   hasMap: boolean;
   /** Metres and compass bearing to the mark on the map. */
   pin: { distance: number; bearing: number } | null;
-  /** What the story after the flood is asking for, if it is asking. */
+  /** How many of the goals are done, and how many finish the story. */
+  knots: { tied: number; needed: number; total: number };
+  /** The lovers have yet to reach the solstice. */
+  before: boolean;
+  /** What is asked of the player now: by the story, or by the road to a goal that they follow. */
   objective: { title: string; text: string; progress: string } | null;
 }
 
@@ -104,7 +108,7 @@ export interface CoopView {
   iWait: boolean;
 }
 
-export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | 'map' | null;
+export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | 'map' | 'goals' | null;
 
 export interface UiState {
   ready: boolean;
@@ -132,7 +136,7 @@ export interface UiState {
   toasts: Array<{ id: number; text: string }>;
   panel: Panel;
   /** The card shown when an ending is reached, and again when the story after it has been told (`id` 'joining'). */
-  ending: { id: EndingId | 'joining'; title: string; summary: string } | null;
+  ending: { id: EndingId | 'joining'; title: string; summary: string; knots: number } | null;
   /** When the screen last flashed white (performance.now), for a shock. */
   flash: number;
   /** When the player was last hurt (performance.now). */

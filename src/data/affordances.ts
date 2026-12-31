@@ -80,12 +80,12 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'help_hull', label: 'Work on the hull', glyph: '⚒', targets: ['hull'], rule: { dry: true }, interaction: 'help_hull', close: true },
   { id: 'read_carving', label: 'Read the carving', glyph: '◈', targets: ['carved_post'], interaction: 'read_carving', close: true },
   /* The story after the flood. */
-  { id: 'build_shelter', label: 'Raise the shelter', glyph: '⌂', targets: ['shelter_site'], rule: { story: 'raise_roof' }, interaction: 'build_shelter', close: true },
+  { id: 'build_shelter', label: 'Raise the shelter', glyph: '⌂', targets: ['shelter_site'], rule: { flagMax: ['story.roof', 2] }, interaction: 'build_shelter', close: true },
   { id: 'rest_shelter', label: 'Rest under your roof', glyph: '☾', targets: ['shelter_site'], rule: { flagMin: ['story.roof', 3] }, interaction: 'rest' },
-  { id: 'look_shelter', label: 'Look', glyph: '◌', targets: ['shelter_site'], rule: { flagMax: ['story.roof', 2], notStory: 'raise_roof' }, interaction: 'look' },
-  { id: 'build_weir', label: 'Build the weir', glyph: '#', targets: ['weir_site'], rule: { story: 'build_weir' }, interaction: 'build_weir', close: true },
+  { id: 'look_shelter', label: 'Look', glyph: '◌', targets: ['shelter_site'], rule: { flagMax: ['story.roof', 2] }, interaction: 'look' },
+  { id: 'build_weir', label: 'Build the weir', glyph: '#', targets: ['weir_site'], rule: { flagMin: ['story.weir_open', 1], flagMax: ['story.weir', 2] }, interaction: 'build_weir', close: true },
   { id: 'empty_weir', label: 'Empty the weir', glyph: '∝', targets: ['weir_site'], rule: { flagMin: ['story.weir', 3] }, interaction: 'empty_weir', close: true },
-  { id: 'look_weir', label: 'Look', glyph: '◌', targets: ['weir_site'], rule: { flagMax: ['story.weir', 2], notStory: 'build_weir' }, interaction: 'look' },
+  { id: 'look_weir', label: 'Look', glyph: '◌', targets: ['weir_site'], rule: { flagMax: ['story.weir_open', 0] }, interaction: 'look' },
   { id: 'lay_feast', label: 'Lay the feast', glyph: '❦', targets: ['feast_site'], rule: { story: 'lay_feast' }, interaction: 'lay_feast', close: true },
   { id: 'look_feast', label: 'Look', glyph: '◌', targets: ['feast_site'], rule: { notStory: 'lay_feast' }, interaction: 'look' },
   /* From the pack. */
