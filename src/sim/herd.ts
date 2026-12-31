@@ -12,6 +12,7 @@ import { CALLED, EAGLE, findSteed, LEAP, TAPIR, type SteedKind } from '../data/s
 import { registerInteraction, type InteractionContext, type Target } from './affordances';
 import { canHold, isTame, learn, mountKind, nameFor, riderOf, setTrust, tameOnes, trustOf } from './bonds';
 import { letGo as letGoOfTrunk, trunkOf } from './climb';
+import { floorBetween } from './floors';
 import { addJournal } from './interactions';
 import { buildingAt, getLayout } from './layout';
 import { angleDelta, approach, clamp } from './math';
@@ -93,7 +94,7 @@ export function tapirBelow(state: GameState, { body }: AgentState): string | nul
   for (const [id, animal] of Object.entries(state.combat.animals)) {
     if (animal.species !== 'tapir' || !['calm', 'stay', 'come'].includes(animal.mode)) continue;
     const [drop, away] = [body.y - animal.y - TAPIR.seat, apart(body, animal)];
-    if (drop < LEAP.drop || away >= nearest || away > reach * fallTime(LEAP.up, drop)) continue;
+    if (drop < LEAP.drop || away >= nearest || away > reach * fallTime(LEAP.up, drop) || floorBetween(body, animal)) continue;
     // Not through the trunk they are holding.
     if (body.climb && Math.cos(angleDelta(Math.atan2(gap(animal.z - body.z), gap(animal.x - body.x)), body.climb.angle)) < 0.05) continue;
     [best, nearest] = [id, away];

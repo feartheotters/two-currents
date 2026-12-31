@@ -30,7 +30,7 @@ import { findPath, pathLength } from './nav';
 import { whatFits } from './pack';
 import { players } from './players';
 import { draw } from './rng';
-import { idleTask, standingHeight } from './state';
+import { idleTask, shallowsHeight, standingHeight } from './state';
 import { flagKey, partnerOf } from './stats';
 import { settlementAt, waterOf } from './useObjects';
 import type { AgentState, AnimalRecord, CharId, GameState } from './types';
@@ -147,8 +147,7 @@ function creep(world: World, animal: AnimalRecord, to: Spot, speed: number, dt: 
     Object.assign(animal, { x: wrap(next.x), z: wrap(next.z) });
     break;
   }
-  const floor = standingHeight(animal.x, animal.z);
-  animal.y = animal.species === 'jaguar' ? floor : Math.max(floor + 0.2, world.state.world.waterLevel - 0.05);
+  animal.y = animal.species === 'jaguar' ? standingHeight(animal.x, animal.z) : shallowsHeight(animal.x, animal.z, animal.y, world.state.world.waterLevel);
 }
 
 function stalkJaguar(world: World, id: string, animal: AnimalRecord, prey: AgentState | undefined, dt: number): void {
