@@ -13,7 +13,7 @@ import { CARRIED, isWeapon, QUARRY, type Quarry } from '../data/weapons';
 import { nearestLandmark } from '../data/places';
 import { getProse } from '../data/prose';
 import { LOVERS } from '../data/residents';
-import { CLOCK, RULES } from '../data/rules';
+import { CLOCK, MOTOR, RULES } from '../data/rules';
 import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
 import { ASK_FILTER } from '../data/uses';
@@ -891,7 +891,8 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
   lookAhead(live, player, frameDt);
   // Someone getting into a canoe is not yet where the canoe is.
   const { x, y, z } = player.body.boat?.step ? watched(player.body, current.world.waterLevel) : player.body;
-  const follow = new THREE.Vector3(x, y, z);
+  // The view does not go under water after someone who dives in.
+  const follow = new THREE.Vector3(x, player.body.dive ? Math.max(y, current.world.waterLevel - MOTOR.swimSubmerge) : y, z);
   const { rig, characters } = live.view;
   rig.update(frameDt, follow, live.input.yaw, live.input.pitch, live.input.distance, current.world.waterLevel);
   talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.yaw, live.input.pitch, frameDt, attended());

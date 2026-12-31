@@ -343,6 +343,7 @@ function fall(world: World, agent: AgentState): void {
   Object.assign(agent.body, { vx: 0, vz: 0 });
   // Beaten in deep water, the current brings them back to where they last stood.
   if (agent.body.mode === 'ride') letGoOfFin(agent.body, state.world.waterLevel);
+  agent.body.dive = null;
   const dry = agent.body.mode === 'swim' ? world.dryGround.get(agent.id) : undefined;
   if (dry) Object.assign(agent.body, { ...dry, y: standingHeight(dry.x, dry.z), mode: 'foot' });
   sound(world, 'body_fall', agent.body);

@@ -13,6 +13,7 @@ type Side = 'l' | 'r';
 const SIDES: readonly Side[] = ['l', 'r'];
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'] as const;
 const UP = new THREE.Vector3(0, 1, 0);
+const ARM = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 /** From the wrist to the middle of the palm, as a share of the way to the knuckles. */
 const PALM = 0.8;
 /** From the palm to the middle of a stick held in it. */
@@ -73,6 +74,13 @@ function basis(x: THREE.Vector3, z: THREE.Vector3): THREE.Quaternion {
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, face.clone().cross(along), face));
 }
 
+/** A whole pose, to run on from: every joint, and where the hips were against the place the sim gives. */
+export interface Held {
+  turns: Map<THREE.Object3D, THREE.Quaternion>;
+  root: THREE.Quaternion;
+  hips: THREE.Vector3;
+}
+
 export class Holder {
   hold: Hold | null = null;
   private partner: Holder | null = null;
@@ -131,6 +139,28 @@ export class Holder {
   release(): void {
     this.animated.forEach((turn, bone) => bone.quaternion.copy(turn));
     this.animated.clear();
+  }
+
+  /** The pose the body is in right now. `at` is where the sim has it. */
+  remember(at: { x: number; y: number; z: number }): Held {
+    this.root.updateMatrixWorld(true);
+    return { turns: new Map([...this.bones.values()].map((bone) => [bone, bone.quaternion.clone()])), root: this.root.quaternion.clone(), hips: place(this.bone('pelvis')).sub(at as THREE.Vector3) };
+  }
+
+  /** Puts a share of an earlier pose back over the one the body has now. Call with everything up to date. `arms` false leaves those to the caller. */
+  recall({ turns, root, hips }: Held, at: { x: number; y: number; z: number }, share: number, arms = true): void {
+    if (share <= 0) return;
+    const pelvis = this.bone('pelvis');
+    const wanted = place(pelvis).lerp(hips.clone().add(at as THREE.Vector3), share);
+    turns.forEach((turn, bone) => {
+      if (!arms && ARM.test(bone.name)) return;
+      if (!this.animated.has(bone)) this.animated.set(bone, bone.quaternion.clone());
+      bone.quaternion.slerp(turn, share);
+    });
+    this.root.quaternion.slerp(root, share);
+    this.root.updateMatrixWorld(true);
+    this.root.position.add(wanted.sub(place(pelvis)));
+    this.root.updateMatrixWorld(true);
   }
 
   /** Turns a bone by a rotation given in the world. Without `pass`, the caller brings the bones below it up to date. */

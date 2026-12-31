@@ -3,7 +3,7 @@
 /*  acceleration and braking, turning, jump with coyote time and       */
 /*  buffering, slopes and steps, wading and swimming. Canoes are in    */
 /*  boating.ts, trunks in climb.ts, pads in pads.ts, dolphins in       */
-/*  riding.ts.                                                        */
+/*  riding.ts, dives in dive.ts.                                       */
 /*  It reads a MoveCommand, never raw input.                           */
 /* ================================================================== */
 
@@ -11,6 +11,7 @@ import { wrap } from '../data/planet';
 import { MOTOR } from '../data/rules';
 import { stepCanoe } from './boating';
 import { stepClimb } from './climb';
+import { diveFromAir, stepDive, tryDive } from './dive';
 import { approach, approachAngle, clamp, yawOf } from './math';
 import { padFloor, skirtPads, stepHaul } from './pads';
 import { stepRide } from './riding';
@@ -24,6 +25,8 @@ export interface MotorEnv {
   resolve(x: number, z: number, radius: number): { x: number; z: number; hit: boolean };
   /** Whether lily pads float here. A bare test world has none. */
   pads?: boolean;
+  /** Whether a canoe lies on the water here. */
+  boatAt?(x: number, z: number): boolean;
 }
 
 export const NO_MOVE: MoveCommand = { dirX: 0, dirZ: 0, sprint: false, jump: false, jumpHeld: false, speed: MOTOR.runSpeed };
@@ -97,10 +100,11 @@ function stepSwim(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void
   body.airTime = 0;
 }
 
-function tryJump(body: Body, cmd: MoveCommand, dt: number): void {
+function tryJump(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void {
   body.jumpBuffer = cmd.jump ? MOTOR.jumpBuffer : Math.max(0, body.jumpBuffer - dt);
   const canJump = body.grounded || body.airTime < MOTOR.coyoteTime;
   if (body.jumpBuffer > 0 && canJump && body.vy <= 0.01) {
+    if (body.grounded && tryDive(body, cmd, env)) return;
     body.vy = MOTOR.jumpSpeed;
     body.grounded = false;
     body.airTime = MOTOR.coyoteTime;
@@ -115,7 +119,9 @@ function stepFoot(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Land
   const top = (cmd.sprint && depth < 0.3 ? MOTOR.sprintSpeed : cmd.speed) * drag;
   steer(body, cmd, top, body.grounded ? MOTOR.accel : MOTOR.airAccel, body.grounded ? MOTOR.decel : 1.5, dt);
   face(body, cmd, MOTOR.turnRate, dt);
-  tryJump(body, cmd, dt);
+  if (!body.grounded && cmd.jumpHeld && diveFromAir(body, env)) return stepDive(body, cmd, env, dt);
+  tryJump(body, cmd, env, dt);
+  if (body.dive) return stepDive(body, cmd, env, dt);
 
   const next = slide(body, env, body.vx * dt, body.vz * dt);
   body.x = next.x;
@@ -183,6 +189,7 @@ function move(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing 
     stepHaul(body, env, dt);
     return null;
   }
+  if (body.dive) return stepDive(body, cmd, env, dt);
   const falling = body.mode === 'foot' && !body.grounded;
   body.mode = shouldSwim(body, env) ? 'swim' : 'foot';
   if (body.mode === 'foot') return stepFoot(body, cmd, env, dt);

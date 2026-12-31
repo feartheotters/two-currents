@@ -16,6 +16,8 @@ import { breathAt, KICKS, SURFACES } from './breaststroke';
 import { padUnder } from '../sim/pads';
 import { mountOf } from '../sim/riding';
 import { poseRider } from './dolphinPose';
+import { DivePose } from './divePose';
+import { DIVE_SPLASH } from './splash';
 import { poseClimber } from './climbPose';
 import { createCharacter, type Character } from './character';
 import { FaceMotion } from './faceMotion';
@@ -49,6 +51,11 @@ interface Avatar {
   reacting: ReactPose;
   handling: HandlingPose | null;
   repose: ReposePose;
+  diving: DivePose;
+  /** Speed downward last frame, for the size of the splash. */
+  falling: number;
+  /** The feet have still to follow the hands into the water. */
+  trailing: boolean;
   riding: BoatPose;
   /** How far the hands and feet have gone to the bark of a tree, 0 to 1. */
   holding: number;
@@ -63,7 +70,7 @@ interface Avatar {
 }
 
 /** The moments of a swimming stroke that show and sound on the water, and of a paddle going in and coming out. */
-export type StrokeMoment = 'surface' | 'kick' | 'dip' | 'lift';
+export type StrokeMoment = 'surface' | 'kick' | 'dip' | 'lift' | 'plunge' | 'dive';
 const STROKE_MOMENTS: ReadonlyArray<readonly ['surface' | 'kick', number]> = [['surface', SURFACES], ['kick', KICKS]];
 /** From the hips of a swimmer to their face, and back to their feet, in metres. */
 const REACH: Record<'surface' | 'kick', number> = { surface: 0.55, kick: -0.75 };
@@ -168,7 +175,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(restWhileHidden(character.root));
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, wet: agent.body.mode === 'swim', dipped: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, wet: agent.body.mode === 'swim', dipped: null, holding: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), diving: new DivePose(character.root, character.poser), falling: 0, trailing: false, riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -193,7 +200,17 @@ export class CharacterLayer {
   /** The water closes over someone who drops in, and lets go of someone who climbs out. */
   private wade(avatar: Avatar, body: AgentState['body'], visible: boolean): void {
     const wet = body.mode === 'swim' || body.mode === 'ride' || (body.haul ? body.haul.t < OUT_OF_WATER : false);
-    if (wet !== avatar.wet && visible && (body.haul || (wet && !body.grounded))) this.onStroke?.('kick', body.x, body.z);
+    const ahead = (metres: number): [number, number] => [body.x + Math.sin(avatar.yaw) * metres, body.z + Math.cos(avatar.yaw) * metres];
+    if (wet !== avatar.wet && visible && body.dive) {
+      // The hands make the hole, and the rest of the body goes in after them.
+      this.onStroke?.('dive', ...ahead(DIVE_SPLASH.hands));
+      avatar.trailing = true;
+    } else if (wet !== avatar.wet && visible && (body.haul || (wet && !body.grounded))) this.onStroke?.(avatar.falling > DIVE_SPLASH.plunge ? 'plunge' : 'kick', body.x, body.z);
+    if (avatar.trailing && (body.dive?.t ?? 1) > DIVE_SPLASH.feetAfter) {
+      avatar.trailing = false;
+      if (visible) this.onStroke?.('kick', ...ahead(-0.1));
+    }
+    avatar.falling = -body.vy;
     avatar.wet = wet;
   }
 
@@ -234,6 +251,7 @@ export class CharacterLayer {
       const body = agent.body;
       const hold = this.holds?.[agent.id as CharId] ?? null;
       const staged = this.holds !== null && agent.id in this.holds;
+      avatar.diving.begin(body, !staged && character.root.visible && avatar.sinceUpdate === 0);
       avatar.yaw += angleDelta(avatar.yaw, body.yaw) * (staged ? 1 : 1 - Math.exp(-14 * dt));
       const afloat = body.mode === 'swim' ? MOTOR.swimSubmerge - character.floatLine * agent.appearance.scale : 0;
       avatar.buoyancy += (afloat - avatar.buoyancy) * (1 - Math.exp(-6 * dt));
@@ -261,7 +279,7 @@ export class CharacterLayer {
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (visible && distance < SURE_FOOTED) {
           avatar.footing ??= new FootingPose(agent.id, character.root, character.poser);
-          avatar.footing.update(agent, character.stride, (avatar.fighting?.braced ?? false) || agent.id in state.combat.moves, avatar.sinceUpdate, body.haul != null || padUnder(body, state.world.waterLevel) !== null);
+          avatar.footing.update(agent, character.stride, (avatar.fighting?.braced ?? false) || agent.id in state.combat.moves, avatar.sinceUpdate, body.haul != null || body.dive != null || padUnder(body, state.world.waterLevel) !== null);
         } else avatar.footing?.drop();
         if (staged) character.root.updateMatrixWorld(true);
         else avatar.fighting?.update(state, agent, avatar.sinceUpdate);
@@ -281,7 +299,8 @@ export class CharacterLayer {
           poseClimber(character.poser, body, agent.appearance.scale, avatar.holding);
         }
         const mount = body.ride && !staged && visible ? mountOf(body, state.world.waterLevel) : null;
-        if (mount && body.ride) poseRider(character.root, character.poser, mount, body.ride, agent.appearance.scale, state.clock.seconds);
+        if (avatar.diving.active && !staged && visible) avatar.diving.update(body, state.world.waterLevel, agent.appearance.scale, avatar.sinceUpdate);
+        else if (mount && body.ride) poseRider(character.root, character.poser, mount, body.ride, agent.appearance.scale, state.clock.seconds);
         else if (body.haul && !staged && visible) poseHaul(character.root, character.poser, body.haul, state.world.waterLevel, agent.appearance.scale);
         else if (character.root.rotation.x !== 0 && body.mode !== 'canoe' && !avatar.repose.lying) character.root.rotation.set(0, avatar.yaw, 0);
         avatar.sinceUpdate = 0;

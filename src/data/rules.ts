@@ -36,6 +36,46 @@ export const MOTOR = {
 } as const;
 
 /**
+ * Diving in head first. The fall is slower than an ordinary jump's, so that there is time to turn over.
+ * Metres, seconds and radians.
+ */
+export const DIVE = {
+  gravity: 12,
+  /** Speed upward off the feet, from a stand and on the run. */
+  up: { stand: 3.6, run: 3.3 },
+  /** Speed forward: never less, never more. When that falls short of the water, these are tried. */
+  speed: [2.7, 5.2],
+  tries: [3.3, 4, 4.8],
+  /** Faster than this it is a running dive, off one foot. */
+  runs: 2,
+  /** Seconds before the feet leave the ground, and how long the push at the end of that lasts. */
+  gather: { stand: 0.4, run: 0.1, boat: 0.95 },
+  push: 0.2,
+  /** Height of the hips over the feet, and from the hips to the hands with the arms stretched ahead. */
+  hips: 0.93,
+  reach: 1.1,
+  /** Lean of the body as the feet leave the ground, and the steepest it goes in. */
+  lean: 0.62,
+  steepest: 2.95,
+  /** Water this deep will do for a dive from its own level. Each metre up asks for more, as far as `deepest`. */
+  shallowest: 1.35,
+  deeper: 0.14,
+  deepest: 2.6,
+  /** From water over the knees nobody dives. */
+  wades: 0.4,
+  /** In the air already, this much time is needed to turn over. */
+  time: 0.5,
+  /** How deep the hips go, at least and at most, and how far they stay off the bottom. */
+  under: 0.85,
+  lowest: 2.2,
+  offBottom: 0.5,
+  /** Seconds from the hands touching to swimming, how quickly the water slows them, and the speed left at the end. */
+  glide: 1.7,
+  drag: 0.55,
+  after: 1.15,
+} as const;
+
+/**
  * A dugout is heavy. It gathers way over several strokes, runs on when the paddle rests, and turns only as fast as
  * strokes on one side can push it round. Metres, seconds and radians.
  */
