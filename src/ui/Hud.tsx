@@ -1,7 +1,7 @@
 /* Heads-up display: clock, water, stats, toasts and the touch buttons. */
 
 import { actions } from '../app/game';
-import { useUi, type RideView } from '../app/store';
+import { useUi, type HudSnapshot, type RideView } from '../app/store';
 import { RULES } from '../data/rules';
 import { UI } from '../data/ui';
 import { RoomChips } from './Coop';
@@ -44,6 +44,26 @@ function RideCard({ ride, touch }: { ride: RideView; touch: boolean }) {
           <div className="text-parchment-dark">{ride.stage}{!touch && <> · <kbd className="font-semibold">Space</kbd> {UI.letGo}</>}</div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Something is hunting them. What to do about it, and the ways to do it. */
+function DangerCard({ danger, touch }: { danger: NonNullable<HudSnapshot['danger']>; touch: boolean }) {
+  return (
+    <div role="alert" className="flex max-w-full flex-col items-center gap-1.5 rounded-2xl border-2 border-red-500/80 bg-earth/90 px-3 py-2 text-center font-ui text-xs text-parchment shadow-lg backdrop-blur-sm">
+      <div className="text-sm font-semibold">{UI.huntsYou.replace('{animal}', danger.name.toLowerCase())}</div>
+      <div>{danger.advice}</div>
+      {danger.nerve !== null && <div className="flex items-center gap-2">{UI.boldness} <Meter value={danger.nerve} max={1} tone="bg-red-600" /></div>}
+      {danger.answers.length > 0 && (
+        <div className="flex flex-wrap justify-center gap-2">
+          {danger.answers.map((answer, i) => (
+            <ThumbButton key={answer.id} label={answer.label} onPress={() => actions.face(danger.id, answer.id)} className="pointer-events-auto min-h-11 rounded-xl border border-terracotta-light bg-terracotta/80 px-3 text-xs font-semibold text-parchment">
+              {answer.label}{!touch && i === 0 && <kbd className="ml-1.5 rounded border border-parchment/50 px-1">E</kbd>}
+            </ThumbButton>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -115,6 +135,7 @@ export function Hud() {
 
       {/* On a phone the goal card takes up the top left, so the messages go under it. */}
       <div className={`absolute left-1/2 flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col items-center gap-1.5 ${covered ? 'top-14' : 'top-52 sm:top-14'}`} aria-live="polite">
+        {!covered && hud.danger && <DangerCard danger={hud.danger} touch={touch} />}
         {!covered && hud.foes.map((foe) => (
           <div key={foe.id} className={CHIP}>
             {foe.name} <Meter value={foe.health} max={1} tone="bg-red-600" />

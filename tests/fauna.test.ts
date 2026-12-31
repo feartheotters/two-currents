@@ -61,6 +61,30 @@ describe('animals', () => {
     }
   });
 
+  it('draws the ones that have to do with someone where the sim says they are', () => {
+    const { body } = playerAgent(state)!;
+    const eye = new THREE.Vector3(body.x, body.y + 2, body.z);
+    const cases = [
+      ['jaguar_1', 'jaguar', 'stalk'], ['jaguar_1', 'jaguar', 'feed'], ['caiman_1', 'caiman', 'stalk'], ['caiman_1', 'caiman', 'feed'],
+      ['otter_1', 'otter', 'lead'], ['otter_1', 'otter', 'stay'], ['otter_1', 'otter', 'leave'], ['macaw_perched_1', 'macaw', 'come'], ['macaw_perched_1', 'macaw', 'perch'],
+    ] as const;
+    for (const [id, species, mode] of cases) {
+      state.combat.animals = {};
+      noteAnimals(state, [{ id, species, x: body.x + 5, y: body.y, z: body.z, yaw: 1 }]);
+      Object.assign(state.combat.animals[id], { mode, with: 'yara' });
+      for (let i = 0; i < 12; i += 1) fauna.update(state, 500 + i / 30, 12, eye);
+      const { rig } = fauna.rigs.find((animal) => (animal as unknown as { id: string }).id === id)!;
+      if (mode === 'come') expect(rig.root.visible, mode).toBe(false); // the model with open wings is drawn in its place
+      else expect(Math.hypot(rig.root.position.x - body.x - 5, rig.root.position.z - body.z), `${id} ${mode}`).toBeLessThan(0.2);
+      if (mode === 'perch') {
+        fauna.settle(() => ({ at: new THREE.Vector3(1, 2, 3), yaw: 0 }));
+        expect(rig.root.position.distanceTo(new THREE.Vector3(1, 2, 3))).toBeLessThan(0.3);
+      }
+    }
+    state.combat.animals = {};
+    expect([...asked]).toEqual([]);
+  });
+
   it('poses them round the clock without a missing bone or a broken number', () => {
     for (let hour = 0; hour < 72; hour += 1.3) live(hour * 60, hour);
     expect([...asked]).toEqual([]);

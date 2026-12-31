@@ -38,6 +38,8 @@ export const WILD_ANIMALS: readonly AnimalDef[] = [
   { species: 'macaw', name: 'Scarlet macaw', x: 40, z: -620, range: 40, count: 6 },
   { species: 'howler', name: 'Howler monkey', x: 640, z: -210, range: 34, count: 4 },
   { species: 'morpho', name: 'Blue morpho', x: 170, z: 760, range: 26, count: 8 },
+  { species: 'jaguar', name: 'Jaguar', x: -505, z: -425, range: 34, count: 1 },
+  { species: 'jaguar', name: 'Jaguar', x: 590, z: -95, range: 34, count: 1 },
 ];
 
 /** Tame macaws that live in the towns, on the roof of a house. `along` is where on the ridge, -1 to 1. */

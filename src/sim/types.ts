@@ -245,6 +245,8 @@ export interface Task {
   x: number;
   z: number;
   arrived: boolean;
+  /** Arms up, as big as they can make themselves. */
+  tall?: boolean;
   /** What their hands are doing, for as long as this task lasts. */
   using?: Handling;
 }
@@ -390,8 +392,12 @@ export interface AnimalRecord {
   z: number;
   yaw: number;
   health: number;
-  /** The last four are for a dolphin that someone rides or has ridden: under them, on its way to a whistle, waiting nearby, going home. */
-  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone' | 'carry' | 'come' | 'stay' | 'leave';
+  /**
+   * `carry`, `come`, `stay` and `leave` are for an animal that has to do with someone: a dolphin under them, on its way to a
+   * whistle, waiting nearby, going home. The last four are in sim/wildlife.ts: hunting someone, eating what they threw,
+   * leading them somewhere, sitting on their shoulder.
+   */
+  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone' | 'carry' | 'come' | 'stay' | 'leave' | 'stalk' | 'feed' | 'lead' | 'perch';
   /** Clock seconds when the mode began. */
   since: number;
   /** Clock hours when a body or an absence ends. */
@@ -403,9 +409,17 @@ export interface AnimalRecord {
   biteAt: number;
   hurtAt: number;
   poison: Poison | null;
-  /** The lover a dolphin is with, and the way it takes to get to them: x0, z0, x1, z1, ... */
+  /** The lover it is with, or after, and the way it takes: x0, z0, x1, z1, ... */
   with?: CharId | null;
   way?: number[];
+  /** How bold a hunting jaguar is. At 0 it gives up. */
+  nerve?: number;
+  /** Bites left before one that hunts, and was not hurt, has had enough. */
+  bites?: number;
+  /** What it is leading to: a fishing stake, or a kind of fruit. */
+  prize?: string;
+  /** Hunters a macaw on someone's shoulder has already screamed at. */
+  told?: string[];
 }
 
 export interface Shot {

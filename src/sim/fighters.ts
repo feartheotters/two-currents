@@ -4,7 +4,10 @@
 /* ================================================================== */
 
 import { fighterOf, isWeapon, WEAPONS, type WeaponDef } from '../data/weapons';
-import type { GameState } from './types';
+import type { AnimalRecord, GameState } from './types';
+
+/** A macaw flying to someone, sitting on them, or flying home. */
+const TAME: ReadonlySet<AnimalRecord['mode']> = new Set(['come', 'perch', 'leave']);
 
 export function weaponOf(state: GameState, id: string): WeaponDef {
   const held = state.combat.wielding[id];
@@ -24,7 +27,8 @@ export function inFight(state: GameState, id: string): boolean {
 /** Residents and living animals. Never one of the two lovers: the story is about them finding each other. */
 export function canBeFought(state: GameState, id: string): boolean {
   const animal = state.combat.animals[id];
-  if (animal) return animal.mode !== 'down' && animal.mode !== 'gone';
+  // Nobody strikes a butterfly, or the bird on their own shoulder.
+  if (animal) return animal.mode !== 'down' && animal.mode !== 'gone' && animal.species !== 'morpho' && !(animal.species === 'macaw' && TAME.has(animal.mode));
   const agent = state.agents[id];
   return agent !== undefined && agent.kind === 'resident' && !isDown(state, id);
 }

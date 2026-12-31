@@ -8,6 +8,7 @@
 import { gap } from '../data/planet';
 import { findItem, findTool } from '../data/items';
 import { CLOCK } from '../data/rules';
+import { OTTER } from '../data/wildlife';
 import { BITE_WAIT, FISHING, type FishingRule } from '../data/uses';
 import type { InteractionContext } from './affordances';
 import { horizontalSpeed } from './controller';
@@ -71,8 +72,10 @@ export function cast(context: InteractionContext): void {
   // Which fish it will be nobody knows. There has to be a place for one of them.
   if (whatFits(state, charId, biting(state, rule).map(([species]) => species), rule.bait ? ['bait'] : []).length === 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
   if (rule.bait) state.characters[charId].inventory.splice(state.characters[charId].inventory.indexOf('bait'), 1);
-  const biteAt = state.clock.seconds + BITE_WAIT[0] + draw(state.meta) * BITE_WAIT[1];
-  state.fishing = { charId, spotId: target.id, method: rule.tool, biteAt, goneAt: biteAt + rule.window, species: pickSpecies(state, rule), count: rule.count, told: false };
+  // Where the otters have driven a shoal in, they bite sooner, and more come up.
+  const shoal = (state.flags[`shoal_${target.id}`] ?? 0) > state.clock.hours;
+  const biteAt = state.clock.seconds + (BITE_WAIT[0] + draw(state.meta) * BITE_WAIT[1]) * (shoal ? OTTER.bites : 1);
+  state.fishing = { charId, spotId: target.id, method: rule.tool, biteAt, goneAt: biteAt + rule.window, species: pickSpecies(state, rule), count: rule.count + (shoal ? OTTER.more : 0), told: false };
   const seconds = biteAt + rule.window + 1 - state.clock.seconds;
   handle(state, actor, 'angle', rule.tool, onWater(state, target.id), { seconds, targetId: target.id });
   context.emit({ type: 'toast', proseId: 'toast_fish_cast', vars: { tool: findTool(rule.tool)?.name ?? rule.tool } });

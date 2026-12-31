@@ -151,6 +151,14 @@ export class CharacterLayer {
     return character?.poser.partAt(part) ?? null;
   }
 
+  /** Where a bird would sit on someone, and the way they face. */
+  shoulderOf(agentId: string): { at: THREE.Vector3; yaw: number } | null {
+    const character = this.avatars.get(agentId)?.character;
+    if (!character) return null;
+    character.root.updateMatrixWorld(true);
+    return { at: character.poser.shoulder(), yaw: character.root.rotation.y };
+  }
+
   private hold(state: GameState, dt: number): void {
     if (!this.holds) return;
     const cast = Object.entries(this.holds).flatMap(([id, hold]) => (state.agents[id] ? [{ hold, poser: this.ensure(state.agents[id]).character.poser }] : []));

@@ -51,6 +51,15 @@ function placeFor(state: GameState, { body }: AgentState, itemId: string): { x: 
   return spots.find((at) => piles.every((pile) => apart(pile, at) > APART)) ?? spots[0] ?? (good(here) ? here : null);
 }
 
+/** Leaves something on the ground that came from nobody's pack: fruit out of a tree. */
+export function layDown(state: GameState, item: string, count: number, at: { x: number; z: number }): string {
+  const id = nextPile(state);
+  state.dropped[id] = { item, count, x: at.x, z: at.z };
+  return id;
+}
+
+const nextPile = (state: GameState): string => `drop_${1 + Math.max(0, ...Object.keys(state.dropped).map((key) => Number(key.slice(5))))}`;
+
 /** Puts some of one kind of thing on the ground, with any of the same that lies there. */
 function putDown(context: InteractionContext, all: boolean): void {
   const { state, charId, actor, arg } = context;
@@ -63,7 +72,7 @@ function putDown(context: InteractionContext, all: boolean): void {
   if (wouldSpill(state, charId, new Array<string>(count).fill(item.id))) return context.emit({ type: 'toast', proseId: 'toast_holds_things', vars: { item: item.name } });
   for (let i = 0; i < count; i += 1) inventory.splice(inventory.indexOf(item.id), 1);
   const known = Object.entries(state.dropped).find(([, pile]) => pile.item === item.id && pile.x === at.x && pile.z === at.z);
-  const id = known?.[0] ?? `drop_${1 + Math.max(0, ...Object.keys(state.dropped).map((key) => Number(key.slice(5))))}`;
+  const id = known?.[0] ?? nextPile(state);
   state.dropped[id] = { item: item.id, count: (known?.[1].count ?? 0) + count, ...at };
   if (apart(at, actor.body) > 0.05) actor.body.yaw = Math.atan2(gap(at.x - actor.body.x), gap(at.z - actor.body.z));
   handle(state, actor, 'put', item.id, { ...at, y: restsAt(state, { item: item.id, ...at }) + PILE_LIFT }, { targetId: id });

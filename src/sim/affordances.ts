@@ -11,6 +11,7 @@ import { ARMS_REACH } from '../data/handling';
 import { RULES } from '../data/rules';
 import { findItem } from '../data/items';
 import { ANIMALS } from '../data/species';
+import { beastOf, TREATS, type Beast } from '../data/wildlife';
 import { QUARRY, type Quarry } from '../data/weapons';
 import { driftOf, pileHeight } from './afloat';
 import { treeObject, trunkAt } from './climb';
@@ -23,7 +24,7 @@ import { padIndex, padObject, padUnder } from './pads';
 import { standingHeight } from './state';
 import { introduce, willTrade } from './temperament';
 import { canFloat } from './water';
-import type { AgentState, CharId, GameState, ObjectType, WorldEvent } from './types';
+import type { AgentState, AnimalRecord, CharId, GameState, ObjectType, WorldEvent } from './types';
 
 /* ------------------------------ Targets ---------------------------- */
 
@@ -53,7 +54,7 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
   if (animal && animal.mode !== 'gone') {
     const kind = animal.species as Quarry;
     const knows = kind === 'boto' && animal.mode !== 'down' ? stageOf(trustOf(state, id, state.playerChar)) : '';
-    return { id, type: 'animal', label: nameFor(state, id, state.playerChar) ?? ANIMALS.find((entry) => entry.species === kind)?.name ?? kind, sublabel: knows, x: animal.x, y: animal.y + QUARRY[kind].middle, z: animal.z, standX: animal.x, standZ: animal.z, agent: null };
+    return { id, type: 'animal', label: nameFor(state, id, state.playerChar) ?? ANIMALS.find((entry) => entry.species === kind)?.name ?? kind, sublabel: animal.mode === 'stalk' ? 'Hunting you' : knows, x: animal.x, y: animal.y + (QUARRY[kind]?.middle ?? 0), z: animal.z, standX: animal.x, standZ: animal.z, agent: null };
   }
   const pad = padObject(id, state.world.waterLevel);
   if (pad) return { id, type: pad.type, label: pad.label, sublabel: '', x: pad.x, y: state.world.waterLevel + pad.lift, z: pad.z, standX: pad.standX, standZ: pad.standZ, agent: null };
@@ -125,6 +126,11 @@ export interface AffordanceRule {
   climbing?: boolean;
   /** Whether the actor is on this very lily pad. */
   onPad?: boolean;
+  /** What kind of animal it is, and what it is doing. Left alone, it is calm. */
+  beast?: readonly Beast[];
+  doing?: ReadonlyArray<AnimalRecord['mode']>;
+  /** The actor carries something it would eat. */
+  treat?: keyof typeof TREATS;
   /** Whether the actor is on this very dolphin. If not, it has to be one they could take hold of. */
   riding?: boolean;
 }
@@ -144,6 +150,10 @@ export interface AffordanceDef {
   range?: number;
   /** It is done with the hands, so the actor walks right up to it first. */
   close?: boolean;
+  /** There is no time to choose: the Act key does it at once, whatever else there is. */
+  urgent?: boolean;
+  /** It is done from where the actor stands, across water or up into a tree. */
+  afar?: boolean;
 }
 
 /* ----------------------------- Registries -------------------------- */
@@ -223,6 +233,11 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.flagMax && (state.flags[rule.flagMax[0]] ?? 0) > rule.flagMax[1]) return false;
   if (rule.fightable && (!state.combat.wielding[actor.id] || !canBeFought(state, target.id))) return false;
   if (rule.fallen && state.combat.animals[target.id]?.mode !== 'down') return false;
+  if (rule.beast) {
+    const animal = state.combat.animals[target.id];
+    if (!animal || !rule.beast.includes(beastOf(animal.species, target.id)) || !(rule.doing ?? ['calm']).includes(animal.mode)) return false;
+  }
+  if (rule.treat && !TREATS[rule.treat].some((id) => record.inventory.includes(id))) return false;
   if (rule.hurt && record.stats.health >= 100) return false;
   if (rule.climbing !== undefined && (actor.body.mode === 'climb' && actor.body.climb?.tree === trunkAt(target.x, target.z)?.index) !== rule.climbing) return false;
   if (rule.onPad !== undefined && (actor.body.mode === 'canoe' || Boolean(actor.body.haul) || (padUnder(actor.body, state.world.waterLevel)?.index === padIndex(target.id)) !== rule.onPad)) return false;

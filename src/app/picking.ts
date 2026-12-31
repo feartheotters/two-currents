@@ -11,6 +11,7 @@ import { buildingAt, getLayout, type BuildingDef } from '../sim/layout';
 import { angleDelta, distance } from '../sim/math';
 import { padIndex, padNear, padsNear, padUnder } from '../sim/pads';
 import { standingHeight } from '../sim/state';
+import { hunterOf } from '../sim/wildlife';
 import { treesNear } from '../sim/woods';
 import { curveDrop, gap, nearTo, wrap } from '../data/planet';
 import { CLIMB } from '../data/trunks';
@@ -69,6 +70,10 @@ function treeHeld(state: GameState, player: AgentState): Target | null {
 
 /** Well past the reach of the Act key, which is 3.4 metres, with room for what drifts. */
 const FOCUS_RANGE = 12;
+/** An animal out of reach is offered only when they look at it, from this near, and after all that is at hand. */
+const IN_VIEW = 0.55;
+const IN_EARSHOT = 26;
+const FAR_OFF = 20;
 /** Things on the ground this near can be picked. */
 const PILE_RANGE = 20;
 /** Lily pads this near can be picked. For the Act key they have to be right there. */
@@ -209,6 +214,12 @@ const dolphinHeld = (state: GameState, player: AgentState): Target | null => des
 export function nearestFocus(state: GameState, player: AgentState, cameraYaw: number): Target | null {
   if (player.body.mode === 'climb') return treeHeld(state, player);
   if (player.body.mode === 'ride') return dolphinHeld(state, player);
+  // Nothing else matters while something hunts them, if there is anything they can do about it.
+  const hunter = hunterOf(state, player.charId);
+  const danger = hunter && describeTarget(state, hunter.id, standingHeight);
+  if (danger && affordancesFor(state, player, danger).some(({ urgent }) => urgent)) return danger;
+  // Nor does what is far off, while one of them leads the way.
+  const led = Object.values(state.combat.animals).some((animal) => animal.mode === 'lead' && animal.with === player.charId);
   let best: Target | null = null;
   let bestScore = Infinity;
   for (const target of candidates(state, player, FOCUS_RANGE)) {
@@ -220,12 +231,16 @@ export function nearestFocus(state: GameState, player: AgentState, cameraYaw: nu
     if (target.type === 'lily_pad' && !onPad && padNear(player.body.x, player.body.z, state.world.waterLevel, PAD_AT_HAND)?.index !== padIndex(target.id)) continue;
     const aboard = player.body.canoeId === target.id || onPad;
     const reach = target.type === 'canoe' ? 6 : 3.4;
-    if (away > reach && !aboard) continue;
     const facing = Math.abs(angleDelta(cameraYaw, Math.atan2(dx, dz)));
-    const score = aboard ? 50 : away + facing * 0.9;
+    const species = target.type === 'animal' ? state.combat.animals[target.id]?.species : undefined;
+    // What flies by is never at hand, however near it passes.
+    const wild = species !== undefined && (away > reach || species === 'morpho' || species === 'macaw');
+    if (wild && (led || facing > IN_VIEW || away > IN_EARSHOT || !affordancesFor(state, player, target).some(({ afar, range = 0 }) => afar && away <= range))) continue;
+    if (away > reach && !aboard && !wild) continue;
+    const score = aboard ? 50 : wild ? FAR_OFF + away * 0.1 + facing * 4 : away + facing * 0.9;
     if (score >= bestScore || affordancesFor(state, player, target).length === 0) continue;
     best = target;
     bestScore = score;
   }
-  return best ?? treeAtHand(state, player, cameraYaw);
+  return (bestScore >= FAR_OFF && bestScore < 50 ? treeAtHand(state, player, cameraYaw) : null) ?? best ?? treeAtHand(state, player, cameraYaw);
 }
