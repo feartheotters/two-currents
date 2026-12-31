@@ -13,7 +13,7 @@ import { CARRIED, isWeapon, QUARRY, type Quarry } from '../data/weapons';
 import { nearestLandmark } from '../data/places';
 import { getProse } from '../data/prose';
 import { LOVERS } from '../data/residents';
-import { CAMERA, CLOCK, RULES } from '../data/rules';
+import { CAMERA, CLOCK, MOTOR, RULES } from '../data/rules';
 import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
 import { JAGUAR } from '../data/wildlife';
@@ -925,11 +925,13 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
   lookAhead(live, player, frameDt);
   // Someone getting into a canoe is not yet where the canoe is.
   const { x, y, z } = player.body.boat?.step ? watched(player.body, current.world.waterLevel) : player.body;
-  const follow = new THREE.Vector3(x, y, z);
+  // The view does not go under water after someone who dives in.
+  const { dive } = player.body;
+  const follow = new THREE.Vector3(x, dive ? Math.max(y, current.world.waterLevel - MOTOR.swimSubmerge) : y, z);
   const { rig, characters } = live.view;
   // Nine metres of wings need room in the picture.
   const away = live.input.distance + (mountKind(player.body.ride?.mount ?? '') === 'eagle' && player.body.mode === 'ride' ? CAMERA.wings : 0);
-  rig.update(frameDt, follow, live.input.yaw, live.input.pitch, away, current.world.waterLevel);
+  rig.update(frameDt, follow, live.input.yaw, live.input.pitch, away, current.world.waterLevel, dive ? (dive.stage === 'under' ? 'under' : 'air') : null);
   talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.yaw, live.input.pitch, frameDt, attended());
 }
 

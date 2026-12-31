@@ -54,6 +54,8 @@ export interface Body {
   boat?: Boating | null;
   /** Climbing out of the water onto a lily pad, in mode 'foot'. */
   haul?: Haul | null;
+  /** Diving in head first: in mode 'foot' until the hands touch the water, then in mode 'swim'. */
+  dive?: Dive | null;
   /** Riding an animal, in mode 'ride'. */
   ride?: Riding | null;
   /** In the air on the way to a tapir's back, in mode 'foot'. */
@@ -146,6 +148,27 @@ export interface Haul {
   yaw: number;
 }
 
+/** A dive, from the crouch before it until they swim. See sim/dive.ts. */
+export interface Dive {
+  stage: 'gather' | 'fly' | 'under';
+  from: 'stand' | 'run' | 'air' | 'boat';
+  /** Seconds since this stage began, and how long it lasts. */
+  t: number;
+  seconds: number;
+  /** The way they go, and how fast over the ground as they push off. */
+  yaw: number;
+  speed: number;
+  /** Height when this stage began, and speed upward: for `gather`, the speed it will end with. */
+  y: number;
+  vy: number;
+  /** How far under the surface the hips will go. */
+  sinks: number;
+  /** Where they were last. */
+  x: number;
+  z: number;
+}
+
+/** Someone on a dolphin's back. Where the dolphin is, is worked out from this in sim/riding.ts. */
 /** A leap that ends on an animal's back. It stands still for that long, so where it ends is known. */
 export interface Leap {
   mount: string;

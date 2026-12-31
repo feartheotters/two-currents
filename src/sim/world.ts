@@ -15,13 +15,14 @@ import { USES } from '../data/uses';
 import { driftOf } from './afloat';
 import { stepAttention } from './attention';
 import { affordancesFor, describeTarget, getAffordance, getInteraction, isCutOff, reachOf, SELF, selfTarget, type AffordanceDef, type Target } from './affordances';
-import { boardings, crewStepping } from './boating';
+import { boardings, crewStepping, HULL, onHull, overHull } from './boating';
 import { climbCommand, fallHarm, holdsTo, letGo, ON_ROCK, takeHold, trunkAhead } from './climb';
 import { fightCommand, hampered, hurtPerson, leaveAlone, playerFight, stepCombat } from './combat';
 import { updateCompanion } from './companion';
 import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller';
 import { mountKind } from './bonds';
 import { chase, noteRide, whistle } from './dolphins';
+import { diveFromBoat } from './dive';
 import { catchFall, chaseSteed, leapOnto, leapsFromTree, noteSteed } from './herd';
 import { dueEnding } from './endings';
 import { isDown } from './fighters';
@@ -97,6 +98,7 @@ function createEnv(state: GameState): MotorEnv {
     surface: (x, z, bodyY) => surfaceHeight(x, z, bodyY, MOTOR.stepUp),
     resolve: (x, z, radius, y) => colliders.resolve(x, z, radius, state.world.waterLevel, y),
     pads: true,
+    boatAt: (x, z) => Object.values(state.canoes).some((canoe) => overHull(canoe, x, z)),
     rocks: true,
   };
 }
@@ -370,6 +372,9 @@ export function steerCommand(world: World, player: AgentState, given: InputInten
   if (player.body.mode === 'climb') return { ...NO_MOVE, climb: climbCommand(player.body, intent) };
   const command = intentToCommand(intent);
   if (player.body.mode === 'ride') return command;
+  // Until they swim again there is nothing to do but choose which way to glide.
+  if (player.body.dive) return { ...command, jump: false, jumpHeld: false };
+  if (player.body.mode === 'canoe' && intent.jump && diveOverSide(world, player, command)) return NO_MOVE;
   // A jump against a trunk takes hold of it.
   const trunk = intent.jump && player.body.grounded && player.body.mode === 'foot' ? trunkAhead(player.body, command.dirX, command.dirZ) : null;
   if (!trunk) {
@@ -383,6 +388,17 @@ export function steerCommand(world: World, player: AgentState, given: InputInten
   takeHold(player.body, trunk);
   // The key is still down, and this press is spent.
   return { ...NO_MOVE, climb: { up: 0, around: 0, leap: true, yaw: 0 } };
+}
+
+/** Stands up in the canoe and dives off it. A passenger is not left alone in it. */
+function diveOverSide(world: World, { id, body }: AgentState, { dirX, dirZ }: MoveCommand): boolean {
+  if (!body.boat || body.boat.step || body.boat.seat !== 'stern') return false;
+  if (Object.values(world.state.agents).some((other) => other.id !== id && other.body.mode === 'canoe' && other.body.canoeId === body.canoeId)) return false;
+  // Over the side they steer toward. With no word from them, the left.
+  const aside = dirX * Math.cos(body.yaw) - dirZ * Math.sin(body.yaw);
+  const first = aside < -0.05 ? -1 : 1;
+  const seat = { ...onHull(body, 0, HULL.stern), y: world.env.waterLevel + HULL.floor };
+  return [first, -first].some((side) => diveFromBoat(body, seat, body.yaw + side * 1.1, world.env));
 }
 
 export function isSteering(intent: InputIntent): boolean {
@@ -410,6 +426,7 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
   const intent = unspent(player.body, drainInbox(world));
   // Both hands are busy until they are up.
   if (player.body.haul || player.body.leap) return NO_MOVE;
+  if (player.body.dive) return steerCommand(world, player, intent);
   if (intent.affordance) {
     const { targetId, affordanceId, arg } = intent.affordance;
     requestAffordance(world, player, targetId, affordanceId, arg ?? null);
@@ -542,6 +559,7 @@ function sweepBack(world: World, player: AgentState): void {
   player.body.vx = 0;
   player.body.vz = 0;
   player.body.mode = 'foot';
+  player.body.dive = null;
   clearPath(player);
   world.travel = null;
   bumpStat(world.state, player.charId as CharId, 'endurance', 1.5);
@@ -553,7 +571,7 @@ function sweepBack(world: World, player: AgentState): void {
 function locomotionAnim(agent: AgentState): AnimKey | null {
   const body = agent.body;
   const speed = horizontalSpeed(body);
-  if (body.haul) return 'idle';
+  if (body.haul || body.dive) return 'idle';
   if (body.mode === 'canoe') return body.boat?.step ? 'idle' : 'paddle';
   if (body.mode === 'climb') return 'climb';
   if (body.mode === 'ride') return mountKind(body.ride?.mount ?? '') === 'boto' ? 'swimIdle' : 'sit';
@@ -587,7 +605,7 @@ function separate(agents: AgentState[]): void {
     for (let j = i + 1; j < agents.length; j += 1) {
       const a = agents[i].body;
       const b = agents[j].body;
-      if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || a.mode === 'ride' || b.mode === 'ride' || a.haul || b.haul || Math.abs(a.y - b.y) > 1.5) continue;
+      if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || a.mode === 'ride' || b.mode === 'ride' || a.haul || b.haul || a.dive || b.dive || Math.abs(a.y - b.y) > 1.5) continue;
       // Someone in bed is not in the place beside it.
       if ([settled[i], settled[j]].some((kind) => kind === 'bed' || kind === 'hammock')) continue;
       const dx = gap(b.x - a.x);
@@ -640,13 +658,14 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>, cine
     if (agent.body.mode === 'canoe' && crewStepping(state, agent.id, agent.body)) cmd = NO_MOVE;
     if (agent.body.mode === 'climb' && isDown(state, agent.id)) letGo(agent.body);
     if (agent.body.haul && isDown(state, agent.id)) Object.assign(agent.body, { haul: null, grounded: false });
+    if (agent.body.dive && isDown(state, agent.id)) agent.body.dive = null;
     const [wasAboard, wasLanding] = [agent.body.mode === 'canoe', Boolean(agent.body.boat?.ashore)];
     const { ride } = agent.body;
     // The animal waits for whoever is watching a scene.
     if (ride && (cinematic || world.absent.has(agent.id))) continue;
     const landing = stepMotor(agent.body, hampered(state, agent, cmd), world.env, dt);
     if (ride) asPlayer(world, agent.id, () => (mountKind(ride.mount) === 'boto' ? noteRide : noteSteed)(world, agent, ride.mount, ride.trust, ride.grip));
-    if (played && !agent.body.grounded && agent.body.mode === 'foot') asPlayer(world, agent.id, () => catchFall(world, agent, dt));
+    if (played && !agent.body.grounded && agent.body.mode === 'foot' && !agent.body.dive) asPlayer(world, agent.id, () => catchFall(world, agent, dt));
     if (played && wasAboard && agent.body.mode === 'foot') asPlayer(world, agent.id, () => emit(world, { type: 'canoe', proseId: 'toast_landed' }));
     else if (played && wasLanding && !agent.body.boat?.ashore && !agent.body.boat?.step) asPlayer(world, agent.id, () => emit(world, { type: 'toast', proseId: 'toast_no_shore' }));
     if (landing && played) asPlayer(world, agent.id, () => stepLanding(world, agent, landing));

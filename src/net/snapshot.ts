@@ -5,8 +5,8 @@
 /* ================================================================== */
 
 import { mountKind, type MountKind } from '../sim/bonds';
+import type { AnimKey, Boating, BoatStep, Climb, Dive, Haul, MoveMode, Riding } from '../sim/types';
 import { ON_ROCK } from '../sim/climb';
-import type { AnimKey, Boating, BoatStep, Climb, Haul, MoveMode, Riding } from '../sim/types';
 
 /** The number each animation goes by. The type asks for every one, so a new animation has to be added here, at the end. */
 const ANIM_ORDER = { idle: 0, walk: 1, run: 2, sprint: 3, jump: 4, fall: 5, land: 6, climb: 7, swim: 8, swimIdle: 9, sit: 10, sitTalk: 11, talk: 12, gesture: 13, interact: 14, pickup: 15, work: 16, harvest: 17, foldArms: 18, carry: 19, eat: 20, paddle: 21, sitGround: 22, lie: 23 } satisfies Record<AnimKey, number>;
@@ -35,6 +35,8 @@ export interface Pose {
   haul?: Haul | null;
   /** What someone on an animal's back is going through. */
   ride?: Riding | null;
+  /** How far someone is through a dive. */
+  dive?: Dive | null;
 }
 
 export interface Snapshot {
@@ -61,6 +63,11 @@ const CLIMB = 8;
 const BOAT = 5;
 const STEP = 16;
 const HAUL = 5;
+const DIVE = 15;
+/** The last bit of the flags. */
+const DIVING = 128;
+const STAGES: ReadonlyArray<Dive['stage']> = ['gather', 'fly', 'under'];
+const STARTS: ReadonlyArray<Dive['from']> = ['stand', 'run', 'air', 'boat'];
 const RIDE = 24;
 /** What someone rides, in two bits. */
 const KINDS: readonly MountKind[] = ['boto', 'tapir', 'eagle'];
@@ -76,7 +83,8 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
   const climbers = snapshot.poses.filter(({ climb }) => climb).length;
   const boats = snapshot.poses.reduce((bytes, { boat }) => bytes + (boat ? BOAT + (boat.step ? STEP : 0) : 0), 0);
   const riders = snapshot.poses.filter(({ ride }) => ride).length;
-  const buffer = new ArrayBuffer(HEAD + riders * RIDE + snapshot.poses.length * POSE + climbers * CLIMB + boats + snapshot.poses.filter(({ haul }) => haul).length * HAUL);
+  const divers = snapshot.poses.filter(({ dive }) => dive).length;
+  const buffer = new ArrayBuffer(HEAD + divers * DIVE + riders * RIDE + snapshot.poses.length * POSE + climbers * CLIMB + boats + snapshot.poses.filter(({ haul }) => haul).length * HAUL);
   const view = new DataView(buffer);
   view.setUint32(0, snapshot.seq);
   view.setFloat64(4, snapshot.at);
@@ -98,7 +106,7 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
     view.setInt8(at + 14, clamp(pose.vx * 10, 127));
     view.setInt16(at + 15, clamp(pose.vy * 100, 32767));
     view.setInt8(at + 17, clamp(pose.vz * 10, 127));
-    view.setUint8(at + 18, (pose.ride ? RIDING : Math.max(0, MODES.indexOf(pose.mode))) | (pose.grounded ? 4 : 0) | (pose.climb ? 8 : 0) | (pose.boat ? 16 : 0) | (pose.haul ? 32 : 0));
+    view.setUint8(at + 18, (pose.ride ? RIDING : Math.max(0, MODES.indexOf(pose.mode))) | (pose.grounded ? 4 : 0) | (pose.climb ? 8 : 0) | (pose.boat ? 16 : 0) | (pose.haul ? 32 : 0) | (pose.dive ? DIVING : 0));
     view.setUint8(at + 19, ANIM_ORDER[pose.anim]);
     view.setUint8(at + 20, pose.climb ? (pose.climb.ready ? 1 : 0) | (pose.climb.sliding ? 2 : 0) : 0);
     at += POSE;
@@ -110,6 +118,7 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
       at += HAUL;
     }
     if (pose.ride) at = putRide(view, at, pose.ride);
+    if (pose.dive) at = putDive(view, at, pose.dive);
     if (!pose.climb) continue;
     // Rock has no number of its own: it goes as the last one there is.
     view.setUint16(at, pose.climb.tree === ON_ROCK ? 65535 : pose.climb.tree);
@@ -143,6 +152,26 @@ function takeRide(view: DataView, at: number): Riding {
   return {
     mount: `${KINDS[(flags >> 4) & 3] ?? 'boto'}_${view.getUint8(at)}`, fit: FITS[flags & 7] ?? 'none', free: (flags & 8) > 0, trust: view.getUint16(at + 2) / 65535, grip: view.getUint16(at + 4) / 65535, t: view.getUint16(at + 6) / 50,
     speed: view.getInt16(at + 8) / 1000, turn: view.getInt16(at + 10) / 1000, at: view.getUint16(at + 12) / 1000, quiet: view.getInt16(at + 14) / 1000, count: view.getUint16(at + 16), deep: view.getInt16(at + 18) / 100, offX: view.getInt16(at + 20) / 100, offZ: view.getInt16(at + 22) / 100,
+  };
+}
+
+function putDive(view: DataView, at: number, dive: Dive): number {
+  view.setUint8(at, STAGES.indexOf(dive.stage) | (STARTS.indexOf(dive.from) << 2));
+  view.setUint16(at + 1, clamp(dive.t * 1000, 65535));
+  view.setUint16(at + 3, clamp(dive.seconds * 1000, 65535));
+  view.setInt16(at + 5, clamp(wrap(dive.yaw) * TURN, 32767));
+  view.setUint16(at + 7, clamp(dive.speed * 1000, 65535));
+  view.setInt16(at + 9, clamp(dive.y * 100, 32767));
+  view.setInt16(at + 11, clamp(dive.vy * 1000, 32767));
+  view.setUint16(at + 13, clamp(dive.sinks * 1000, 65535));
+  return at + DIVE;
+}
+
+function takeDive(view: DataView, at: number, { x, z }: { x: number; z: number }): Dive {
+  const kind = view.getUint8(at);
+  return {
+    stage: STAGES[kind & 3] ?? 'fly', from: STARTS[(kind >> 2) & 3] ?? 'stand', t: view.getUint16(at + 1) / 1000, seconds: Math.max(0.01, view.getUint16(at + 3) / 1000),
+    yaw: view.getInt16(at + 5) / TURN, speed: view.getUint16(at + 7) / 1000, y: view.getInt16(at + 9) / 100, vy: view.getInt16(at + 11) / 1000, sinks: view.getUint16(at + 13) / 1000, x, z,
   };
 }
 
@@ -217,6 +246,11 @@ export function decode(buffer: ArrayBuffer): Snapshot | null {
       if (at + RIDE > buffer.byteLength) return null;
       pose.ride = takeRide(view, at);
       at += RIDE;
+    }
+    if (flags & DIVING) {
+      if (at + DIVE > buffer.byteLength) return null;
+      pose.dive = takeDive(view, at, pose);
+      at += DIVE;
     }
     if (flags & 8) {
       if (at + CLIMB > buffer.byteLength) return null;

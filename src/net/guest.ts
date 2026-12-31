@@ -329,7 +329,7 @@ export class GuestSession {
       const agent = state.agents[id];
       if (agent) {
         if (id === state.playerChar && this.steering) continue;
-        Object.assign(agent.body, place, { vx: mix(start.vx, pose.vx), vy: mix(start.vy, pose.vy), vz: mix(start.vz, pose.vz), mode: pose.mode, grounded: pose.grounded, climb: climbBetween(start, pose, share), boat: boatBetween(start, pose, share), ride: rideBetween(start, pose, share), haul: pose.haul && { ...pose.haul, t: start.haul?.pad === pose.haul.pad ? mix(start.haul.t, pose.haul.t) : pose.haul.t } });
+        Object.assign(agent.body, place, { vx: mix(start.vx, pose.vx), vy: mix(start.vy, pose.vy), vz: mix(start.vz, pose.vz), mode: pose.mode, grounded: pose.grounded, climb: climbBetween(start, pose, share), boat: boatBetween(start, pose, share), ride: rideBetween(start, pose, share), dive: diveBetween(start, pose, share), haul: pose.haul && { ...pose.haul, t: start.haul?.pad === pose.haul.pad ? mix(start.haul.t, pose.haul.t) : pose.haul.t } });
         agent.anim = pose.anim;
       } else if (state.combat.animals[id] && state.combat.animals[id].mode !== 'calm') Object.assign(state.combat.animals[id], place);
     }
@@ -450,6 +450,14 @@ function climbBetween(a: Pose, b: Pose, share: number): Body['climb'] {
   return { ...b.climb, angle: a.climb.angle + angleDelta(a.climb.angle, b.climb.angle) * share, height: a.climb.height + (b.climb.height - a.climb.height) * share, ...(b.climb.lean === undefined ? {} : { lean: lerp(a.climb.lean ?? 0, b.climb.lean, share) }) };
 }
 
+/** A dive part of the way from one snapshot to the next. */
+function diveBetween(a: Pose, b: Pose, share: number): Body['dive'] {
+  if (!b.dive) return null;
+  // Into a new stage the clock starts again, so it is run back from there.
+  const step = a.dive && a.dive.stage === b.dive.stage ? b.dive.t - a.dive.t : 0;
+  return { ...b.dive, t: b.dive.t - step * (1 - share) };
+}
+
 /** A ride part of the way from one snapshot to the next. */
 function rideBetween(a: Pose, b: Pose, share: number): Body['ride'] {
   if (!b.ride) return null;
@@ -469,6 +477,6 @@ function boatBetween(a: Pose, b: Pose, share: number): Body['boat'] {
 }
 
 function bodyFrom(pose: Pose, old: Body): Body {
-  const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb, boat, haul, ride } = pose;
-  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, haul: haul && { ...haul }, ride: ride && { ...ride }, airTime: 0, jumpBuffer: 0 };
+  const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb, boat, haul, ride, dive } = pose;
+  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, haul: haul && { ...haul }, ride: ride && { ...ride }, dive: dive && { ...dive }, airTime: 0, jumpBuffer: 0 };
 }
