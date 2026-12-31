@@ -3,6 +3,7 @@
 /*  comes in from outside is checked here before the game touches it.  */
 /* ================================================================== */
 
+import { WORLD_HALF } from '../data/planet';
 import { LAYER_IDS, type InputIntent, type LayerId, type WorldEvent } from '../sim/types';
 import type { Sighting } from '../sim/combat';
 import type { Quarry } from '../data/weapons';
@@ -60,7 +61,7 @@ function parse(text: string): Json | null {
   }
 }
 
-const spot = (value: unknown): { x: number; z: number } | null => (isRecord(value) ? { x: number(value.x, 400), z: number(value.z, 400) } : null);
+const spot = (value: unknown): { x: number; z: number } | null => (isRecord(value) ? { x: number(value.x, WORLD_HALF), z: number(value.z, WORLD_HALF) } : null);
 
 /** An intent rebuilt field by field from what was sent. */
 export function readIntent(raw: Json): InputIntent {
@@ -79,6 +80,7 @@ export function readIntent(raw: Json): InputIntent {
   intent.travel = spot(act.travel);
   intent.attack = act.attack === true;
   intent.agree = act.agree === true;
+  intent.whistle = act.whistle === true;
   if (act.wield === null || name(act.wield)) intent.wield = name(act.wield);
   return intent;
 }
@@ -100,7 +102,7 @@ function readAnimals(raw: unknown): Sighting[] {
     if (!isRecord(entry)) return [];
     const id = name(entry.id);
     const species = SPECIES.find((known) => known === entry.species);
-    return id && species && !(id in Object.prototype) ? [{ id, species, x: number(entry.x, 400), y: number(entry.y, 400), z: number(entry.z, 400), yaw: number(entry.yaw, 1e4) }] : [];
+    return id && species && !(id in Object.prototype) ? [{ id, species, x: number(entry.x, WORLD_HALF), y: number(entry.y, 400), z: number(entry.z, WORLD_HALF), yaw: number(entry.yaw, 1e4) }] : [];
   });
 }
 

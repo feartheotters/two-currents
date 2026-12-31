@@ -250,7 +250,7 @@ export class HostSession {
   }
 
   private poses(state: GameState): Pose[] {
-    const people = Object.values(state.agents).map(({ id, body, anim }): Pose => ({ n: this.nameOf(id), x: body.x, y: body.y, z: body.z, yaw: body.yaw, vx: body.vx, vy: body.vy, vz: body.vz, mode: body.mode, grounded: body.grounded, anim, climb: body.mode === 'climb' ? body.climb ?? null : null, boat: body.mode === 'canoe' ? body.boat ?? null : null, haul: body.haul ?? null }));
+    const people = Object.values(state.agents).map(({ id, body, anim }): Pose => ({ n: this.nameOf(id), x: body.x, y: body.y, z: body.z, yaw: body.yaw, vx: body.vx, vy: body.vy, vz: body.vz, mode: body.mode, grounded: body.grounded, anim, climb: body.mode === 'climb' ? body.climb ?? null : null, boat: body.mode === 'canoe' ? body.boat ?? null : null, haul: body.haul ?? null, ride: body.mode === 'ride' ? body.ride ?? null : null }));
     const hunted = Object.entries(state.combat.animals)
       .filter(([, { mode }]) => mode !== 'calm' && mode !== 'gone')
       .map(([id, { x, y, z, yaw }]): Pose => ({ n: this.nameOf(id), x, y, z, yaw, vx: 0, vy: 0, vz: 0, mode: 'foot', grounded: true, anim: 'idle', climb: null }));

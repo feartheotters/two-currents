@@ -14,6 +14,17 @@ import type { MoveMode, CharId, EndingId, Heat, Phase } from '../sim/types';
 import type { PackView } from './packView';
 import type { GraphicsChoice, QualityLevel } from '../view/quality';
 
+/** How a ride on a dolphin is going. Read more often than the rest, because it is over in seconds. */
+export interface RideView {
+  /** Its name if it is tame. */
+  name: string | null;
+  stage: string;
+  trust: number;
+  grip: number;
+  /** Which way to push to hold on, turned clockwise from straight up the screen. Null when it swims quietly. */
+  push: number | null;
+}
+
 export interface HudSnapshot {
   day: number;
   hour: number;
@@ -32,6 +43,8 @@ export interface HudSnapshot {
   longing: number;
   warmth: number;
   mode: MoveMode;
+  /** They have a tame dolphin to whistle for. */
+  whistle: boolean;
   resting: boolean;
   place: string;
   companionPlace: string;
@@ -126,6 +139,8 @@ export interface UiState {
   touch: boolean;
   sprint: boolean;
   hud: HudSnapshot | null;
+  /** The dolphin the player is on. */
+  ride: RideView | null;
   focus: { id: string; label: string; sublabel: string; action: string } | null;
   wheel: WheelState | null;
   scene: SceneView | null;
@@ -160,6 +175,7 @@ export const useUi = create<UiState>(() => ({
   touch: false,
   sprint: false,
   hud: null,
+  ride: null,
   focus: null,
   wheel: null,
   scene: null,

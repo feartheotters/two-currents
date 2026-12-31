@@ -133,6 +133,7 @@ export function createInitialState(seed: number): GameState {
     other: null,
     reactions: {},
     dropped: {},
+    bonds: {},
   };
 }
 

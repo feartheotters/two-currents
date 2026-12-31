@@ -1,7 +1,7 @@
 /* Heads-up display: clock, water, stats, toasts and the touch buttons. */
 
 import { actions } from '../app/game';
-import { useUi } from '../app/store';
+import { useUi, type RideView } from '../app/store';
 import { RULES } from '../data/rules';
 import { UI } from '../data/ui';
 import { RoomChips } from './Coop';
@@ -23,6 +23,31 @@ function Meter({ value, max, tone }: { value: number; max: number; tone: string 
   );
 }
 
+/** What the rider of a dolphin needs to see: how firm their hold is, which way to push, and how well it knows them. */
+function RideCard({ ride, touch }: { ride: RideView; touch: boolean }) {
+  const slipping = ride.push !== null;
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-earth-line/70 bg-earth/85 px-3 py-2 font-ui text-xs text-parchment shadow-lg backdrop-blur-sm">
+      {ride.name === null && (
+        <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 text-3xl leading-none ${slipping ? 'border-terracotta-light bg-terracotta text-parchment' : 'border-earth-line/60 text-parchment-dark/40'}`} aria-hidden>
+          <span style={{ transform: `rotate(${ride.push ?? 0}rad)` }}>{slipping ? '↑' : '·'}</span>
+        </span>
+      )}
+      <div className="flex flex-col gap-1">
+        <div className="font-semibold">{ride.name ?? (slipping ? UI.holdOn : ride.stage)}</div>
+        {ride.name === null ? (
+          <>
+            <div className="flex items-center gap-2"><span className="w-10">{UI.grip}</span><Meter value={ride.grip} max={1} tone={ride.grip < 0.35 ? 'bg-red-600' : 'bg-river-light'} /></div>
+            <div className="flex items-center gap-2"><span className="w-10">{UI.tameness}</span><Meter value={ride.trust} max={1} tone="bg-jade" /></div>
+          </>
+        ) : (
+          <div className="text-parchment-dark">{ride.stage}{!touch && <> · <kbd className="font-semibold">Space</kbd> {UI.letGo}</>}</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const ROUTE_TONE = { open: 'text-jade', wading: 'text-terracotta-light', closed: 'text-parchment-dark/50 line-through' } as const;
 
 export function Hud() {
@@ -32,6 +57,7 @@ export function Hud() {
   const touch = useUi((ui) => ui.touch);
   const sprint = useUi((ui) => ui.sprint);
   const wheel = useUi((ui) => ui.wheel);
+  const ride = useUi((ui) => ui.ride);
   const covered = useUi((ui) => ui.ending !== null || ui.panel !== null);
   const bar = useUi((ui) => ui.packView === 'icons') && !covered && !wheel;
   if (!hud) return null;
@@ -53,6 +79,7 @@ export function Hud() {
             <span key={route.id} className={`mr-2 ${ROUTE_TONE[route.status]}`}>{UI.routeNames[route.id]}</span>
           ))}
         </div>
+        {hud.whistle && !touch && <div className={`${CHIP} hidden sm:block`}><kbd className="font-semibold">V</kbd> {UI.whistleHelp}</div>}
         {hud.weapon && (
           <div className={CHIP}>
             {hud.weapon}
@@ -85,6 +112,7 @@ export function Hud() {
             {foe.name} <Meter value={foe.health} max={1} tone="bg-red-600" />
           </div>
         ))}
+        {!covered && ride && <RideCard ride={ride} touch={touch} />}
         {!covered && <RoomChips />}
         {toasts.map((toast) => (
           <div key={toast.id} className="rounded-xl border border-earth-line/70 bg-earth/85 px-3 py-1.5 text-center font-display text-sm text-parchment shadow-lg backdrop-blur-sm">{toast.text}</div>
@@ -105,11 +133,12 @@ export function Hud() {
           <div className="flex items-end gap-3">
             {hud.armed && <ThumbButton label={UI.changeWeapon} onPress={() => actions.nextWeapon()} className={`${ROUND} h-12 w-12 text-lg`}>⇄</ThumbButton>}
             {(hud.weapon || hud.foes.length > 0) && <ThumbButton label={UI.attack} onPress={() => actions.attack()} className={`${ROUND} h-14 w-14 border-red-500/80 bg-red-900/70 text-xs font-semibold`}>{UI.attack}</ThumbButton>}
+            {hud.whistle && !ride && <ThumbButton label={UI.whistle} onPress={() => actions.whistle()} className={`${ROUND} h-12 min-w-12 px-2 text-xs`}>{UI.whistle}</ThumbButton>}
             <ThumbButton label={UI.run} onPress={() => actions.toggleSprint()} className={`${ROUND} h-12 w-12 text-xs ${sprint ? 'border-jade text-jade' : ''}`}>{UI.run}</ThumbButton>
           </div>
           <div className="flex items-end gap-3">
-            <ThumbButton label={UI.act} disabled={!focus} onPress={() => actions.interact()} className={`${ROUND} h-16 min-w-16 px-3 text-xs font-semibold ${focus ? 'border-terracotta-light bg-terracotta/80' : 'opacity-40'}`}>{focus ? focus.action : UI.act}</ThumbButton>
-            <ThumbButton label={UI.jump} onPress={() => actions.jump()} className={`${ROUND} h-16 w-16 text-xs`}>{UI.jump}</ThumbButton>
+            {!ride && <ThumbButton label={UI.act} disabled={!focus} onPress={() => actions.interact()} className={`${ROUND} h-16 min-w-16 px-3 text-xs font-semibold ${focus ? 'border-terracotta-light bg-terracotta/80' : 'opacity-40'}`}>{focus ? focus.action : UI.act}</ThumbButton>}
+            <ThumbButton label={ride ? UI.letGo : UI.jump} onPress={() => actions.jump()} className={`${ROUND} h-16 w-16 text-xs`}>{ride ? UI.letGo : UI.jump}</ThumbButton>
           </div>
         </div>
       )}

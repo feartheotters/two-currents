@@ -4,11 +4,13 @@
 /*  degree. A lost one is never sent again; the next is on its way.    */
 /* ================================================================== */
 
-import type { AnimKey, Boating, BoatStep, Climb, Haul, MoveMode } from '../sim/types';
+import type { AnimKey, Boating, BoatStep, Climb, Haul, MoveMode, Riding } from '../sim/types';
 
 /** The number each animation goes by. The type asks for every one, so a new animation has to be added here, at the end. */
 const ANIM_ORDER = { idle: 0, walk: 1, run: 2, sprint: 3, jump: 4, fall: 5, land: 6, climb: 7, swim: 8, swimIdle: 9, sit: 10, sitTalk: 11, talk: 12, gesture: 13, interact: 14, pickup: 15, work: 16, harvest: 17, foldArms: 18, carry: 19, eat: 20, paddle: 21, sitGround: 22, lie: 23 } satisfies Record<AnimKey, number>;
 const ANIMS = Object.keys(ANIM_ORDER) as AnimKey[];
+/** The first two bits hold the mode. Someone riding a dolphin is told by this one instead. */
+const RIDING = 64;
 const MODES: readonly MoveMode[] = ['foot', 'swim', 'canoe', 'climb'];
 
 export interface Pose {
@@ -29,6 +31,8 @@ export interface Pose {
   boat?: Boating | null;
   /** How far someone is in climbing onto a lily pad. */
   haul?: Haul | null;
+  /** What someone on a dolphin's back is going through. */
+  ride?: Riding | null;
 }
 
 export interface Snapshot {
@@ -50,11 +54,13 @@ export const LED = ['free', 'led', 'held'] as const;
 export type Led = (typeof LED)[number];
 
 const HEAD = 41;
-const POSE = 17;
+const POSE = 21;
 const CLIMB = 7;
 const BOAT = 5;
-const STEP = 12;
+const STEP = 16;
 const HAUL = 5;
+const RIDE = 23;
+const FITS: ReadonlyArray<Riding['fit']> = ['none', 'left', 'right', 'dive', 'leap'];
 const STROKES: ReadonlyArray<Boating['stroke']> = ['rest', 'drive', 'back'];
 const BY: ReadonlyArray<BoatStep['by']> = ['step', 'ladder', 'water'];
 const TURN = 32767 / Math.PI;
@@ -65,7 +71,8 @@ const wrap = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(ang
 export function encode(snapshot: Snapshot): ArrayBuffer {
   const climbers = snapshot.poses.filter(({ climb }) => climb).length;
   const boats = snapshot.poses.reduce((bytes, { boat }) => bytes + (boat ? BOAT + (boat.step ? STEP : 0) : 0), 0);
-  const buffer = new ArrayBuffer(HEAD + snapshot.poses.length * POSE + climbers * CLIMB + boats + snapshot.poses.filter(({ haul }) => haul).length * HAUL);
+  const riders = snapshot.poses.filter(({ ride }) => ride).length;
+  const buffer = new ArrayBuffer(HEAD + riders * RIDE + snapshot.poses.length * POSE + climbers * CLIMB + boats + snapshot.poses.filter(({ haul }) => haul).length * HAUL);
   const view = new DataView(buffer);
   view.setUint32(0, snapshot.seq);
   view.setFloat64(4, snapshot.at);
@@ -79,16 +86,17 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
   let at = HEAD;
   for (const pose of snapshot.poses) {
     view.setUint16(at, pose.n);
-    view.setInt16(at + 2, clamp(pose.x * 100, 32767));
-    view.setInt16(at + 4, clamp(pose.y * 100, 32767));
-    view.setInt16(at + 6, clamp(pose.z * 100, 32767));
-    view.setInt16(at + 8, clamp(wrap(pose.yaw) * TURN, 32767));
-    view.setInt8(at + 10, clamp(pose.vx * 10, 127));
-    view.setInt16(at + 11, clamp(pose.vy * 100, 32767));
-    view.setInt8(at + 13, clamp(pose.vz * 10, 127));
-    view.setUint8(at + 14, MODES.indexOf(pose.mode) | (pose.grounded ? 4 : 0) | (pose.climb ? 8 : 0) | (pose.boat ? 16 : 0) | (pose.haul ? 32 : 0));
-    view.setUint8(at + 15, ANIM_ORDER[pose.anim]);
-    view.setUint8(at + 16, pose.climb ? (pose.climb.ready ? 1 : 0) | (pose.climb.sliding ? 2 : 0) : 0);
+    // The world is wider than two bytes of centimetres.
+    view.setInt32(at + 2, Math.round(pose.x * 100));
+    view.setInt32(at + 6, Math.round(pose.z * 100));
+    view.setInt16(at + 10, clamp(pose.y * 100, 32767));
+    view.setInt16(at + 12, clamp(wrap(pose.yaw) * TURN, 32767));
+    view.setInt8(at + 14, clamp(pose.vx * 10, 127));
+    view.setInt16(at + 15, clamp(pose.vy * 100, 32767));
+    view.setInt8(at + 17, clamp(pose.vz * 10, 127));
+    view.setUint8(at + 18, (pose.ride ? RIDING : Math.max(0, MODES.indexOf(pose.mode))) | (pose.grounded ? 4 : 0) | (pose.climb ? 8 : 0) | (pose.boat ? 16 : 0) | (pose.haul ? 32 : 0));
+    view.setUint8(at + 19, ANIM_ORDER[pose.anim]);
+    view.setUint8(at + 20, pose.climb ? (pose.climb.ready ? 1 : 0) | (pose.climb.sliding ? 2 : 0) : 0);
     at += POSE;
     if (pose.boat) at = putBoat(view, at, pose.boat);
     if (pose.haul) {
@@ -97,6 +105,7 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
       view.setInt16(at + 3, clamp(wrap(pose.haul.angle) * TURN, 32767));
       at += HAUL;
     }
+    if (pose.ride) at = putRide(view, at, pose.ride);
     if (!pose.climb) continue;
     view.setUint16(at, pose.climb.tree);
     view.setInt16(at + 2, clamp(wrap(pose.climb.angle) * TURN, 32767));
@@ -104,6 +113,31 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
     at += CLIMB;
   }
   return buffer;
+}
+
+function putRide(view: DataView, at: number, ride: Riding): number {
+  view.setUint8(at, Number(ride.dolphin.slice('boto_'.length)));
+  view.setUint8(at + 1, FITS.indexOf(ride.fit) | (ride.free ? 8 : 0));
+  view.setUint16(at + 2, Math.round(ride.trust * 65535));
+  view.setUint16(at + 4, clamp(Math.max(0, ride.grip) * 65535, 65535));
+  view.setUint16(at + 6, Math.min(65535, Math.round(ride.t * 50)));
+  view.setInt16(at + 8, clamp(ride.speed * 1000, 32767));
+  view.setInt16(at + 10, clamp(ride.turn * 1000, 32767));
+  view.setUint16(at + 12, clamp(ride.at * 1000, 65535));
+  view.setInt16(at + 14, clamp(ride.quiet * 1000, 32767));
+  view.setUint16(at + 16, ride.count);
+  view.setUint8(at + 18, clamp(ride.deep * 100, 255));
+  view.setInt16(at + 19, clamp(ride.offX * 100, 32767));
+  view.setInt16(at + 21, clamp(ride.offZ * 100, 32767));
+  return at + RIDE;
+}
+
+function takeRide(view: DataView, at: number): Riding {
+  const flags = view.getUint8(at + 1);
+  return {
+    dolphin: `boto_${view.getUint8(at)}`, fit: FITS[flags & 7] ?? 'none', free: (flags & 8) > 0, trust: view.getUint16(at + 2) / 65535, grip: view.getUint16(at + 4) / 65535, t: view.getUint16(at + 6) / 50,
+    speed: view.getInt16(at + 8) / 1000, turn: view.getInt16(at + 10) / 1000, at: view.getUint16(at + 12) / 1000, quiet: view.getInt16(at + 14) / 1000, count: view.getUint16(at + 16), deep: view.getUint8(at + 18) / 100, offX: view.getInt16(at + 19) / 100, offZ: view.getInt16(at + 21) / 100,
+  };
 }
 
 /** What a paddler is doing: the stroke, and how far they are in or out. Where the boat goes next is the host's business. */
@@ -117,11 +151,11 @@ function putBoat(view: DataView, at: number, boat: Boating): number {
   if (!step) return next;
   view.setUint8(next, (step.way === 'in' ? 1 : 0) | ((step.side + 1) << 1) | (BY.indexOf(step.by) << 3));
   view.setUint16(next + 1, Math.min(65535, Math.round(step.t * 1000)));
-  view.setInt16(next + 3, clamp(step.x * 100, 32767));
-  view.setInt16(next + 5, clamp(step.y * 100, 32767));
-  view.setInt16(next + 7, clamp(step.z * 100, 32767));
-  view.setInt16(next + 9, clamp(wrap(step.yaw) * TURN, 32767));
-  view.setInt8(next + 11, clamp(step.along * 40, 127));
+  view.setInt32(next + 3, Math.round(step.x * 100));
+  view.setInt16(next + 7, clamp(step.y * 100, 32767));
+  view.setInt32(next + 9, Math.round(step.z * 100));
+  view.setInt16(next + 13, clamp(wrap(step.yaw) * TURN, 32767));
+  view.setInt8(next + 15, clamp(step.along * 40, 127));
   return next + STEP;
 }
 
@@ -137,7 +171,7 @@ function takeBoat(view: DataView, at: number): { boat: Boating; next: number } |
   const side = ((kind >> 1) & 3) - 1;
   boat.step = {
     way: kind & 1 ? 'in' : 'out', side: side > 0 ? 1 : side < 0 ? -1 : 0, by: BY[(kind >> 3) & 3] ?? 'step', t: view.getUint16(next + 1) / 1000,
-    x: view.getInt16(next + 3) / 100, y: view.getInt16(next + 5) / 100, z: view.getInt16(next + 7) / 100, yaw: view.getInt16(next + 9) / TURN, along: view.getInt8(next + 11) / 40,
+    x: view.getInt32(next + 3) / 100, y: view.getInt16(next + 7) / 100, z: view.getInt32(next + 9) / 100, yaw: view.getInt16(next + 13) / TURN, along: view.getInt8(next + 15) / 40,
   };
   return { boat, next: next + STEP };
 }
@@ -154,11 +188,11 @@ export function decode(buffer: ArrayBuffer): Snapshot | null {
   let at = HEAD;
   for (let i = 0; i < count; i += 1) {
     if (at + POSE > buffer.byteLength) return null;
-    const [flags, held] = [view.getUint8(at + 14), view.getUint8(at + 16)];
+    const [flags, held] = [view.getUint8(at + 18), view.getUint8(at + 20)];
     const pose: Pose = {
-      n: view.getUint16(at), x: view.getInt16(at + 2) / 100, y: view.getInt16(at + 4) / 100, z: view.getInt16(at + 6) / 100, yaw: view.getInt16(at + 8) / TURN,
-      vx: view.getInt8(at + 10) / 10, vy: view.getInt16(at + 11) / 100, vz: view.getInt8(at + 13) / 10,
-      mode: MODES[flags & 3], grounded: (flags & 4) > 0, anim: ANIMS[view.getUint8(at + 15)] ?? 'idle', climb: null, boat: null,
+      n: view.getUint16(at), x: view.getInt32(at + 2) / 100, y: view.getInt16(at + 10) / 100, z: view.getInt32(at + 6) / 100, yaw: view.getInt16(at + 12) / TURN,
+      vx: view.getInt8(at + 14) / 10, vy: view.getInt16(at + 15) / 100, vz: view.getInt8(at + 17) / 10,
+      mode: flags & RIDING ? 'ride' : MODES[flags & 3], grounded: (flags & 4) > 0, anim: ANIMS[view.getUint8(at + 19)] ?? 'idle', climb: null, boat: null,
     };
     at += POSE;
     if (flags & 16) {
@@ -172,6 +206,11 @@ export function decode(buffer: ArrayBuffer): Snapshot | null {
       // Where they began is the host's business. The limbs need only the rest.
       pose.haul = { pad: view.getUint8(at), t: view.getUint16(at + 1) / 65535, angle: view.getInt16(at + 3) / TURN, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw };
       at += HAUL;
+    }
+    if (flags & RIDING) {
+      if (at + RIDE > buffer.byteLength) return null;
+      pose.ride = takeRide(view, at);
+      at += RIDE;
     }
     if (flags & 8) {
       if (at + CLIMB > buffer.byteLength) return null;
