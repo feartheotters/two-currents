@@ -8,6 +8,7 @@
 import { ISLAND } from '../data/places';
 import { makeForShore } from './boating';
 import { letGo } from './climb';
+import { dropOff } from './swing';
 import { companionPlan, disembark, updateCompanion } from './companion';
 import { NO_MOVE } from './controller';
 import { findObject } from './layout';
@@ -44,6 +45,7 @@ export function takeOver(world: World, charId: CharId): void {
   for (const flag of ['resting', 'agrees']) state.flags[flagKey(charId, flag)] = 0;
   letGoOfEverything(agent);
   if (agent.body.mode === 'climb') letGo(agent.body);
+  if (agent.body.mode === 'swing') dropOff(agent.body);
   if (agent.body.mode === 'ride') letGoOfMount(agent.body, state.world.waterLevel);
   state.flags[flagKey(charId, STRAY)] = agent.body.mode === 'canoe' || agent.body.mode === 'swim' ? 1 : 0;
   let nearest = Infinity;

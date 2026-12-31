@@ -758,6 +758,16 @@ Any jump that would come down in water deep enough becomes a dive. `src/sim/dive
 - **The camera** stays above the edge and turns down after the diver, then comes down once it is clear of the pier or bank (`CameraRig.lookDown`, `CAMERA.dive`).
 - **Playing together**: the dive is part of the body in each snapshot, and the guest works out their own with the same motor.
 
+## Swinging on vines
+
+A liana is strung between two tall trees and another hangs from the middle of it, down to half a metre above the ground. `src/sim/vines.ts` works out where, from the trees near a place; nothing is stored, and the answer is always the same. About 560 hang in the first valley. Numbers are in `src/data/vines.ts`.
+
+- **Getting on**: Act or Jump beside one, from the ground or the water, or Jump from up a tree towards one. **On it**: hold the stick and the swing grows. Jump picks the vine ahead (or a tree, if no vine is near) and leaps as soon as the swing brings it within reach; Jump again, or with nothing ahead, lets go. Act slides down.
+- `src/sim/swing.ts` is a pendulum with the hands as its weight (`body.mode` is `swing`, `body.swing` holds the rest). A leap is worked out before the hands let go, so it cannot miss: `leapFrom` looks for a throw within what the arms can add (`push`, `up`, `down`) with nothing in the way. If a goal takes too long to reach, raise `pump` or `push`.
+- Swinging takes half the endurance of climbing rock, hanging still a quarter (`swingShare`, `climbHoldShare`). With none left they slide down unhurt. Residents do not swing.
+- `src/view/swingPose.ts` hangs the body from the hands, with long arms, legs out in front on the way forward and trailing on the way back. The arms turn at most `ARMS` radians a second into a new pose: from down to up is half a turn, and a plain mix would flip. `src/view/vines.ts` draws them all in a few instanced meshes; only a vine in use is a real rope.
+- The co-op snapshot carries it, so both players need the same build. `tests/vines.test.ts` holds all of this.
+
 ## Weapons and fighting
 
 Six weapons besides bare hands: club, stone axe, spear, bow, spear-thrower with darts, blowgun with poisoned darts. Racks stand on the bluff plaza and at the landing. The bow is on the bow rack, as before.

@@ -18,6 +18,7 @@ import { mountOf } from '../sim/riding';
 import { Trailing } from './dolphinPose';
 import type { Rig } from './animals';
 import { DivePose } from './divePose';
+import { SwingPose } from './swingPose';
 import { DIVE_SPLASH } from './splash';
 import { Astride } from './steedPose';
 import { mountKind } from '../sim/bonds';
@@ -72,6 +73,7 @@ interface Avatar {
   handling: HandlingPose | null;
   repose: ReposePose;
   diving: DivePose;
+  swinging: SwingPose;
   /** Speed downward last frame, for the size of the splash. */
   falling: number;
   /** The feet have still to follow the hands into the water. */
@@ -210,7 +212,7 @@ export class CharacterLayer {
     if (!avatar) {
       const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance, metrics: this.metrics.get(agent.variant) });
       this.scene.add(restWhileHidden(character.root));
-      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, wet: agent.body.mode === 'swim', dipped: null, holding: 0, lean: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), diving: new DivePose(character.root, character.poser), falling: 0, feetFollow: false, riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
+      avatar = { character, look: appearanceKey(agent.appearance), yaw: agent.body.yaw, sinceUpdate: 0, near: true, face: new FaceMotion(agent.id), buoyancy: 0, stroke: null, wet: agent.body.mode === 'swim', dipped: null, holding: 0, lean: 0, reacting: new ReactPose(character.root, character.poser), repose: new ReposePose(character.root, character.poser), diving: new DivePose(character.root, character.poser), swinging: new SwingPose(character.root, character.poser), falling: 0, feetFollow: false, riding: new BoatPose(character.root, character.poser), handling: this.materials && new HandlingPose(this.scene, character.root, character.poser, this.materials, this.pieces), fighting: this.materials && new Fighting(character.root, character.poser, this.materials) };
       this.avatars.set(agent.id, avatar);
     }
     return avatar;
@@ -314,6 +316,7 @@ export class CharacterLayer {
       const hold = this.holds?.[agent.id as CharId] ?? null;
       const staged = this.holds !== null && agent.id in this.holds;
       avatar.diving.begin(body, !staged && character.root.visible && avatar.sinceUpdate === 0);
+      avatar.swinging.begin(body, !staged && character.root.visible && avatar.sinceUpdate === 0);
       avatar.yaw += angleDelta(avatar.yaw, body.yaw) * (staged ? 1 : 1 - Math.exp(-14 * dt));
       const afloat = body.mode === 'swim' ? MOTOR.swimSubmerge - character.floatLine * agent.appearance.scale : 0;
       avatar.buoyancy += (afloat - avatar.buoyancy) * (1 - Math.exp(-6 * dt));
@@ -370,6 +373,7 @@ export class CharacterLayer {
         character.gather(Boolean(body.ride) && !staged && !onDolphin(body));
         const mount = body.ride && !staged && visible ? mountOf(body, state.world.waterLevel) : null;
         if (avatar.diving.active && !staged && visible) avatar.diving.update(body, state.world.waterLevel, agent.appearance.scale, avatar.sinceUpdate);
+        else if (avatar.swinging.active && !staged && visible) avatar.swinging.update(body, agent.appearance.scale, avatar.sinceUpdate);
         else if (mount && body.ride) {
           if (onDolphin(body)) avatar.trailing ??= new Trailing();
           else avatar.astride ??= new Astride();

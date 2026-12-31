@@ -3,7 +3,8 @@
 /*  acceleration and braking, turning, jump with coyote time and       */
 /*  buffering, slopes and steps, wading and swimming. Canoes are in    */
 /*  boating.ts, trunks in climb.ts, rock in rockClimb.ts, pads in      */
-/*  pads.ts, dives in dive.ts, and riding an animal in riding.ts.      */
+/*  pads.ts, dives in dive.ts, riding an animal in riding.ts, and      */
+/*  vines in swing.ts.                                                 */
 /*  It reads a MoveCommand, never raw input.                           */
 /* ================================================================== */
 
@@ -17,6 +18,7 @@ import { padFloor, skirtPads, stepHaul } from './pads';
 import { stepRide } from './riding';
 import { catchBrow, stepRock } from './rockClimb';
 import { stepLeap } from './steeds';
+import { stepSwing } from './swing';
 import type { Body, Landing, MoveCommand } from './types';
 
 /** The world as the motor sees it. */
@@ -193,6 +195,10 @@ function move(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing 
   if (body.mode === 'climb') {
     if (body.climb?.tree === ON_ROCK) stepRock(body, cmd.climb, env, dt);
     else stepClimb(body, cmd.climb, env.waterLevel, dt);
+    return null;
+  }
+  if (body.mode === 'swing') {
+    stepSwing(body, cmd, env, dt);
     return null;
   }
   if (body.haul) {

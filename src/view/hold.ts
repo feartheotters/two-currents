@@ -163,6 +163,22 @@ export class Holder {
     this.root.updateMatrixWorld(true);
   }
 
+  /**
+   * Lets the arms turn no further than this from how they were a frame ago. True once they have caught up.
+   * From hanging down to stretched up is half a turn, and a mix of the two would jump from one way round to the other.
+   */
+  chase({ turns }: Held, radians: number): boolean {
+    let there = true;
+    turns.forEach((turn, bone) => {
+      if (!ARM.test(bone.name) || turn.angleTo(bone.quaternion) <= radians) return;
+      there = false;
+      if (!this.animated.has(bone)) this.animated.set(bone, bone.quaternion.clone());
+      bone.quaternion.copy(turn.clone().rotateTowards(bone.quaternion, radians));
+    });
+    this.root.updateMatrixWorld(true);
+    return there;
+  }
+
   /** Turns a bone by a rotation given in the world. Without `pass`, the caller brings the bones below it up to date. */
   private rotate(bone: THREE.Object3D, by: THREE.Quaternion, pass = true): void {
     if (!this.animated.has(bone)) this.animated.set(bone, bone.quaternion.clone());

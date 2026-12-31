@@ -118,6 +118,8 @@ export const UI = {
   leap: 'Leap',
   leapHere: 'Leap onto its back',
   leapKey: 'Space',
+  leapTo: { vine: 'Leap to this vine', tree: 'Leap to this tree' },
+  leapSet: 'Leaping when near enough',
   flyKeys: 'Hold Space to rise and C to come down and land. Shift is faster.',
   flyTouch: 'Hold Up to rise, and Down to come down and land. Run is faster.',
   grip: 'Hold',

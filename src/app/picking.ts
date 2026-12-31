@@ -13,9 +13,11 @@ import { padIndex, padNear, padsNear, padUnder } from '../sim/pads';
 import { rockAtPoint, rockId, rockInReach } from '../sim/rockClimb';
 import { standingHeight } from '../sim/state';
 import { hunterOf } from '../sim/wildlife';
+import { vineId, vinesNear } from '../sim/vines';
 import { treesNear } from '../sim/woods';
 import { curveDrop, gap, nearTo, wrap } from '../data/planet';
 import { CLIMB } from '../data/trunks';
+import { SWING } from '../data/vines';
 import type { AgentState, GameState, ObjectType } from '../sim/types';
 import { inDoorway, underRoof } from '../view/roofShape';
 
@@ -89,6 +91,7 @@ const PAD_AT_HAND = 1.6;
 /** Trees near enough to walk up to are picked by their trunks, all the way up. */
 const TREE_RANGE = 12;
 const TREE_RADIUS = 0.55;
+const VINE_RADIUS = 0.35;
 
 function treeUnder(state: GameState, player: AgentState, ray: THREE.Ray, limit: number): Target | null {
   let best: Target | null = null;
@@ -103,6 +106,41 @@ function treeUnder(state: GameState, player: AgentState, ray: THREE.Ray, limit: 
     bestT = along;
   }
   return best;
+}
+
+/** The vine the player hangs on. Nothing else can be used from there. */
+function vineHeld(state: GameState, player: AgentState): Target | null {
+  const target = player.body.swing?.stage === 'hold' ? describeTarget(state, `vine_${player.body.swing.vine}`, standingHeight) : null;
+  return target && { ...target, x: player.body.x, y: player.body.y + 1.6, z: player.body.z };
+}
+
+/** The vine a ray goes past, near enough to walk up to. */
+function vineUnder(state: GameState, player: AgentState, ray: THREE.Ray, limit: number): Target | null {
+  let best: Target | null = null;
+  let bestT = limit;
+  for (const vine of vinesNear(player.body.x, player.body.z, TREE_RANGE)) {
+    const [x, z] = [nearTo(vine.x, ray.origin.x), nearTo(vine.z, ray.origin.z)];
+    const [low, high] = [new THREE.Vector3(x, vine.y - vine.length, z), new THREE.Vector3(x, vine.y, z)];
+    if (ray.distanceSqToSegment(low, high, point) > VINE_RADIUS * VINE_RADIUS) continue;
+    const along = point.sub(ray.origin).dot(ray.direction);
+    if (along < 0.5 || along > bestT) continue;
+    const target = describeTarget(state, vineId(vine), standingHeight);
+    if (!target || affordancesFor(state, player, target).length === 0) continue;
+    best = target;
+    bestT = along;
+  }
+  return best;
+}
+
+/** The vine right in front of the player, for the Act key. */
+function vineAtHand(state: GameState, player: AgentState, cameraYaw: number): Target | null {
+  if (player.body.mode === 'canoe') return null;
+  const { x, z } = player.body;
+  const near = vinesNear(x, z, SWING.offer)
+    .filter((vine) => distance(vine.x, vine.z, x, z) < 0.6 || Math.abs(angleDelta(cameraYaw, Math.atan2(gap(vine.x - x), gap(vine.z - z)))) < 1.1)
+    .sort((a, b) => distance(a.x, a.z, x, z) - distance(b.x, b.z, x, z))[0];
+  const target = near ? describeTarget(state, vineId(near), standingHeight) : null;
+  return target && affordancesFor(state, player, target).length > 0 ? target : null;
 }
 
 /** The tree or the rock right in front of the player, for the Act key. */
@@ -193,6 +231,7 @@ export function pickAt(state: GameState, player: AgentState, camera: THREE.Camer
   const ray = aim(camera, clientX, clientY);
   if (player.body.mode === 'climb') return (player.body.climb?.tree === ON_ROCK ? rockUnder(state, player, ray, MAX_RANGE) : treeUnder(state, player, ray, MAX_RANGE)) && treeHeld(state, player);
   if (player.body.mode === 'ride') return null;
+  if (player.body.mode === 'swing') return vineUnder(state, player, ray, MAX_RANGE) && vineHeld(state, player);
   const limit = groundDistance(ray, state.world.waterLevel) + 1.5;
   let best: Target | null = null;
   let bestT = Infinity;
@@ -223,7 +262,7 @@ export function pickAt(state: GameState, player: AgentState, camera: THREE.Camer
   }
   // Someone standing in front of a pile is who was meant.
   if (pile && !best?.agent && pile.off < bestOff) return pile.target;
-  return best ?? treeUnder(state, player, ray, limit) ?? rockUnder(state, player, ray, limit);
+  return best ?? vineUnder(state, player, ray, limit) ?? treeUnder(state, player, ray, limit) ?? rockUnder(state, player, ray, limit);
 }
 
 /** The animal the player is on. Both hands are holding on to it. */
@@ -233,6 +272,7 @@ const mountHeld = (state: GameState, player: AgentState): Target | null => descr
 export function nearestFocus(state: GameState, player: AgentState, cameraYaw: number): Target | null {
   if (player.body.mode === 'climb') return treeHeld(state, player);
   if (player.body.mode === 'ride') return mountHeld(state, player);
+  if (player.body.mode === 'swing') return vineHeld(state, player);
   // Nothing else matters while something hunts them, if there is anything they can do about it.
   const hunter = hunterOf(state, player.charId);
   const danger = hunter && describeTarget(state, hunter.id, standingHeight);
@@ -261,5 +301,6 @@ export function nearestFocus(state: GameState, player: AgentState, cameraYaw: nu
     best = target;
     bestScore = score;
   }
-  return (bestScore >= FAR_OFF && bestScore < 50 ? treeAtHand(state, player, cameraYaw) : null) ?? best ?? treeAtHand(state, player, cameraYaw);
+  const growing = (): Target | null => vineAtHand(state, player, cameraYaw) ?? treeAtHand(state, player, cameraYaw);
+  return (bestScore >= FAR_OFF && bestScore < 50 ? growing() : null) ?? best ?? growing();
 }

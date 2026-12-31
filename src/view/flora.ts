@@ -17,10 +17,11 @@ import { LilyPads } from './lilies';
 import type { Quality } from './quality';
 import { samauma } from './trees';
 import { Undergrowth } from './undergrowth';
+import { Vines } from './vines';
 
 export interface Flora {
   forest: Forest;
-  /** `bodies` are the people who may be on a lily pad and weigh it down. */
+  /** `bodies` are the people who may be on a lily pad and weigh it down, or on a vine. */
   update(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, waterLevel: number, time: number, bodies?: readonly Body[]): void;
   setQuality(quality: Quality): void;
 }
@@ -48,6 +49,7 @@ export function createFlora(scene: THREE.Scene, assets: Assets, renderer: THREE.
   const great = layout.trees.find((tree) => tree.species === 'great_samauma');
   const giant = great ? addGreatSamauma(scene, assets, great) : [];
 
+  const vines = new Vines(scene, assets);
   const lilies = new LilyPads(scene, layout.lilies);
 
   return {
@@ -58,11 +60,13 @@ export function createFlora(scene: THREE.Scene, assets: Assets, renderer: THREE.
       for (const mesh of giant) mesh.visible = apart(mesh.position, camera.position) < FAR_TREES * 1.4;
       forest.update(camera);
       undergrowth.update(camera, waterLevel);
+      vines.update(camera, time, bodies);
       lilies.update(waterLevel, time, bodies);
     },
     setQuality(quality) {
       forest.setQuality(quality);
       undergrowth.setQuality(quality);
+      vines.setQuality(quality);
     },
   };
 }

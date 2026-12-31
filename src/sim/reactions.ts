@@ -475,7 +475,7 @@ function fromTravel(world: World, player: AgentState, watch: Watch): void {
   const { state } = world;
   if (!player.charId) return;
   const t = clock(world);
-  const town = player.body.mode === 'climb' ? null : townAt(player.body.x, player.body.z);
+  const town = player.body.mode === 'climb' || player.body.mode === 'swing' ? null : townAt(player.body.x, player.body.z);
   if (town) {
     const key = flagKey(player.charId, `seen_${town}`);
     const last: number | undefined = state.flags[key];
@@ -502,7 +502,7 @@ function fromSight(world: World, player: AgentState, watch: Watch, dt: number): 
     if (watch.swimming > 2.5 && body.mode === 'foot') watch.wetUntil = t + 40;
     watch.swimming = 0;
   }
-  if (body.mode === 'climb' && (body.climb?.height ?? 0) > REACT.climbHeight) raise(world, deedBy('climb', player));
+  if ((body.mode === 'climb' && (body.climb?.height ?? 0) > REACT.climbHeight) || (body.mode === 'swing' && horizontalSpeed(body) > 2)) raise(world, deedBy('climb', player));
   if (Object.values(state.combat.animals).some((animal) => animal.mode === 'charge' && flat(animal, body) < 14)) raise(world, deedBy('beast', player));
   if (isDown(state, player.id)) return;
   raise(world, deedBy('shunned', player, body, null, (npc) => npc.kind === 'resident' && quiet(npc) && shuns(state, npc, player.id)));

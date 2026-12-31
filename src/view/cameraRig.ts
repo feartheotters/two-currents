@@ -14,6 +14,9 @@ import { headroom, inDoorway, underRoof } from './roofShape';
 
 const SAMPLES = 12;
 
+/** What the view has to keep up with, besides walking. On a vine it goes all the way down and up with them. */
+type Course = 'air' | 'under' | 'swing' | null;
+
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
   /** Smoothed point the camera looks at. */
@@ -54,8 +57,8 @@ export class CameraRig {
   }
 
   /** Stays up on the edge they dived from, looking over it, and comes down to them once they are in the water. */
-  private lookDown(dt: number, y: number, diving: 'air' | 'under' | null): void {
-    if (!this.started || (diving === null && this.high - y < 0.02)) this.high = y;
+  private lookDown(dt: number, y: number, diving: Course): void {
+    if (!this.started || diving === 'swing' || (diving === null && this.high - y < 0.02)) this.high = y;
     else if (diving === 'air') this.high = clamp(this.high, y, y + CAMERA.dive.above);
     else {
       // Not down onto the pier or the bank itself: first it has to be past the edge.
@@ -66,9 +69,9 @@ export class CameraRig {
     this.dip += ((this.high - y) * CAMERA.dive.turn - this.dip) * (1 - Math.exp(-CAMERA.dive.eases * dt));
   }
 
-  /** Places the camera for this frame. `yaw`/`pitch` come from the look intent. `diving` says how far along someone is who dives in. */
-  update(dt: number, follow: THREE.Vector3, yaw: number, pitch: number, distance: number, waterLevel: number, diving: 'air' | 'under' | null = null): void {
-    this.lookDown(dt, follow.y, diving);
+  /** Places the camera for this frame. `yaw`/`pitch` come from the look intent. `course` says how far along someone is who dives in, or that they swing on a vine. */
+  update(dt: number, follow: THREE.Vector3, yaw: number, pitch: number, distance: number, waterLevel: number, course: Course = null): void {
+    this.lookDown(dt, follow.y, course);
     const target = new THREE.Vector3(follow.x, this.high + CAMERA.height, follow.z);
     if (!this.started) {
       this.focus.copy(target);

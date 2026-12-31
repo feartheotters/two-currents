@@ -7,6 +7,7 @@
 import type { AffordanceDef } from '../sim/affordances';
 import { RIDE } from './dolphins';
 import { EAGLE, TAPIR } from './steeds';
+import { SWING } from './vines';
 import { FEED, HOWLER, MACAW, MORPHO, OTTER } from './wildlife';
 
 export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
@@ -61,6 +62,8 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'climb', label: 'Climb', glyph: '↥', targets: ['tree', 'acai', 'copaiba'], rule: { climbing: false }, interaction: 'climb', range: 2.4 },
   { id: 'climb_rock', label: 'Climb', glyph: '↥', targets: ['rock'], rule: { climbing: false }, interaction: 'climb', range: 0.35 },
   { id: 'climb_down', label: 'Climb down', glyph: '↧', targets: ['tree', 'acai', 'copaiba', 'rock'], rule: { climbing: true }, interaction: 'climb_down', range: 99 },
+  { id: 'swing', label: 'Swing', glyph: '∿', targets: ['vine'], rule: { hanging: false }, interaction: 'swing', range: SWING.offer },
+  { id: 'slide_down', label: 'Slide down', glyph: '↧', targets: ['vine'], rule: { hanging: true }, interaction: 'slide_down', range: 99 },
   /* House and yard. */
   { id: 'cook', label: 'Cook', glyph: '♨', targets: ['hearth', 'cook_set'], rule: { lit: true }, interaction: 'cook', ask: 'item', close: true },
   { id: 'feed_fire', label: 'Feed the fire', glyph: '✹', targets: ['hearth'], rule: { hasItem: 'firewood', lit: true }, interaction: 'feed_fire', close: true },

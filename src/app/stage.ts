@@ -48,7 +48,7 @@ export class Stage {
       const agent = state.agents[id];
       const at = onSet(set, spot);
       const y = depth === undefined ? standingHeight(at.x, at.z) : set.waterLevel - depth;
-      Object.assign(agent.body, { ...at, y, yaw: set.facing - turn, vx: 0, vy: 0, vz: 0, grounded: true, mode: 'foot', canoeId: null, ride: null });
+      Object.assign(agent.body, { ...at, y, yaw: set.facing - turn, vx: 0, vy: 0, vz: 0, grounded: true, mode: 'foot', canoeId: null, ride: null, swing: null });
       Object.assign(agent, { anim, speech: null, task: { ...idleTask(at.x, at.z), anim } });
       agent.appearance.nudity = nudity;
     }
