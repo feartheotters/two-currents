@@ -312,7 +312,7 @@ describe('how it looks', () => {
     camera.updateMatrixWorld(true);
     const scene = new THREE.Scene();
     const fauna = createFauna(scene, assets, createFlora(new THREE.Scene(), assets, null).forest);
-    const people = new CharacterLayer(scene);
+    const people = new CharacterLayer(scene, undefined, null, null, null, fauna.steed);
     for (let i = 0; i < 20; i += 1) {
       fauna.update(state, 100 + i / 60, 10, camera.position);
       people.update(state, camera, 1 / 60);

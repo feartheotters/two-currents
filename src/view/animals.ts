@@ -38,8 +38,27 @@ export function animalMaterial({ map, data }: AnimalPack): THREE.MeshStandardMat
   return material;
 }
 
+/** How an animal moves under whoever is on it, so that they move with it. */
+export interface Stride {
+  /** Strides, or wing beats, so far. Whole numbers are where one begins. */
+  phase: number;
+  /** 0 standing, 1 moving. */
+  going: number;
+  /** 0 at a walk or a trot, 1 at a gallop. */
+  gallop: number;
+  /** How far the back is over where it would be, in metres. */
+  rise: number;
+  /** Metres and radians a second. */
+  speed: number;
+  turned: number;
+  /** What the rider's hands have hold of. */
+  neck: THREE.Object3D;
+}
+
 export class Rig {
   readonly root: THREE.Object3D;
+  /** Kept up to date by the animals that people sit on. */
+  stride: Stride | null = null;
   private readonly bones = new Map<string, THREE.Object3D>();
   private readonly rests = new Map<string, THREE.Vector3>();
   private mesh: THREE.SkinnedMesh | null = null;
@@ -83,6 +102,12 @@ export class Rig {
   /** Shrinks what hangs on a bone toward it, down to nothing at 0. For wings, of which the eagle has a set to spare. */
   size(name: string, share: number): void {
     this.bones.get(name)?.scale.setScalar(Math.max(0.002, share));
+  }
+
+  /** Says how it is moving, for whoever is on it. */
+  tell(stride: Omit<Stride, 'neck'>): void {
+    const neck = this.bones.get('neck');
+    if (neck) this.stride = { ...stride, neck };
   }
 
   /** Where a joint is at rest, in the animal's own space. */

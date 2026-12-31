@@ -70,7 +70,8 @@ export function getOffSteed(body: Body, ride: Riding): void {
   const eagle = mountKind(ride.mount) === 'eagle';
   const side = (ride.turn > 0 ? -1 : 1) * (eagle ? 1.1 : 0.8);
   const y = eagle ? (body.grounded ? mount.y - EAGLE.stands : mount.y - 0.6) : mount.y;
-  Object.assign(body, { mode: 'foot', ride: null, x: mount.x + Math.cos(body.yaw) * side, z: mount.z - Math.sin(body.yaw) * side, y, vx: body.vx * 0.35, vy: 0, vz: body.vz * 0.35, grounded: false, airTime: 1, jumpBuffer: 0, peak: y });
+  // The press that got them off would otherwise make them jump, and come down on its back again.
+  Object.assign(body, { mode: 'foot', ride: null, x: mount.x + Math.cos(body.yaw) * side, z: mount.z - Math.sin(body.yaw) * side, y, vx: body.vx * 0.35, vy: 0, vz: body.vz * 0.35, grounded: false, airTime: 1, jumpBuffer: 0, peak: y, spent: true });
 }
 
 /** How far the stick is pushed, and the turn it asks for. */

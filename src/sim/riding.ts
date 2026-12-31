@@ -101,7 +101,7 @@ export function letGoOfMount(body: Body, level: number): void {
   // Thrown out of a leap, they come down like anyone else.
   if (high > 0.35) Object.assign(body, { mode: 'foot', vy: 1.2 });
   else Object.assign(body, { mode: 'swim', vy: 0 });
-  Object.assign(body, { ride: null, grounded: false, airTime: 1, jumpBuffer: 0, peak: body.y });
+  Object.assign(body, { ride: null, grounded: false, airTime: 1, jumpBuffer: 0, peak: body.y, spent: true });
 }
 
 /** One tick on an animal's back. The mode is no longer 'ride' once they are off it. */

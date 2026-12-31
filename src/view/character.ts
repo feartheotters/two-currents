@@ -343,7 +343,7 @@ function skinShares(template: BodyTemplate, corners: readonly Corner[]): Array<{
 }
 
 /** A sheet hung from the waist. The top follows the hips and waist; the hem swings with each thigh. */
-function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'skirt' }>, template: BodyTemplate): THREE.BufferGeometry {
+function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'skirt' }>, template: BodyTemplate, close = false): THREE.BufferGeometry {
   const { metrics, joints } = template;
   const [pelvis, thighL, thighR] = garment.fitProfile.anchors.map((name) => joints.findIndex((joint) => joint.name === name));
   const top = joints[pelvis].position.y + shape.rise * metrics.height;
@@ -361,7 +361,7 @@ function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], 
   const centreZ = (minZ + maxZ) / 2;
   const halfZ = ((maxZ - minZ) / 2) * (garment.fitProfile.scales.hipWidth ?? 1) + metrics.height * 0.008;
   const blend = metrics.hipWidth * 0.36;
-  const { corners, indices } = hangSkirt({ top, length, halfX, halfZ, centreZ, flare: shape.flare, fibre: garment.fabric === 'fibre' });
+  const { corners, indices } = hangSkirt({ top, length, halfX, halfZ, centreZ, flare: close ? 1 + (shape.flare - 1) * 0.75 : shape.flare, fibre: garment.fabric === 'fibre', close });
   const parts: SkinnedParts = { positions: [], joints: [], weights: [], uvs: [], light: [], indices };
   const shares = skinShares(template, corners);
   const waist = joints.findIndex((joint) => joint.name === 'spine_01');
@@ -624,7 +624,9 @@ export function dressIn(garment: GarmentDef, { template, find, hairStyle, addSki
   if (shape.kind === 'soles') return buildSoles(garment, template, find);
   const geometry = sharedGeometry(template, garment.id, () => (shape.kind === 'shell' ? shellGeometry(garment, shape.bands, template) : skirtGeometry(garment, shape, template)));
   // A shell lies on the skin, so the body's own shadow already covers it. A skirt stands away from it.
-  return [addSkinned(geometry, garmentMaterial(garment), shape.kind === 'skirt')];
+  const mesh = addSkinned(geometry, garmentMaterial(garment), shape.kind === 'skirt');
+  if (shape.kind === 'skirt') mesh.userData.hangs = (astride: boolean) => (astride ? sharedGeometry(template, `${garment.id}|astride`, () => skirtGeometry(garment, shape, template, true)) : geometry);
+  return [mesh];
 }
 
 /* ------------------------------ Skeleton --------------------------- */
@@ -865,6 +867,8 @@ export interface Character {
   gaze(gaze: Gaze): void;
   /** Moves the tips of long hair, in metres: to the body's left, and forward. */
   sway(left: number, front: number): void;
+  /** Draws a skirt in round the thighs of someone who sits astride, or lets it hang again. */
+  gather(astride: boolean): void;
   /** Poses for staged scenes, on top of the animation. */
   poser: Holder;
   dispose(): void;
@@ -968,6 +972,11 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     express: (expression) => person.express(expression),
     gaze: (gaze) => person.gaze(gaze),
     sway: (left, front) => person.sway(left, front),
+    gather(astride) {
+      for (const piece of garments.get('legs') ?? []) {
+        if (piece.userData.hangs) (piece as THREE.Mesh).geometry = piece.userData.hangs(astride);
+      }
+    },
     poser,
     dispose: () => {
       root.removeFromParent();
