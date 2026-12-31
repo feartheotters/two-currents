@@ -5,6 +5,7 @@
 /*  together, and the things the chapters have you build.              */
 /* ================================================================== */
 
+import { gap } from '../data/planet';
 import { AFTER, BUILD_COST, BUILD_STAGES, CHAPTERS, GARDEN, GRILLED, WEIR, type Chapter, type Step } from '../data/chapters';
 import { findItem } from '../data/items';
 import { SETTLEMENT_SPAWN } from '../data/places';
@@ -26,6 +27,7 @@ import { idleTask, playerAgent, standingHeight } from './state';
 import { bumpStat, flagKey, partnerOf } from './stats';
 import { canFloat, floodPeakHours } from './water';
 import { CHAR_IDS, type AgentState, type CharId, type GameState, type MoveCommand, type WorldEvent } from './types';
+import { distance } from './math';
 
 export { stamp };
 
@@ -230,10 +232,10 @@ export function followPartner(state: GameState, agent: AgentState, dt: number): 
       if (pose === 'lie') lieDown(state, agent, 'rest', 1e12);
       else agent.task = { ...idleTask(body.x, body.z), kind: resting ? 'rest' : 'idle', anim: pose, until: resting ? 1e12 : 0 };
     }
-    if (!resting) body.yaw = Math.atan2(player.body.x - body.x, player.body.z - body.z);
+    if (!resting) body.yaw = Math.atan2(gap(player.body.x - body.x), gap(player.body.z - body.z));
     return NO_MOVE;
   }
-  const moved = Math.hypot(agent.task.x - player.body.x, agent.task.z - player.body.z) > FOLLOW.reaim;
+  const moved = distance(agent.task.x, agent.task.z, player.body.x, player.body.z) > FOLLOW.reaim;
   if (player.body.mode === 'foot' && (away > FOLLOW.far || hasPath(agent)) && (!hasPath(agent) || moved)) {
     agent.task = { ...idleTask(player.body.x, player.body.z), kind: 'goto' };
     walkTo(agent, player.body.x, player.body.z, level);

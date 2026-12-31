@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { BEND } from './curve';
 import { LEAF_LIGHT, LEAF_TINT } from './leafMaterial';
 import { swap } from './shaderEdit';
 import type { TreeParts } from './trees';
@@ -110,6 +111,7 @@ export function impostorMaterial(pictures: Pictures): THREE.MeshLambertMaterial 
         if (abs(picture.w) > 1.5) big *= smoothstep(${THICKET.gone.toFixed(1)}, ${THICKET.grown.toFixed(1)}, distance(cameraPosition.xz, foot.xz));
         vec3 stand = foot + sideways * position.x * picture.y * big + vec3(0.0, position.y * picture.z * big, 0.0);
         vec4 mvPosition = viewMatrix * vec4(stand, 1.0);
+        ${BEND}
         gl_Position = projectionMatrix * mvPosition;`],
     );
     shader.fragmentShader = swap(

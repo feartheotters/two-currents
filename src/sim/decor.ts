@@ -131,9 +131,8 @@ function pick(kind: Slot[0], random: () => number): DecorKind {
   return typeof kind === 'string' ? kind : kind[Math.floor(random() * kind.length)];
 }
 
-export function buildDecor(buildings: readonly BuildingDef[]): DecorDef[] {
-  // Its own random stream, so adding a pot never moves a tree.
-  const random = createRng(WORLD_SEED + 41);
+/** What stands in and around each house. */
+export function furnishHouses(buildings: readonly BuildingDef[], random: () => number): DecorDef[] {
   const decor: DecorDef[] = [];
   const furnish = (b: BuildingDef, slots: readonly Slot[], facing: number, indoors: boolean) => {
     for (const [kind, along, across, yaw = 0, lift = 0] of slots) {
@@ -152,6 +151,13 @@ export function buildDecor(buildings: readonly BuildingDef[]): DecorDef[] {
       furnish(b, HOUSE_YARD, facing, false);
     }
   }
+  return decor;
+}
+
+export function buildDecor(buildings: readonly BuildingDef[]): DecorDef[] {
+  // Its own random stream, so adding a pot never moves a tree.
+  const random = createRng(WORLD_SEED + 41);
+  const decor = furnishHouses(buildings, random);
   const put = (site: string, kind: DecorKind, x: number, z: number, yaw = 0) => decor.push({ kind, site, indoors: false, x, z, yaw, lift: 0, seed: Math.floor(random() * 1000) });
   const { x: bx, z: bz } = BLUFF;
   put('kiln', 'kiln', bx + 43, bz + 14, -Math.PI / 2);

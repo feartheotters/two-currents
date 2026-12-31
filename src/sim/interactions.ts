@@ -16,7 +16,7 @@ import { takeHold, trunkAt } from './climb';
 import { placeClue, unreadClueAt } from './clues';
 import { findBuilding, findObject } from './layout';
 import { between, handAt, handle } from './handling';
-import { clamp } from './math';
+import { clamp, distance } from './math';
 import { MAP_TOOL } from './mapping';
 import { clearPath, followPoints, walkTo } from './mover';
 import { whatFits } from './pack';
@@ -64,8 +64,8 @@ export function homeOf(context: InteractionContext): Settlement {
 
 /** Which town's ground a point is on, if any. */
 export function townAt(x: number, z: number): Settlement | null {
-  if (Math.hypot(x - BLUFF.x, z - BLUFF.z) < BLUFF.flatRadius + 12) return 'ita_mirim';
-  if (Math.hypot(x - PORT.x, z - PORT.z) < 75 || Math.hypot(x - PORT.bayX, z - PORT.bayZ) < 55) return 'igapo_acu';
+  if (distance(x, z, BLUFF.x, BLUFF.z) < BLUFF.flatRadius + 12) return 'ita_mirim';
+  if (distance(x, z, PORT.x, PORT.z) < 75 || distance(x, z, PORT.bayX, PORT.bayZ) < 55) return 'igapo_acu';
   return null;
 }
 

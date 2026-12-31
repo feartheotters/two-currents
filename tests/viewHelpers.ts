@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Flora } from '../src/view/flora';
+import { newFrame } from '../src/view/roll';
 import { clipsFor, unpackBody, type Assets, type BodyAsset, type UnpackedBody } from '../src/view/assets';
 
 Object.assign(globalThis, { self: globalThis });
@@ -42,4 +44,12 @@ export async function loadCharacterAssets(): Promise<Assets> {
   const maps = { map: blank, normalMap: blank, arm: blank };
   const asset = (body: UnpackedBody): BodyAsset => ({ scene: body.scene, clips: clipsFor(body, masc), young: { ...maps, tone: body.tone }, old: { ...maps, tone: body.oldTone } });
   return { bodies: { masc: asset(masc), fem: asset(fem) }, hair: blank, ...blankSurfaces() };
+}
+
+/** Looks at the forest from here until all of it has been planted. */
+export function lookAtForest(flora: Flora, camera: THREE.PerspectiveCamera): void {
+  do {
+    newFrame();
+    flora.update(camera, camera.position, 0, 0);
+  } while (!flora.forest.ready);
 }

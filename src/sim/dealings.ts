@@ -9,6 +9,7 @@
 /*  again once found out.                                              */
 /* ================================================================== */
 
+import { apart } from '../data/planet';
 import { findTool, findItem } from '../data/items';
 import { LANDMARKS, nearestLandmark } from '../data/places';
 import { LOVERS, RESIDENTS } from '../data/residents';
@@ -31,7 +32,6 @@ import type { AgentState, CharId, GameState, WorldEvent } from './types';
 const FALSE_BY = 'false_by';
 const FALSE_AT = 'false_at';
 
-const apart = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
 const partnerName = (charId: CharId): string => LOVERS[partnerOf(charId)].name;
 
 /* ------------------------------ Turned away ------------------------ */
@@ -66,7 +66,7 @@ export function falsePlace(state: GameState, npc: AgentState, charId: CharId): {
   const [asker, other] = [state.agents[charId].body, state.agents[partnerOf(charId)].body];
   const level = state.world.waterLevel;
   const seen = seenBy(state, npc, charId);
-  const places = LANDMARKS.filter((mark) => mark.id !== 'island' && mark.id !== 'river' && level < standingHeight(mark.x, mark.z))
+  const places = LANDMARKS.filter((mark) => !mark.far && mark.id !== 'island' && mark.id !== 'river' && level < standingHeight(mark.x, mark.z))
     .filter((mark) => apart(mark, asker) > DEALINGS.falseBy && apart(mark, other) > DEALINGS.falseBy && (!seen || apart(mark, seen) > DEALINGS.falseBy))
     .sort((a, b) => apart(a, asker) - apart(b, asker));
   return places.find((mark) => findPath(npc.body, mark, { level }) !== null) ?? null;

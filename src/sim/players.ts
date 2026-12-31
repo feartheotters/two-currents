@@ -12,6 +12,7 @@
 import { emptyMap } from './mapping';
 import type { AgentState, CharId, GameState, InputIntent, OtherPlayer } from './types';
 import type { World } from './world';
+import { distance } from './math';
 
 export const IDLE_INTENT: InputIntent = { move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, jump: false, sprint: false, interact: false, focus: null, affordance: null };
 
@@ -47,7 +48,7 @@ export function isPlayer(state: GameState, id: string | null | undefined): boole
 export function nearestPlayer(state: GameState, at: { x: number; z: number }): AgentState | null {
   const [one, two] = players(state);
   if (!two) return one ?? null;
-  const gap = ({ body }: AgentState): number => Math.hypot(body.x - at.x, body.z - at.z);
+  const gap = ({ body }: AgentState): number => distance(body.x, body.z, at.x, at.z);
   return gap(two) < gap(one) ? two : one;
 }
 

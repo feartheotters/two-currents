@@ -9,6 +9,7 @@ import { RULES } from '../data/rules';
 import { findObject } from './layout';
 import { bumpStat, partnerOf } from './stats';
 import type { CharId, Clue, ClueMeaning, ClueType, GameState } from './types';
+import { distance } from './math';
 
 export function isAnchor(objectId: string): boolean {
   const object = findObject(objectId);
@@ -54,7 +55,7 @@ export function discoverCluesNear(state: GameState, finder: CharId, x: number, z
   for (const clue of state.clues) {
     if (clue.discovered || clue.author === finder) continue;
     const anchor = findObject(clue.anchorId);
-    if (!anchor || Math.hypot(anchor.x - x, anchor.z - z) > radius) continue;
+    if (!anchor || distance(anchor.x, anchor.z, x, z) > radius) continue;
     clue.discovered = true;
     bumpStat(state, finder, 'trailResonance', RULES.companionReadResonance);
     bumpStat(state, finder, 'personal.warmth', 1);

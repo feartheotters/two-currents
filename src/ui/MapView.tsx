@@ -1,5 +1,5 @@
 /* ================================================================== */
-/*  The map. A bark-cloth picture of the world, painted once from the  */
+/*  The map. A bark-cloth picture of the world, painted from the       */
 /*  terrain, with the river laid over it at today's height, the ground */
 /*  not yet walked left pale, and the marks made on the way. The big   */
 /*  map and the small one on the HUD are the same drawing.             */
@@ -9,103 +9,145 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { actions, getGame } from '../app/game';
 import { useUi, type HudSnapshot } from '../app/store';
 import { MAP_LABELS, MAP_LEGEND, MAP_MARKS } from '../data/mapMarks';
-import { ROUTES, WORLD_HALF } from '../data/places';
+import { ROUTES } from '../data/places';
+import { apart, gap, nearTo, VALLEY_HALF, WORLD_HALF, WORLD_SIZE, wrap } from '../data/planet';
 import { LOVERS } from '../data/residents';
 import { UI } from '../data/ui';
 import { findObject, getLayout } from '../sim/layout';
-import { isSeen, MAP_CELL, MAP_CELLS, seenShare } from '../sim/mapping';
+import { isSeen, isSeenCell, MAP_CELL, MAP_CELLS, seenShare } from '../sim/mapping';
 import { askedNow } from '../sim/goals';
 import { partnerOf } from '../sim/stats';
 import { groundHeight } from '../sim/terrain';
 import { isLit } from '../sim/fires';
 import { peakWaterLevel, routeStatus } from '../sim/water';
-import type { GameState } from '../sim/types';
+import type { GameState, MapRecord } from '../sim/types';
+import { treesNear } from '../sim/woods';
 import { GHOST, HEADING, PANEL } from './styles';
 
-const N = 320;
-const WORLD = WORLD_HALF * 2;
 const INK = '#2a1d12';
 const CLOTH = '#cfae7c';
 const CROWN: Record<string, number> = { great_samauma: 16, samauma: 8, canopy: 4, copaiba: 4, igapo_tree: 3, acai: 2, peach_palm: 2, cacao: 2 };
 const CANOE_WAYS = new Set(['igapo_channel', 'river_run']);
 
-interface Base {
+/* ------------------------------- Painting -------------------------- */
+/*  The world is too big to paint in one go, so it is painted in       */
+/*  sheets, and only where someone has been.                           */
+
+/** Metres a side of a sheet, a whole number of map squares, and dots a side. */
+const SHEET = 110;
+const N = 64;
+const SHEETS = WORLD_SIZE / SHEET;
+
+interface Sheet {
+  /** With one row and column to spare to the north and west, for the shading. */
   heights: Float32Array;
-  land: HTMLCanvasElement;
-  /** Decks and houses. They go over the water. */
-  built: HTMLCanvasElement;
+  /** Rows of heights done. */
+  rows: number;
+  land: HTMLCanvasElement | null;
+  river: { level: number; canvas: HTMLCanvasElement } | null;
 }
 
-let base: Base | null = null;
-let river: { level: number; canvas: HTMLCanvasElement } | null = null;
+const sheets = new Map<number, Sheet>();
 let haze: HTMLCanvasElement | null = null;
 
-function blank(side = N): HTMLCanvasElement {
+function blank(side: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
   return canvas;
 }
 
-/** The land, painted once: pale low ground, darker hills with a little shading, the forest, decks and houses. */
-function paintLand(): Base {
-  const heights = new Float32Array(N * N);
-  const land = blank();
-  const built = blank(N * 2);
+/** The land of one sheet: pale low ground, darker hills with a little shading, and the forest. `x0`, `z0` is its corner. */
+function paintLand(heights: Float32Array, x0: number, z0: number): HTMLCanvasElement {
+  const land = blank(N);
   const ctx = land.getContext('2d');
-  const top = built.getContext('2d');
-  if (!ctx || !top) return { heights, land, built };
-  for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) heights[j * N + i] = groundHeight(((i + 0.5) / N) * WORLD - WORLD_HALF, ((j + 0.5) / N) * WORLD - WORLD_HALF);
+  if (!ctx) return land;
   const image = ctx.createImageData(N, N);
   for (let j = 0; j < N; j += 1) {
     for (let i = 0; i < N; i += 1) {
-      const h = heights[j * N + i];
+      const at = (j + 1) * (N + 1) + i + 1;
+      const h = heights[at];
       const high = Math.min(1, Math.max(0, (h + 1) / 22));
       // Light from the north-west, as on a painted map.
-      const lit = Math.min(1.12, Math.max(0.86, 1 + (h - heights[Math.max(0, j - 1) * N + Math.max(0, i - 1)]) * 0.09));
+      const lit = Math.min(1.12, Math.max(0.86, 1 + (h - heights[at - N - 2]) * 0.09));
       image.data.set([(214 - high * 70) * lit, (186 - high * 78) * lit, (136 - high * 74) * lit, 255], (j * N + i) * 4);
     }
   }
   ctx.putImageData(image, 0, 0);
-  const k = N / WORLD;
-  const at = (v: number) => (v + WORLD_HALF) * k;
-  const layout = getLayout();
+  const k = N / SHEET;
+  const { trees } = getLayout();
   ctx.fillStyle = 'rgba(72, 88, 44, 0.42)';
-  for (const tree of layout.trees) {
+  for (const index of treesNear(x0 + SHEET / 2, z0 + SHEET / 2, SHEET / 2 + 20)) {
+    const tree = trees[index];
     const reach = CROWN[tree.species];
     if (!reach) continue;
     ctx.beginPath();
-    ctx.arc(at(tree.x), at(tree.z), Math.max(0.7, reach * tree.scale * k * 0.6), 0, Math.PI * 2);
+    ctx.arc((nearTo(tree.x, x0 + SHEET / 2) - x0) * k, (nearTo(tree.z, z0 + SHEET / 2) - z0) * k, Math.max(0.7, reach * tree.scale * k * 0.6), 0, Math.PI * 2);
     ctx.fill();
   }
-  top.scale(2, 2);
-  top.fillStyle = '#9a7a55';
-  for (const deck of layout.decks) top.fillRect(at(deck.x0), at(deck.z0), (deck.x1 - deck.x0) * k, (deck.z1 - deck.z0) * k);
-  top.fillStyle = '#4a3423';
-  for (const b of layout.buildings) {
-    top.save();
-    top.translate(at(b.x), at(b.z));
-    top.rotate(b.theta);
-    top.fillRect(-b.halfLength * k, -b.halfWidth * k, b.halfLength * 2 * k, b.halfWidth * 2 * k);
-    top.restore();
-  }
-  return { heights, land, built };
+  return land;
 }
 
 /** The river at a given height, and, paler, the ground the flood has yet to take. */
 function paintRiver(heights: Float32Array, level: number): HTMLCanvasElement {
-  const canvas = blank();
+  const canvas = blank(N);
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
   const peak = peakWaterLevel();
   const image = ctx.createImageData(N, N);
-  for (let k = 0; k < heights.length; k += 1) {
-    const depth = level - heights[k];
-    if (depth > 0) image.data.set([38, 78, 96, Math.min(245, 185 + depth * 30)], k * 4);
-    else if (heights[k] < peak && ((k + Math.floor(k / N)) & 1) === 0) image.data.set([38, 78, 96, 85], k * 4);
+  for (let j = 0; j < N; j += 1) {
+    for (let i = 0; i < N; i += 1) {
+      const h = heights[(j + 1) * (N + 1) + i + 1];
+      const depth = level - h;
+      if (depth > 0) image.data.set([38, 78, 96, Math.min(245, 185 + depth * 30)], (j * N + i) * 4);
+      else if (h < peak && ((i + j) & 1) === 0) image.data.set([38, 78, 96, 85], (j * N + i) * 4);
+    }
   }
   ctx.putImageData(image, 0, 0);
   return canvas;
 }
+
+/** Whether anyone has seen any of a sheet. The first valley is known to everyone. */
+function isKnown(map: MapRecord, across: number, down: number): boolean {
+  const [x, z] = [across * SHEET - WORLD_HALF, down * SHEET - WORLD_HALF];
+  if (Math.min(x, z) > -VALLEY_HALF - SHEET && Math.max(x, z) < VALLEY_HALF) return true;
+  for (let dz = -MAP_CELL / 2; dz < SHEET + MAP_CELL; dz += MAP_CELL / 2) for (let dx = -MAP_CELL / 2; dx < SHEET + MAP_CELL; dx += MAP_CELL / 2) if (isSeen(map, x + dx, z + dz)) return true;
+  return false;
+}
+
+/** Works on the sheets that a view needs, nearest its middle first, for so many milliseconds. True once all are done. */
+function paintSheets(win: MapWindow, map: MapRecord, milliseconds: number): boolean {
+  const start = performance.now();
+  const wanted: Array<{ i: number; j: number; off: number }> = [];
+  eachSheet(win, (i, j, x0, z0) => {
+    const known = sheets.get(j * SHEETS + i);
+    if (!known?.land && isKnown(map, i, j)) wanted.push({ i, j, off: Math.hypot(x0 + SHEET / 2 - win.cx, z0 + SHEET / 2 - win.cz) });
+  });
+  wanted.sort((a, b) => a.off - b.off);
+  for (const { i, j } of wanted) {
+    const key = j * SHEETS + i;
+    const sheet = sheets.get(key) ?? { heights: new Float32Array((N + 1) ** 2), rows: 0, land: null, river: null };
+    sheets.set(key, sheet);
+    const [x0, z0, dot] = [i * SHEET - WORLD_HALF, j * SHEET - WORLD_HALF, SHEET / N];
+    while (sheet.rows <= N) {
+      if (performance.now() - start > milliseconds) return false;
+      for (let c = 0; c <= N; c += 1) sheet.heights[sheet.rows * (N + 1) + c] = groundHeight(x0 + (c - 0.5) * dot, z0 + (sheet.rows - 0.5) * dot);
+      sheet.rows += 1;
+    }
+    sheet.land = paintLand(sheet.heights, x0, z0);
+  }
+  return true;
+}
+
+/** Calls back for every sheet in view, with its place in the world's rows and columns, and where its corner is for this view. */
+function eachSheet({ cx, cz, span }: MapWindow, visit: (i: number, j: number, x0: number, z0: number) => void): void {
+  const first = (c: number) => Math.floor((c - span / 2 + WORLD_HALF) / SHEET);
+  const last = (c: number) => Math.floor((c + span / 2 + WORLD_HALF - 0.001) / SHEET);
+  const around = (v: number) => ((v % SHEETS) + SHEETS) % SHEETS;
+  for (let j = first(cz); j <= last(cz); j += 1) for (let i = first(cx); i <= last(cx); i += 1) visit(around(i), around(j), i * SHEET - WORLD_HALF, j * SHEET - WORLD_HALF);
+}
+
+/** Milliseconds a drawing of each map may spend on new sheets. The small one is drawn while someone plays. */
+const SPARE = { first: 90, small: 2, big: 14 };
 
 export interface MapWindow {
   /** Centre of the view in the world, and metres across it. */
@@ -116,24 +158,47 @@ export interface MapWindow {
 
 type Where = Pick<HudSnapshot, 'x' | 'z' | 'yaw' | 'waterLevel'>;
 
-/** Draws the map into a canvas. `mini` leaves out names and keeps only what helps you steer. */
-export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameState, me: Where, mini: boolean): void {
+/** Draws the map into a canvas. `mini` leaves out names and keeps only what helps you steer. False if there is more to paint: draw it again soon. */
+export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameState, me: Where, mini: boolean): boolean {
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  base ??= paintLand();
-  if (!river || Math.abs(river.level - me.waterLevel) > 0.04) river = { level: me.waterLevel, canvas: paintRiver(base.heights, me.waterLevel) };
+  if (!ctx) return true;
+  const whole = paintSheets(win, state.map, sheets.size === 0 ? SPARE.first : mini ? SPARE.small : SPARE.big);
   const size = canvas.width;
   const k = size / win.span;
   const unit = size / (mini ? 96 : 360);
-  const sx = (x: number) => (x - win.cx) * k + size / 2;
-  const sy = (z: number) => (z - win.cz) * k + size / 2;
-  const onMap = (x: number, z: number) => Math.abs(x - win.cx) < win.span / 2 && Math.abs(z - win.cz) < win.span / 2;
+  // The map goes round like the world. Everything is drawn where it is nearest to the middle of the view.
+  const sx = (x: number) => gap(x - win.cx) * k + size / 2;
+  const sy = (z: number) => gap(z - win.cz) * k + size / 2;
+  const onMap = (x: number, z: number) => Math.abs(gap(x - win.cx)) < win.span / 2 && Math.abs(gap(z - win.cz)) < win.span / 2;
+  /** Calls back with the shift, in dots, of each round of the world that shows. Most views show one. */
+  const rounds = (draw: (dx: number, dz: number) => void) => {
+    for (const dz of [-1, 0, 1]) for (const dx of [-1, 0, 1]) if (Math.abs(dx * WORLD_SIZE - win.cx) < (WORLD_SIZE + win.span) / 2 && Math.abs(dz * WORLD_SIZE - win.cz) < (WORLD_SIZE + win.span) / 2) draw((dx * WORLD_SIZE - win.cx) * k + size / 2, (dz * WORLD_SIZE - win.cz) * k + size / 2);
+  };
   ctx.fillStyle = CLOTH;
   ctx.fillRect(0, 0, size, size);
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(base.land, sx(-WORLD_HALF), sy(-WORLD_HALF), WORLD * k, WORLD * k);
-  ctx.drawImage(river.canvas, sx(-WORLD_HALF), sy(-WORLD_HALF), WORLD * k, WORLD * k);
-  ctx.drawImage(base.built, sx(-WORLD_HALF), sy(-WORLD_HALF), WORLD * k, WORLD * k);
+  eachSheet(win, (i, j, x0, z0) => {
+    const sheet = sheets.get(j * SHEETS + i);
+    if (!sheet?.land) return;
+    if (!sheet.river || Math.abs(sheet.river.level - me.waterLevel) > 0.04) sheet.river = { level: me.waterLevel, canvas: paintRiver(sheet.heights, me.waterLevel) };
+    // To whole dots, so that no line shows between two sheets.
+    const [left, up] = [Math.round((x0 - win.cx) * k + size / 2), Math.round((z0 - win.cz) * k + size / 2)];
+    const [right, down] = [Math.round((x0 + SHEET - win.cx) * k + size / 2), Math.round((z0 + SHEET - win.cz) * k + size / 2)];
+    for (const picture of [sheet.land, sheet.river.canvas]) ctx.drawImage(picture, left, up, right - left, down - up);
+  });
+  // Decks and houses. They go over the water.
+  const layout = getLayout();
+  ctx.fillStyle = '#9a7a55';
+  for (const deck of layout.decks) if (onMap(deck.x0, deck.z0) || onMap(deck.x1, deck.z1)) ctx.fillRect(sx(deck.x0), sy(deck.z0), (deck.x1 - deck.x0) * k, (deck.z1 - deck.z0) * k);
+  ctx.fillStyle = '#4a3423';
+  for (const b of layout.buildings) {
+    if (!onMap(b.x, b.z)) continue;
+    ctx.save();
+    ctx.translate(sx(b.x), sy(b.z));
+    ctx.rotate(b.theta);
+    ctx.fillRect(-b.halfLength * k, -b.halfWidth * k, b.halfLength * 2 * k, b.halfWidth * 2 * k);
+    ctx.restore();
+  }
 
   // Trails, in the colour of how they stand today.
   ctx.lineWidth = 1.6 * unit;
@@ -143,23 +208,29 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
     const status = routeStatus(id, me.waterLevel, byCanoe ? 'canoe' : 'foot');
     ctx.strokeStyle = byCanoe ? 'rgba(232, 222, 200, 0.75)' : !status.open ? '#a8301a' : status.submerged ? '#c8782a' : '#4a3423';
     ctx.setLineDash(byCanoe ? [1.5 * unit, 4 * unit] : [5 * unit, 3.5 * unit]);
+    // A trail over the seam is written as one line that runs on past the edge of the world.
     ctx.beginPath();
-    points.forEach((p, i) => (i === 0 ? ctx.moveTo(sx(p.x), sy(p.z)) : ctx.lineTo(sx(p.x), sy(p.z))));
+    rounds((dx, dz) => points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x * k + dx, p.z * k + dz) : ctx.lineTo(p.x * k + dx, p.z * k + dz))));
     ctx.stroke();
   }
   ctx.setLineDash([]);
 
-  // Ground not yet walked stays pale.
+  // Ground not yet walked stays pale in the first valley. Of what lies beyond it, the map tells nothing.
   // One dot of cloth colour for each cell, stretched over the map, so the edge of the known ground is soft.
   haze ??= blank(MAP_CELLS);
   const veil = haze.getContext('2d');
   if (veil) {
     const cells = veil.createImageData(MAP_CELLS, MAP_CELLS);
+    const known = VALLEY_HALF / MAP_CELL;
     for (let j = 0; j < MAP_CELLS; j += 1) {
-      for (let i = 0; i < MAP_CELLS; i += 1) cells.data.set([207, 174, 124, isSeen(state.map, (i + 0.5) * MAP_CELL - WORLD_HALF, (j + 0.5) * MAP_CELL - WORLD_HALF) ? 0 : 138], (j * MAP_CELLS + i) * 4);
+      for (let i = 0; i < MAP_CELLS; i += 1) {
+        const valley = Math.max(Math.abs(i + 0.5 - MAP_CELLS / 2), Math.abs(j + 0.5 - MAP_CELLS / 2)) < known;
+        cells.data.set([207, 174, 124, isSeenCell(state.map, i, j) ? 0 : valley ? 138 : 255], (j * MAP_CELLS + i) * 4);
+      }
     }
     veil.putImageData(cells, 0, 0);
-    ctx.drawImage(haze, sx(-WORLD_HALF), sy(-WORLD_HALF), WORLD * k, WORLD * k);
+    const across = WORLD_SIZE * k;
+    rounds((dx, dz) => haze && ctx.drawImage(haze, dx - across / 2, dz - across / 2, across, across));
   }
 
   ctx.textAlign = 'center';
@@ -189,27 +260,28 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
     if (anchor && (mine || clue.discovered) && onMap(anchor.x, anchor.z)) write('◆', sx(anchor.x), sy(anchor.z), 10, mine ? '#1f6b4f' : '#b3401f');
   }
   if (!mini) {
-    for (const label of MAP_LABELS) if ((label.big || win.span < 420) && onMap(label.x, label.z)) write(label.text, sx(label.x), sy(label.z), label.big ? 11 : 9);
+    for (const label of MAP_LABELS) if ((label.big || win.span < 420) && (!label.flag || (state.flags[label.flag] ?? 0) > 0) && onMap(label.x, label.z)) write(label.text, sx(label.x), sy(label.z), label.big ? 11 : 9);
     const rumour = state.map.rumour;
     if (rumour && state.playerChar && onMap(rumour.x, rumour.z)) {
       write('?', sx(rumour.x), sy(rumour.z), 15, '#b3401f');
       write(LOVERS[partnerOf(state.playerChar)].name, sx(rumour.x), sy(rumour.z) + 11 * unit, 8, '#b3401f');
     }
-    // A hundred metres, and which way is north.
+    // A length to measure by, and which way is north.
+    const measure = win.span > 800 ? 500 : 100;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4 * unit;
     ctx.beginPath();
     ctx.moveTo(10 * unit, size - 10 * unit);
-    ctx.lineTo(10 * unit + 100 * k, size - 10 * unit);
+    ctx.lineTo(10 * unit + measure * k, size - 10 * unit);
     ctx.stroke();
-    write('100 m', 10 * unit + 50 * k, size - 17 * unit, 8);
+    write(`${measure} m`, 10 * unit + Math.max(9 * unit, (measure / 2) * k), size - 17 * unit, 8);
     write('N', size - 14 * unit, 12 * unit, 11);
     write('↑', size - 14 * unit, 23 * unit, 11);
   }
 
   // Where the story is asking you to go: a ring, on the rim of the small map if it is off the edge.
   for (const mark of askedNow(state)?.marks ?? []) {
-    const [dx, dz] = [mark.x - win.cx, mark.z - win.cz];
+    const [dx, dz] = [gap(mark.x - win.cx), gap(mark.z - win.cz)];
     const out = Math.max(Math.abs(dx), Math.abs(dz)) / (win.span / 2 - 6 / k);
     const [mx, mz] = out > 1 ? [win.cx + dx / out, win.cz + dz / out] : [mark.x, mark.z];
     if (!mini && !onMap(mx, mz)) continue;
@@ -226,7 +298,7 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
   const { pin } = state.map;
   if (pin) {
     // Off the edge of the small map, the mark sits on the rim in its direction.
-    const [dx, dz] = [pin.x - win.cx, pin.z - win.cz];
+    const [dx, dz] = [gap(pin.x - win.cx), gap(pin.z - win.cz)];
     const out = Math.max(Math.abs(dx), Math.abs(dz)) / (win.span / 2 - 6 / k);
     const [px, pz] = out > 1 ? [win.cx + dx / out, win.cz + dz / out] : [pin.x, pin.z];
     write('⚑', sx(px), sy(pz), mini ? 12 : 14, '#a8301a');
@@ -249,6 +321,7 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+  return whole;
 }
 
 const pixels = (css: number) => Math.round(css * Math.min(2, window.devicePixelRatio || 1));
@@ -268,24 +341,30 @@ export function MiniMap({ hud }: { hud: HudSnapshot }) {
   );
 }
 
-const ZOOMS = [1, 2, 4];
+/** Metres across the big map, from the whole world down. */
+const SPANS = [WORLD_SIZE, WORLD_SIZE / 2, 550, 275, 140];
+const USUAL = 2;
 
 export function MapPanel({ state }: { state: GameState }) {
   const hud = useUi((ui) => ui.hud);
   const revision = useUi((ui) => ui.revision);
   const ref = useRef<HTMLCanvasElement>(null);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(USUAL);
   /** Where the view was dragged to. Null follows the player. */
   const [held, setHeld] = useState<{ x: number; z: number } | null>(null);
   const [legend, setLegend] = useState(false);
   const drag = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
   const side = Math.round(Math.min(window.innerWidth - 24, window.innerHeight * 0.62, 560));
-  const span = WORLD / zoom;
-  const keep = (v: number) => Math.min(WORLD_HALF - span / 2, Math.max(-WORLD_HALF + span / 2, v));
-  const win: MapWindow = { cx: keep(held?.x ?? hud?.x ?? 0), cz: keep(held?.z ?? hud?.z ?? 0), span };
+  const span = SPANS[zoom];
+  const win: MapWindow = { cx: held?.x ?? hud?.x ?? 0, cz: held?.z ?? hud?.z ?? 0, span };
 
   useEffect(() => {
-    if (ref.current && hud) drawMap(ref.current, win, state, hud, false);
+    let next = 0;
+    const draw = () => {
+      if (ref.current && hud && !drawMap(ref.current, win, state, hud, false)) next = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(next);
   });
 
   if (!hud) return null;
@@ -302,7 +381,7 @@ export function MapPanel({ state }: { state: GameState }) {
     if (!from) return;
     const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
     if (Math.hypot(dx, dy) > 7) from.moved = true;
-    if (from.moved && zoom > 1) setHeld({ x: keep(from.cx - (dx / side) * span), z: keep(from.cz - (dy / side) * span) });
+    if (from.moved) setHeld({ x: wrap(from.cx - (dx / side) * span), z: wrap(from.cz - (dy / side) * span) });
   };
   const up = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const from = drag.current;
@@ -311,9 +390,9 @@ export function MapPanel({ state }: { state: GameState }) {
     const at = toWorld(event);
     const { pin } = state.map;
     // A tap on the mark lifts it. A tap anywhere else moves it there.
-    actions.setPin(pin && Math.hypot(pin.x - at.x, pin.z - at.z) < span * 0.045 ? null : at);
+    actions.setPin(pin && apart(pin, at) < span * 0.045 ? null : at);
   };
-  const step = (by: number) => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(zoom) + by))]);
+  const step = (by: number) => setZoom(Math.min(SPANS.length - 1, Math.max(0, zoom + by)));
 
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/45 p-2" data-revision={revision}>
@@ -324,8 +403,8 @@ export function MapPanel({ state }: { state: GameState }) {
         </div>
         <canvas ref={ref} width={pixels(side)} height={pixels(side)} style={{ width: side, height: side, touchAction: 'none' }} className="rounded-lg border border-earth-line" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (drag.current = null)} />
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <button aria-label={UI.zoomOut} disabled={zoom === ZOOMS[0]} onClick={() => step(-1)} className={GHOST}>−</button>
-          <button aria-label={UI.zoomIn} disabled={zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)} className={GHOST}>+</button>
+          <button aria-label={UI.zoomOut} disabled={zoom === 0} onClick={() => step(-1)} className={GHOST}>−</button>
+          <button aria-label={UI.zoomIn} disabled={zoom === SPANS.length - 1} onClick={() => step(1)} className={GHOST}>+</button>
           <button disabled={!held} onClick={() => setHeld(null)} className={GHOST}>{UI.findMe}</button>
           <button onClick={() => setLegend(!legend)} aria-pressed={legend} className={GHOST}>{UI.mapKey}</button>
           <span className="ml-auto font-ui text-[11px] text-parchment-dark">{hud.pin ? `⚑ ${Math.round(hud.pin.distance)} m · ` : ''}{UI.walked} {Math.round(seenShare(state.map) * 100)}%</span>

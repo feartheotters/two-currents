@@ -17,6 +17,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const PALM = 0.8;
 /** From the palm to the middle of a stick held in it. */
 const GRIP = 0.026;
+/** A knee less than about this far off the line from hip to ankle, in metres, belongs to a leg that is nearly straight. */
+const NEARLY_STRAIGHT = 0.02;
 
 interface HandShape {
   /** Along the fingers and out of the palm, in the hand bone's own space. */
@@ -289,10 +291,22 @@ export class Holder {
     return basis(toes, new THREE.Vector3(0, -1, 0)).multiply(basis(own.toes, own.sole).invert());
   }
 
-  /** Bends one leg so that its ankle is there, with the foot turned so. */
-  setFoot(side: Side, at: THREE.Vector3, turn: THREE.Quaternion): void {
-    const foot = this.bone(`foot_${side}`);
-    this.fold(this.bone(`thigh_${side}`), this.bone(`calf_${side}`), foot, at, this.own(side === 'l' ? 0.3 : -0.3, 0.1, 1));
+  /**
+   * Bends one leg so that its ankle is there, with the foot turned so. `loose` legs let the knee fall a little outward, as
+   * it does at rest or in a crouch. At 0 the knee keeps to the way the animation bends it, straight ahead in a stride.
+   */
+  setFoot(side: Side, at: THREE.Vector3, turn: THREE.Quaternion, loose = 1): void {
+    const [thigh, calf, foot] = [`thigh_${side}`, `calf_${side}`, `foot_${side}`].map((name) => this.bone(name));
+    const knee = this.own(side === 'l' ? 0.3 : -0.3, 0.1, 1);
+    if (loose < 1) {
+      const hip = place(thigh);
+      const along = place(foot).sub(hip).normalize();
+      const bent = place(calf).sub(hip);
+      bent.addScaledVector(along, -bent.dot(along));
+      // A leg that is nearly straight hardly says which way it bends. Then the front decides.
+      knee.lerp(bent.addScaledVector(this.own(0, 0, 1), NEARLY_STRAIGHT * this.size).normalize(), 1 - loose);
+    }
+    this.fold(thigh, calf, foot, at, knee);
     this.rotate(foot, turn.clone().multiply(turnOf(foot).invert()));
   }
 

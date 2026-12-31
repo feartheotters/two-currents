@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VALLEY_HALF } from '../src/data/planet';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ROOF_MACAWS } from '../src/data/species';
 import { CLOCK } from '../src/data/rules';
@@ -119,7 +120,9 @@ describe('animals', () => {
 
   it('seats every howler on a bough of a real tree', () => {
     live(10, 9);
-    expect(all('howler')).toHaveLength(5);
+    // The troop on the ridge is as it was before there was land beyond the valley.
+    expect(all('howler').filter((rig) => rig.root.position.x < VALLEY_HALF)).toHaveLength(5);
+    expect(all('howler').length).toBeGreaterThan(5);
     for (const rig of all('howler')) {
       const { x, y, z } = rig.root.position;
       expect(y - groundHeight(x, z)).toBeGreaterThan(5);

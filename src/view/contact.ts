@@ -8,6 +8,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { DROP } from './curve';
 import type { Quality } from './quality';
 
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -90,7 +91,7 @@ const LAY = /* glsl */ `
     }
     float open = depth >= 1.0 ? 1.0 : sum / total;
     // The river has no depth of its own here: what lies under it must not shade its surface.
-    float under = 1.0 - smoothstep(level - 0.12, level + 0.02, (toWorld * vec4(here, 1.0)).y);
+    float under = 1.0 - smoothstep(level - 0.12, level + 0.02, (toWorld * vec4(here, 1.0)).y + dot(here, here) * ${DROP.toExponential(6)});
     float amount = strength * (1.0 - under) * (1.0 - smoothstep(FAR * 0.55, FAR, -here.z));
     // It is light from all round that is blocked. Where the sun falls straight in, little is lost.
     float bright = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));

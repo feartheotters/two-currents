@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import { adoptOldStory } from './goals';
+import { refit } from './mapping';
 import { RULES } from '../data/rules';
 import { MOMENTARY, statKey, STATS, type StatDefinition } from '../data/stats';
 import { nudityOf } from './appearance';
@@ -129,6 +130,7 @@ function hydrate(raw: unknown): GameState | null {
   if (state.playerChar !== null && !isCharId(state.playerChar)) return null;
   // Whatever the file says, a "right now" stat does not outlive the moment.
   for (const stat of momentary()) for (const bag of bagsOf(state, stat)) bag[statKey(stat.path)] = stat.initial;
+  for (const map of [state.map, state.other?.map]) if (map) map.seen = refit(map.seen);
   hydrateClothes(state, raw);
   if (!isRecord(raw.goals)) adoptOldStory(state);
   state.meta.version = SAVE_VERSION;
