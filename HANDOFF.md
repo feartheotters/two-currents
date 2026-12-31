@@ -453,6 +453,7 @@ Rock
 - Bare stone ground (`look().rock` of a region) is counted as the flat faces that are drawn, not the smooth curve: `groundHeight` in `terrain.ts`. On a cliff the two are up to a metre apart. `GROUND_CELL` must stay the size of the fine squares in `terrainMesh.ts`.
 - `src/sim/rockClimb.ts` finds the nearest face and how it lies, and moves the climber along it. Any new boulder, or any region with steep bare stone, can be climbed without more work. Numbers: `ROCK` in `src/data/trunks.ts`.
 - `src/view/rockPose.ts` moves the limbs the way people climb: one sets off each quarter of a round, a foot steps up, the leg pushes until it is long, the hand across from it reaches on, and the weight goes over the standing foot. How far each limb goes depends on the distance climbed, not on time, so nobody folds up at any speed. Arms hold about 0.7 of their length above the shoulder. If you make climbing faster than about 0.9 m/s, lengthen `ROUND` too, or it looks like scurrying.
+- Rock takes endurance (`climbEnduranceSec` in `RULES`): going up or across costs the same as swimming, coming down half, holding still a quarter. With none left nobody falls: they let themselves down and cannot go up until they rest or eat.
 - `clearance` counts boulders unless told not to. The camera and arrows leave them out, because `standingHeight` already has them.
 - `tests/rocks.test.ts` holds these, with how far the elbows and knees open. `SHOW=1` prints the numbers.
 
@@ -993,7 +994,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 - Goals: the lover from the port starts with friends there, and the one from the bluff likewise, so winning over the home town by friendship is the easiest knot. Most roads were walked in tests that set the state for each step; no one has played all of them from start to finish by hand.
 - Playing together: no chat or voice. A phone that is locked or switches app stops its game; if it was the host, the other player is offered to go on. Some work and school networks block the connection.
-- Kapoks and the Great Samaúma are too broad to climb, peach palms have spines and cacao is too small. Nobody can stand on a bough. Residents and the companion do not climb, trees or rocks. Climbing takes no strength.
+- Kapoks and the Great Samaúma are too broad to climb, peach palms have spines and cacao is too small. Nobody can stand on a bough. Residents and the companion do not climb, trees or rocks. Climbing a tree takes no strength; climbing rock does.
 - Eyes blink but do not look around on their own; heads turn. Faces show fear, surprise and anger with the eyelids and mouth only, since the models have no moving brows. People react to players, not to each other's falls or to animals passing by.
 - The player's own lips stay shut in a conversation: they have no lines.
 - Short hair and buns do not move. Long hair swings as one piece, and can pass through a shoulder.

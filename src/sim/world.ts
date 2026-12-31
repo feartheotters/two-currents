@@ -467,10 +467,14 @@ function stepLanding(world: World, player: AgentState, { drop, depth }: Landing)
 
 /* ------------------------ Endurance and water ---------------------- */
 
+/** With less than this someone has no strength left. */
+const SPENT = 0.05;
+
 function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: number): void {
   const charId = player.charId as CharId;
   const record = world.state.characters[charId];
   if (player.body.mode === 'swim') bumpStat(world.state, charId, 'endurance', -dt / RULES.swimEnduranceSec);
+  tireOnRock(world, player, cmd, dt);
   if (cmd.sprint && player.body.mode !== 'ride' && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5) bumpStat(world.state, charId, 'endurance', -dt / RULES.sprintEnduranceSec);
   if ((world.state.flags[flagKey(charId, 'resting')] ?? 0) > 0) {
     if (world.state.world.waterLevel - player.body.y > SOAKED && !padUnder(player.body, world.state.world.waterLevel)) {
@@ -487,7 +491,33 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
     if (player.body.grounded && !player.body.haul && world.state.world.waterLevel - player.body.y < 0.3 && !padUnder(player.body, world.state.world.waterLevel)) rememberDryGround(world, player);
     return;
   }
-  if (record.stats.endurance <= 0.05) sweepBack(world, player);
+  if (record.stats.endurance <= SPENT) sweepBack(world, player);
+}
+
+/** Rock takes strength: most to go up or across, less to come down, a little just to hold on. */
+function tireOnRock(world: World, player: AgentState, { climb }: MoveCommand, dt: number): void {
+  const held = player.body.climb;
+  if (player.body.mode !== 'climb' || held?.tree !== ON_ROCK) return;
+  const { up = 0, around = 0 } = climb ?? {};
+  const down = held.sliding || up < -0.15;
+  const share = up > 0.15 || Math.abs(around) > 0.15 ? 1 : down ? RULES.climbDownShare : RULES.climbHoldShare;
+  const charId = player.charId as CharId;
+  const { stats } = world.state.characters[charId];
+  const before = stats.endurance;
+  bumpStat(world.state, charId, 'endurance', (-share * dt) / RULES.climbEnduranceSec);
+  if (before > RULES.climbWarns && stats.endurance <= RULES.climbWarns) emit(world, { type: 'toast', proseId: 'toast_climb_tiring' });
+}
+
+/** Nobody falls for want of strength. They can only let themselves down, or leap. */
+function spentOnRock(world: World, player: AgentState, command: MoveCommand): MoveCommand {
+  const held = player.body.climb;
+  const charId = player.charId as CharId;
+  if (player.body.mode !== 'climb' || held?.tree !== ON_ROCK || world.state.characters[charId].stats.endurance > SPENT) return command;
+  held.sliding = true;
+  const told = flagKey(charId, 'told_spent');
+  if (world.state.clock.seconds - (world.state.flags[told] ?? -Infinity) > 8) emit(world, { type: 'toast', proseId: 'toast_climb_spent' });
+  world.state.flags[told] = world.state.clock.seconds;
+  return { ...command, climb: { up: 0, around: 0, leap: command.climb?.leap ?? false, yaw: command.climb?.yaw ?? 0 } };
 }
 
 function rememberDryGround(world: World, agent: AgentState): void {
@@ -588,7 +618,7 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>, cine
       cmd = asPlayer(world, agent.id, () => {
         const command = playerCommand(world, agent, dt);
         stepEndurance(world, agent, command, dt);
-        return command;
+        return spentOnRock(world, agent, command);
       });
     } else if (agent.charId && state.phase !== 'menu') {
       // Before they have met, each travels alone. After, the other one goes where the player goes.

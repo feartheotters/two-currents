@@ -96,6 +96,7 @@ describe('boulders', () => {
         const toward = () => Math.atan2(stone.x - body.x, stone.z - body.z);
         for (let i = 0; i < 60 && body.mode === 'foot'; i += 1) hold(world, 1 / 60, toward(), ahead);
         const yaw = toward();
+        world.state.characters.kaue.stats.endurance = 10;
         grab(world, yaw, 0);
         expect(body.mode, name).toBe('climb');
         let tall = 0;
@@ -176,6 +177,41 @@ describe('the cliffs of the Painted Rock', () => {
     expect(body.mode).toBe('climb');
     expect(body.y - low).toBeGreaterThan(20);
     expect(world.state.characters.yara.stats.health).toBe(100);
+  });
+
+  it('tires a climber as swimming does, and lets someone who is spent down unharmed', () => {
+    const world = newWorld('yara');
+    const yaw = stand(world, table.x, table.z, 43, 2);
+    const { body } = at(world);
+    const { stats } = world.state.characters.yara;
+    grab(world, yaw, 3);
+    const spent = (seconds: number, intent: Partial<InputIntent>): number => {
+      const before = stats.endurance;
+      hold(world, seconds, yaw, intent);
+      return before - stats.endurance;
+    };
+    stats.endurance = 10;
+    expect(spent(7, ahead)).toBeCloseTo(1, 1);
+    expect(spent(3.5, { move: { x: 0, y: -1 } })).toBeCloseTo(0.25, 1);
+    expect(spent(7, {})).toBeCloseTo(0.25, 1);
+    const high = body.y;
+    stats.endurance = 0.3;
+    // Still pressing up, they come all the way down.
+    let top = high;
+    for (let i = 0; i < 3000 && body.mode === 'climb'; i += 1) {
+      hold(world, 1 / 60, yaw, ahead);
+      top = Math.max(top, body.y);
+    }
+    expect(top - high).toBeLessThan(2);
+    expect(body.mode).toBe('foot');
+    expect(body.y).toBeLessThan(high - 1);
+    expect(stats.health).toBe(100);
+    // Rested, they can go up again.
+    stats.endurance = 5;
+    grab(world, yaw, 3);
+    const low = body.y;
+    hold(world, 4, yaw, ahead);
+    expect(body.y - low).toBeGreaterThan(1);
   });
 
   it('are stone, and earth banks are not', () => {
