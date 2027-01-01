@@ -50,7 +50,8 @@ export interface HudSnapshot {
   trust: number;
   longing: number;
   warmth: number;
-  mode: MoveMode;
+  /** How they are moving, in words for the screen. */
+  mode: MoveMode | 'on a branch';
   /** Their torch is alight. */
   torch: boolean;
   /** It is dark where they are, or nearly, and a torch would help. */

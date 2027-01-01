@@ -27,6 +27,25 @@ export function scorchPlants(places: ReadonlyArray<{ x: number; z: number; reach
   burnt.value.forEach((spot, i) => spot.set(places[i]?.x ?? 0, places[i]?.z ?? 0, places[i]?.reach ?? -1));
 }
 
+/** How far the leaves have parted for someone who looks out from among them, 0 to 1. */
+const parted = { value: 0 };
+
+/** For someone who sits up in a tree: parts the leaves along the way they look, and opens the wood that comes between them and the camera. */
+export function lookOut(from: boolean, dt: number): void {
+  parted.value = THREE.MathUtils.clamp(parted.value + (from ? dt : -dt) * 1.6, 0, 1);
+}
+
+/** What lies in the line of sight, or right against the lens, comes apart into dots and vanishes: all of it within `near` metres of that line, none past `far`. `reach` is how far along, where 1 is at who is followed, and `below` how far down from the line it all goes, as that passes over their head. */
+const VANISH = /* glsl */ `
+  uniform vec3 watched; uniform float parted;
+  bool vanish(vec3 spot, float reach, float near, float far, float below) {
+    vec3 aim = (viewMatrix * vec4(watched, 1.0)).xyz;
+    float down = clamp(dot(spot, aim) / max(dot(aim, aim), 0.01), 0.0, reach);
+    vec3 off = spot - aim * down;
+    off.y += clamp(-off.y, 0.0, below * down);
+    return smoothstep(near, far, length(off)) < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  }`;
+
 /** Once a frame, before anything is drawn. */
 export function updateLeaves(time: number, camera: THREE.Vector3, focus: THREE.Vector3): void {
   wind.value = time;
@@ -67,16 +86,9 @@ export interface LeafOptions {
   fade?: { value: THREE.Vector2 };
 }
 
-/** Each tree's own shape, from where it stands. Goes after `root` is known. */
+/** Each tree's own shape, from where it stands. `loosened` in sim/boughs.ts is the same sum for whoever sits on a bough. Goes after `root` is known. */
 const looseShape = (loose: number, boughs: boolean): string => /* glsl */ `vec3 bulge = position * 0.27 + vec3(root.x, 0.0, root.z) * 1.7;
       transformed += vec3(sin(bulge.y * 1.3 + bulge.z * 1.1), 0.75 * sin(bulge.x * 1.2 + bulge.z * 0.9), sin(bulge.x * 1.1 + bulge.y * 1.5)) * ${loose.toFixed(2)} * smoothstep(4.0, 9.0, position.y)${boughs ? ' * smoothstep(0.7, 2.6, length(position.xz))' : ''};`;
-
-/** The same sum for a point on a bough, for whoever sits there. `x` and `z` are where the tree stands. */
-export function loosened(at: THREE.Vector3, x: number, z: number, loose: number): THREE.Vector3 {
-  const [a, b, c] = [at.x * 0.27 + x * 1.7, at.y * 0.27, at.z * 0.27 + z * 1.7];
-  const much = loose * THREE.MathUtils.smoothstep(at.y, 4, 9) * THREE.MathUtils.smoothstep(Math.hypot(at.x, at.z), 0.7, 2.6);
-  return new THREE.Vector3(Math.sin(b * 1.3 + c * 1.1), 0.75 * Math.sin(a * 1.2 + c * 0.9), Math.sin(a * 1.1 + b * 1.5)).multiplyScalar(much).add(at);
-}
 
 /** Bends the boughs of a tree the way its leaves are bent. For the bark and for its shadow. */
 export function shapeBoughs<T extends THREE.Material>(material: T, loose: number): T {
@@ -89,8 +101,17 @@ export function shapeBoughs<T extends THREE.Material>(material: T, loose: number
       #endif
       vec3 root = vec3(home(stood.xz), stood.y).xzy;
       ${looseShape(loose, true)}`]);
+    // A shadow stays whole.
+    if (material instanceof THREE.MeshDepthMaterial) return;
+    Object.assign(shader.uniforms, { watched, parted });
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      ['#include <common>', `#include <common>\n${VANISH}`],
+      ['#include <alphatest_fragment>', /* glsl */ `#include <alphatest_fragment>
+        if (parted > 0.0 && vanish(-vViewPosition, 0.8, 0.5 * parted, 0.001 + 0.85 * parted, 1.3)) discard;`],
+    );
   };
-  material.customProgramCacheKey = () => `boughs:${loose}`;
+  material.customProgramCacheKey = () => `boughs:${loose}:${material.type}`;
   return material;
 }
 
@@ -134,10 +155,10 @@ export function leafMaterial(assets: Assets, options: LeafOptions): THREE.MeshLa
   material.onBeforeCompile = (shader) => {
     moveLeaves(shader, options);
     shader.vertexShader = swap(shader.vertexShader, ['float high = clamp(', 'vColor.rgb *= leafTint(root.xz);\n      float high = clamp(']);
-    shader.uniforms.watched = watched;
+    Object.assign(shader.uniforms, { watched, parted });
     shader.fragmentShader = swap(
       shader.fragmentShader,
-      ['#include <common>', '#include <common>\nuniform vec3 watched;'],
+      ['#include <common>', `#include <common>\n${VANISH}`],
       ['#include <alphamap_fragment>',
         /* glsl */ `
         vec3 leafData = texture2D(alphaMap, vAlphaMapUv).rgb;
@@ -145,11 +166,7 @@ export function leafMaterial(assets: Assets, options: LeafOptions): THREE.MeshLa
         vec2 stepX = dFdx(vMapUv) * ${ATLAS}.0; vec2 stepY = dFdy(vMapUv) * ${ATLAS}.0;
         float shrunk = max(0.0, 0.5 * log2(max(dot(stepX, stepX), dot(stepY, stepY))));
         diffuseColor.a *= leafData.g * (1.0 + shrunk * 0.22);
-        // Leaves in the line of sight, or right against the lens, come apart into dots and vanish.
-        vec3 spot = -vViewPosition; vec3 aim = (viewMatrix * vec4(watched, 1.0)).xyz;
-        float down = clamp(dot(spot, aim) / max(dot(aim, aim), 0.01), 0.0, 0.88);
-        float clearance = smoothstep(0.45, 1.25, distance(spot, aim * down));
-        if (clearance < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`],
+        if (vanish(-vViewPosition, 0.88 + 2.2 * parted, 0.45 + 0.5 * parted, 1.25 + 0.75 * parted, parted)) discard;`],
       ['#include <normal_fragment_begin>',
         /* glsl */ `
         // The normal belongs to the crown, not to the card, so both faces use it as it is.

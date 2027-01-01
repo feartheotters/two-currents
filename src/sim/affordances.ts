@@ -15,6 +15,7 @@ import { beastOf, TREATS, type Beast } from '../data/wildlife';
 import { QUARRY, type Quarry } from '../data/weapons';
 import { driftOf, pileHeight } from './afloat';
 import { holdsTo, treeObject } from './climb';
+import { isPerched, nextPerch, perchFor } from './perching';
 import { rockTarget } from './rockClimb';
 import { hangsOn } from './swing';
 import { vineAt, vineObject } from './vines';
@@ -136,6 +137,8 @@ export interface AffordanceRule {
   hurt?: boolean;
   /** Whether the actor is up this very tree, or on the rock. */
   climbing?: boolean;
+  /** Up this tree: a bough is near enough to sit on, or they sit on one and there is another. */
+  perch?: 'free' | 'another';
   /** Whether the actor is on this very vine. */
   hanging?: boolean;
   /** Whether the actor is on this very lily pad. */
@@ -258,6 +261,8 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.treat && !TREATS[rule.treat].some((id) => record.inventory.includes(id))) return false;
   if (rule.hurt && record.stats.health >= maxOf(state, charId, 'health')) return false;
   if (rule.climbing !== undefined && holdsTo(actor.body, target) !== rule.climbing) return false;
+  if (rule.perch === 'free' && (actor.body.climb?.perch || !perchFor(actor.body))) return false;
+  if (rule.perch === 'another' && (!isPerched(actor.body) || nextPerch(actor.body) === null)) return false;
   if (rule.hanging !== undefined && (hangsOn(actor.body, target.id) !== rule.hanging || (!rule.hanging && (vineAt(target.id)?.y ?? 0) - 4.8 < state.world.waterLevel))) return false;
   if (rule.onPad !== undefined && (actor.body.mode === 'canoe' || Boolean(actor.body.haul) || (padUnder(actor.body, state.world.waterLevel)?.index === padIndex(target.id)) !== rule.onPad)) return false;
   if (rule.riding !== undefined && !(rule.riding ? holdsOn(actor, target.id) : canHold(state, actor, target.id))) return false;

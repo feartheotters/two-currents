@@ -29,10 +29,11 @@ import { watched } from '../sim/boating';
 import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
 import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
-import { foesOf, noteAnimals } from '../sim/combat';
+import { foesOf, markFromPerch, noteAnimals } from '../sim/combat';
 import { spawnNpc, teleport } from '../sim/debug';
 import { findMount, mountKind, stageOf, tameOnes } from '../sim/bonds';
 import { tapirBelow } from '../sim/herd';
+import { isPerched, seatUnder } from '../sim/perching';
 import { leapAhead } from '../sim/swing';
 import { angleDelta, clamp } from '../sim/math';
 import { pushFor } from '../sim/riding';
@@ -57,6 +58,7 @@ import { approachPoint, createWorld, dayNumber, hourOfDay, stepWorld, submitInte
 import type { BodyMetrics } from '../data/bodies';
 import type { AgentState, CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
 import { createView, type View } from '../view/engine';
+import { lookOut } from '../view/leafMaterial';
 import { TravelMark } from '../view/travelMark';
 import { gpuName } from '../view/gpu';
 import { SlowWatch, type Device, type GraphicsChoice } from '../view/quality';
@@ -612,7 +614,8 @@ export const actions = {
     const options = affordancesFor(current, player, focus);
     const urgent = options.find((option) => option.urgent && !option.ask);
     if (urgent && current.combat.animals[focus.id]?.mode === 'stalk') game.input.chooseAffordance(focus.id, urgent.id);
-    else if (options.length === 1 && !options[0].ask) game.input.chooseAffordance(focus.id, options[0].id);
+    // The stick takes them down as well, so near the crown this button is for the branch.
+    else if ((options.length === 1 && !options[0].ask) || options[0]?.id === 'perch') game.input.chooseAffordance(focus.id, options[0].id);
     else openWheel(focus);
   },
   /** One of the answers to an animal that is hunting the player. */
@@ -841,7 +844,7 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     trust: current.world.communityTrust,
     longing: record.personal.longing,
     warmth: record.personal.warmth,
-    mode: player.body.mode,
+    mode: isPerched(player.body) ? UI.onBranch : player.body.mode,
     torch: isTorchLit(current, current.playerChar),
     dark: hourOfDay(current) < 5.6 || hourOfDay(current) > 17.9,
     whistle: tameOnes(current, current.playerChar).length > 0,
@@ -961,8 +964,10 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
   const { dive } = player.body;
   const follow = new THREE.Vector3(x, dive ? Math.max(y, current.world.waterLevel - MOTOR.swimSubmerge) : y, z);
   const { rig, characters } = live.view;
+  lookOut(seatUnder(player.body) !== null, frameDt);
   // Nine metres of wings need room in the picture.
-  const away = live.input.distance + (mountKind(player.body.ride?.mount ?? '') === 'eagle' && player.body.mode === 'ride' ? CAMERA.wings : player.body.mode === 'swing' ? CAMERA.vine : 0);
+  const away = live.input.distance + (mountKind(player.body.ride?.mount ?? '') === 'eagle' && player.body.mode === 'ride' ? CAMERA.wings : player.body.mode === 'swing' ? CAMERA.vine : seatUnder(player.body) ? CAMERA.perch.away : 0);
+  if (isPerched(player.body)) follow.y += CAMERA.perch.above;
   rig.update(frameDt, follow, live.input.yaw, live.input.pitch, away, current.world.waterLevel, dive ? (dive.stage === 'under' ? 'under' : 'air') : player.body.mode === 'swing' ? 'swing' : null);
   talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.yaw, live.input.pitch, frameDt, attended());
 }
@@ -1092,8 +1097,11 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const below = ui.leap ? current.combat.animals[tapirBelow(current, playerAgent(current)!) ?? ''] : undefined;
     // The vine or the tree that a leap would take them to.
     const next = ui.panel || ui.ending || runner ? null : leapTo;
+    const sitter = ui.wheel || ui.panel || ui.ending || runner ? null : playerAgent(current);
+    const shot = sitter ? current.combat.animals[markFromPerch(current, sitter, input.yaw) ?? ''] : undefined;
+    const quarry = shot && { x: shot.x, y: shot.y + 1.1, z: shot.z, text: `${ui.touch ? '' : `${UI.attackKey} · `}${UI.inRange}` };
     const ahead = next && { x: next.x, y: next.y, z: next.z, text: next.set ? UI.leapSet : `${ui.touch ? '' : `${UI.leapKey} · `}${UI.leapTo[next.to]}` };
-    const marker = (below && !ui.panel && !ui.ending ? { x: below.x, y: below.y + 1.5, z: below.z, text: !ui.touch && playerAgent(current)?.body.mode === 'climb' ? `${UI.leapKey} · ${UI.leapHere}` : UI.leapHere } : null) ?? ahead ?? guide ?? (focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && playerAgent(current)?.body.mode !== 'swing' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null);
+    const marker = (below && !ui.panel && !ui.ending ? { x: below.x, y: below.y + 1.5, z: below.z, text: !ui.touch && playerAgent(current)?.body.mode === 'climb' ? `${UI.leapKey} · ${UI.leapHere}` : UI.leapHere } : null) ?? quarry ?? ahead ?? guide ?? (focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && playerAgent(current)?.body.mode !== 'swing' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null);
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
     sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls, rain: isRaining(current) });
 
