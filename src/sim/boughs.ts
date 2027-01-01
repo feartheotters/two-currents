@@ -80,14 +80,17 @@ export function boughsOf(tree: number): readonly Bough[] {
   return boughs;
 }
 
-function grow(trunk: Trunk, crown: CrownForm): Bough[] {
-  const { form, size: [sx, sy, sz], yaw } = trunk;
+/** Where a point of a kind of tree is on one that stands in the world. */
+export function standing({ x: tx, y: ty, z: tz, size: [sx, sy, sz], yaw }: Trunk, at: Point): Point {
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-  const place = (at: Point): Point => {
-    const own = loosened(at, trunk.x, trunk.z);
-    const [x, z] = [own.x * sx, own.z * sz];
-    return { x: wrap(trunk.x + x * cos + z * sin), y: trunk.y + own.y * sy, z: wrap(trunk.z + z * cos - x * sin) };
-  };
+  const own = loosened(at, tx, tz);
+  const [x, z] = [own.x * sx, own.z * sz];
+  return { x: wrap(tx + x * cos + z * sin), y: ty + own.y * sy, z: wrap(tz + z * cos - x * sin) };
+}
+
+function grow(trunk: Trunk, crown: CrownForm): Bough[] {
+  const { form, size: [sx, sy, sz] } = trunk;
+  const place = (at: Point): Point => standing(trunk, at);
   return boughLines(form, clumpsOf(form, crown), BOUGHS_FROM).map((line, nth) => {
     const [start, middle, end] = [place(line.start), place(line.middle), place(line.end)];
     return { tree: trunk.index, nth, start, middle, end, lengths: [between(start, middle), between(middle, end)], thick: (crown.branch * (1 - 0.3 * line.t) * (sx + sy + sz)) / 3 };

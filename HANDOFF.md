@@ -482,7 +482,9 @@ Sitting in trees
 - `src/sim/perching.ts` takes a climber onto a bough, along it, over to its other side, to the next one and back. The body stays in mode `climb` with `climb.perch` set. Ask `isPerched` or `seatUnder`, not the mode.
 - `src/view/perchPose.ts` is the pose. It runs before `fighting.ts`, which turns the back and arms toward the mark.
 - From a bough, weapons that carry (bow, spear-thrower, blowgun) work in every direction: `turnToAim` picks which way to sit, and the back does the rest. Other weapons reach only what is beside them. Animals come before people in `pickFoe`, and the one that would be hit has a sign over it (`markFromPerch`).
-- `lookOut` in `src/view/leafMaterial.ts` parts the leaves along the line of sight and opens the wood between the camera and the person. Without it the trunk they sit against fills the view.
+- The tree stays whole while someone sits in it. `src/view/clearView.ts` takes the camera round the trunk, limbs and twigs to the nearest place they can be seen from, and prefers ways with fewer leaves. It reads the wood from `limbsOf` in `src/view/trees.ts`, so wood added to a tree there has to be added to that list as well. While they sit, aim and steering go by `input.facing`, which is where the camera ended up, not by `input.yaw`.
+- Only leaves give way in the line of sight, as they do on the ground. `lookOut` carries that on ahead of someone who has a weapon that carries.
+- `tests/clearView.test.ts` holds the view. `SHOW=1` prints how often they would be hidden without it.
 - `tests/perch.test.ts` holds these. `SHOW=1` prints how far the limbs are from the bark.
 
 Rock
