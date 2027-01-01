@@ -86,3 +86,19 @@ export function landRoute(x: number, z: number, radius: number, seed: number, ro
     return { x: px, z: pz };
   }) as Route;
 }
+
+/** The lowest ground near a spot that is still dry at first light. */
+export function mudbank(x: number, z: number, level: number): { x: number; z: number; heading: number } {
+  let best = { x, z, heading: 0, cost: Infinity };
+  for (let i = -14; i <= 14; i += 1) {
+    for (let j = -14; j <= 14; j += 1) {
+      const [px, pz] = [x + i, z + j];
+      const h = groundHeight(px, pz) - level;
+      const [sx, sz] = [groundHeight(px + 1, pz) - groundHeight(px - 1, pz), groundHeight(px, pz + 1) - groundHeight(px, pz - 1)];
+      const cost = Math.abs(h - 0.35) * 4 + Math.hypot(sx, sz) * 3 + Math.hypot(i, j) * 0.05;
+      // Facing the water, a little aslant.
+      if (cost < best.cost) best = { x: px, z: pz, heading: Math.atan2(-sx, -sz) + 0.5, cost };
+    }
+  }
+  return best;
+}

@@ -4,7 +4,7 @@
 /* ================================================================== */
 
 export type VoiceId =
-  | 'howl_deep' | 'howl_high' | 'macaw_1' | 'macaw_2' | 'macaw_chat' | 'boto_blow' | 'boto_dive' | 'otter_call' | 'otter_snort' | 'caiman_hiss' | 'caiman_bellow' | 'jaguar_saw' | 'jaguar_growl' | 'tapir_whistle' | 'eagle_scream'
+  | 'howl_deep' | 'howl_high' | 'macaw_1' | 'macaw_2' | 'macaw_chat' | 'boto_blow' | 'boto_dive' | 'otter_call' | 'otter_snort' | 'caiman_hiss' | 'caiman_bellow' | 'jaguar_saw' | 'jaguar_growl' | 'tapir_whistle' | 'eagle_scream' | 'snake_hiss' | 'snake_rattle' | 'snake_whisper'
   | 'piha' | 'tinamou' | 'toucan' | 'wren' | 'oropendola' | 'antbird' | 'potoo' | 'nightjar' | 'siren_cicada' | 'frog_trill'
   | 'swing' | 'blow_land' | 'body_fall' | 'bow_loose' | 'dart_puff' | 'shaft_stick' | 'grunt' | 'gasp' | 'whistle' | 'laugh_low' | 'laugh_high'
   | 'step_earth' | 'step_leaf' | 'step_wood' | 'step_wade' | 'paddle'
@@ -31,6 +31,9 @@ export const SOUNDS: Record<VoiceId, VoiceInfo> = {
   boto_dive: { label: 'Dolphin going under', level: 0.3, carry: 14 },
   otter_call: { label: 'Giant otter calling', level: 0.28, carry: 24, rest: 45 },
   otter_snort: { label: 'Giant otter snort', level: 0.28, carry: 16, rest: 20 },
+  snake_hiss: { label: 'Snake hiss', level: 0.45, carry: 8 },
+  snake_rattle: { label: 'Tail shaken in dry leaves', level: 0.5, carry: 9 },
+  snake_whisper: { label: 'Snake speaking', level: 0.5, carry: 8 },
   caiman_hiss: { label: 'Caiman hiss', level: 0.5, carry: 9 },
   caiman_bellow: { label: 'Caiman rumble', level: 0.48, carry: 30, rest: 45 },
   jaguar_saw: { label: 'Jaguar calling', level: 0.6, carry: 45, rest: 90 },

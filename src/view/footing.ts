@@ -10,11 +10,13 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { featuresOf } from '../data/features';
 import { angleDelta, clamp, smoothstep } from '../sim/math';
 import { surfaceHeight } from '../sim/terrain';
 import type { AgentState, AnimKey } from '../sim/types';
 import { hash, seedOf } from './faceMotion';
 import type { Holder } from './hold';
+import { Standing } from './standing';
 
 type Side = 'l' | 'r';
 const SIDES: readonly Side[] = ['l', 'r'];
@@ -25,6 +27,10 @@ const STANDS: ReadonlySet<AnimKey> = new Set<AnimKey>(['idle', 'talk', 'gesture'
 
 /** Of those, the ones whose hands have nothing to do. */
 const HANGS: ReadonlySet<AnimKey> = new Set<AnimKey>(['idle']);
+/** Of those, the ones where someone stands on one leg more than the other. */
+const RESTS: ReadonlySet<AnimKey> = new Set<AnimKey>(['idle', 'talk', 'foldArms']);
+/** How far the hips go over the leg that bears the weight, and how straight that leg is. `off` is how little a foot without weight need be out of place to move. */
+const WEIGHT = { shift: 0.042, bears: 0.996, off: 0.03 };
 /** How far the arms come in to the sides, in radians. */
 const HANG = 0.1;
 
@@ -82,11 +88,15 @@ export class FootingPose {
   private fresh = true;
   /** The foot of a walker or runner that came down in the last update. */
   landed: Side | null = null;
+  /** How far they stand with their weight on one leg, 0 to 1. */
+  private rest = 0;
+  private readonly standing: Standing;
   private readonly habit: { apart: number; stagger: number; toes: number };
 
   constructor(id: string, private readonly root: THREE.Object3D, private readonly poser: Holder) {
     const seed = seedOf(id);
     this.seconds = hash(seed, 0) * 20;
+    this.standing = new Standing(seed, featuresOf(id).weight);
     this.habit = { apart: 0.85 + 0.4 * hash(seed, 1), stagger: hash(seed, 2) * 2 - 1, toes: 0.6 + 0.9 * hash(seed, 3) };
   }
 
@@ -105,8 +115,9 @@ export class FootingPose {
   /**
    * Call once the root is where the sim says and the animation has moved on. `stride` is how much longer a step has to
    * be than the clip's. `braced` people keep the clip's wide stance. On something `afloat` the floor is level with the body.
+   * `hands` says whether they are free to rest somewhere. Null for people who are too far off for how they stand to show.
    */
-  update(agent: AgentState, stride: number, braced: boolean, dt: number, afloat = false): void {
+  update(agent: AgentState, stride: number, braced: boolean, dt: number, afloat = false, hands: 'free' | 'busy' | null = null): void {
     const { root, poser, feet } = this;
     const { body, anim } = agent;
     this.landed = null;
@@ -125,6 +136,11 @@ export class FootingPose {
     const yaw = root.rotation.y;
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
     const ease = smoothstep(0, 1, this.ease);
+    const atRest = hands !== null && !moving && !braced && RESTS.has(anim);
+    this.rest = this.fresh ? Number(atRest) : clamp(this.rest + (atRest ? dt / 0.9 : -dt / 0.3), 0, 1);
+    const rest = smoothstep(0, 1, this.rest) * ease * this.share;
+    if (hands !== null) this.standing.update(dt, atRest && hands === 'free' && anim === 'idle', anim === 'talk');
+    const on = this.standing.on * rest;
     const base = root.position.y;
     const legs = { l: poser.leg('l'), r: poser.leg('r') };
     const aims = {} as Record<Side, { at: THREE.Vector3; turn: THREE.Quaternion }>;
@@ -138,6 +154,13 @@ export class FootingPose {
       const way = side === 'l' ? 1 : -1;
       left += (way * EASE.apart * this.habit.apart * size - left) * ease;
       front += (way * EASE.stagger * this.habit.stagger * size - front) * ease;
+      const slack = this.standing.foots(side);
+      if (slack) {
+        left += way * slack.out * size * rest;
+        front += slack.front * size * rest;
+      }
+      // A foot is moved only once it is off its weight.
+      const light = rest > 0.9 && way * on < -0.3;
       const x = root.position.x + left * cos + front * sin;
       const z = root.position.z - left * sin + front * cos;
       // Some clips sink a little. The ball of the foot never goes under the ground.
@@ -160,7 +183,7 @@ export class FootingPose {
           foot.yaw = yaw + angleDelta(yaw, foot.yaw) * left;
         }
       } else if (foot.step === null) {
-        const off = Math.hypot(foot.x - x, foot.z - z) > STEP.off * size || Math.abs(angleDelta(foot.yaw, yaw)) > STEP.turned;
+        const off = Math.hypot(foot.x - x, foot.z - z) > (light ? WEIGHT.off : STEP.off) * size || Math.abs(angleDelta(foot.yaw, yaw)) > STEP.turned;
         foot.planted = true;
         if (off && other.step === null) Object.assign(foot, { step: 0, fromX: foot.x, fromZ: foot.z, fromYaw: foot.yaw });
       }
@@ -194,9 +217,14 @@ export class FootingPose {
     }
 
     // Weight moves slowly from one foot to the other.
-    const sway = (Math.sin(this.seconds * 0.42) + 0.5 * Math.sin(this.seconds * 0.97 + 1)) * EASE.sway * size * ease * this.share;
+    const sway = ((Math.sin(this.seconds * 0.42) + 0.5 * Math.sin(this.seconds * 0.97 + 1)) * EASE.sway * (1 - 0.7 * rest) + on * WEIGHT.shift) * size * ease * this.share;
     root.position.x += sway * cos;
     root.position.z -= sway * sin;
+    if (rest > 0) {
+      this.standing.hips(poser, rest);
+      poser.freshLegs();
+      for (const side of SIDES) legs[side].hip.copy(poser.joint(`thigh_${side}`));
+    }
     // The hips go as low as the lower foot needs, and stand up straight at ease.
     const low = Math.min(0, feet.l.ground - base, feet.r.ground - base);
     let room = Infinity;
@@ -206,7 +234,10 @@ export class FootingPose {
       const [ax, az] = [aims[side].at.x - hip.x - sway * cos, aims[side].at.z - hip.z + sway * sin];
       const up = (share: number) => Math.sqrt(Math.max(0.01, (length * share) ** 2 - ax * ax - az * az)) - (hip.y - aims[side].at.y);
       room = Math.min(room, up(STRAIGHT.moving));
-      if (feet[side].step === null) tall = Math.min(tall, up(STRAIGHT.standing));
+      // The leg that bears the weight is nearly straight, and the other slack.
+      const bears = (side === 'l' ? 1 : -1) * on;
+      const straight = STRAIGHT.standing + (bears > 0 ? (WEIGHT.bears - STRAIGHT.standing) * bears : 0.008 * -bears);
+      if (feet[side].step === null) tall = Math.min(tall, up(straight));
     }
     const lift = (low + ((tall === Infinity ? this.lift : tall) - low) * ease) * this.share;
     this.lift = this.fresh ? lift : this.lift + (lift - this.lift) * (1 - Math.exp(-11 * dt));
@@ -215,7 +246,9 @@ export class FootingPose {
     poser.freshLegs();
 
     for (const side of SIDES) poser.setFoot(side, aims[side].at, aims[side].turn, ease);
+    if (rest > 0) this.standing.trunk(poser, rest);
     if (ease > 0 && HANGS.has(anim)) poser.hang(HANG * ease * this.share);
+    if (rest > 0 && this.standing.resting) this.standing.rest(poser, size, rest);
     this.fresh = false;
   }
 

@@ -41,6 +41,7 @@ import { unlockScene } from '../sim/gallery';
 import { hasMap, MAP_TOOL, setPin, toPin } from '../sim/mapping';
 import { randomSeed } from '../sim/rng';
 import { AFTER } from '../data/chapters';
+import { isSnake } from '../data/snakes';
 import { GOALS, KNOTS } from '../data/goals';
 import { askedNow, follow, knotsTied } from '../sim/goals';
 import { beginStory } from '../sim/story';
@@ -612,7 +613,7 @@ export const actions = {
     if (!focus) return;
     const options = affordancesFor(current, player, focus);
     const urgent = options.find((option) => option.urgent && !option.ask);
-    if (urgent && current.combat.animals[focus.id]?.mode === 'stalk') game.input.chooseAffordance(focus.id, urgent.id);
+    if (urgent && ['stalk', 'hold'].includes(current.combat.animals[focus.id]?.mode ?? '')) game.input.chooseAffordance(focus.id, urgent.id);
     // The stick takes them down as well, so near the crown this button is for the branch.
     else if ((options.length === 1 && !options[0].ask) || options[0]?.id === 'perch') game.input.chooseAffordance(focus.id, options[0].id);
     else openWheel(focus);
@@ -786,13 +787,28 @@ function dangerNow(current: GameState, player: AgentState): HudSnapshot['danger'
   const hunter = hunterOf(current, player.charId);
   const target = hunter && describeTarget(current, hunter.id, standingHeight);
   if (!hunter || !target) return null;
-  const jaguar = hunter.animal.species === 'jaguar';
+  const answers = affordancesFor(current, player, target).filter(({ urgent }) => urgent).map(({ id, label }) => ({ id, label }));
+  const { species, mode } = hunter.animal;
+  if (isSnake(species)) {
+    const held = mode === 'hold' && (species === 'boa' || species === 'anaconda');
+    const wet = player.body.mode === 'swim' || hunter.animal.y < current.world.waterLevel + 0.1;
+    return {
+      id: hunter.id,
+      title: held ? UI.snakeHeld[species] : UI.snakeTitles[species],
+      advice: held ? UI.snakeHolds : { boa: UI.boaAbove, anaconda: wet ? UI.snakeInWater : UI.snakeOnBank, viper: UI.viperWarns, coral: UI.coralHides }[species],
+      nerve: held ? clamp(hunter.animal.nerve ?? 1, 0, 1) : null,
+      meter: UI.gripOf,
+      answers,
+    };
+  }
+  const jaguar = species === 'jaguar';
   return {
     id: hunter.id,
-    name: target.label,
+    title: UI.huntsYou.replace('{animal}', target.label.toLowerCase()),
+    meter: UI.boldness,
     advice: jaguar ? UI.facingJaguar : player.body.mode === 'swim' || hunter.animal.y < current.world.waterLevel ? UI.caimanInWater : UI.caimanOnBank,
     nerve: jaguar ? clamp((hunter.animal.nerve ?? 0) / JAGUAR.chases, 0, 1) : null,
-    answers: affordancesFor(current, player, target).filter(({ urgent }) => urgent).map(({ id, label }) => ({ id, label })),
+    answers,
   };
 }
 
