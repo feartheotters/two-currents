@@ -508,8 +508,14 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
   tireOnRock(world, player, cmd, dt);
   tireOnVine(world, player, cmd, dt);
   for (const stat of wearOff(world.state, charId)) emit(world, { type: 'stat', proseId: `toast_wore_off_${stat}` });
-  const sprinting = cmd.sprint && player.body.mode !== 'ride' && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5;
+  const winded = flagKey(charId, 'winded');
+  const sprinting = cmd.sprint && player.body.mode !== 'ride' && !world.state.flags[winded] && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5;
   if (sprinting) bumpStat(world.state, charId, 'endurance', -dt / RULES.sprintEnduranceSec);
+  if (sprinting && record.stats.endurance <= SPENT) {
+    world.state.flags[winded] = 1;
+    emit(world, { type: 'toast', proseId: 'toast_winded' });
+  } else if (world.state.flags[winded] && record.stats.endurance >= RULES.windBack) world.state.flags[winded] = 0;
+  if (onWild(player) && record.stats.endurance > RULES.holdOnLeaves) bumpStat(world.state, charId, 'endurance', -dt / RULES.holdOnEnduranceSec);
   if ((world.state.flags[flagKey(charId, 'resting')] ?? 0) > 0) {
     if (world.state.world.waterLevel - player.body.y > SOAKED && !padUnder(player.body, world.state.world.waterLevel)) {
       stopResting(world, player);
@@ -528,9 +534,13 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
   if (record.stats.endurance <= SPENT) sweepBack(world, player);
 }
 
-/** Whether something is wearing at them, so that no strength comes back by itself: water, rock, a vine, or rain with no roof. */
-function isStraining(state: GameState, { body }: AgentState): boolean {
-  if (body.mode === 'swim' || body.mode === 'swing' || (body.mode === 'climb' && body.climb?.tree === ON_ROCK)) return true;
+/** On an animal that is still fighting them. Once it is tame, riding takes nothing. */
+const onWild = ({ body }: AgentState): boolean => body.mode === 'ride' && (body.ride?.trust ?? 1) < 1;
+
+/** Whether something is wearing at them, so that no strength comes back by itself: an animal that is not tame, water, rock, a vine, or rain with no roof. */
+function isStraining(state: GameState, player: AgentState): boolean {
+  const { body } = player;
+  if (onWild(player) || body.mode === 'swim' || body.mode === 'swing' || (body.mode === 'climb' && body.climb?.tree === ON_ROCK)) return true;
   return isRaining(state) && !buildingAt(body.x, body.z);
 }
 

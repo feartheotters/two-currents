@@ -201,7 +201,13 @@ export const RULES = {
   swingShare: 0.5,
   /** Climbers hear that their arms are tiring when they have this much left. */
   climbWarns: 1.5,
-  sprintEnduranceSec: 60,
+  /** Running hard, or paddling hard, with Run on. */
+  sprintEnduranceSec: 9,
+  /** Someone who has run themselves out needs this much back before they can again. */
+  windBack: 1.5,
+  /** Holding on to an animal that is not tame yet. It never takes the last few points: a rider may be thrown into the river. A tame one costs nothing. */
+  holdOnEnduranceSec: 8,
+  holdOnLeaves: 2.5,
   restEndurancePerHour: 1.6,
   /** Seconds for one point to come back by itself, while nothing is wearing it down. Rest is twice as fast. */
   recoverEnduranceSec: 32,
