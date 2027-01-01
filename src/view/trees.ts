@@ -182,51 +182,6 @@ interface Clump {
   radius: number;
 }
 
-interface CrownShape {
-  centre: THREE.Vector3;
-  /** Half width and half height of the whole crown. */
-  wide: number;
-  tall: number;
-  clumps: Clump[];
-  cells: readonly Cell[];
-  /** Cards in each clump, and their half size as a share of the clump. */
-  cards: number;
-  size: number;
-  fold: number;
-  tone: string;
-  seed: number;
-}
-
-function crown({ centre, wide, tall, clumps, cells, cards, size, fold, tone, seed }: CrownShape): THREE.BufferGeometry {
-  const surface = new Surface3();
-  const base = rgb(tone);
-  clumps.forEach((clump, c) => {
-    const hue = 0.86 + chance(seed + c * 3.1) * 0.28;
-    for (let i = 0; i < cards; i += 1) {
-      const k = seed + c * 37 + i * 1.71;
-      // Spread evenly over the clump's surface, a little more on top.
-      const y = 1 - (2 * (i + 0.5)) / cards + 0.15;
-      const ring = Math.sqrt(Math.max(0, 1 - Math.min(1, y * y)));
-      const turn = i * 2.4 + c;
-      const facing = v3(Math.cos(turn) * ring, y, Math.sin(turn) * ring).normalize();
-      const p = clump.at.clone().addScaledVector(facing, clump.radius * (0.62 + chance(k) * 0.3));
-      // Lit as part of the crown, with a hint of its own clump.
-      const normal = v3((p.x - centre.x) / wide, ((p.y - centre.y) / tall) * 1.1 + 0.25, (p.z - centre.z) / wide).normalize().multiplyScalar(0.75).addScaledVector(facing, 0.5).normalize();
-      const lie = facing.clone().add(v3(chance(k + 1) - 0.5, chance(k + 2) * 0.5, chance(k + 3) - 0.5)).normalize();
-      const right = new THREE.Vector3().crossVectors(Math.abs(lie.y) > 0.9 ? v3(1, 0, 0) : v3(0, 1, 0), lie).normalize();
-      const up = new THREE.Vector3().crossVectors(lie, right);
-      const roll = chance(k + 4) * 6.28;
-      const half = clump.radius * size * (0.85 + chance(k + 5) * 0.35);
-      const a = right.clone().multiplyScalar(Math.cos(roll)).addScaledVector(up, Math.sin(roll)).multiplyScalar(half);
-      const b = up.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right, -Math.sin(roll)).multiplyScalar(half);
-      const depth = Math.min(1, Math.hypot((p.x - centre.x) / wide, (p.y - centre.y) / tall, (p.z - centre.z) / wide));
-      const light = (0.42 + 0.58 * depth) * (0.72 + 0.34 * THREE.MathUtils.clamp((p.y - centre.y) / tall / 2 + 0.5, 0, 1)) * hue;
-      card(surface, { centre: p, right: a, up: b, cell: cells[(i + c) % cells.length], tone: [base[0] * light, base[1] * light, base[2] * light], normal, fold: fold * half });
-    }
-  });
-  return surface.build();
-}
-
 /** Branches from the trunk to each clump, forking off at different heights. */
 function boughLines(shape: TrunkForm, clumps: Clump[], from: number): Array<[THREE.Vector3, THREE.Vector3, THREE.Vector3, number]> {
   return clumps.map((clump, i) => {
@@ -238,10 +193,6 @@ function boughLines(shape: TrunkForm, clumps: Clump[], from: number): Array<[THR
   });
 }
 
-function branches(shape: TrunkShape, clumps: Clump[], from: number, radius: number, sides: number, color: string): THREE.BufferGeometry[] {
-  return boughLines(shape, clumps, from).map(([start, middle, end, t], i) => tube([start, middle, end], radius * (1 - 0.3 * t), { sides, taper: 0.35, seed: i + shape.seed, color, tile: 1.4 }));
-}
-
 /* ------------------------------ Hangers-on ------------------------- */
 
 /** Lianas looped from the crown to the ground, and leafy vines hung from the branches. */
@@ -251,12 +202,12 @@ function lianas(into: { wood: THREE.BufferGeometry[]; leaves: Surface3 }, clumps
     const top = clump.at.clone().add(v3(0, -clump.radius * 0.4, 0));
     const a = chance(seed + i * 3) * 6.28;
     const foot = v3(top.x * 0.7 + Math.cos(a) * 1.3, -0.2, top.z * 0.7 + Math.sin(a) * 1.3);
-    const points = Array.from({ length: 13 }, (_, k) => {
-      const t = k / 12;
+    const points = Array.from({ length: 11 }, (_, k) => {
+      const t = k / 10;
       const loose = Math.sin(t * Math.PI);
       return top.clone().lerp(foot, t).add(v3((Math.sin(t * 9 + seed + i) * 0.28 + Math.sin(t * 3.1 + i) * 0.5) * loose, 0, (Math.cos(t * 8 + i * 2) * 0.28 + Math.cos(t * 2.7 + seed) * 0.5) * loose));
     });
-    into.wood.push(tube(points, 0.024 + chance(seed + i * 5) * 0.024, { sides: 4, seed: i, color: '#b5a68c', tile: 0.8 }));
+    into.wood.push(tube(points, 0.024 + chance(seed + i * 5) * 0.024, { sides: 3, seed: i, color: '#b5a68c', tile: 0.8 }));
   }
   for (let i = 0; i < count; i += 1) {
     const clump = clumps[Math.floor(chance(seed + i + 9) * clumps.length)];
@@ -288,10 +239,30 @@ interface BroadleafShape {
   branch: number;
   vines?: number;
   ferns?: number;
+  /** Where it grows differently from `HABIT`. */
+  habit?: Partial<Habit>;
 }
 
-/** Branches on each bough, sprays of leaves on each branch, and half the width of a spray in metres. */
-const TWIGS = { branches: 6, sprays: 5, size: 0.62 };
+/** How a kind of tree grows from its boughs outward. */
+interface Habit {
+  /** Branches on each bough, sprays of leaves on each branch, and half the width of a spray in metres. */
+  branches: number;
+  sprays: number;
+  size: number;
+  /** How steeply branches rise: the least, and how much more by chance. */
+  rise: readonly [number, number];
+  /** How far a branch carries on the way its bough runs. */
+  onward: number;
+  /** Where on the branch the sprays begin, 0 to 1. */
+  bare: number;
+  /** How far the tip of a branch hangs, as a share of its length. */
+  hang: number;
+  /** How much a spray turns its face up. Low: it stands or hangs. */
+  level: number;
+  /** How far sprays point down. */
+  droop: number;
+}
+const HABIT: Habit = { branches: 6, sprays: 5, size: 0.62, rise: [0.12, 0.75], onward: 0.7, bare: 0.36, hang: 0.06, level: 0.8, droop: 0 };
 
 function clumpsOf(shape: BroadleafShape): Clump[] {
   const { wide, tall, low, clumps, radius, flat = 0 } = shape.crown;
@@ -310,29 +281,33 @@ function clumpsOf(shape: BroadleafShape): Clump[] {
   return list;
 }
 
-function broadleaf(shape: BroadleafShape, close: boolean, extraWood: THREE.BufferGeometry[] = []): TreeParts {
-  const full: TrunkShape = { ...shape.trunk, sides: close ? 11 : 6, rings: close ? 9 : 3 };
-  const clumps = clumpsOf(shape);
-  const { wide, tall, low } = shape.crown;
-  const top = trunkLine(full, 1);
-  const wood = [trunk(full), ...extraWood, ...(close ? branches(full, clumps, 0.62, shape.branch, 5, full.color) : branches(full, clumps.filter((_, i) => i % 2 === 0), 0.62, shape.branch * 1.2, 3, full.color))];
-  const leaves = [
-    crown({ centre: v3(top.x, low + tall * 0.8, top.z), wide: wide + shape.crown.radius, tall: tall + shape.crown.radius, clumps, cells: shape.cells, cards: close ? 13 : 5, size: close ? 0.78 : 1.12, fold: close ? 0.28 : 0, tone: shape.tone, seed: full.seed }),
-  ];
-  if (close && (shape.vines || shape.ferns)) {
-    const extra = new Surface3();
-    lianas({ wood, leaves: extra }, clumps, full.seed, shape.vines ?? 0);
-    epiphytes(extra, full, full.seed + 4, shape.ferns ?? 0);
-    leaves.push(extra.build());
+/** A branch as thin as a finger, three-sided and ending in a point. There are some seventy on a tree. */
+function twigWood(from: THREE.Vector3, bend: THREE.Vector3, tip: THREE.Vector3, radius: number, color: string, u: number): THREE.BufferGeometry {
+  const surface = new Surface3();
+  const tone = rgb(color);
+  const way = tip.clone().sub(from).normalize();
+  const side = new THREE.Vector3().crossVectors(Math.abs(way.y) > 0.8 ? v3(1, 0, 0) : v3(0, 1, 0), way).normalize();
+  const up = new THREE.Vector3().crossVectors(way, side);
+  const rim = (at: THREE.Vector3, reach: number, v: number): number[] => Array.from({ length: 4 }, (_, j) => {
+    const a = (j / 3) * Math.PI * 2;
+    const normal = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
+    return surface.vertex(at.x + normal.x * reach, at.y + normal.y * reach, at.z + normal.z * reach, u + j / 6, v, tone, normal);
+  });
+  const [first, second] = [rim(from, radius, 0), rim(bend, radius * 0.65, from.distanceTo(bend) / 0.9)];
+  const end = surface.vertex(tip.x, tip.y, tip.z, u, from.distanceTo(tip) / 0.9, tone, way);
+  for (let j = 0; j < 3; j += 1) {
+    surface.quad(first[j], first[j + 1], second[j + 1], second[j]);
+    surface.indices.push(second[j], second[j + 1], end);
   }
-  return { wood: mergeIndexed(wood), leaves: mergeIndexed(leaves) };
+  return surface.build();
 }
 
 /**
  * A crown that has grown: each bough forks into branches, and each branch carries sprays of leaves toward its end, turned
- * up to the light. The boughs run where those of `broadleaf` do, so monkeys and climbers find them in the same place.
+ * up to the light. Climbers stop under the lowest bough and monkeys sit on them, so both ask `clumpsOf` where they are.
  */
-function branching(shape: BroadleafShape, close: boolean): TreeParts {
+function branching(shape: BroadleafShape, close: boolean, extraWood: THREE.BufferGeometry[] = []): TreeParts {
+  const habit = { ...HABIT, ...shape.habit };
   const full: TrunkShape = { ...shape.trunk, sides: close ? 11 : 6, rings: close ? 9 : 3 };
   const clumps = clumpsOf(shape);
   const { wide, tall, low, radius } = shape.crown;
@@ -340,7 +315,7 @@ function branching(shape: BroadleafShape, close: boolean): TreeParts {
   const centre = v3(top.x, low + tall * 0.8, top.z);
   const [spanX, spanY] = [wide + radius, tall + radius];
   const base = rgb(shape.tone);
-  const wood = [trunk(full)];
+  const wood = [trunk(full), ...extraWood];
   const surface = new Surface3();
   boughLines(full, clumps, 0.62).forEach(([start, middle, end, t], c) => {
     const { seed } = full;
@@ -350,29 +325,29 @@ function branching(shape: BroadleafShape, close: boolean): TreeParts {
     const run = end.clone().sub(middle).normalize();
     const reach = clumps[c].radius;
     const hue = 0.86 + chance(seed + c * 3.1) * 0.28;
-    for (let b = 0; b < TWIGS.branches; b += 1) {
+    for (let b = 0; b < habit.branches; b += 1) {
       const k = seed + c * 41 + b * 2.7;
-      const along = 0.5 + (0.5 * (b + 0.6)) / TWIGS.branches;
+      const along = 0.5 + (0.5 * (b + 0.6)) / habit.branches;
       const from = curve.getPoint(along);
       const turn = b * 2.4 + c * 1.3;
-      const way = v3(Math.cos(turn), 0.12 + 0.75 * chance(k), Math.sin(turn)).addScaledVector(run, 0.7).normalize();
+      const way = v3(Math.cos(turn), habit.rise[0] + habit.rise[1] * chance(k), Math.sin(turn)).addScaledVector(run, habit.onward).normalize();
       const long = reach * (0.75 + 0.6 * chance(k + 1));
       // Up first, then level under the weight of its own leaves.
       const bend = from.clone().addScaledVector(way, long * 0.55).add(v3(0, long * 0.12, 0));
-      const tip = from.clone().addScaledVector(way, long).add(v3(0, -long * 0.06, 0));
-      if (close) wood.push(tube([from, bend, tip], bough * 0.36, { sides: 3, taper: 0.3, seed: k, color: full.color, tile: 0.9 }));
+      const tip = from.clone().addScaledVector(way, long).add(v3(0, -long * habit.hang, 0));
+      if (close) wood.push(twigWood(from, bend, tip, bough * 0.36, full.color, chance(k + 6)));
       const twig = new THREE.QuadraticBezierCurve3(from, bend, tip);
-      const sprays = close ? TWIGS.sprays : 2;
+      const sprays = close ? habit.sprays : 2;
       for (let i = 0; i < sprays; i += 1) {
         const n = k + i * 1.71;
         const last = i + 1 === sprays;
-        const at = twig.getPoint(0.36 + (0.64 * (i + 0.5)) / sprays).add(v3(0, 0.02 + 0.06 * chance(n + 1), 0));
+        const at = twig.getPoint(habit.bare + ((1 - habit.bare) * (i + 0.5)) / sprays).add(v3(0, 0.02 + 0.06 * chance(n + 1), 0));
         // Sprays stand out to the left and right by turns, and the last one goes on where the twig ends.
         const aside = v3(-way.z, 0, way.x).multiplyScalar(last ? (chance(n) - 0.5) * 0.4 : (i % 2 ? 1 : -1) * (0.8 + 0.5 * chance(n)));
-        const lie = v3(way.x * 0.35 + aside.x * 0.35 + (chance(n + 2) - 0.5) * 0.9, 0.8, way.z * 0.35 + aside.z * 0.35 + (chance(n + 3) - 0.5) * 0.9).normalize();
-        const up = way.clone().add(aside).projectOnPlane(lie).normalize();
+        const lie = v3(way.x * 0.35 + aside.x * 0.35 + (chance(n + 2) - 0.5) * 0.9, habit.level, way.z * 0.35 + aside.z * 0.35 + (chance(n + 3) - 0.5) * 0.9).normalize();
+        const up = way.clone().add(aside).add(v3(0, -habit.droop, 0)).projectOnPlane(lie).normalize();
         const right = new THREE.Vector3().crossVectors(up, lie);
-        const half = (close ? TWIGS.size : TWIGS.size * 1.5) * (0.75 + 0.5 * chance(n + 4));
+        const half = (close ? habit.size : habit.size * 1.5) * (0.75 + 0.5 * chance(n + 4));
         at.addScaledVector(up, half * 0.8);
         const [x, y, z] = [(at.x - centre.x) / spanX, (at.y - centre.y) / spanY, (at.z - centre.z) / spanX];
         const normal = v3(x, y * 1.1 + 0.25, z).normalize().multiplyScalar(0.6).addScaledVector(lie, 0.6).normalize();
@@ -398,7 +373,7 @@ interface PalmStem {
   seed: number;
 }
 
-function palm(stems: PalmStem[], radius: number, color: string, fronds: number, length: number, width: number, cell: Cell, rise: number, hang: number, close: boolean, bunch: { color: string; size: number; drop: number } | null): TreeParts {
+function palm(stems: PalmStem[], radius: number, color: string, fronds: number, length: number, width: number, cell: Cell, rise: number, hang: number, close: boolean, bunch: { color: string; size: number; drop: number; strands?: number }): TreeParts {
   const wood: THREE.BufferGeometry[] = [];
   const surface = new Surface3();
   for (const stem of stems) {
@@ -415,12 +390,18 @@ function palm(stems: PalmStem[], radius: number, color: string, fronds: number, 
       const light = 0.95 + chance(k) * 0.3;
       blade(surface, top.clone().add(v3(0, 0.62 - age * 0.35, 0)), heading, length * (0.85 + chance(k + 1) * 0.3), width, rise * (1.15 - age * 0.9), hang * (0.75 + age * 0.5), cell, [light, light, light * 0.95], close ? 6 : 3, true, 0.5);
     }
-    if (bunch) {
-      for (const side of [0.6, 3.4]) {
-        const at = top.clone().add(v3(Math.cos(stem.seed + side) * radius * 2.4, -bunch.drop, Math.sin(stem.seed + side) * radius * 2.4));
-        if (close) for (let i = 0; i < 22; i += 1) wood.push(tint(new THREE.SphereGeometry(bunch.size, 5, 4), bunch.color, 0.7).translate(at.x + (chance(i + side) - 0.5) * 0.2, at.y - i * 0.028, at.z + (chance(i * 2 + side) - 0.5) * 0.2));
-        else wood.push(tint(new THREE.SphereGeometry(0.16, 5, 4).scale(1, 2, 1), bunch.color, 0.7).translate(at.x, at.y - 0.3, at.z));
-      }
+    for (const side of [0.6, 3.4]) {
+      const at = top.clone().add(v3(Math.cos(stem.seed + side) * radius * 2.4, -bunch.drop, Math.sin(stem.seed + side) * radius * 2.4));
+      if (close && bunch.strands) {
+        // Berries sit so close along the strands that each looks like one dark cord. They hang like the hairs of a broom.
+        for (let i = 0; i < bunch.strands; i += 1) {
+          const a = i * 2.4 + side;
+          const out = v3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.05 + 0.13 * chance(i + side));
+          const long = 0.42 + 0.22 * chance(i * 3 + side);
+          wood.push(tube([at, at.clone().add(out).add(v3(0, -long * 0.3, 0)), at.clone().addScaledVector(out, 1.25).add(v3(0, -long, 0))], bunch.size, { sides: 3, taper: 0.7, seed: i, color: bunch.color, tile: 0.3 }));
+        }
+      } else if (close) for (let i = 0; i < 16; i += 1) wood.push(tint(new THREE.SphereGeometry(bunch.size, 5, 3), bunch.color, 0.7).translate(at.x + (chance(i + side) - 0.5) * 0.2, at.y - i * 0.036, at.z + (chance(i * 2 + side) - 0.5) * 0.2));
+      else wood.push(tint(new THREE.SphereGeometry(0.16, 5, 4).scale(1, 2, 1), bunch.color, 0.7).translate(at.x, at.y - 0.3, at.z));
     }
   }
   return { wood: mergeIndexed(wood), leaves: surface.build() };
@@ -432,8 +413,8 @@ export type TreeKind = 'canopy_round' | 'canopy_tall' | 'canopy_flat' | 'copaiba
 
 const CANOPY: Record<'canopy_round' | 'canopy_tall' | 'canopy_flat', BroadleafShape> = {
   canopy_round: { trunk: { ...TRUNKS.canopy_round, color: '#a39a8c', moss: 0.8 }, crown: { wide: 3.7, tall: 2.2, low: 9.4, clumps: 13, radius: 1.65 }, cells: [LEAF.laurel, LEAF.sparse], tone: '#eef2e4', branch: 0.13, vines: 2, ferns: 1 },
-  canopy_tall: { trunk: { ...TRUNKS.canopy_tall, color: '#8f8577', moss: 0.6 }, crown: { wide: 3.1, tall: 3.3, low: 11.0, clumps: 13, radius: 1.6 }, cells: [LEAF.broad], tone: '#dfe9d8', branch: 0.13, vines: 3, ferns: 1 },
-  canopy_flat: { trunk: { ...TRUNKS.canopy_flat, color: '#b3a897', moss: 1 }, crown: { wide: 4.6, tall: 1.3, low: 10.2, clumps: 13, radius: 1.6, flat: 1 }, cells: [LEAF.laurel], tone: '#fbfbe6', branch: 0.13, vines: 1, ferns: 2 },
+  canopy_tall: { trunk: { ...TRUNKS.canopy_tall, color: '#8f8577', moss: 0.6 }, crown: { wide: 3.1, tall: 3.3, low: 11.0, clumps: 13, radius: 1.6 }, cells: [LEAF.broad], tone: '#e6efdc', branch: 0.13, vines: 3, ferns: 1, habit: { branches: 5, sprays: 4, size: 0.72, rise: [0.5, 0.8], onward: 0.9, hang: 0 } },
+  canopy_flat: { trunk: { ...TRUNKS.canopy_flat, color: '#b3a897', moss: 1 }, crown: { wide: 4.6, tall: 1.3, low: 10.2, clumps: 13, radius: 1.6, flat: 1 }, cells: [LEAF.laurel], tone: '#fbfbe6', branch: 0.13, vines: 1, ferns: 2, habit: { branches: 5, sprays: 4, size: 0.68, rise: [0.05, 0.3], onward: 1, bare: 0.3, hang: 0, level: 1.3 } },
 };
 
 /** Where a monkey could sit: the middle of the most level boughs, with the way each bough runs. */
@@ -453,8 +434,8 @@ function igapo(close: boolean): TreeParts {
     const reach = 0.75 + chance(i) * 0.6;
     return tube([v3(Math.cos(a) * reach, -0.5, Math.sin(a) * reach), v3(Math.cos(a) * reach * 0.8, 0.8, Math.sin(a) * reach * 0.8), v3(0, 2.1 + chance(i * 3) * 0.6, 0)], 0.05, { sides: close ? 5 : 3, taper: 1.5, seed: i, color: '#7d7263', foot: 0.5 });
   });
-  return broadleaf(
-    { trunk: { ...TRUNKS.igapo, color: '#857a6b', moss: 0.9 }, crown: { wide: 3.2, tall: 1.7, low: 9.6, clumps: 11, radius: 1.3 }, cells: [LEAF.sparse, LEAF.laurel], tone: '#d6e4d2', branch: 0.1, vines: 1 },
+  return branching(
+    { trunk: { ...TRUNKS.igapo, color: '#857a6b', moss: 0.9 }, crown: { wide: 3.2, tall: 1.7, low: 9.6, clumps: 11, radius: 1.3 }, cells: [LEAF.sparse, LEAF.laurel], tone: '#d6e4d2', branch: 0.1, vines: 1, habit: { branches: 5, sprays: 4, size: 0.6, rise: [0, 0.6], hang: 0.22, level: 0.6, droop: 0.5 } },
     close,
     roots,
   );
@@ -465,8 +446,8 @@ export function samauma(scale: number, close: boolean): TreeParts {
   const color = '#c4bbad';
   const count = close ? 8 : 6;
   const fins = Array.from({ length: count }, (_, i) => buttress((i / count) * Math.PI * 2 + 0.3, 3.4 + chance(i) * 1.6, 4.6 + chance(i * 2) * 2.4, 0.2, color, 0.7));
-  const parts = broadleaf(
-    { trunk: { height: 25, foot: 1.05, top: 0.62, flare: 0.35, roots: 8, lean: 0.6, seed: 3.3, color, moss: 0.35, tile: 2 }, crown: { wide: 9, tall: 1.9, low: 23.2, clumps: 20, radius: 3.0, flat: 1 }, cells: [LEAF.kapok], tone: '#f4f6e6', branch: 0.4, vines: 3, ferns: 3 },
+  const parts = branching(
+    { trunk: { height: 25, foot: 1.05, top: 0.62, flare: 0.35, roots: 8, lean: 0.6, seed: 3.3, color, moss: 0.35, tile: 2 }, crown: { wide: 9, tall: 1.9, low: 23.2, clumps: 20, radius: 3.0, flat: 1 }, cells: [LEAF.kapok], tone: '#f4f6e6', branch: 0.4, vines: 3, ferns: 3, habit: { branches: 5, sprays: 6, size: 1.2, rise: [0.1, 0.5], onward: 1, bare: 0.42, hang: 0, level: 1.1 } },
     close,
     fins,
   );
@@ -475,9 +456,9 @@ export function samauma(scale: number, close: boolean): TreeParts {
   return parts;
 }
 
-function cacao(close: boolean): TreeParts {
+function cacao(close: boolean, habit: Partial<Habit> = { branches: 4, sprays: 3 }): TreeParts {
   const pods = [0.7, 1.0, 1.35, 1.7, 1.2, 2.0].map((y, i) => tint(new THREE.SphereGeometry(0.075, close ? 8 : 5, close ? 6 : 4).scale(1, 2, 1), ['#d9a02a', '#a8452a', '#c4702c'][i % 3], 0.7).translate(Math.cos(i * 2.3) * 0.18, y, Math.sin(i * 2.3) * 0.18));
-  return broadleaf({ trunk: { height: 3.0, foot: 0.12, top: 0.06, flare: 0.3, roots: 4, lean: 0.3, seed: 5.2, color: '#8a7864', moss: 1, tile: 1 }, crown: { wide: 1.2, tall: 0.75, low: 2.3, clumps: 7, radius: 0.95 }, cells: [LEAF.cacao], tone: '#f0f0e0', branch: 0.05 }, close, pods);
+  return branching({ trunk: { height: 3.0, foot: 0.12, top: 0.06, flare: 0.3, roots: 4, lean: 0.3, seed: 5.2, color: '#8a7864', moss: 1, tile: 1 }, crown: { wide: 1.2, tall: 0.75, low: 2.3, clumps: 7, radius: 0.95 }, cells: [LEAF.cacao], tone: '#f0f0e0', branch: 0.05, habit: { size: 0.42, rise: [0, 0.5], bare: 0.3, hang: 0.25, level: 0.55, droop: 0.9, ...habit } }, close, pods);
 }
 
 function manioc(close: boolean): TreeParts {
@@ -504,16 +485,35 @@ function manioc(close: boolean): TreeParts {
   return { wood: mergeIndexed(wood), leaves: surface.build() };
 }
 
-/** Knee-high to head-high growth under the trees. */
-function bush(close: boolean): TreeParts {
-  const clumps: Clump[] = [
-    { at: v3(0, 0.75, 0), radius: 0.7 },
-    { at: v3(0.6, 0.55, 0.25), radius: 0.55 },
-    { at: v3(-0.45, 0.5, 0.45), radius: 0.5 },
-    { at: v3(-0.1, 1.25, -0.2), radius: 0.5 },
-  ];
-  const wood = clumps.map((clump, i) => tube([v3(0, -0.1, 0), clump.at], 0.022, { sides: 3, taper: 0.5, color: '#85755e', seed: i }));
-  return { wood: mergeIndexed(wood), leaves: crown({ centre: v3(0, 0.4, 0), wide: 1.2, tall: 1.2, clumps, cells: [LEAF.broad, LEAF.sparse, LEAF.cacao], cards: close ? 9 : 4, size: close ? 0.8 : 1.15, fold: close ? 0.25 : 0, tone: '#f2f4e4', seed: 8 }) };
+/** Knee-high to head-high growth under the trees: a few stems from one foot, each with sprays of its own kind of leaf. */
+function bush(close: boolean, stems = 7, sprays = close ? 6 : 3): TreeParts {
+  const wood: THREE.BufferGeometry[] = [];
+  const surface = new Surface3();
+  const base = rgb('#f2f4e4');
+  const cells = [LEAF.broad, LEAF.sparse, LEAF.cacao];
+  for (let s = 0; s < stems; s += 1) {
+    const a = s * 2.4;
+    const out = v3(Math.cos(a), 0, Math.sin(a));
+    // The outer stems lean over and are shorter, so that it makes a mound.
+    const lean = 0.95 * Math.sqrt(s / stems) * (0.85 + 0.3 * chance(s));
+    const tall = 1.5 - 0.85 * lean + 0.25 * (chance(s + 3) - 0.5);
+    const [foot, bend, tip] = [v3(0, -0.1, 0), out.clone().multiplyScalar(lean * 0.4).add(v3(0, tall * 0.6, 0)), out.clone().multiplyScalar(lean).add(v3(0, tall, 0))];
+    wood.push(tube([foot, bend, tip], 0.02, { sides: 3, taper: 0.4, color: '#85755e', seed: s }));
+    const stem = new THREE.QuadraticBezierCurve3(foot, bend, tip);
+    for (let i = 0; i < sprays; i += 1) {
+      const n = s * 7 + i * 1.71;
+      const t = 0.12 + (0.88 * (i + 0.8)) / sprays;
+      const turn = a + i * 2.4;
+      const way = i + 1 === sprays ? out.clone().multiplyScalar(0.7).add(v3(0, 0.7, 0)) : v3(Math.cos(turn), 0.25 + 0.4 * chance(n), Math.sin(turn));
+      const lie = v3(-way.x * 0.5 + (chance(n + 1) - 0.5) * 0.5, 1, -way.z * 0.5 + (chance(n + 2) - 0.5) * 0.5).normalize();
+      const up = way.projectOnPlane(lie).normalize();
+      const half = (close ? 0.44 : 0.62) * (0.8 + 0.45 * chance(n + 3));
+      const at = stem.getPoint(Math.min(1, t)).addScaledVector(up, half * 0.85);
+      const light = (0.6 + 0.4 * Math.min(1, at.y / 1.3)) * (0.86 + 0.28 * chance(n + 4));
+      card(surface, { centre: at, right: new THREE.Vector3().crossVectors(up, lie).multiplyScalar(half), up: up.multiplyScalar(half), cell: cells[s % 3], tone: [base[0] * light, base[1] * light, base[2] * light], normal: v3(at.x, 0.7, at.z).normalize().multiplyScalar(0.6).addScaledVector(lie, 0.6).normalize(), fold: 0 });
+    }
+  }
+  return { wood: mergeIndexed(wood), leaves: surface.build() };
 }
 
 /** Wild heliconia: tall paddle leaves and a few red bracts. */
@@ -540,18 +540,26 @@ function heliconia(close: boolean): TreeParts {
 /** What each kind is made of, and how far away it changes to a lighter version. */
 export const TREES: Record<TreeKind, { bark: Bark; build(close: boolean): TreeParts; near: number; middle: number; sway: number; tall: number; /** Its branches show, so they bend with its leaves (leafMaterial.ts). */ boughs?: boolean }> = {
   canopy_round: { bark: 'trunk', build: (close) => branching(CANOPY.canopy_round, close), near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
-  canopy_tall: { bark: 'trunk', build: (close) => broadleaf(CANOPY.canopy_tall, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
-  canopy_flat: { bark: 'trunk', build: (close) => broadleaf(CANOPY.canopy_flat, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
-  copaiba: { bark: 'trunk', build: (close) => broadleaf({ trunk: { ...TRUNKS.copaiba, color: '#b08a72', moss: 0.4 }, crown: { wide: 3.5, tall: 2.6, low: 10.8, clumps: 12, radius: 2.0 }, cells: [LEAF.fine], tone: '#eef0dc', branch: 0.14, vines: 2, ferns: 1 }, close), near: 44, middle: 112, sway: 0.09, tall: 14 },
-  igapo: { bark: 'trunk', build: igapo, near: 44, middle: 112, sway: 0.09, tall: 14 },
-  samauma: { bark: 'trunk', build: (close) => samauma(1, close), near: 80, middle: 170, sway: 0.09, tall: 14 },
-  acai: { bark: 'palm', build: (close) => palm([{ x: 0, z: 0, height: 9.4, lean: 0.7, seed: 1 }, { x: 0.28, z: -0.2, height: 7.4, lean: -0.8, seed: 3.1 }, { x: -0.22, z: 0.26, height: 5.6, lean: 0.9, seed: 5.3 }], 0.075, '#bdb3a4', 10, 2.7, 1.35, LEAF.acai, 0.75, 1.35, close, { color: '#2a1a36', size: 0.022, drop: 0.25 }), near: 44, middle: 112, sway: 0.09, tall: 14 },
-  peach_palm: { bark: 'palm', build: (close) => palm([{ x: 0, z: 0, height: 8.2, lean: 0.4, seed: 2 }], 0.13, '#9c8f7c', 15, 3.1, 1.5, LEAF.peach, 0.95, 1.2, close, { color: '#d2622a', size: 0.034, drop: 0.35 }), near: 44, middle: 112, sway: 0.09, tall: 14 },
+  canopy_tall: { bark: 'trunk', build: (close) => branching(CANOPY.canopy_tall, close), near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
+  canopy_flat: { bark: 'trunk', build: (close) => branching(CANOPY.canopy_flat, close), near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
+  copaiba: { bark: 'trunk', build: (close) => branching({ trunk: { ...TRUNKS.copaiba, color: '#b08a72', moss: 0.4 }, crown: { wide: 3.5, tall: 2.6, low: 10.8, clumps: 12, radius: 2.0 }, cells: [LEAF.fine], tone: '#eef0dc', branch: 0.14, vines: 2, ferns: 1, habit: { sprays: 4, size: 0.66, rise: [0.1, 0.6], hang: 0.16, droop: 0.2 } }, close), near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
+  igapo: { bark: 'trunk', build: igapo, near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
+  samauma: { bark: 'trunk', build: (close) => samauma(1, close), near: 80, middle: 170, sway: 0.09, tall: 14, boughs: true },
+  acai: { bark: 'palm', build: (close) => palm([{ x: 0, z: 0, height: 9.4, lean: 0.7, seed: 1 }, { x: 0.28, z: -0.2, height: 7.4, lean: -0.8, seed: 3.1 }, { x: -0.22, z: 0.26, height: 5.6, lean: 0.9, seed: 5.3 }], 0.075, '#bdb3a4', 10, 2.7, 1.35, LEAF.acai, 0.75, 1.35, close, { color: '#2a1a36', size: 0.02, drop: 0.25, strands: 9 }), near: 44, middle: 112, sway: 0.09, tall: 14 },
+  peach_palm: { bark: 'palm', build: (close) => palm([{ x: 0, z: 0, height: 8.2, lean: 0.4, seed: 2 }], 0.13, '#9c8f7c', 15, 3.1, 1.5, LEAF.peach, 0.95, 1.2, close, { color: '#d2622a', size: 0.04, drop: 0.35 }), near: 44, middle: 112, sway: 0.09, tall: 14 },
   cacao: { bark: 'trunk', build: cacao, near: 34, middle: 90, sway: 0.03, tall: 4 },
   manioc: { bark: 'trunk', build: manioc, near: 22, middle: 70, sway: 0.04, tall: 1.6 },
   bush: { bark: 'trunk', build: bush, near: 26, middle: 70, sway: 0.04, tall: 1.6 },
   heliconia: { bark: 'trunk', build: heliconia, near: 26, middle: 70, sway: 0.06, tall: 1.6 },
 };
+
+/** Far thickets are pictures of these. A picture costs the same however much is in it, and they have to close the view. */
+export function thickened(kind: TreeKind): TreeParts {
+  const mound = bush(true, 22, 8);
+  if (kind === 'bush') return mound;
+  const tree = cacao(true, { branches: 9, sprays: 6, size: 0.5 });
+  return { wood: tree.wood, leaves: mergeIndexed([tree.leaves, mound.leaves.scale(1.5, 1.6, 1.5)]) };
+}
 
 /** Shared with the plants on the forest floor. */
 export { blade, card };

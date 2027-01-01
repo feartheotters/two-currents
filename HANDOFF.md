@@ -570,7 +570,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | For | phones, and computers without a graphics card | computers with a graphics card |
 | Dots per CSS pixel | up to 1.5 | 1.5 to 2, at most 9 million in all |
 | Sun shadows | 1024, to 46 m | 4096, to 80 m |
-| Full trees, then lighter ones | to 44 m, 112 m | to 88 m, 202 m |
+| Full trees, then lighter ones | to 37 m, 112 m | to 88 m, 202 m |
 | Leaf shadows | near trees | lighter trees and small plants too |
 | Small plants | to 30 m, half as thick again as at first | to 60 m, twice as thick as at first |
 | Shade under trees, haze and morning mist | yes | the same |
@@ -638,8 +638,9 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/wet.ts`: earth and wood near the river's level are dark and shiny. It goes by height alone and follows the flood.
 - `tools/draw_foliage.py`: makes the leaf sheet and the cloud map from the CC0 photographs in CREDITS.md.
 
-- `tools/draw_twigs.py`: puts branches made from a picture of twigs into two cells of that sheet, `laurel` and `sparse`. Run it after `npm run assets`, then `node scripts/compressTextures.mjs foliage_albedo`. Their stems are at the bottom of the cell, so `branching` lays each card from stem to tip along its twig. The other trees use the same cells.
-- One kind, `canopy_round`, has a crown that is grown (`branching` in `trees.ts`): boughs fork into branches, and sprays of leaves sit along them. The others are still clumps of cards (`broadleaf`). A grown crown needs `boughs: true` in `TREES`, so that its bark takes each tree's own shape along with the leaves (`shapeBoughs`).
+- `tools/draw_twigs.py`: makes six cells of that sheet from one picture of twigs: whole twigs for `laurel` and `sparse`, and single leaves cut out and laid anew for `broad`, `kapok` (like hands), `fine` (rows of leaflets) and `cacao` (long and hanging). Run it after `npm run assets`, then `node scripts/compressTextures.mjs foliage_albedo`. Their stems are at the bottom of the cell, so a card is laid from stem to tip along its twig.
+- Crowns are grown (`branching` in `trees.ts`): boughs fork into branches, and sprays of leaves sit along them. `HABIT` says how, and each kind changes what is its own: steep in `canopy_tall`, level in `canopy_flat`, hanging in the flooded forest and in cacao. A tall one needs `boughs: true` in `TREES`, so that its bark takes each tree's own shape along with the leaves (`shapeBoughs`). `loosened` is the same sum for the monkeys that sit there.
+- Far thickets are pictures of `thickened`, not of the bush one meets. A picture costs the same however much is in it, and thin ones let the sky through under the trees.
 
 To add a kind of tree: add it to `TreeKind` and `TREES`, and map its species in `kindOf` in `planting.ts`. If it is tall, add its crown to `CROWNS` in `waterMesh.ts` so the river mirrors it.
 

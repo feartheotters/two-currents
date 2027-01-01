@@ -54,7 +54,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     shadow: { size: 1024, range: 46 },
     anisotropy: 2,
     packed: true,
-    trees: { near: 1, middle: 1 },
+    trees: { near: 0.84, middle: 1 },
     leafShadows: false,
     undergrowth: { reach: 30, density: 1.5 },
     litter: { reach: 12, density: 0.7 },
