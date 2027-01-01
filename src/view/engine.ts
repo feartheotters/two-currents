@@ -28,6 +28,7 @@ import { createSettlements, type Settlements } from './buildings';
 import { createFlora, type Flora } from './flora';
 import { createFauna, type Fauna } from './fauna';
 import { createFinds } from './finds';
+import { CacaoPods } from './pods';
 import { Drops } from './drops';
 import { Shots } from './shots';
 import { createFish, type Fish } from './fish';
@@ -111,6 +112,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     if (fauna.calls.length < 32) fauna.calls.push({ voice: 'boto_dive', x, y, z });
   });
   const finds = createFinds(scene, settlements.materials, settlements.pieces);
+  const pods = new CacaoPods(scene);
   const drops = new Drops(scene, settlements.materials);
   const wonders = createWonders(scene);
   /** The water and the time as this frame draws them, for the rings a swimmer leaves. */
@@ -182,6 +184,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       skyTone.value.copy(sky.uniforms.horizon.value as THREE.Color);
       settlements.update(state, rig.camera, time);
       finds.update(state, time);
+      pods.update(state, rig.camera.position);
       drops.update(state, rig.camera.position);
       wonders.update(state, time, rig.camera);
       rig.camera.getWorldDirection(ahead);

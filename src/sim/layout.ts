@@ -430,11 +430,10 @@ function addLilies(layout: Layout, random: () => number): void {
   }
 }
 
-/** Marks a handful of each food plant as forageable targets. */
+/** Marks a handful of each food plant as forageable targets. Cacao is not here: every one of those can be picked (wilds.ts). */
 function addForage(layout: Layout): void {
   const want: Array<{ species: Species; type: ObjectType; label: string; item: string; count: number }> = [
     { species: 'acai', type: 'acai', label: 'Açaí palm', item: 'acai_berries', count: 10 },
-    { species: 'cacao', type: 'cacao', label: 'Wild cacao', item: 'cacao_pods', count: 10 },
     { species: 'peach_palm', type: 'peach_palm', label: 'Peach palm', item: 'peach_palm_fruit', count: 8 },
     { species: 'manioc', type: 'manioc', label: 'Manioc', item: 'manioc_root', count: 8 },
   ];

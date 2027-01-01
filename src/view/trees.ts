@@ -437,9 +437,23 @@ export function samauma(scale: number, close: boolean): TreeParts {
   return parts;
 }
 
+const CACAO: TrunkForm = { height: 3.0, foot: 0.12, top: 0.06, flare: 0.3, roots: 4, lean: 0.3, seed: 5.2 };
+/** Across half a pod, and how far up the trunk each one hangs. */
+const POD = 0.075;
+export const POD_HEIGHTS = [0.7, 1.0, 1.35, 1.7, 1.2, 2.0] as const;
+
+/** The pods of one cacao tree, each against the bark. Apart from the tree, because they can be picked (pods.ts). */
+export function cacaoPods(): THREE.BufferGeometry {
+  return mergeIndexed(POD_HEIGHTS.map((y, i) => {
+    const [turn, t] = [i * 2.3, y / CACAO.height];
+    // The trunk leans, so each pod is measured from the middle of the trunk at its own height.
+    const at = trunkLine(CACAO, t).add(v3(Math.cos(turn), 0, Math.sin(turn)).multiplyScalar(trunkReach(CACAO, turn, t) + POD * 0.75));
+    return tint(new THREE.SphereGeometry(POD, 8, 6).scale(1, 2, 1), ['#d9a02a', '#a8452a', '#c4702c'][i % 3], 0.7).translate(at.x, y, at.z);
+  }));
+}
+
 function cacao(close: boolean, habit: Partial<Habit> = { branches: 4, sprays: 3 }): TreeParts {
-  const pods = [0.7, 1.0, 1.35, 1.7, 1.2, 2.0].map((y, i) => tint(new THREE.SphereGeometry(0.075, close ? 8 : 5, close ? 6 : 4).scale(1, 2, 1), ['#d9a02a', '#a8452a', '#c4702c'][i % 3], 0.7).translate(Math.cos(i * 2.3) * 0.18, y, Math.sin(i * 2.3) * 0.18));
-  return branching({ trunk: { height: 3.0, foot: 0.12, top: 0.06, flare: 0.3, roots: 4, lean: 0.3, seed: 5.2, color: '#8a7864', moss: 1, tile: 1 }, crown: { wide: 1.2, tall: 0.75, low: 2.3, clumps: 7, radius: 0.95 }, cells: [LEAF.cacao], tone: '#f0f0e0', branch: 0.05, habit: { size: 0.42, rise: [0, 0.5], bare: 0.3, hang: 0.25, level: 0.55, droop: 0.9, ...habit } }, close, pods);
+  return branching({ trunk: { ...CACAO, color: '#8a7864', moss: 1, tile: 1 }, crown: { wide: 1.2, tall: 0.75, low: 2.3, clumps: 7, radius: 0.95 }, cells: [LEAF.cacao], tone: '#f0f0e0', branch: 0.05, habit: { size: 0.42, rise: [0, 0.5], bare: 0.3, hang: 0.25, level: 0.55, droop: 0.9, ...habit } }, close);
 }
 
 function manioc(close: boolean): TreeParts {
