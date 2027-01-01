@@ -160,7 +160,7 @@ const ALONG = [1, 0.5];
 /** How much guides side by side move as one, each second. */
 const TOGETHER = 7;
 /** How firmly the guides down the back keep beside each other. The ones at the sides part round the shoulders as they like. */
-const SHEET = { guides: 3, firm: 60 };
+const SHEET = { guides: 5, firm: 130 };
 /** How far back a link gives way to the one under it. With none of this, tips whip about. */
 const GIVE = 0.85;
 /** Metres a second it may move past what the head does. */
