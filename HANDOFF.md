@@ -333,6 +333,7 @@ Whatever the player uses is moved by their hands: the person reaches, steps up, 
 - `character.applyAppearance(record)` rebuilds only the garment meshes.
 - To add a garment: add a row to `GARMENTS` with a `shape` (`shell`, `skirt`, `rings`, `pendant`, `soles`), a `fabric` and a `fitProfile`. No code changes.
 - `fabric` (`src/view/fabric.ts`) is what it is made of. Cloth, plaited palm and fibre use pictures the houses already load, so they cost no memory. Body paint is a stencil drawn in code, with skin between the lines.
+- `src/view/skirtSwing.ts` makes skirts swing. A skirt has a small skeleton of its own: hips, waist, and a front and a back panel for each thigh. A panel follows its thigh late and settles, moves outward freely and hardly at all into the leg. `LOOSE` is how lively cloth and fibre are. Only people in full detail have it.
 - `src/view/drape.ts` shapes skirts and headbands. A skirt is one open sheet that wraps past a full turn, with uneven folds. Each point of it follows the leg as much as the skin beneath does, so it lies over the thighs of someone sitting.
 - Every garment mesh needs `uv` and `color`. Without `color` it is drawn black. `tests/look.test.ts` checks this.
 - A `pendant` is skinned: each point of its cord moves with the skin it lies on. The cord is laid where a line from inside the neck leaves the skin, because the bodies have a mouth and throat inside that would otherwise be met first.
@@ -376,6 +377,7 @@ Skin and eyes (`src/view/bodyLook.ts`)
 - Pores and patches of redder or oilier skin come from one small picture made in code (`src/view/skinDetail.ts`).
 - Eyes turn by sliding their picture over the eyeball, so it costs no bones and no draws. `EYES` says where the packer puts them.
 - `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
+- `src/view/standing.ts` is how someone stands with nothing to do: weight on one leg, that hip up, the shoulders the other way, a look about, and after five seconds perhaps a hand on the hip or both in front. `footing.ts` runs it for people in full detail, and puts the slack foot where it says. Hands that hold, use or react to something are left alone.
 - A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today Yara and Kauê do. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points (`PEOPLE` there), and must be of someone who does not exist or has agreed.
 - Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid.
 
