@@ -498,8 +498,9 @@ export interface AnimalRecord {
    * whistle, waiting nearby, going home. The next four are in sim/wildlife.ts: hunting someone, eating what they threw,
    * leading them somewhere, sitting on their shoulder. `held`, `falling` and `scurry` are in sim/talons.ts: in an eagle's
    * feet, let go of in the air, and running back to where it was taken from.
+   * A snake can also `drop` out of a tree, `hold` someone in its coils, and `speak` (sim/snakes.ts).
    */
-  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone' | 'carry' | 'come' | 'stay' | 'leave' | 'stalk' | 'feed' | 'lead' | 'perch' | 'held' | 'falling' | 'scurry';
+  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone' | 'carry' | 'come' | 'stay' | 'leave' | 'stalk' | 'feed' | 'lead' | 'perch' | 'held' | 'falling' | 'scurry' | 'drop' | 'hold' | 'speak';
   /** Clock seconds when the mode began. */
   since: number;
   /** Clock hours when a body or an absence ends. */
@@ -514,7 +515,7 @@ export interface AnimalRecord {
   /** The lover it is with, or after, and the way it takes: x0, z0, x1, z1, ... */
   with?: CharId | null;
   way?: number[];
-  /** How bold a hunting jaguar is. At 0 it gives up. */
+  /** How bold a hunting jaguar is. At 0 it gives up. For a snake with someone in its coils, how fast it holds them, 1 to 0. */
   nerve?: number;
   /** Bites left before one that hunts, and was not hurt, has had enough. */
   bites?: number;

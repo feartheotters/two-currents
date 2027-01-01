@@ -27,6 +27,7 @@ import { withStrands, type HeadPlace } from './hairStrands';
 import { Holder } from './hold';
 import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint } from './bodyShape';
 import { merge, tint } from './geo';
+import { SKIRT_BONES, SkirtSwing, type Hem } from './skirtSwing';
 import { ownShadow } from './thrift';
 
 /* ----------------------------- Templates --------------------------- */
@@ -370,10 +371,10 @@ function skinShares(template: BodyTemplate, corners: readonly Corner[]): Array<{
   });
 }
 
-/** A sheet hung from the waist. The top follows the hips and waist; the hem swings with each thigh. */
+/** A sheet hung from the waist. The top follows the hips and waist; each panel of the hem goes with a thigh, and swings (skirtSwing.ts). */
 function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], { kind: 'skirt' }>, template: BodyTemplate, close = false): THREE.BufferGeometry {
   const { metrics, joints } = template;
-  const [pelvis, thighL, thighR] = garment.fitProfile.anchors.map((name) => joints.findIndex((joint) => joint.name === name));
+  const [pelvis, thighL] = garment.fitProfile.anchors.map((name) => joints.findIndex((joint) => joint.name === name));
   const top = joints[pelvis].position.y + shape.rise * metrics.height;
   const length = (garment.fitProfile.scales.height ?? 0) * metrics.height;
   const halfX = (metrics.hipWidth * (garment.fitProfile.scales.hipWidth ?? 1)) / 2;
@@ -391,19 +392,27 @@ function skirtGeometry(garment: GarmentDef, shape: Extract<GarmentDef['shape'], 
   const blend = metrics.hipWidth * 0.36;
   const { corners, indices } = hangSkirt({ top, length, halfX, halfZ, centreZ, flare: close ? 1 + (shape.flare - 1) * 0.75 : shape.flare, fibre: garment.fabric === 'fibre', close });
   const parts: SkinnedParts = { positions: [], joints: [], weights: [], uvs: [], light: [], indices };
-  const shares = skinShares(template, corners);
-  const waist = joints.findIndex((joint) => joint.name === 'spine_01');
+  const under = skinShares(template, corners);
+  const at = (name: (typeof SKIRT_BONES)[number]) => SKIRT_BONES.indexOf(name);
   corners.forEach(({ x, y, z, u, v, light }, i) => {
-    const swing = shares[i].leg;
-    const belt = shares[i].waist * (1 - swing);
+    const swing = under[i].leg;
+    const belt = under[i].waist * (1 - swing);
     const left = THREE.MathUtils.clamp(0.5 + x / blend, 0, 1);
     parts.positions.push(x, y, z);
     parts.uvs.push(u, v);
     parts.light.push(light);
-    parts.joints.push(pelvis, thighL, thighR, waist);
-    parts.weights.push(1 - swing - belt, swing * left, swing * (1 - left), belt);
+    // Left and right meet at the front and the back, and front and back meet at the sides. So no corner needs more than four bones.
+    const front = THREE.MathUtils.clamp(0.5 + (z - centreZ) / (halfZ * 0.9), 0, 1);
+    const shares = [1 - swing - belt, belt, swing * left * front, swing * left * (1 - front), swing * (1 - left) * front, swing * (1 - left) * (1 - front)];
+    const four = [at('pelvis'), at('spine_01'), at('left front'), at('left back'), at('right front'), at('right back')].sort((a, b) => shares[b] - shares[a]).slice(0, 4);
+    const all = four.reduce((sum, bone) => sum + shares[bone], 0);
+    parts.joints.push(...four);
+    parts.weights.push(...four.map((bone) => shares[bone] / all));
   });
-  return skinnedGeometry(parts, metrics);
+  const geometry = skinnedGeometry(parts, metrics);
+  const hem = corners.filter(({ t }) => t === 1);
+  geometry.userData.hem = { y: Math.min(...hem.map(({ y }) => y)), x: Math.max(...hem.map(({ x }) => x)), z: Math.max(...hem.map(({ z }) => z)) - centreZ, centreZ } satisfies Hem;
+  return geometry;
 }
 
 function garmentMaterial(garment: GarmentDef): THREE.MeshStandardMaterial {
@@ -799,6 +808,7 @@ class Person {
   constructor(id: string, asset: BodyAsset, hairMap: THREE.Texture, face: THREE.Texture | null, private readonly template: BodyTemplate, private readonly addSkinned: Wearer['addSkinned']) {
     this.features = featuresOf(id);
     this.look = createBodyLook(this.features.old >= OLD_SKIN ? asset.old : asset.young, hairMap, face);
+    this.look.flowing.nature.value.x = this.features.wave;
     this.body = { near: addSkinned(template.geometry, this.look.body, true), far: addSkinned(template.crowd, this.look.body, true) };
     this.shapeFace(this.body.near);
     this.setNear(true);
@@ -900,6 +910,10 @@ export interface Character {
   gaze(gaze: Gaze): void;
   /** Moves long hair on by this many seconds, once the body has its pose. `water` is how high the river stands, and `floor` what they stand or lie on. */
   flowHair(dt: number, water: number, floor?: number): void;
+  /** Lets a skirt swing and settle. Call once the body has its pose. */
+  swingSkirt(dt: number): void;
+  /** How far each panel of the skirt is off its place, in metres. For tests. */
+  readonly hem: readonly number[];
   /** Draws a skirt in round the thighs of someone who sits astride, or lets it hang again. */
   gather(astride: boolean): void;
   /** Poses for staged scenes, on top of the animation. */
@@ -937,12 +951,21 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
   const head = find('Head') ?? rig;
   const faceAnchor = addFaceAnchor(head, template);
   const garments = new Map<LayerId, THREE.Object3D[]>();
+  let swing: SkirtSwing | null = null;
 
   const dress = (appearance: AppearanceRecord): void => {
     garments.forEach((meshes) => meshes.forEach((mesh) => mesh.removeFromParent()));
     garments.clear();
     const resolved = resolveAppearance(opts.id, { layers: appearance.layers, nudity: appearance.nudity });
     for (const garment of resolved.pieces) garments.set(garment.layer, dressIn(garment, { template, find, hairStyle: appearance.hairStyle, addSkinned }));
+    swing?.dispose();
+    swing = null;
+    for (const piece of garments.get('legs') ?? []) {
+      const mesh = piece as THREE.SkinnedMesh;
+      if (!mesh.userData.hangs) continue;
+      swing = new SkirtSwing(root, skeleton, mesh.geometry.userData.hem as Hem, resolved.pieces.some((garment) => garment.shape.kind === 'skirt' && garment.fabric === 'fibre'));
+      mesh.bind(swing.skeleton, bindMatrix);
+    }
     // Under a skirt it is as dark as the inside of the skirt, so it does not catch the eye.
     const skirt = resolved.pieces.find((piece) => piece.shape.kind === 'skirt');
     const shaded = skirt ? `#${new THREE.Color(skirt.color).multiplyScalar(0.3).getHexString()}` : null;
@@ -1001,7 +1024,14 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
       animator.update(dt);
     },
     applyAppearance,
-    setNear: (near) => person.setNear(near),
+    setNear: (near) => {
+      person.setNear(near);
+      if (!near) swing?.drop();
+    },
+    swingSkirt: (dt) => swing?.update(dt),
+    get hem() {
+      return swing?.offs ?? [];
+    },
     express: (expression) => person.express(expression),
     gaze: (gaze) => person.gaze(gaze),
     flowHair: (dt, water, floor) => person.flowHair(dt, water, floor),
@@ -1013,6 +1043,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     poser,
     dispose: () => {
       root.removeFromParent();
+      swing?.dispose();
       person.dispose();
     },
   };

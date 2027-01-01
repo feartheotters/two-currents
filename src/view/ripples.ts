@@ -1,5 +1,7 @@
 /* ================================================================== */
-/*  Rings on the water where an animal breaks the surface.             */
+/*  Rings on the water where an animal breaks the surface. Near the    */
+/*  player the water makes its own (waveField.ts), from the same call. */
+/*  Farther off, and on chips that cannot do that, a ring is drawn.    */
 /* ================================================================== */
 
 import * as THREE from 'three';
@@ -22,6 +24,9 @@ export class Ripples {
   private readonly age: THREE.InstancedBufferAttribute;
   private readonly tone = { value: new THREE.Color() };
   private readonly matrix = new THREE.Matrix4();
+
+  /** Takes what falls where the waves are real. */
+  waves: { covers(x: number, z: number): boolean; drop(x: number, z: number, size: number): void } | null = null;
 
   constructor(private readonly scene: THREE.Scene) {
     const plane = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
@@ -54,6 +59,10 @@ export class Ripples {
   }
 
   add(x: number, z: number, time: number, size: number, life = 2.6): void {
+    if (this.waves?.covers(x, z)) {
+      this.waves.drop(x, z, size);
+      return;
+    }
     if (this.rings.length >= MOST) this.rings.shift();
     this.rings.push({ x, z, born: time, size, life });
   }

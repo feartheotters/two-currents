@@ -34,7 +34,8 @@ import { Ripples } from './ripples';
 import { HOUSE, MALOCA } from './roofShape';
 import { drift, glance, now_and_then, pawAt, smooth, type Gait } from './gait';
 import { eagle, pacer, tapir } from './steeds';
-import { airRoute, landRoute, waterRoute, type Route } from './routes';
+import { airRoute, landRoute, mudbank, waterRoute, type Route } from './routes';
+import { createSnakes } from './snakes';
 import { swap } from './shaderEdit';
 
 export interface Fauna {
@@ -574,22 +575,6 @@ function caiman(rig: Rig, def: AnimalDef, index: number): Animal['live'] {
   };
 }
 
-/** The lowest ground near a spot that is still dry at first light. */
-function mudbank(x: number, z: number, level: number): { x: number; z: number; heading: number } {
-  let best = { x, z, heading: 0, cost: Infinity };
-  for (let i = -14; i <= 14; i += 1) {
-    for (let j = -14; j <= 14; j += 1) {
-      const [px, pz] = [x + i, z + j];
-      const h = groundHeight(px, pz) - level;
-      const [sx, sz] = [groundHeight(px + 1, pz) - groundHeight(px - 1, pz), groundHeight(px, pz + 1) - groundHeight(px, pz - 1)];
-      const cost = Math.abs(h - 0.35) * 4 + Math.hypot(sx, sz) * 3 + Math.hypot(i, j) * 0.05;
-      // Facing the water, a little aslant.
-      if (cost < best.cost) best = { x: px, z: pz, heading: Math.atan2(-sx, -sz) + 0.5, cost };
-    }
-  }
-  return best;
-}
-
 function basker(rig: Rig, spot: { x: number; z: number }, seed: number, dawn: number): Animal['live'] {
   const bank = mudbank(spot.x, spot.z, dawn);
   const [fx, fz] = [sin(bank.heading), cos(bank.heading)];
@@ -977,6 +962,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
   });
   WILD_ANIMALS.forEach(settleIn);
   const morphos = createMorphos(scene, assets);
+  const snakes = createSnakes(scene);
   const person = new THREE.Vector3();
   let heading = 0;
   const calls: Call[] = [];
@@ -1003,7 +989,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
         const species: Quarry = model === 'macaw_perched' ? 'macaw' : model;
         return root.visible && Math.hypot(x - player.body.x, z - player.body.z) < HUNTED ? [{ id, species, x, y, z, yaw: root.rotation.y }] : [];
       });
-      return [...near, ...morphos.near(player.body.x, player.body.z)];
+      return [...near, ...snakes.sightings(player.body.x, player.body.z), ...morphos.near(player.body.x, player.body.z)];
     },
     settle(shoulderOf) {
       for (const { who, seat, sit } of sitting) {
@@ -1051,7 +1037,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
         root.visible = (near || carries) && live(now) && near;
         rig.shadow = root.visible && away < shaded;
       }
-      now.hunted = null;
+      snakes.update(state, now, eye, shaded);
       morphos.update(time, hour, eye, state.combat.animals);
       ripples.update(time, now.level);
     },
