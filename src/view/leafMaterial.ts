@@ -58,16 +58,9 @@ export interface LeafOptions {
   fade?: { value: THREE.Vector2 };
 }
 
-/** Each tree's own shape, from where it stands. Goes after `root` is known. */
+/** Each tree's own shape, from where it stands. `loosened` in sim/boughs.ts is the same sum for whoever sits on a bough. Goes after `root` is known. */
 const looseShape = (loose: number, boughs: boolean): string => /* glsl */ `vec3 bulge = position * 0.27 + vec3(root.x, 0.0, root.z) * 1.7;
       transformed += vec3(sin(bulge.y * 1.3 + bulge.z * 1.1), 0.75 * sin(bulge.x * 1.2 + bulge.z * 0.9), sin(bulge.x * 1.1 + bulge.y * 1.5)) * ${loose.toFixed(2)} * smoothstep(4.0, 9.0, position.y)${boughs ? ' * smoothstep(0.7, 2.6, length(position.xz))' : ''};`;
-
-/** The same sum for a point on a bough, for whoever sits there. `x` and `z` are where the tree stands. */
-export function loosened(at: THREE.Vector3, x: number, z: number, loose: number): THREE.Vector3 {
-  const [a, b, c] = [at.x * 0.27 + x * 1.7, at.y * 0.27, at.z * 0.27 + z * 1.7];
-  const much = loose * THREE.MathUtils.smoothstep(at.y, 4, 9) * THREE.MathUtils.smoothstep(Math.hypot(at.x, at.z), 0.7, 2.6);
-  return new THREE.Vector3(Math.sin(b * 1.3 + c * 1.1), 0.75 * Math.sin(a * 1.2 + c * 0.9), Math.sin(a * 1.1 + b * 1.5)).multiplyScalar(much).add(at);
-}
 
 /** Bends the boughs of a tree the way its leaves are bent. For the bark and for its shadow. */
 export function shapeBoughs<T extends THREE.Material>(material: T, loose: number): T {
