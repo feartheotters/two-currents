@@ -397,6 +397,20 @@ Time to move twelve people in the plaza each frame, our own code only, on the cl
 
 Hands that rest somewhere cost the most. Closing fingers was made cheaper to help pay for it, in every pose that uses hands.
 
+## The new sky, against the build before: 1 January 2027
+
+Time for one frame at 640 x 360 in a software renderer, which does the graphics card's work on a processor. Only the difference between the columns means anything. No real device has run it. The number of things drawn is the same.
+
+| | Low before | Low now | High before | High now |
+|---|---|---|---|---|
+| Looking up by day | 119 to 126 ms | 135 to 148 ms | 1597 ms | 1415 to 1445 ms |
+| Looking up by night | 116 to 122 ms | 137 to 145 ms | 1437 ms | 1271 to 1294 ms |
+| River at noon | 274 to 302 ms | 282 to 377 ms | 2645 ms | 2397 to 2455 ms |
+| Forest trail | 450 to 484 ms | 445 to 462 ms | 5259 ms | 5183 to 5207 ms |
+| Rain | 311 to 329 ms | 308 to 393 ms | 2350 ms | 2357 to 2402 ms |
+
+Each dot of sky costs more than it did. To pay for it, the sky is now drawn after everything solid, and so only where it shows. High was timed once before and twice now, so read it as no clear difference.
+
 ## Texture memory on Low
 
 Added up on 28 December 2026 from what the game gives the graphics chip in the test browser, with every smaller copy, not read from a device. Shadow maps and the canvas are not counted.
