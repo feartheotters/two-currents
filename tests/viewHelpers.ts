@@ -30,6 +30,7 @@ export function blankSurfaces(): Omit<Assets, 'bodies' | 'hair'> {
     animals: { models: new THREE.Group(), map: blank, data: blank },
     steeds: { models: new THREE.Group(), map: blank, data: blank },
     clouds: blank,
+    flames: blank,
   };
 }
 

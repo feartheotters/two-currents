@@ -13,6 +13,7 @@ import { footWeight, Gait, type Side } from '../audio/footfall';
 import { loadRecordings } from '../audio/recordings';
 import { makeAllVoices } from '../audio/studio';
 import type { Voice } from '../audio/voices';
+import { isBurning } from '../sim/blazes';
 import { ON_ROCK } from '../sim/climb';
 import { isLit } from '../sim/fires';
 import type { AgentState, GameState } from '../sim/types';
@@ -239,7 +240,7 @@ export class SoundScape {
     this.surveyed += now.dt;
     if (!this.place || this.surveyed > SURVEY_SECONDS) {
       this.surveyed = 0;
-      this.place = survey(body.x, body.z, level, (fire) => isLit(state, fire));
+      this.place = survey(body.x, body.z, level, (fire) => isLit(state, fire), Object.values(state.blazes).filter((blaze) => isBurning(blaze, state.clock.hours)));
     }
     const place = this.camp ? { ...this.place, fire: this.camp } : this.place;
 

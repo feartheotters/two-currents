@@ -13,6 +13,7 @@ import { CLOCK, MOTOR, PAD, RULES } from '../data/rules';
 import { FALL } from '../data/trunks';
 import { USES } from '../data/uses';
 import { driftOf } from './afloat';
+import { stepBlazes, stepTorch } from './torches';
 import { stepAttention } from './attention';
 import { affordancesFor, describeTarget, getAffordance, getInteraction, isCutOff, reachOf, SELF, selfTarget, type AffordanceDef, type Target } from './affordances';
 import { boardings, crewStepping, HULL, onHull } from './boating';
@@ -770,6 +771,7 @@ function stepOwn(world: World, cinematic: boolean): void {
   if (state.meta.tick % 30 === 20 && player && state.phase === 'playing') stepDiscovery(state, world.laps, player, tell);
   if (state.meta.tick % 30 === 10) stepHearsay(state, tell);
   if (state.fishing) stepFishing(state, tell);
+  if (player && state.phase === 'playing') stepTorch(state, player, tell);
 }
 
 /** Metres more of the map for each metre up in the air. */
@@ -824,6 +826,7 @@ export function stepWorld(world: World, dt: number, options: StepOptions = {}): 
   }
   stepAgents(world, dt, options.staged, options.cinematic);
   stepCombat(world, dt, options.cinematic ?? false);
+  if (!options.cinematic) stepBlazes(world);
   stepReactions(world, dt, options.cinematic ?? false);
   if (!options.cinematic) stepTriggers(world);
   for (const { id } of players(state)) asPlayer(world, id, () => stepOwn(world, options.cinematic ?? false));

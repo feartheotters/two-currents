@@ -72,6 +72,8 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
     const { x, z, count } = pile;
     return { id, type: 'dropped', label: dropped.name, sublabel: count > 1 ? `× ${count}` : '', x, y: pileHeight(pile.item, heightAt(x, z), state.world.waterLevel) + PILE_LIFT, z, standX: x, standZ: z, agent: null };
   }
+  const blaze = state.blazes[id];
+  if (blaze) return { id, type: 'blaze', label: 'Small fire', sublabel: '', x: blaze.x, y: heightAt(blaze.x, blaze.z) + 0.3, z: blaze.z, standX: blaze.x, standZ: blaze.z, agent: null };
   const rock = rockTarget(id);
   if (rock) return { id, type: 'rock', label: 'Rock', sublabel: '', ...rock, agent: null };
   const object = findObject(id) ?? treeObject(id) ?? vineObject(id);
@@ -98,6 +100,8 @@ export interface AffordanceRule {
   dry?: boolean;
   /** Whether the fire is burning. Says nothing about things that are not fires. */
   lit?: boolean;
+  /** Whether the actor has a torch alight. */
+  torch?: boolean;
   /** The canoe has enough water under it. */
   afloat?: boolean;
   /** Target NPC's feeling toward the actor is at least this. */
@@ -232,7 +236,8 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.aboard !== undefined && (actor.body.canoeId === target.id) !== rule.aboard) return false;
   if (rule.afloat && !canFloat(target.x, target.z, state.world.waterLevel)) return false;
   if (rule.dry !== undefined && state.world.waterLevel - standingHeight(target.x, target.z) < SOAKED !== rule.dry) return false;
-  if (rule.lit !== undefined && target.type === 'hearth' && isLit(state, target) !== rule.lit) return false;
+  if (rule.lit !== undefined && (target.type === 'hearth' || target.type === 'blaze') && isLit(state, target) !== rule.lit) return false;
+  if (rule.torch !== undefined && (record.torch.until !== null) !== rule.torch) return false;
   if (rule.relationshipMin !== undefined && (target.agent?.relationships[actor.id] ?? 0) < rule.relationshipMin) return false;
   if ((rule.resident || rule.trades !== undefined) && target.agent?.kind !== 'resident') return false;
   if (rule.trades !== undefined && target.agent && willTrade(target.agent, charId) !== rule.trades) return false;
