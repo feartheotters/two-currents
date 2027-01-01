@@ -460,6 +460,15 @@ Climbing and falls
 - A fall is measured from its highest point. The first 3 metres are free, then each metre costs 9 health. Deep water (1.6 metres or more) costs nothing. The cost goes through `hurtPerson` in `src/sim/combat.ts`, so falls and fights share one health value.
 - `tests/climb.test.ts` and `tests/climbPose.test.ts` hold these. `SHOW=1` prints how far each hand and foot is from the bark.
 
+Sitting in trees
+
+- `src/sim/boughs.ts` works out where the boughs of each tree are, and which have room to sit (`perchesOf`). `src/view/trees.ts` draws the same lines. The shape of each crown is `CROWNS` and the rules for a seat are `PERCH`, both in `src/data/trunks.ts`. Palms have none, and some flat-topped trees have none near enough to the trunk.
+- `src/sim/perching.ts` takes a climber onto a bough, along it, over to its other side, to the next one and back. The body stays in mode `climb` with `climb.perch` set. Ask `isPerched` or `seatUnder`, not the mode.
+- `src/view/perchPose.ts` is the pose. It runs before `fighting.ts`, which turns the back and arms toward the mark.
+- From a bough, weapons that carry (bow, spear-thrower, blowgun) work in every direction: `turnToAim` picks which way to sit, and the back does the rest. Other weapons reach only what is beside them. Animals come before people in `pickFoe`, and the one that would be hit has a sign over it (`markFromPerch`).
+- `lookOut` in `src/view/leafMaterial.ts` parts the leaves along the line of sight and opens the wood between the camera and the person. Without it the trunk they sit against fills the view.
+- `tests/perch.test.ts` holds these. `SHOW=1` prints how far the limbs are from the bark.
+
 Rock
 
 - `src/sim/boulders.ts` holds the shape of every boulder. `src/view/boulders.ts` draws it, `colliders.ts` keeps bodies out of it at the height they are at (`outline`), and `boulderTop` is the floor on top of it. Change the shape there only. They used to be circles narrower than the drawn stone, which is why people sank in.
@@ -645,7 +654,8 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - The ground shader reads 15 pictures on Low and 16 on High, and 16 is all that WebGL promises. To add one, take one out first.
 - `src/view/canopy.ts`: how much forest stands over each spot, drawn from the crowns as a small picture that follows the camera (`landWindow.ts`). Every lit material reads it once for each dot: less and greener light from the sky, and no sun past the reach of the shadows. The camera opens in it (`SHADE` in `eye.ts`), or faces on a trail cannot be made out. It works through text put into three.js's own shaders, as `roomLight.ts` does.
 - `src/view/air.ts`: haze and mist, in place of three.js's fog, for every material. It glows toward the sun and is dark and green among trees. `MIST` and `MORNING` are how thick mist lies and when.
-- Far thickets (`thicket` in `planting.ts`): pictures of bushes, 5 m or so tall, that close the gaps between far trunks. They are in the same draw as the far trees and shrink away between 66 and 40 m, so nobody meets one.
+- Far thickets (`thicket` in `planting.ts`): pictures of bushes, 5 m or so tall, that close the gaps between far trunks. They are in the same draw as the far trees and shrink away between 66 and 40 m, so nobody meets one. `layers` adds half-grown trees and palms behind them, up to three for each tree, so no bare sky shows under the crowns.
+- Young trees and palms (`understory` in `planting.ts`, `understory` in `QUALITY`, High only): up to four round each tree, in clumps with gaps (`clump`), at least 4.5 m from a trail. They have no colliders, so one walks through them like the bushes. `YOUNG` in `forest.ts` is how soon they turn to the lighter tree and then the picture.
 - Each tree has its own green (`LEAF_TINT`) and its own shape (`loose` in `LeafOptions`), both worked out from where it stands. Its shadow and its far picture use the same sums.
 - `src/view/flora.ts`: puts it all together, with the bushes, the Great Samaúma and the lilies.
 - `src/view/sky.ts`: the colours for each hour (`KEYS`), the clouds, the sun and the haze. `SKY_GLSL` is the sky as a function, so the river mirrors the same sky.
@@ -888,6 +898,8 @@ The river, health and endurance bars open a panel when tapped: what the bar is, 
 
 - Words: `src/data/meters.ts`. Numbers in them come from the rules. `tests/meters.test.ts` checks the claims about crossings, food, remedies and places. If a rule changes what helps or harms, change the words too.
 - Endurance comes back by itself, one point in 32 seconds (`recoverEnduranceSec`), except while sprinting, swimming, on rock or a vine, or out in the rain. Rest is twice as fast.
+- Running and hard paddling with Run on take one point in 9 seconds (`sprintEnduranceSec`). With none left the flag `<lover>.winded` is set, and `hampered` in `src/sim/combat.ts` keeps them at the ordinary pace until 1.5 points are back (`windBack`). A guest's own prediction goes through `hampered` too.
+- Holding on to an animal that is not tame takes one point in 8 seconds, down to 2.5 (`holdOnEnduranceSec`, `holdOnLeaves`). A tame one costs nothing, with Run or in the rain, and endurance comes back while riding.
 - What a dish has added shows in gold at the end of the bar, and the panel counts down the time left.
 - Bars and panels: `src/ui/Meters.tsx`. A bar takes taps a little way past what is drawn (`reach`), so the layout stays as it was. Tapping the same bar again closes the panel.
 

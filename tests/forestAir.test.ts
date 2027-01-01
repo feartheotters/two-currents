@@ -7,7 +7,7 @@ import { mistAt } from '../src/view/air';
 import { createCanopy } from '../src/view/canopy';
 import { exposureFor } from '../src/view/eye';
 import { River, type Pond } from '../src/view/fishSim';
-import { farThickets } from '../src/view/planting';
+import { farThickets, youngTrees } from '../src/view/planting';
 import { forMany, ownShadow, restWhileHidden, settle } from '../src/view/thrift';
 
 const { ShaderChunk, ShaderLib } = THREE;
@@ -62,6 +62,34 @@ describe('far thickets', () => {
     const thickets = farThickets();
     expect(thickets.length).toBeGreaterThan(200);
     for (const { x, z } of thickets) for (const name of TRAILS) expect(polylineDistance(x, z, ROUTES[name])).toBeGreaterThanOrEqual(2.6);
+  });
+});
+
+describe('young trees', () => {
+  const young = youngTrees();
+
+  it('leave the trails open and keep off trunks and houses', () => {
+    expect(young.length).toBeGreaterThan(500);
+    const { colliders } = getLayout();
+    for (const { x, z } of young) {
+      for (const name of TRAILS) expect(polylineDistance(x, z, ROUTES[name])).toBeGreaterThan(4.5);
+      expect(colliders.clearance(x, z)).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('stand in clumps with gaps between them', () => {
+    const cells = new Map<string, number>();
+    const add = ({ x, z }: { x: number; z: number }, by: number) => {
+      const key = `${Math.floor(x / 30)},${Math.floor(z / 30)}`;
+      cells.set(key, (cells.get(key) ?? 0) + by);
+    };
+    for (const tree of getLayout().trees) if (tree.species === 'canopy') add(tree, 1);
+    const wooded = new Set([...cells].filter(([, trees]) => trees >= 6).map(([key]) => key));
+    cells.clear();
+    for (const key of wooded) cells.set(key, 0);
+    for (const plant of young) if (wooded.has(`${Math.floor(plant.x / 30)},${Math.floor(plant.z / 30)}`)) add(plant, 1);
+    const counts = [...cells.values()].sort((a, b) => a - b);
+    expect(counts[Math.floor(counts.length * 0.9)]).toBeGreaterThan(3 * counts[Math.floor(counts.length * 0.1)]);
   });
 });
 

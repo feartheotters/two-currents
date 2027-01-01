@@ -57,11 +57,13 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   /* The forest. */
   { id: 'cut_fibre', label: 'Cut fibre', glyph: '≋', targets: ['acai', 'peach_palm'], interaction: 'cut_fibre', close: true },
   { id: 'cut_cane', label: 'Cut cane', glyph: '⫴', targets: ['aruma'], interaction: 'cut_cane', close: true },
-  { id: 'tap_copaiba', label: 'Tap for oil', glyph: '◊', targets: ['copaiba'], interaction: 'tap_copaiba', close: true },
+  { id: 'perch', label: 'Sit on a branch', glyph: '⌄', targets: ['tree', 'copaiba'], rule: { climbing: true, perch: 'free' }, interaction: 'perch', range: 99 },
+  { id: 'tap_copaiba', label: 'Tap for oil', glyph: '◊', targets: ['copaiba'], rule: { climbing: false }, interaction: 'tap_copaiba', close: true },
   { id: 'drum', label: 'Drum on the root', glyph: '♪', targets: ['drum_root'], interaction: 'drum', close: true },
   { id: 'climb', label: 'Climb', glyph: '↥', targets: ['tree', 'acai', 'copaiba'], rule: { climbing: false }, interaction: 'climb', range: 2.4 },
   { id: 'climb_rock', label: 'Climb', glyph: '↥', targets: ['rock'], rule: { climbing: false }, interaction: 'climb', range: 0.35 },
   { id: 'climb_down', label: 'Climb down', glyph: '↧', targets: ['tree', 'acai', 'copaiba', 'rock'], rule: { climbing: true }, interaction: 'climb_down', range: 99 },
+  { id: 'next_perch', label: 'Another branch', glyph: '↷', targets: ['tree', 'copaiba'], rule: { climbing: true, perch: 'another' }, interaction: 'next_perch', range: 99 },
   { id: 'swing', label: 'Swing', glyph: '∿', targets: ['vine'], rule: { hanging: false }, interaction: 'swing', range: SWING.offer },
   { id: 'slide_down', label: 'Slide down', glyph: '↧', targets: ['vine'], rule: { hanging: true }, interaction: 'slide_down', range: 99 },
   /* House and yard. */
