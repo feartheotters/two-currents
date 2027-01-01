@@ -139,6 +139,8 @@ export const CAMERA = {
   wings: 4.5,
   /** And on a vine, to see where it goes. */
   vine: 1.6,
+  /** Closer in to someone on a branch, and looking over their head at what they hunt. */
+  perch: { away: -1, above: 0.4 },
   distance: 5.2,
   minDistance: 1.4,
   maxDistance: 11,
