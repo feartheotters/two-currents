@@ -27,6 +27,32 @@ export const TRUNKS: Record<ClimbKind, TrunkForm> = {
   acai: { height: 9.4, foot: 0.094, top: 0.06, flare: 0.5, roots: 7, lean: 0.7, seed: 1 },
 };
 
+/** The crown of a broadleaf tree: clumps of leaves round the top of the trunk, each at the end of a bough. */
+export interface CrownForm {
+  wide: number;
+  tall: number;
+  low: number;
+  clumps: number;
+  radius: number;
+  flat?: number;
+  /** Radius of a bough where it leaves the trunk. */
+  branch: number;
+}
+
+/** The crowns of the trees that have boughs and can be climbed. The view grows the trees from these, and people sit on them. */
+export const CROWNS: Record<Exclude<ClimbKind, 'acai'>, CrownForm> = {
+  canopy_round: { wide: 3.7, tall: 2.2, low: 9.4, clumps: 13, radius: 1.65, branch: 0.13 },
+  canopy_tall: { wide: 3.1, tall: 3.3, low: 11.0, clumps: 13, radius: 1.6, branch: 0.13 },
+  canopy_flat: { wide: 4.6, tall: 1.3, low: 10.2, clumps: 13, radius: 1.6, flat: 1, branch: 0.13 },
+  copaiba: { wide: 3.5, tall: 2.6, low: 10.8, clumps: 12, radius: 2.0, branch: 0.14 },
+  igapo: { wide: 3.2, tall: 1.7, low: 9.6, clumps: 11, radius: 1.3, branch: 0.1 },
+};
+
+/** Boughs leave the trunk from this share of its height upward. */
+export const BOUGHS_FROM = 0.62;
+/** How far each tree's crown is bent out of the shape of its kind, in metres. */
+export const LOOSE = 0.95;
+
 export interface ClimbForm {
   /** Share of the trunk's height where the way is barred, by boughs or by fronds, and how far below it the feet stop, in metres. */
   crown: number;
@@ -97,4 +123,19 @@ export const FALL = {
   /** From here the knees fold on landing, and from here a hurt body staggers. */
   crouch: 1.6,
   stagger: 5,
+} as const;
+
+/** Sitting on a bough. Metres and seconds. */
+export const PERCH = {
+  /** From the bark of the trunk to the middle of whoever sits nearest it, and how far out from there anyone goes. */
+  fromTrunk: 0.34,
+  longest: 1.5,
+  /** The thinnest wood anyone trusts, as a radius, and the steepest bough: metres up for each metre along. */
+  thinnest: 0.055,
+  steepest: 0.5,
+  /** How far above the top of the bare trunk the seat may be: they climb on up among the boughs to it. */
+  reach: [-0.6, 3.8],
+  /** Room for the back and head, and to either side. */
+  headroom: 1.05,
+  elbowRoom: 0.3,
 } as const;

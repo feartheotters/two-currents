@@ -10,11 +10,13 @@
 import * as THREE from 'three';
 import { leaveOut } from './leaveOut';
 import { curveDrop, WORLD_HALF } from '../data/planet';
+import { LOOSE } from '../data/trunks';
+import { loosened } from '../sim/boughs';
 import { getLayout } from '../sim/layout';
 import { PATCH, treesNear } from '../sim/woods';
 import type { Assets } from './assets';
 import { impostorMaterial, photograph, THICKET } from './impostors';
-import { leafMaterial, leafShadowMaterial, loosened, shapeBoughs } from './leafMaterial';
+import { leafMaterial, leafShadowMaterial, shapeBoughs } from './leafMaterial';
 import { growPatch, matrixOf, SMALL, standingTree, type Standing } from './planting';
 import { QUALITY, type Quality } from './quality';
 import { edgeOf, inWorld, PatchWindow, Roll, spend, type Patch } from './roll';
@@ -65,8 +67,6 @@ const ROOM = 64;
 const MOVED = 1.2;
 const TURNED = 0.9986;
 const SPARE = 5;
-/** How far the crowns of tall trees differ from one another, in metres. */
-const LOOSE = 0.95;
 /** Small plants shrink to nothing over the last of these metres. */
 const FADE = 8;
 
@@ -313,7 +313,7 @@ export class Forest {
       if (!tree || options.length === 0) continue;
       const { at, along } = options[tree.nth % options.length];
       const way = along.clone().transformDirection(matrixOf(tree, matrix));
-      found.push({ away, at: loosened(at, tree.x, tree.z, LOOSE).applyMatrix4(matrix), along: Math.atan2(way.x, way.z) });
+      found.push({ away, at: at.copy(loosened(at, tree.x, tree.z) as THREE.Vector3).applyMatrix4(matrix), along: Math.atan2(way.x, way.z) });
     }
     return found.sort((a, b) => a.away - b.away).slice(0, count);
   }
