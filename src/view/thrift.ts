@@ -17,6 +17,11 @@ export function settle<T extends THREE.Object3D>(root: T): T {
   return root;
 }
 
+/** Works out anew where a settled thing is, after it has been moved. */
+export function resettle(root: THREE.Object3D): void {
+  updateMatrixWorld.call(root, true);
+}
+
 /** For people and animals: while hidden, their bones are left where they were. Asking by name, with `true`, still works. */
 export function restWhileHidden<T extends THREE.Object3D>(root: T): T {
   root.updateMatrixWorld = function (this: THREE.Object3D, force?: boolean) {

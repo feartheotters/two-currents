@@ -211,6 +211,8 @@ function addBluffTown(layout: Layout): void {
 /* ----------------------------- Igapó-Açu --------------------------- */
 
 const PIER_HALF = 1.6;
+/** How far up the shore someone can go underneath the ramp. */
+const RAMP_LOW = 148.2;
 const HOUSE = { halfLength: 3.4, halfWidth: 2.9, doorHalf: 0.85 };
 
 function addDeck(layout: Layout, deck: Deck): void {
@@ -232,7 +234,7 @@ function addStiltHouse(layout: Layout, index: number, side: -1 | 1, z: number): 
   const wall = (ax: number, az: number, bx: number, bz: number) => {
     const p0 = toWorld(b, ax, az);
     const p1 = toWorld(b, bx, bz);
-    layout.colliders.add({ kind: 'segment', ax: p0.x, az: p0.z, bx: p1.x, bz: p1.z, r: 0.18 });
+    layout.colliders.add({ kind: 'segment', ax: p0.x, az: p0.z, bx: p1.x, bz: p1.z, r: 0.18, floor: top });
   };
   for (let i = 0; i < 4; i += 1) {
     const [ax, az] = corners[i];
@@ -272,8 +274,13 @@ function addPort(layout: Layout): void {
   addDeck(layout, { id: 'deck_pier', x0, x1, z0: PORT.pierStartZ, z1: PORT.pierEndZ, y0: top, y1: top, axis: 'z' });
   addDeck(layout, { id: 'deck_racks', x0: PORT.pierX - 12, x1: PORT.pierX + 12, z0: PORT.pierEndZ, z1: PORT.pierEndZ + 12, y0: top, y1: top, axis: 'z' });
   for (const side of [-1, 1] as const) {
-    layout.colliders.add({ kind: 'segment', ax: PORT.pierX + side * PIER_HALF, az: 141, bx: PORT.pierX + side * PIER_HALF, bz: PORT.pierStartZ + 14, r: 0.12 });
+    const x = PORT.pierX + side * PIER_HALF;
+    // In short pieces up the ramp, for each has its own height.
+    for (let z = 141; z < PORT.pierStartZ; z += 1) layout.colliders.add({ kind: 'segment', ax: x, az: z, bx: x, bz: z + 1, r: 0.12, floor: deckAt(x, z + 0.5) ?? top });
+    layout.colliders.add({ kind: 'segment', ax: x, az: PORT.pierStartZ, bx: x, bz: PORT.pierStartZ + 14, r: 0.12, floor: top });
   }
+  // Under the ramp there is soon no room left for a head.
+  layout.colliders.add({ kind: 'segment', ax: x0, az: RAMP_LOW, bx: x1, bz: RAMP_LOW, r: 0.12, floor: deckAt(PORT.pierX, RAMP_LOW) ?? top, low: true });
   const houses: Array<[-1 | 1, number]> = [[-1, 170], [1, 179], [-1, 188], [1, 197], [-1, 206], [1, 215]];
   houses.forEach(([side, z], index) => addStiltHouse(layout, index, side, z));
 
@@ -473,7 +480,7 @@ function buildLayout(): Layout {
   addTrailPosts(layout, 'portage', 70, 'Portage post');
   addTrailPosts(layout, 'ford', 60, 'Ford post');
   for (const object of layout.objects) {
-    if (object.type === 'post' || object.type === 'flood_marker') layout.colliders.add({ kind: 'circle', x: object.x, z: object.z, r: 0.18 });
+    if (object.type === 'post' || object.type === 'flood_marker') layout.colliders.add({ kind: 'circle', x: object.x, z: object.z, r: 0.18, floor: deckAt(object.x, object.z) ?? undefined });
   }
   addOrchards(layout, random);
   addUnderstory(layout, random);
@@ -513,8 +520,9 @@ export function findBuilding(id: string): BuildingDef | undefined {
 }
 
 /** The building whose footprint contains a point, if any. */
-export function buildingAt(x: number, z: number): BuildingDef | null {
+export function buildingAt(x: number, z: number, y = Infinity): BuildingDef | null {
   for (const b of getLayout().buildings) {
+    if (y < b.floorY - 1) continue;
     const dx = gap(x - b.x);
     const dz = gap(z - b.z);
     if (Math.abs(dx) > 12 || Math.abs(dz) > 12) continue;

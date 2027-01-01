@@ -4,7 +4,7 @@ import { gap } from '../src/data/planet';
 import { SWING, VINES } from '../src/data/vines';
 import { decode, encode } from '../src/net/snapshot';
 import { affordancesFor, describeTarget } from '../src/sim/affordances';
-import { trunkOf } from '../src/sim/climb';
+import { barkAt, leapClear, trunkOf } from '../src/sim/climb';
 import { createBody, NO_MOVE, stepMotor } from '../src/sim/controller';
 import { getLayout } from '../src/sim/layout';
 import { distance } from '../src/sim/math';
@@ -14,12 +14,18 @@ import { groundHeight } from '../src/sim/terrain';
 import type { Body, CharId, InputIntent } from '../src/sim/types';
 import { vineId, vineOf, vinesNear, type Vine } from '../src/sim/vines';
 import { IDLE_INTENT, stepWorld, submitIntent, type World } from '../src/sim/world';
+import type { Assets } from '../src/view/assets';
 import { initCharacterFactory } from '../src/view/character';
 import { CharacterLayer } from '../src/view/characters';
+import { createMaterials } from '../src/view/materials';
 import { newWorld } from './helpers';
 import { loadCharacterAssets } from './viewHelpers';
 
-beforeAll(async () => initCharacterFactory(await loadCharacterAssets()));
+let assets: Assets;
+beforeAll(async () => {
+  assets = await loadCharacterAssets();
+  initCharacterFactory(assets);
+});
 
 const DT = 1 / 60;
 const valley = (): Vine[] => vinesNear(0, 0, 290);
@@ -251,6 +257,59 @@ describe('a body on a vine', () => {
       expect(straightest).toBeGreaterThan(0.87);
       expect(bentest).toBeGreaterThan(0.45);
       expect(bentest).toBeLessThan(0.8);
+    });
+  }
+});
+
+describe('from a vine to a tree and down again', () => {
+  for (const way of ['north', 'east', 'south', 'west'] as const) {
+    it(`leaves no tilt on the body, leaping ${way}`, () => {
+      const { world, body } = beside('yara');
+      const look = { north: 0, east: Math.PI / 2, south: Math.PI, west: -Math.PI / 2 }[way];
+      const vine = valley().filter(high).find((one) => (nextFrom(one, look, world.env) ?? 0) < 0)!;
+      const [x, z] = [vine.x - Math.sin(look) * 1.3, vine.z - Math.cos(look) * 1.3];
+      Object.assign(body, createBody(x, groundHeight(x, z), z, look), { swing: null, climb: null });
+      const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 900);
+      // With materials, as in the game: the layer that holds weapons also touches the root.
+      const layer = new CharacterLayer(new THREE.Scene(), () => undefined, createMaterials(assets));
+      const go = (seconds: number, intent: Partial<InputIntent> = {}, each: () => void = () => undefined): void => {
+        for (let i = 0; i < seconds / DT; i += 1) {
+          submitIntent(world, { ...IDLE_INTENT, look: { yaw: look, pitch: 0 }, ...intent });
+          stepWorld(world, DT);
+          camera.position.set(body.x + 5, body.y + 1.5, body.z + 3);
+          camera.lookAt(body.x, body.y + 0.8, body.z);
+          camera.updateMatrixWorld(true);
+          layer.update(world.state, camera, DT);
+          each();
+        }
+      };
+      const tilt = (): number => {
+        const { root } = layer.get('yara')!;
+        return new THREE.Vector3(0, 1, 0).applyQuaternion(root.quaternion).angleTo(new THREE.Vector3(0, 1, 0));
+      };
+      go(0.1, { jump: true });
+      go(1);
+      go(0.05, { jump: true });
+      for (let t = 0; t < 16 && body.mode === 'swing'; t += DT) go(DT);
+      expect(body.mode).toBe('climb');
+      // Hands on the bark, and no longer leaning as they did on the vine.
+      go(0.8, FORWARD);
+      go(1.5, FORWARD, () => {
+        expect(body.mode).toBe('climb');
+        expect(tilt(), 'on the trunk').toBeLessThan(0.02);
+        const trunk = trunkOf(body.climb!.tree)!;
+        for (const side of ['hand_l', 'hand_r'] as const) {
+          const palm = layer.get('yara')!.poser.partAt(side);
+          const inner = barkAt(trunk, 0, palm.y - trunk.y);
+          const [dx, dz] = [palm.x - inner.x + inner.reach, palm.z - inner.z];
+          expect(Math.hypot(dx, dz) - barkAt(trunk, Math.atan2(dz, dx), palm.y - trunk.y).reach, `${side} off the bark`).toBeLessThan(0.16);
+        }
+      });
+      // Straight back from the trunk, past any vine that hangs there, and a walk.
+      leapClear(body, body.climb!.angle, body.yaw);
+      go(2.5);
+      expect(body.mode).toBe('foot');
+      go(1, FORWARD, () => expect(tilt(), 'walking').toBeLessThan(0.02));
     });
   }
 });

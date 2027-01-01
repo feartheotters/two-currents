@@ -129,7 +129,7 @@ function shift(body: Body, boat: Boating, env: MotorEnv, dt: number): void {
   }
   for (const [ahead, radius] of PROBES) {
     const at = onHull(body, 0, ahead);
-    const { x, z, hit } = env.resolve(at.x, at.z, radius);
+    const { x, z, hit } = env.resolve(at.x, at.z, radius, env.waterLevel - 0.6);
     if (!hit) continue;
     const [px, pz] = [x - at.x, z - at.z];
     const push = Math.hypot(px, pz);

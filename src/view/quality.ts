@@ -28,6 +28,8 @@ export interface Quality {
   leafShadows: boolean;
   /** Young trees and palms grow between the tall ones, as far as full trees of their kind are drawn. */
   understory: boolean;
+  /** Metres to the farthest trees. The haze up high goes by it, so that they end where nothing shows (air.ts). */
+  farTrees: number;
   /** Small plants: metres around the camera, and how thickly they grow. */
   undergrowth: { reach: number; density: number };
   /** Fallen leaves, twigs and pebbles: metres around the camera, and the share of them that is there. */
@@ -69,6 +71,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     trees: { near: 0.84, middle: 1 },
     leafShadows: false,
     understory: false,
+    farTrees: 500,
     undergrowth: { reach: 30, density: 1.5 },
     litter: { reach: 12, density: 0.7 },
     houses: 1,
@@ -93,6 +96,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     trees: { near: 2, middle: 1.8 },
     leafShadows: true,
     understory: true,
+    farTrees: 650,
     undergrowth: { reach: 60, density: 2 },
     litter: { reach: 20, density: 0.95 },
     houses: 1.9,
@@ -109,6 +113,9 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     shafts: { steps: 22, reach: 60 },
   },
 };
+
+/** The furthest any setting draws trees. */
+export const MOST_TREES = Math.max(...Object.values(QUALITY).map(({ farTrees }) => farTrees));
 
 /** The furthest any setting grows small plants. */
 export const MOST_UNDERGROWTH = Math.max(...Object.values(QUALITY).map(({ undergrowth }) => undergrowth.reach));

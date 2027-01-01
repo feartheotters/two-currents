@@ -153,6 +153,8 @@ export const CAMERA = {
   mouseSensitivity: 0.0026,
   touchSensitivity: 0.0052,
   indoorDistance: 2.6,
+  /** Under a deck: how far below the top of its boards the view stays, clear of the beams, and how close over the water it may go. */
+  underDeck: { below: 0.42, over: 0.13 },
   /** Someone who dives in: at most this far above them it stays, turning down after them by this share of it, and then comes down. Rates a second. */
   dive: { above: 3, turn: 0.85, eases: 9, down: 1.6, clear: 2 },
   /** The close-up on someone answering the player. Angles in radians, lengths in metres, times in seconds. */

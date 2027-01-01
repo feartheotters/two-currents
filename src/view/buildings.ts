@@ -383,7 +383,7 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
     },
     update(state, camera, time) {
       const player = state.playerChar ? state.agents[state.playerChar] : null;
-      const inside = player ? buildingAt(player.body.x, player.body.z) : null;
+      const inside = player ? buildingAt(player.body.x, player.body.z, player.body.y) : null;
       // The camera normally stays under the roof with the player. If it cannot, the roof turns see-through.
       const eye = camera.position;
       zones.update(eye);

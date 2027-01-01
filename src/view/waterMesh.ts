@@ -498,7 +498,7 @@ export function createWaveMap(resolution = 256): THREE.DataTexture {
 }
 
 /** Metres from the camera to the edge of the water, well behind the haze and below the horizon. */
-const EDGE = 440;
+const EDGE = 720;
 
 /** Rings of points round the camera, close together near it, because the water has to bend with the world (curve.ts). On High they are close enough to rise and fall with the waves. */
 function sheet({ around, first, grows }: Quality['river']): THREE.BufferGeometry {

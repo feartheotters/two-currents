@@ -72,7 +72,7 @@ function stepWay(body: Body, ride: Riding, cmd: MoveCommand, env: MotorEnv, dt: 
 
   const [fx, fz] = [Math.sin(body.yaw), Math.cos(body.yaw)];
   const at = { x: body.x - ride.offX, z: body.z - ride.offZ };
-  const next = env.resolve(at.x + fx * ride.speed * dt, at.z + fz * ride.speed * dt, 0.45);
+  const next = env.resolve(at.x + fx * ride.speed * dt, at.z + fz * ride.speed * dt, 0.45, env.waterLevel - 0.6);
   const [here, there] = [env.ground(at.x, at.z), env.ground(next.x, next.z)];
   // Into the shallows only if it is shallower still where it is.
   const goes = env.waterLevel - there >= RIDE.depth * 0.85 || there <= here;
