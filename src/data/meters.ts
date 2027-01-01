@@ -37,7 +37,7 @@ export const METER_LOW = { health: 35, endurance: 3 } as const;
 const most = (path: string): number => findStat(path)?.max ?? 1;
 const swimSeconds = Math.round(most('endurance') * RULES.swimEnduranceSec);
 const climbSeconds = Math.round(most('endurance') * RULES.climbEnduranceSec);
-const runMinutes = Math.round((most('endurance') * RULES.sprintEnduranceSec) / 60);
+const runSeconds = Math.round(most('endurance') * RULES.sprintEnduranceSec);
 const refillMinutes = Math.round((most('endurance') * RULES.recoverEnduranceSec) / 60);
 /** What the dishes for one bar do, as a sentence for each. */
 const dishes = (stat: Lift['stat']): string =>
@@ -79,8 +79,8 @@ export const METERS: Record<MeterId, MeterGuide> = {
   endurance: {
     title: 'Endurance',
     glyph: '⚡',
-    about: 'The strength you have for swimming, climbing rocks, swinging on vines, running and fighting. If it runs out while you swim, the current carries you back to where you last stood on dry ground. If it runs out on a rock, you let yourself down and have to get some back before you climb again.',
-    drains: [`Swimming: a full bar lasts about ${swimSeconds} seconds`, `Climbing rocks: about ${climbSeconds} seconds going up or across, and longer coming down or holding still`, 'Swinging on vines: half as fast as climbing rocks', `Running with Run on: a full bar lasts about ${runMinutes} minutes`, 'Every blow you strike and every shot', 'Rain, while you are out in it'],
+    about: 'The strength you have for swimming, climbing rocks, swinging on vines, running and fighting. If it runs out while you swim, the current carries you back to where you last stood on dry ground. If it runs out on a rock, you let yourself down and have to get some back before you climb again. If it runs out while you run, you slow down until some is back.',
+    drains: [`Swimming: a full bar lasts about ${swimSeconds} seconds`, `Climbing rocks: about ${climbSeconds} seconds going up or across, and longer coming down or holding still`, 'Swinging on vines: half as fast as climbing rocks', `Running, or paddling hard, with Run on: a full bar lasts about ${runSeconds} seconds`, 'Holding on to a dolphin, a tapir or the giant eagle until it is tame', 'Every blow you strike and every shot', 'Rain, while you are out in it'],
     help: 'Ways to raise it',
     ways: [
       { lead: 'Catch your breath.', text: `It comes back slowly by itself while you stand, walk or paddle gently: about ${refillMinutes} minutes for the whole bar. Not in the rain, unless you are under a roof.` },
@@ -91,7 +91,7 @@ export const METERS: Record<MeterId, MeterGuide> = {
       { lead: 'Gather food.', text: 'Pick açaí, peach palm, cacao and manioc, gather mussels, or fish from a stake.' },
       { lead: 'Ask the healer.', text: 'Once Ubirajara, in Itá-Mirim, thinks well of you, ask for a favour and be tended.' },
       { lead: 'Reach a goal.', text: 'Each goal you finish fills the whole bar.' },
-      { lead: 'Spare it.', text: 'Cross water in a canoe, or hold on to a dolphin. Neither tires you as swimming does.' },
+      { lead: 'Spare it.', text: 'Move without Run, cross water in a canoe, or ride. Once an animal is tame, riding it costs nothing, however fast it goes, and your strength comes back on the way.' },
     ],
     pack: true,
   },

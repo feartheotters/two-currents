@@ -50,7 +50,8 @@ export interface HudSnapshot {
   trust: number;
   longing: number;
   warmth: number;
-  mode: MoveMode;
+  /** How they are moving, in words for the screen. */
+  mode: MoveMode | 'on a branch';
   /** They have a tame animal to whistle for. */
   whistle: boolean;
   resting: boolean;

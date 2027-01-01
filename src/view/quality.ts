@@ -26,6 +26,8 @@ export interface Quality {
   trees: { near: number; middle: number };
   /** Lighter trees throw shadows, and the shadows of leaves move with the wind. */
   leafShadows: boolean;
+  /** Young trees and palms grow between the tall ones, as far as full trees of their kind are drawn. */
+  understory: boolean;
   /** Small plants: metres around the camera, and how thickly they grow. */
   undergrowth: { reach: number; density: number };
   /** Fallen leaves, twigs and pebbles: metres around the camera, and the share of them that is there. */
@@ -60,6 +62,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     packed: true,
     trees: { near: 0.84, middle: 1 },
     leafShadows: false,
+    understory: false,
     undergrowth: { reach: 30, density: 1.5 },
     litter: { reach: 12, density: 0.7 },
     houses: 1,
@@ -80,6 +83,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     packed: false,
     trees: { near: 2, middle: 1.8 },
     leafShadows: true,
+    understory: true,
     undergrowth: { reach: 60, density: 2 },
     litter: { reach: 20, density: 0.95 },
     houses: 1.9,

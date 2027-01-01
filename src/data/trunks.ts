@@ -135,6 +135,21 @@ export const PERCH = {
   steepest: 0.5,
   /** How far above the top of the bare trunk the seat may be: they climb on up among the boughs to it. */
   reach: [-0.6, 3.8],
+  /** From the top of the wood down to where the feet would be if they stood this high: what makes the hips come to rest on it. */
+  hips: 0.87,
+  /** Anyone holding the trunk this near the top of their climb is offered a seat. */
+  offer: 2.5,
+  /** How far round the trunk from the bough they hold on before they swing over, in radians, how long that takes, and how far they heave themselves up on the way. */
+  beside: 0.8,
+  mount: 1.15,
+  heave: 0.1,
+  /** Metres a second along it, and quarter turns a second from one side to the other. */
+  shuffle: 0.45,
+  turns: 2.4,
+  /** How far the back turns with ease, in radians. */
+  twist: 1.55,
+  /** Seconds of steering toward the trunk before they take hold of it. */
+  leaves: 0.35,
   /** Room for the back and head, and to either side. */
   headroom: 1.05,
   elbowRoom: 0.3,

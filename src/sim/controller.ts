@@ -12,6 +12,7 @@ import { wrap } from '../data/planet';
 import { MOTOR } from '../data/rules';
 import { stepCanoe } from './boating';
 import { ON_ROCK, stepClimb } from './climb';
+import { stepPerch } from './perching';
 import { diveFromAir, divesSoon, stepDive, tryDive } from './dive';
 import { approach, approachAngle, clamp, yawOf } from './math';
 import { padFloor, skirtPads, stepHaul } from './pads';
@@ -194,6 +195,7 @@ function move(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Landing 
   }
   if (body.mode === 'climb') {
     if (body.climb?.tree === ON_ROCK) stepRock(body, cmd.climb, env, dt);
+    else if (body.climb?.perch) stepPerch(body, cmd.climb, dt);
     else stepClimb(body, cmd.climb, env.waterLevel, dt);
     return null;
   }

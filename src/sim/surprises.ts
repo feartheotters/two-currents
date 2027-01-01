@@ -236,7 +236,9 @@ export function stepSurprises(state: GameState, emit: (event: WorldEvent) => voi
     follow(now);
   }
   // Rain wears at anyone out in it, and a roof is a comfort.
-  if (isRaining(state)) bumpStat(state, now.charId, 'endurance', buildingAt(player.body.x, player.body.z) ? 0.02 : -0.02);
+  // Nobody is worn down on the back of a tame animal.
+  const carried = player.body.mode === 'ride' && (player.body.ride?.trust ?? 0) >= 1;
+  if (isRaining(state) && !carried) bumpStat(state, now.charId, 'endurance', buildingAt(player.body.x, player.body.z) ? 0.02 : -0.02);
   // Nothing stops someone in the middle of a leap.
   if (player.body.mode === 'foot' && !player.body.grounded) return;
   for (const surprise of SURPRISES) {
