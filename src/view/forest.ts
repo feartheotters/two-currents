@@ -38,6 +38,8 @@ interface Stand {
   fade: { value: THREE.Vector2 };
 }
 
+type Groups = Array<{ trees: Standing[]; matrices: Float32Array } | null>;
+
 /** What grows in one patch (roll.ts). */
 interface Grove {
   patch: Patch;
@@ -46,7 +48,9 @@ interface Grove {
   y: number;
   z: number;
   /** By stand. */
-  groups: Array<{ trees: Standing[]; matrices: Float32Array } | null>;
+  groups: Groups;
+  /** Young trees between the tall ones, for High. */
+  young: Groups;
   thickets: Standing[];
 }
 
@@ -58,6 +62,8 @@ const REACH = FAR_TREES / PATCH;
 const GROVE = 48;
 /** Metres beyond which thickets are left out: the ground they stand on is below the horizon. */
 const FAR_THICKETS = 220;
+/** How far young trees keep each level, next to grown ones. */
+const YOUNG = 0.45;
 /** Plants of a kind there is room for to begin with. */
 const ROOM = 64;
 
@@ -87,6 +93,7 @@ export class Forest {
   private readonly ball = new THREE.Sphere();
   private readonly facing = new THREE.Vector3();
   private reach = QUALITY.low.trees;
+  private understory = QUALITY.low.understory;
 
   constructor(scene: THREE.Scene, assets: Assets, renderer: THREE.WebGLRenderer | null) {
     const barks: Record<Bark, THREE.MeshLambertMaterial> = {
@@ -147,8 +154,9 @@ export class Forest {
 
   private readonly seats: Map<TreeKind, readonly [number, number, number]>;
 
-  setQuality({ trees, leafShadows }: Quality): void {
+  setQuality({ trees, leafShadows, understory }: Quality): void {
     this.reach = trees;
+    this.understory = understory;
     for (const { kind, middle, fade } of this.stands) {
       const end = TREES[kind].middle * trees.middle;
       fade.value.set(end - FADE, end);
@@ -158,14 +166,10 @@ export class Forest {
     this.lastPosition.set(Infinity, 0, 0);
   }
 
-  /** Plants the nearest patch that is still bare. False once there are none. */
-  private plant(): boolean {
-    const patch = this.window.next();
-    if (!patch) return false;
-    const [across, down] = [inWorld(patch.i), inWorld(patch.j)];
-    const { plants, thickets } = growPatch(across, down);
+  /** Sorts plants by stand, each with its place ready to draw. */
+  private sorted(plants: readonly Standing[]): Groups {
     const matrix = new THREE.Matrix4();
-    const groups: Grove['groups'] = this.stands.map(() => null);
+    const groups: Groups = this.stands.map(() => null);
     for (const plant of plants) {
       const at = this.kinds.get(plant.kind) as number;
       (groups[at] ??= { trees: [], matrices: new Float32Array(0) }).trees.push(plant);
@@ -175,9 +179,18 @@ export class Forest {
       group.matrices = new Float32Array(group.trees.length * 16);
       group.trees.forEach((tree, i) => matrixOf(tree, matrix).toArray(group.matrices, i * 16));
     }
+    return groups;
+  }
+
+  /** Plants the nearest patch that is still bare. False once there are none. */
+  private plant(): boolean {
+    const patch = this.window.next();
+    if (!patch) return false;
+    const [across, down] = [inWorld(patch.i), inWorld(patch.j)];
+    const { plants, young, thickets } = growPatch(across, down);
     const heights = plants.map(({ y }) => y);
     const y = plants.length > 0 ? (Math.min(...heights) + Math.max(...heights)) / 2 + 8 : 8;
-    this.groves[this.window.slotOf(patch)] = { patch, x: edgeOf(patch.i) + PATCH / 2, y, z: edgeOf(patch.j) + PATCH / 2, groups, thickets };
+    this.groves[this.window.slotOf(patch)] = { patch, x: edgeOf(patch.i) + PATCH / 2, y, z: edgeOf(patch.j) + PATCH / 2, groups: this.sorted(plants), young: this.sorted(young), thickets };
     this.window.keep(patch);
     return true;
   }
@@ -255,28 +268,33 @@ export class Forest {
       // The plants know their places inside the world. This patch may be drawn once more round it.
       const [dx, dz] = [gx - PATCH / 2 - (inWorld(grove.patch.i) * PATCH - WORLD_HALF), gz - PATCH / 2 - (inWorld(grove.patch.j) * PATCH - WORLD_HALF)];
       const inView = seen(gx, grove.y, gz, GROVE + SPARE, off);
-      grove.groups.forEach((group, k) => {
+      const draw = (group: Groups[number], k: number, young: boolean): void => {
         if (!group) return;
         const stand = this.stands[k];
-        const near = TREES[stand.kind].near * this.reach.near;
-        const middle = TREES[stand.kind].middle * this.reach.middle;
-        if (nearest > (inView ? (stand.small ? middle : FAR_TREES) : near)) return;
+        // Young ones are smaller, so less of them shows from as far. Beyond their end, the thickets stand in for them.
+        const near = TREES[stand.kind].near * this.reach.near * (young ? YOUNG : 1);
+        const last = TREES[stand.kind].middle * this.reach.middle;
+        const middle = young && !stand.small ? last * YOUNG : last;
+        const end = stand.small || young ? last : FAR_TREES;
+        if (nearest > (inView ? end : near)) return;
         const seat = this.seats.get(stand.kind);
         group.trees.forEach((tree, i) => {
           const away = Math.hypot(tree.x + dx - ex, tree.z + dz - ez);
           if (away <= near) return put(stand.near, group.matrices, i * 16, dx, dz);
-          if (!inView || away > (stand.small ? middle : FAR_TREES)) return;
+          if (!inView || away > end) return;
           if (!seen(tree.x + dx, tree.y + (stand.height * tree.scale) / 2, tree.z + dz, stand.reach * tree.scale + SPARE, away)) return;
           if (away <= middle) put(stand.middle, group.matrices, i * 16, dx, dz);
           else if (seat) place(tree, dx, dz, seat, tree.nth % 2 ? 1 : -1);
         });
-      });
+      };
+      grove.groups.forEach((group, k) => draw(group, k, false));
+      if (this.understory) grove.young.forEach((group, k) => draw(group, k, true));
       // Far off, the gaps between the trunks are closed by thickets. A picture each, in the same draw as the far trees.
       if (!inView) continue;
       grove.thickets.forEach((plant) => {
         const seat = this.seats.get(plant.kind);
         const away = Math.hypot(plant.x + dx - ex, plant.z + dz - ez);
-        if (!seat || away < THICKET.gone - MOVED || away > FAR_THICKETS || !seen(plant.x + dx, plant.y + 3, plant.z + dz, 6 + SPARE, away)) return;
+        if (!seat || away < THICKET.gone - MOVED || away > FAR_THICKETS || !seen(plant.x + dx, plant.y + 5, plant.z + dz, 8 + SPARE, away)) return;
         place(plant, dx, dz, seat, plant.nth % 2 ? 2 : -2);
       });
     }
