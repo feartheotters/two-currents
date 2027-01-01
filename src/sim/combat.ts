@@ -24,7 +24,7 @@ import { draw, drawRange } from './rng';
 import { asPlayer, isPlayer, nearestPlayer, players } from './players';
 import { letGoOfMount } from './riding';
 import { idleTask, playerAgent, shallowsHeight, standingHeight } from './state';
-import { bumpStat, setStat } from './stats';
+import { bumpStat, flagKey, setStat } from './stats';
 import { JAGUAR } from '../data/wildlife';
 import { stepWildlife } from './wildlife';
 import { emit, say, stopResting, type World } from './world';
@@ -518,7 +518,10 @@ function takeInHand(world: World, player: AgentState, weaponId: string | null): 
 }
 
 /** A body in the middle of a blow, or with poison in it, is slower. */
-export function hampered(state: GameState, agent: AgentState, cmd: MoveCommand): MoveCommand {
+export function hampered(state: GameState, agent: AgentState, given: MoveCommand): MoveCommand {
+  // Out of breath: no running until some of it is back. An animal runs on its own strength.
+  const winded = given.sprint && agent.charId && agent.body.mode !== 'ride' && (state.flags[flagKey(agent.charId, 'winded')] ?? 0) > 0;
+  const cmd = winded ? { ...given, sprint: false } : given;
   const move = state.combat.moves[agent.id];
   const striking = move?.kind === 'strike' && move.until > state.clock.seconds;
   const pace = (striking ? FIGHT.strikingPace : 1) * (isPoisoned(state, agent.id) ? FIGHT.poisonedPace : 1);

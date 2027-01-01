@@ -884,6 +884,8 @@ The river, health and endurance bars open a panel when tapped: what the bar is, 
 
 - Words: `src/data/meters.ts`. Numbers in them come from the rules. `tests/meters.test.ts` checks the claims about crossings, food, remedies and places. If a rule changes what helps or harms, change the words too.
 - Endurance comes back by itself, one point in 32 seconds (`recoverEnduranceSec`), except while sprinting, swimming, on rock or a vine, or out in the rain. Rest is twice as fast.
+- Running and hard paddling with Run on take one point in 9 seconds (`sprintEnduranceSec`). With none left the flag `<lover>.winded` is set, and `hampered` in `src/sim/combat.ts` keeps them at the ordinary pace until 1.5 points are back (`windBack`). A guest's own prediction goes through `hampered` too.
+- Holding on to an animal that is not tame takes one point in 8 seconds, down to 2.5 (`holdOnEnduranceSec`, `holdOnLeaves`). A tame one costs nothing, with Run or in the rain, and endurance comes back while riding.
 - What a dish has added shows in gold at the end of the bar, and the panel counts down the time left.
 - Bars and panels: `src/ui/Meters.tsx`. A bar takes taps a little way past what is drawn (`reach`), so the layout stays as it was. Tapping the same bar again closes the panel.
 
