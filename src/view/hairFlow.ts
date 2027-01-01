@@ -95,14 +95,14 @@ export function capsulesOf(body: THREE.BufferGeometry, jointAt: (name: string) =
   const [neck, head, chest, arm, elbow, wrist] = ['neck_01', 'Head', 'spine_03', 'upperarm_l', 'lowerarm_l', 'hand_l'].map(jointAt);
   const near = new THREE.Vector3();
   /** As thick as the body is round that line. */
-  const measured = (a: THREE.Vector3, b: THREE.Vector3, most: number): number => {
+  const measured = (a: THREE.Vector3, b: THREE.Vector3, most: number, share = 0.65): number => {
     const line = new THREE.Line3(a, b);
     const gaps = points.flatMap((point) => {
       const t = line.closestPointToPointParameter(point, false);
       const gap = t > 0.1 && t < 0.9 ? line.at(t, near).distanceTo(point) : Infinity;
       return gap < most ? [gap] : [];
     }).sort((one, other) => one - other);
-    return gaps[Math.floor(gaps.length * 0.65)] ?? most * 0.7;
+    return gaps[Math.floor(gaps.length * share)] ?? most * 0.7;
   };
   const made: Capsule[] = [];
   const add = (a: THREE.Vector3, b: THREE.Vector3, bones: [string, string], radius: number) => made.push({ ends: [a, b], bones, radius });
@@ -115,7 +115,7 @@ export function capsulesOf(body: THREE.BufferGeometry, jointAt: (name: string) =
     const slope = [mirrored(0.035, neck.y - 0.045, neck.z + 0.004), mirrored(arm.x * 0.9, arm.y - 0.006, arm.z)] as const;
     add(...slope, ['spine_03', `clavicle_${name}`], measured(mirrored(0.05, neck.y - 0.045, neck.z + 0.004), slope[1], 0.085 * size));
     const upper = [mirrored(arm.x, arm.y, arm.z), mirrored(elbow.x, elbow.y, elbow.z)] as const;
-    add(...upper, [`upperarm_${name}`, `upperarm_${name}`], measured(...upper, 0.085 * size) + 0.006);
+    add(...upper, [`upperarm_${name}`, `upperarm_${name}`], measured(...upper, 0.085 * size, 0.85) + 0.006);
     const fore = [mirrored(elbow.x, elbow.y, elbow.z), mirrored(wrist.x, wrist.y, wrist.z)] as const;
     add(...fore, [`lowerarm_${name}`, `lowerarm_${name}`], measured(...fore, 0.07 * size) + 0.006);
   }
@@ -136,13 +136,19 @@ export function capsulesOf(body: THREE.BufferGeometry, jointAt: (name: string) =
 export interface Flowing {
   /** How far every weight is from where the head alone would have carried it. */
   lag: { value: Float32Array };
+  /** Where every weight is. */
+  spot: { value: Float32Array };
   /** Both ends of each capsule. The radius stands with the first. */
   held: { value: THREE.Vector4[] };
+  /** How far this person's hair waves (data/features.ts), and how wet it is, both from 0 to 1. */
+  nature: { value: THREE.Vector2 };
 }
 
 export const flowing = (): Flowing => ({
   lag: { value: new Float32Array(GUIDES * NODES * 3) },
+  spot: { value: new Float32Array(GUIDES * NODES * 3) },
   held: { value: Array.from({ length: CAPSULES * 2 }, () => new THREE.Vector4(0, -1e3, 0, 0)) },
+  nature: { value: new THREE.Vector2(0.5, 0) },
 });
 
 const GRAVITY = 9.8;
@@ -154,7 +160,11 @@ const STIFF = [0, 420, 120, 36, 14, 8, 5, 4, 4];
 const OFF = 0.012;
 const GRIP = 9;
 /** Cloth over the trunk, in metres. */
-const CLOTH = 0.014;
+const CLOTH = 0.021;
+/** The arms among the capsules, where the trunk starts, and how much those push hair to the side. The rest is to the front or back, or it would be caught between arm and trunk. */
+const ARMS: readonly number[] = [3, 4, 6, 7];
+const ASIDE = 0.3;
+const TRUNK = 8;
 /** How much of every move of the head the hair makes along with it, from the root to the tip. The rest it has to be pulled into. */
 const ALONG = [1, 0.5];
 /** How much guides side by side move as one, each second. */
@@ -167,9 +177,12 @@ const GIVE = 0.85;
 const FASTEST = 2.6;
 /** Hair this far apart from one frame to the next has been moved, and did not swing there. */
 const MOVED = 1.2;
+/** Seconds until wet hair is about a third as wet, and how much less the air then moves it. */
+const DRIES = 40;
+const HEAVY = 0.6;
 const LONGEST_STEP = 1 / 55;
 
-const fast = { link: new THREE.Vector3(), line: new THREE.Vector3(), beside: new THREE.Vector3() };
+const fast = { link: new THREE.Vector3(), line: new THREE.Vector3(), beside: new THREE.Vector3(), away: new THREE.Vector3(), wide: new THREE.Vector3() };
 
 export class HairFlow {
   private readonly at = new Float32Array(GUIDES * NODES * 3);
@@ -186,6 +199,7 @@ export class HairFlow {
   private started = false;
   private seconds = 0;
   private floor = -Infinity;
+  private wet = 0;
 
   constructor(private readonly mesh: THREE.SkinnedMesh, private readonly guides: Guides, private readonly capsules: readonly Capsule[], private readonly out: Flowing) {
     const { bones, boneInverses } = mesh.skeleton;
@@ -224,15 +238,22 @@ export class HairFlow {
       for (let i = 1; i <= steps; i += 1) this.step(long / steps, i / steps, 1 / steps, water, 0);
     }
     before.set(rest);
+    // Water runs up through all of it as soon as some hangs in it. It dries slowly.
+    let under = 0;
+    for (let i = 1; i < at.length; i += 3) if (at[i] < water) under += 3 / at.length;
+    this.wet = Math.max(this.wet * Math.exp(-dt / DRIES), Math.min(1, under * 2));
+    this.out.nature.value.y = this.wet;
 
     // Into the mesh's own space.
     const m = this.toMesh.copy(mesh.matrixWorld).invert().elements;
     const lag = this.out.lag.value;
+    const spot = this.out.spot.value;
     for (let i = 0; i < lag.length; i += 3) {
       const [x, y, z] = [at[i] - rest[i], at[i + 1] - rest[i + 1], at[i + 2] - rest[i + 2]];
       lag[i] = m[0] * x + m[4] * y + m[8] * z;
       lag[i + 1] = m[1] * x + m[5] * y + m[9] * z;
       lag[i + 2] = m[2] * x + m[6] * y + m[10] * z;
+      for (let k = 0; k < 3; k += 1) spot[i + k] = m[k] * at[i] + m[4 + k] * at[i + 1] + m[8 + k] * at[i + 2] + m[12 + k];
     }
     const scale = this.toMesh.getMaxScaleOnAxis();
     this.ends.forEach((end, i) => {
@@ -282,8 +303,8 @@ export class HairFlow {
         // In step with the guide beside it, which has just moved.
         if (g > 0) for (let axis = 0; axis < 3; axis += 1) speed[i + axis] += (speed[i + axis - NODES * 3] - speed[i + axis]) * mates;
         const wet = y < water;
-        const drag = Math.exp(-((wet ? DRAG.water : DRAG.air) + still) * dt);
-        const wind = wet || still ? 0 : gust * (1 - drag);
+        const drag = Math.exp(-((wet ? DRAG.water : DRAG.air * (1 - 0.4 * this.wet)) + still) * dt);
+        const wind = wet || still ? 0 : gust * (1 - drag) * (1 - HEAVY * this.wet);
         const stiff = STIFF[n] * dt;
         let vx = speed[i] * drag + wind * 0.8;
         let vy = speed[i + 1] * drag + (wet ? 1.2 : -GRAVITY) * dt;
@@ -340,7 +361,7 @@ export class HairFlow {
 
   /** Moves a point out of the body. True if it was in it. */
   private pushOut(point: THREE.Vector3): boolean {
-    const { line, beside } = fast;
+    const { line, beside, away, wide } = fast;
     let touched = point.y < this.floor;
     if (touched) point.y = this.floor;
     for (let c = 0; c < this.radii.length; c += 1) {
@@ -351,7 +372,14 @@ export class HairFlow {
       beside.addScaledVector(line, -clamp(beside.dot(line) / (line.lengthSq() || 1), 0, 1));
       const gap = beside.lengthSq();
       if (gap >= clear * clear || gap === 0) continue;
-      point.addScaledVector(beside, clear / Math.sqrt(gap) - 1);
+      away.copy(beside);
+      if (c >= TRUNK || ARMS.includes(c)) {
+        wide.subVectors(this.ends[TRUNK * 2], this.ends[TRUNK * 2 + 1]).normalize();
+        away.addScaledVector(wide, -(1 - ASIDE) * away.dot(wide));
+      }
+      away.normalize();
+      const toward = beside.dot(away);
+      point.addScaledVector(away, Math.sqrt(toward * toward + clear * clear - gap) - toward);
       touched = true;
     }
     return touched;

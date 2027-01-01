@@ -416,6 +416,10 @@ Hair
 - The hair's shader (`HANGING` in `bodyLook.ts`) moves every strip with the two guides beside it, then pushes it out of the same bars. The attribute `hang` says where a point hangs. All of a strip follows the guides at its tip, and the side strips keep close to one guide: otherwise strips stretch across the shoulder where hair parts round it.
 - The shell of long hair is cut short under the strips (`SHELL_ENDS`), because its straight hem showed. In front of the ears only strips go on, down to the chest (`FRONT` in `hairFlow.ts`).
 - High draws more fine strands (`fine` in `LAYERS`, `fineHair` in `quality.ts`). They are last in the mesh, so Low only draws less of it.
+- Each lock has a soft wave of its own, more toward the tips (`WAVE` in `bodyLook.ts`). How wavy someone's hair is, is `wave` in `src/data/features.ts`. Strips that end side by side are drawn together into locks (`LOCKS` in `hairStrips.ts`), and High adds short stray hairs (`STRAYS`).
+- The shader bends hair in a curve through the links, and starts to bend it just before it touches the body. It pushes a strip to the side of a shoulder that its guide is on.
+- Roots that show must start high on the head (`from` in `LAYERS`). Lower down, their tops show as a ragged line across the back.
+- Hair gets wet in the river (not in rain): flatter, straighter, heavier and shinier. It dries in about two minutes (`DRIES` in `hairFlow.ts`).
 - To change how it moves: `ALONG` is how much hair goes along with the head, `STIFF` how firmly it keeps its combed shape, `DRAG`, `GRIP` and `TOGETHER` the rest.
 
 Builds (`src/view/build.ts`)

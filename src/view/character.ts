@@ -808,6 +808,7 @@ class Person {
   constructor(id: string, asset: BodyAsset, hairMap: THREE.Texture, face: THREE.Texture | null, private readonly template: BodyTemplate, private readonly addSkinned: Wearer['addSkinned']) {
     this.features = featuresOf(id);
     this.look = createBodyLook(this.features.old >= OLD_SKIN ? asset.old : asset.young, hairMap, face);
+    this.look.flowing.nature.value.x = this.features.wave;
     this.body = { near: addSkinned(template.geometry, this.look.body, true), far: addSkinned(template.crowd, this.look.body, true) };
     this.shapeFace(this.body.near);
     this.setNear(true);
