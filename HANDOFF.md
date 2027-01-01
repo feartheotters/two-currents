@@ -599,6 +599,8 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Surface pictures | packed (`src/assets/gpu`) | originals (`src/assets/tex`) |
 | Light from the sky and ground | one colour above, one below | from every side, following the hour |
 | Sky mirrored on smooth things | | skin, wood, pots |
+| The bed seen through the river | covered by the water's colour | bent by every ripple, and tinted for the way the light takes |
+| Waves round the player | 192 x 192 cells of 11 cm | 384 x 384 cells of 6 cm, and the surface rises and falls with them |
 | World mirrored in the river | | people, canoes, piers, houses, animals, tall trees |
 | Light in rooms | from the doors, the sun on the floor and the fire | the same |
 | Contact shadows | | 16 looks round each dot, at half size |
@@ -658,6 +660,10 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/flora.ts`: puts it all together, with the bushes, the Great Samaúma and the lilies.
 - `src/view/sky.ts`: the colours for each hour (`KEYS`), the clouds, the sun and the haze. `SKY_GLSL` is the sky as a function, so the river mirrors the same sky.
 - `src/view/waterMesh.ts`: the river. It reads a map of the land from above (ground, tree tops, roofs) to know its own depth and what to mirror. `muddy` is how much silt hangs in it: most along the banks and in a high flood, half as much in the clear river, so the line between the two currents still shows. Clouds are mirrored from a soft copy of their picture (`CLOUD_BLUR`), or their edges look torn in moving water.
+- `src/view/waveField.ts`: real waves round the player, worked out on the graphics chip 60 times a second. `partsIn` lists what pushes water (swimmers, waders, canoes); `Ripples.add` drops something in, for animals, strokes and splashes. Add a new swimmer or boat to `partsIn`, and call `ripples.add` for anything that breaks the surface once. Where the grid does not reach, `ripples.ts` still draws a ring. It costs 4 to 8 tiny draws a frame and nothing once the water has been still for 12 seconds. Waves do not turn back from posts or banks, they run out there.
+- Light on the bed (caustics) has two parts. The small ripples' net is worked out once, at start-up, by sending rays through a tile of round waves (`lightUnder`), and lies in `A` of the wave picture. The light of wakes and rings is worked out each frame from the waves themselves, by the two-pass method of Yuksel and Keyser (2009), and lies in `waveLight`. Both fade at night and with depth and silt, so they show best over pale sand.
+- `src/view/seeThrough.ts`: on High, a copy of everything solid is taken inside the graphics chip just before the river is drawn, and the river draws its bed from that. `takes` in `waterMesh.ts` is how much of each colour a metre of water swallows. Low cannot do this, so there the net of light is added over the bed.
+- Rain makes rings all over the river (`rings` in `waterMesh.ts`, `fallingRain` in `wet.ts`), but not under houses and decks, which the map of the land knows.
 - `src/view/mirror.ts`: on High, the world drawn once more from under the river at half size, and only when there is river within 55 metres in front of the camera. It costs some 30 to 70 draw calls. To turn it down, lower `mirrored.size` in `QUALITY` or set it to null. Things in or on the water, and small things, are marked with `leaveOut`; mark new ones too. Houses use their plainest version in it.
 - `src/view/wet.ts`: earth and wood near the river's level are dark and shiny. It goes by height alone and follows the flood.
 - `tools/draw_foliage.py`: makes the leaf sheet and the cloud map from the CC0 photographs in CREDITS.md.
