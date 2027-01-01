@@ -7,6 +7,7 @@ import { layDown } from '../src/sim/drops';
 import { slowest } from '../src/sim/flight';
 import { buildingAt, getLayout } from '../src/sim/layout';
 import { takeSeat } from '../src/sim/steeds';
+import { deserialize, serialize } from '../src/sim/save';
 import { standingHeight } from '../src/sim/state';
 import { preyFor } from '../src/sim/talons';
 import type { InputIntent, WorldEvent } from '../src/sim/types';
@@ -159,5 +160,24 @@ describe('swooping', () => {
     play(world, 1);
     play(world, 0.2, () => ({ ...IDLE_INTENT, jump: true }));
     expect(state.talons[EAGLE_1.id]?.aim ?? null).toBeNull();
+  });
+});
+
+describe('saving', () => {
+  it('keeps what hangs from the feet, and lets a save from before the talons load', () => {
+    const world = flying(OPEN);
+    layDown(world.state, 'manioc_root', 3, { x: OPEN.x, z: OPEN.z + 30 });
+    press(world);
+    play(world, 22, undefined, () => holds(world) !== null);
+    const text = serialize(world.state);
+    world.state = deserialize(text)!;
+    expect(holds(world)).toEqual({ kind: 'thing', item: 'manioc_root', count: 3 });
+    press(world);
+    play(world, 4);
+    expect(holds(world)).toBeNull();
+    expect(Object.values(world.state.dropped)[0]).toMatchObject({ item: 'manioc_root', count: 3 });
+    const old = JSON.parse(text);
+    for (const part of [old, old.world]) if (part) delete part.talons;
+    expect(deserialize(JSON.stringify(old))?.talons).toEqual({});
   });
 });
