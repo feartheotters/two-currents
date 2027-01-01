@@ -39,7 +39,7 @@ function hemAt(front: number): number {
   return low + ((high - low) * (front - from)) / (to - from);
 }
 /** How far under the middle of the skull the shell of long hair ends, under strips: at the back, and in front of the ears. In metres on a head of average size. */
-const SHELL_ENDS = { back: 0.26, front: 0.1 };
+const SHELL_ENDS = { back: 0.2, front: 0.1 };
 const PIECES = 5;
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -65,7 +65,8 @@ function flowOf(style: HairStyle, position: THREE.BufferAttribute, own: readonly
       const high = (point.y - middle.y) / size;
       // Off the brow it is combed to the side and back. Below the ears it falls straight.
       const brow = smoothstep((point.z - middle.z) / size, 0.03, 0.075) * smoothstep(high, -0.01, 0.045);
-      const apart = 0.06 + 0.44 * smoothstep(high, -0.03, 0.06);
+      // The parting ends at the crown. Behind it hair falls together again, or the back would stand open down the middle.
+      const apart = (0.06 + 0.44 * smoothstep(high, -0.03, 0.06)) * (1 - 0.8 * smoothstep((middle.z - point.z) / size, 0.02, 0.07) * (1 - smoothstep(high, 0.05, 0.09)));
       return along(new THREE.Vector3(Math.sign(point.x || 1) * (apart + brow), -1 + 0.8 * brow, -0.15 - 0.55 * brow), normal);
     };
   }
@@ -163,7 +164,7 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
       hang.set([guide, down, link], i * 3);
     }
     // And drawn in a little, so that it does not come through between them.
-    if (ribbons.length) point.addScaledVector(facing, -(short ? SHORT.inside : LONG.inside * (1 + 2 * THREE.MathUtils.smoothstep(head.middle.y - point.y, 0.05, 0.2))) * head.size).toArray(positions, i * 3);
+    if (ribbons.length) point.addScaledVector(facing, -(short ? SHORT.inside : LONG.inside * (1 + 3.5 * THREE.MathUtils.smoothstep(head.middle.y - point.y, 0.05, 0.2))) * head.size).toArray(positions, i * 3);
     if (style === 'long') uvs[i * 2] = LONG.shell[0] + (LONG.shell[1] - LONG.shell[0]) * Math.min(1, uv.getX(i) * 2);
   }
 
@@ -247,14 +248,15 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
 
   let next = position.count + count * perLock;
   let plain = 0;
-  for (const { rows, left, right, fine } of ribbons) {
+  for (const { rows, left, right, fine, lock } of ribbons) {
     if (!fine) plain = indices.length + (rows.length - 1) * 6;
-    const own = random();
+    // Strips of a lock wave together, or nearly.
+    const own = lock === undefined ? random() : lock * 0.9 + 0.1 * random();
     const on = (row: number) => guides?.place(point.copy(rows[row].edges[0]).add(rows[row].edges[1]).multiplyScalar(0.5));
     // All of a strip goes with the guides at its tip, so that it stays whole where hair parts round a shoulder.
     const tip = on(rows.length - 1);
     // And well nearer one than the other: two that have parted may have a shoulder between them.
-    if (tip && Math.abs(tip.guide / (GUIDES - 1) - 0.5) > 0.16) tip.guide = Math.round(tip.guide) + (tip.guide - Math.round(tip.guide)) * 0.55;
+    if (tip && Math.abs(tip.guide / (GUIDES - 1) - 0.5) > 0.16) tip.guide = Math.round(tip.guide) + (tip.guide - Math.round(tip.guide)) * 0.35;
     rows.forEach(({ edges, normals: facings, way, skin, down }, i) => {
       const row = on(i);
       for (const edge of [0, 1]) {

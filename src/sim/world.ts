@@ -23,6 +23,7 @@ import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller
 import { mountKind } from './bonds';
 import { chase, noteRide, whistle } from './dolphins';
 import { diveFromBoat } from './dive';
+import { heave, heldBy } from './snakes';
 import { catchFall, chaseSteed, leapOnto, leapsFromTree, noteSteed } from './herd';
 import { dueEnding } from './endings';
 import { isDown } from './fighters';
@@ -421,6 +422,12 @@ function standAside(world: World, player: AgentState): MoveCommand {
 function playerCommand(world: World, player: AgentState, dt: number): MoveCommand {
   if (world.absent.has(player.id)) return standAside(world, player);
   const intent = unspent(player.body, drainInbox(world));
+  // Nobody walks out of a snake's coils. Whatever key is pressed, it is a heave at them.
+  if (heldBy(world.state, player.id)) {
+    if (intent.jump || intent.attack || intent.interact || intent.affordance) heave(world, player, intent.attack === true);
+    world.travel = null;
+    return NO_MOVE;
+  }
   // Both hands are busy until they are up.
   if (player.body.haul || player.body.leap) return NO_MOVE;
   if (player.body.dive) return steerCommand(world, player, intent);

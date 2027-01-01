@@ -55,9 +55,9 @@ export const SKY_GLSL = /* glsl */ `
   #endif
   uniform sampler2D clouds;
   uniform vec3 zenith; uniform vec3 horizon; uniform vec3 cloudLit; uniform vec3 cloudShade;
-  // sunAt is the sun itself, also when it has set. cloudSun is what lights the clouds, sun or moon, and how strongly.
+  // shine is how much of the sun gets through. sunAt is the sun itself, also when it has set. cloudSun is what lights the clouds, sun or moon, and how strongly.
   uniform vec3 sunAt; uniform vec3 sunDir; uniform vec3 sunColor; uniform float night; uniform float cloudTurn;
-  uniform vec4 cloudSun; uniform float cloudy; uniform float overcast; uniform float dusk;
+  uniform vec4 cloudSun; uniform float cloudy; uniform float overcast; uniform float dusk; uniform float shine;
   #ifdef SKY_FULL
     uniform sampler2D skyNoise; uniform vec2 wind;
   #endif
@@ -242,7 +242,7 @@ export interface Sky {
   /** 0 at night, 1 in full day. */
   daylight: number;
   /** Everything SKY_GLSL reads. Shared, not copied, so the water always mirrors the sky overhead. */
-  uniforms: Record<'clouds' | 'zenith' | 'horizon' | 'cloudLit' | 'cloudShade' | 'sunDir' | 'sunColor' | 'night' | 'cloudTurn' | 'sunAt' | 'cloudSun' | 'cloudy' | 'overcast' | 'dusk', THREE.IUniform>;
+  uniforms: Record<'clouds' | 'zenith' | 'horizon' | 'cloudLit' | 'cloudShade' | 'sunDir' | 'sunColor' | 'night' | 'cloudTurn' | 'sunAt' | 'cloudSun' | 'cloudy' | 'overcast' | 'dusk' | 'shine', THREE.IUniform>;
   update(hours: number, focus: THREE.Vector3, exposure: number, overcast?: number): void;
   /** Puts a colour through the film curve, for whatever is laid over the finished picture as haze is. */
   film(color: THREE.Color, exposure: number): THREE.Color;
@@ -310,6 +310,7 @@ export function createSky(scene: THREE.Scene, clouds: THREE.Texture): Sky {
     cloudy: { value: 0.9 },
     overcast: { value: 0 },
     dusk: { value: 0 },
+    shine: { value: 1 },
   };
   const own = {
     skyNoise: { value: drawNoise() },
@@ -420,6 +421,7 @@ export function createSky(scene: THREE.Scene, clouds: THREE.Texture): Sky {
       const veiled = veil(sunDir, turn, cloudy);
       sky.clear = shows * (1 - veiled * (1 - VEILED.cloud)) * (1 - overcast * (1 - VEILED.rain));
       sun.intensity *= sky.clear;
+      uniforms.shine.value = sky.clear;
 
       uniforms.night.value = 1 - sky.daylight;
       uniforms.cloudTurn.value = turn;
