@@ -262,6 +262,10 @@ Nobody lives beyond the valley yet.
   - People further off, or asleep, get the wheel with Greet on it, as before. Someone in a fight cannot be greeted, and a blow ends the waiting.
   - Going somewhere calls off an attack on someone; pressing attack stops the walk.
   - Neither starts while the player is up a tree.
+- Nothing up on a deck is in the way of someone underneath it. Anything solid that stands on one has the deck's height as `floor` in its collider (walls, rails, pots, posts), and `resolve` and `clearance` pass over it for feet more than `UNDER_DECK` below. Give new solid things on a deck their `floor`, and give `resolve` the height of the body. `buildingAt` takes a height for the same reason.
+  - `NavMode` `under` finds ways between the stilts. `walkTo` picks it for whoever is not on a deck. From under a deck up onto it, the way leads round by the foot of the ramp.
+  - The view stays between the water and the boards (`CAMERA.underDeck`), and a tap from down there means the water, not the deck overhead.
+  - The shore end of the ramp, where no head would fit, is closed from below (`low`). `tests/under.test.ts` holds all this.
 - Nothing is offered through a floor. Someone under the pier or a stilt house gets nothing that is on the boards, and someone on the boards gets nothing under them. `floorBetween` in `src/sim/floors.ts` decides, and `affordancesFor` asks it, so it holds for the Act key, taps, the wheel and a guest alike. Someone beside a deck can still talk to a person on it once the river has risen near the boards.
 
 ## Using things

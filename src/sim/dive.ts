@@ -69,7 +69,7 @@ function roomFor(from: Start, yaw: number, speed: number, flight: Flight, env: M
     const [x, z] = [from.x + dx * (lands + ahead), from.z + dz * (lands + ahead)];
     depth = Math.min(depth, level - env.surface(x, z, level));
     if (depth < need) return null;
-    if (env.resolve(x, z, MOTOR.radius).hit) return null;
+    if (env.resolve(x, z, MOTOR.radius, level - DIVE.lowest).hit) return null;
     if (ahead < 2 && ((env.pads && padNear(x, z, level, 0.45)) || env.boatAt?.(x, z))) return null;
   }
   return Math.min(DIVE.under + DIVE.deeper * drop, DIVE.lowest, depth - DIVE.offBottom);
@@ -254,7 +254,7 @@ export function stepDive(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number
     // They stop short of the shallows, where they would have to stand.
     const open = level - env.surface(x, z, level) > MOTOR.wadeDepth + 0.15;
     if (open) {
-      const free = env.resolve(x, z, MOTOR.radius);
+      const free = env.resolve(x, z, MOTOR.radius, body.y);
       Object.assign(body, { x: free.x, z: free.z });
     }
     face(open ? speed : 0);

@@ -105,7 +105,7 @@ export function skirtPads(body: Body, env: MotorEnv, dt: number): void {
   const away = Math.hypot(dx, dz);
   const [nx, nz] = away > 1e-3 ? [dx / away, dz / away] : [1, 0];
   const push = Math.min(pad.r + clear - away, PAD.turnsAside * dt);
-  const next = env.resolve(body.x + nx * push, body.z + nz * push, MOTOR.radius);
+  const next = env.resolve(body.x + nx * push, body.z + nz * push, MOTOR.radius, body.y);
   body.x = next.x;
   body.z = next.z;
 }

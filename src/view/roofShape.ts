@@ -120,7 +120,7 @@ export function headroom(b: BuildingDef): number {
 
 /** True when a world point is in the room: inside the walls and below the thatch. */
 export function underRoof(b: BuildingDef, x: number, y: number, z: number, margin = 0): boolean {
-  if (buildingAt(x, z) !== b) return false;
+  if (buildingAt(x, z, y) !== b) return false;
   const local = toLocal(b, x, z);
   return y - b.floorY < roofHeight(b, local.x, local.z) - margin;
 }

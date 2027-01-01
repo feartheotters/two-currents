@@ -209,7 +209,7 @@ export function addDecorColliders(decor: readonly DecorDef[], colliders: Collide
     for (const [x, z, r] of SOLID[item.kind] ?? []) {
       const c = Math.cos(item.yaw);
       const s = Math.sin(item.yaw);
-      colliders.add({ kind: 'circle', x: item.x + x * c + z * s, z: item.z - x * s + z * c, r, floatsAt });
+      colliders.add({ kind: 'circle', x: item.x + x * c + z * s, z: item.z - x * s + z * c, r, floatsAt, floor: deckAt(item.x, item.z) ?? undefined });
     }
   }
 }

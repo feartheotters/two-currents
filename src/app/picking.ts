@@ -7,11 +7,13 @@
 import * as THREE from 'three';
 import { affordancesFor, describeTarget, type Target } from '../sim/affordances';
 import { gapTo, ON_ROCK, targetIdOf, trunkOf, trunksNear } from '../sim/climb';
+import { isUnder } from '../sim/floors';
 import { buildingAt, getLayout, type BuildingDef } from '../sim/layout';
 import { angleDelta, distance } from '../sim/math';
 import { padIndex, padNear, padsNear, padUnder } from '../sim/pads';
 import { rockAtPoint, rockId, rockInReach } from '../sim/rockClimb';
 import { standingHeight } from '../sim/state';
+import { deckAt, groundHeight } from '../sim/terrain';
 import { hunterOf } from '../sim/wildlife';
 import { vineId, vinesNear } from '../sim/vines';
 import { treesNear } from '../sim/woods';
@@ -176,11 +178,17 @@ function along(ray: THREE.Ray, t: number): THREE.Vector3 {
   return point;
 }
 
+/** What a ray from someone's view comes down on. From under a deck that is the water or the mud there, not the boards overhead. */
+function footingFor(player: { x: number; y?: number; z: number }): (x: number, z: number) => number {
+  const under = player.y !== undefined && isUnder({ x: player.x, y: player.y, z: player.z });
+  return (x, z) => (under && deckAt(x, z) !== null ? groundHeight(x, z) : standingHeight(x, z));
+}
+
 /** How far along the ray the ground or water is. */
-function groundDistance(ray: THREE.Ray, waterLevel: number): number {
+function groundDistance(ray: THREE.Ray, waterLevel: number, footing: (x: number, z: number) => number): number {
   for (let t = 1; t < MAX_RANGE; t += 0.75) {
     along(ray, t);
-    if (point.y < Math.max(standingHeight(point.x, point.z), waterLevel - 0.4)) return t;
+    if (point.y < Math.max(footing(point.x, point.z), waterLevel - 0.4)) return t;
   }
   return MAX_RANGE;
 }
@@ -207,14 +215,15 @@ function atTrunk(x: number, y: number, z: number): boolean {
  * The place a ray points at, for walking there: ground, deck or water, the foot of a tree, or the door of a house.
  * The sky counts as "that way", so every point on the screen leads somewhere.
  */
-export function placeAlong(ray: THREE.Ray, player: { x: number; z: number }, waterLevel: number): { x: number; z: number } {
+export function placeAlong(ray: THREE.Ray, player: { x: number; y?: number; z: number }, waterLevel: number): { x: number; z: number } {
+  const footing = footingFor(player);
   // The roof over the player's own head is seen through, so it does not stop the ray.
-  const open = new Set<BuildingDef | null>([buildingAt(player.x, player.z), buildingAt(ray.origin.x, ray.origin.z)]);
+  const open = new Set<BuildingDef | null>([buildingAt(player.x, player.z, player.y), buildingAt(ray.origin.x, ray.origin.z, ray.origin.y)]);
   for (let t = 0.5; t < PLACE_RANGE; t += 0.25) {
     const { x, y, z } = along(ray, t);
     const here = { x: wrap(x), z: wrap(z) };
-    if (y < Math.max(standingHeight(x, z), waterLevel)) return here;
-    const house = buildingAt(x, z);
+    if (y < Math.max(footing(x, z), waterLevel)) return here;
+    const house = buildingAt(x, z, y);
     if (house && !open.has(house) && underRoof(house, x, y, z)) {
       if (!inDoorway(house, x, y, z)) return doorstep(house);
       open.add(house);
@@ -236,7 +245,7 @@ export function pickAt(state: GameState, player: AgentState, camera: THREE.Camer
   if (player.body.mode === 'climb') return (player.body.climb?.tree === ON_ROCK ? rockUnder(state, player, ray, MAX_RANGE) : treeUnder(state, player, ray, MAX_RANGE)) && treeHeld(state, player);
   if (player.body.mode === 'ride') return null;
   if (player.body.mode === 'swing') return vineUnder(state, player, ray, MAX_RANGE) && vineHeld(state, player);
-  const limit = groundDistance(ray, state.world.waterLevel) + 1.5;
+  const limit = groundDistance(ray, state.world.waterLevel, footingFor(player.body)) + 1.5;
   let best: Target | null = null;
   let bestT = Infinity;
   // Piles lie close together, and beside bigger things like fires. The one nearest the tap itself is meant.

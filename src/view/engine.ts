@@ -199,7 +199,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       characters.update(state, rig.camera, dt);
       // After everyone is in place, for some of them carry a light.
       const own = state.playerChar ? state.agents[state.playerChar].body : null;
-      settlements.fires.update(state, rig.camera, sky.daylight, time, own !== null && buildingAt(own.x, own.z) !== null, characters.torches);
+      settlements.fires.update(state, rig.camera, sky.daylight, time, own !== null && buildingAt(own.x, own.z, own.y) !== null, characters.torches);
       const { lights } = settlements.fires;
       const [brightest] = [...lights].sort((a, b) => b.intensity - a.intensity);
       water.mirrorFire(fire?.spot ?? brightest.position, fire ? fire.power * (1 - sky.daylight) : Math.min(1, brightest.intensity / 16));

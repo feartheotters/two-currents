@@ -7,9 +7,10 @@
 
 import { gap, WORLD_HALF, WORLD_SIZE, wrap } from '../data/planet';
 import { MOTOR } from '../data/rules';
+import { UNDER_DECK } from './colliders';
 import { getLayout } from './layout';
 import { distance, type Vec2 } from './math';
-import { deckAt, groundHeight, trailDistance } from './terrain';
+import { deckAt, groundHeight, listDecks, trailDistance } from './terrain';
 
 const CELL = 1.25;
 /** Cells each way round the world. */
@@ -25,17 +26,21 @@ const WALL_MARGIN = 0.9;
 const MAX_STEP = 0.62;
 const DECK_STEP = 0.36;
 
-/** 'swim' is on foot, and swimming where it is too deep to stand. */
-export type NavMode = 'foot' | 'canoe' | 'swim';
+/** 'swim' is on foot, and swimming where it is too deep to stand. 'under' is the same with every deck overhead: between its stilts, and never up on it. */
+export type NavMode = 'foot' | 'canoe' | 'swim' | 'under';
 
 interface NavGrid {
   ground: Float32Array;
   /** Standing height: deck top where there is a deck, else ground. */
   surface: Float32Array;
   deck: Uint8Array;
+  /** ABOVE for someone at ground or deck height, BELOW for someone underneath the decks. */
   blocked: Uint8Array;
   trail: Uint8Array;
 }
+
+const ABOVE = 1;
+const BELOW = 2;
 
 /* ------------------------------ Baking ----------------------------- */
 
@@ -75,6 +80,11 @@ function openCells(): Set<number> {
   return doorways;
 }
 
+/** Whether a point lies so near a deck that something on its edge could be in the way. */
+function deckNear(x: number, z: number): boolean {
+  return listDecks().some((deck) => x > deck.x0 - WALL_MARGIN && x < deck.x1 + WALL_MARGIN && z > deck.z0 - WALL_MARGIN && z < deck.z1 + WALL_MARGIN);
+}
+
 /** Works out a tile, or some of its cells. */
 function bakeTile(g: NavGrid, tile: number, from = 0, to = TILE_CELLS): void {
   if (to === TILE_CELLS) baked[tile] = 1;
@@ -87,7 +97,11 @@ function bakeTile(g: NavGrid, tile: number, from = 0, to = TILE_CELLS): void {
     g.ground[index] = ground;
     g.surface[index] = deck !== null && deck > ground ? deck : ground;
     g.deck[index] = deck !== null && deck > ground ? 1 : 0;
-    g.blocked[index] = !doors.has(index) && colliders.clearance(x, z) < WALL_MARGIN - 0.25 ? 1 : 0;
+    const near = (y?: number): boolean => colliders.clearance(x, z, true, y) < WALL_MARGIN - 0.25;
+    const above = !doors.has(index) && near();
+    // Colliders out in the open are the same for both.
+    const below = g.deck[index] === 1 || deckNear(x, z) ? near(-Infinity) : above;
+    g.blocked[index] = (above ? ABOVE : 0) | (below ? BELOW : 0);
     g.trail[index] = trailDistance(x, z, 2.2) < 2.2 ? 1 : 0;
   }
 }
@@ -129,30 +143,39 @@ export function readyGround(x: number, z: number): boolean {
 function passable(g: NavGrid, index: number, level: number, mode: NavMode): boolean {
   const tile = Math.floor(index / TILE_CELLS);
   if (!baked[tile]) bakeTile(g, tile);
-  if (g.blocked[index]) return false;
+  if (g.blocked[index] & (mode === 'under' ? BELOW : ABOVE)) return false;
+  if (mode === 'under') return !g.deck[index] || g.surface[index] - Math.max(g.ground[index], level - MOTOR.swimSubmerge) >= UNDER_DECK;
   const depth = level - g.ground[index];
   if (mode === 'canoe') return !g.deck[index] && depth >= MOTOR.canoeDraft;
   return mode === 'swim' || g.deck[index] === 1 || depth <= MOTOR.wadeDepth;
 }
 
-/** Water over a walker's depth, with no deck above it. */
-function deep(g: NavGrid, index: number, level: number): boolean {
+/** Whether someone here is up on a deck. */
+function boarded(g: NavGrid, index: number, mode: NavMode): boolean {
+  return mode !== 'under' && g.deck[index] === 1;
+}
+
+/** Water over a walker's depth, with no deck for them to walk on. */
+function deep(g: NavGrid, index: number, level: number, mode: NavMode): boolean {
   const tile = Math.floor(index / TILE_CELLS);
   if (!baked[tile]) bakeTile(g, tile);
-  return !g.deck[index] && level - g.ground[index] > MOTOR.wadeDepth;
+  return !boarded(g, index, mode) && level - g.ground[index] > MOTOR.wadeDepth;
 }
 
 /** Whether a point is water too deep to stand in. */
-export function isDeep(x: number, z: number, level: number): boolean {
-  return deep(grid(), cellIndex(x, z), level);
+export function isDeep(x: number, z: number, level: number, mode: NavMode = 'swim'): boolean {
+  return deep(grid(), cellIndex(x, z), level, mode);
 }
 
 function canStep(g: NavGrid, from: number, to: number, level: number, mode: NavMode): boolean {
   if (mode === 'canoe') return true;
   // A swimmer is held up by the water, so the shape of the river bed does not matter.
-  const height = (index: number): number => (mode === 'swim' ? Math.max(g.surface[index], level - MOTOR.wadeDepth) : g.surface[index]);
+  const height = (index: number): number => {
+    const stands = mode === 'under' ? g.ground[index] : g.surface[index];
+    return mode === 'foot' ? stands : Math.max(stands, level - MOTOR.wadeDepth);
+  };
   const rise = Math.abs(height(to) - height(from));
-  const acrossDeckEdge = g.deck[from] !== g.deck[to];
+  const acrossDeckEdge = mode !== 'under' && g.deck[from] !== g.deck[to];
   return rise <= (acrossDeckEdge ? DECK_STEP : MAX_STEP);
 }
 
@@ -253,9 +276,9 @@ const SWIM_COST = 6;
 function cellCost(g: NavGrid, index: number, level: number, mode: NavMode): number {
   if (mode === 'canoe') return 1;
   const depth = level - g.ground[index];
-  if (deep(g, index, level)) return SWIM_COST;
-  const wet = !g.deck[index] && depth > 0.15 ? 1.6 + depth * 2 : 0;
-  return (g.trail[index] || g.deck[index] ? 1 : 1.45) + wet;
+  if (deep(g, index, level, mode)) return SWIM_COST;
+  const wet = !boarded(g, index, mode) && depth > 0.15 ? 1.6 + depth * 2 : 0;
+  return (g.trail[index] || boarded(g, index, mode) ? 1 : 1.45) + wet;
 }
 
 function rebuild(goal: number, start: number): number[] {
@@ -275,7 +298,7 @@ function lineClear(g: NavGrid, from: number, to: number, level: number, mode: Na
     const index = cellIndex(ax + (dx * i) / steps, az + (dz * i) / steps);
     if (index === previous) continue;
     if (!passable(g, index, level, mode) || !canStep(g, previous, index, level, mode)) return false;
-    if (mode === 'swim' && deep(g, index, level) && !deep(g, from, level) && !deep(g, to, level)) return false;
+    if (mode !== 'foot' && mode !== 'canoe' && deep(g, index, level, mode) && !deep(g, from, level, mode) && !deep(g, to, level, mode)) return false;
     if (mode === 'foot' && !g.trail[index] !== !g.trail[from] && g.trail[to]) return false;
     previous = index;
   }
