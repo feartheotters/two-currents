@@ -4,11 +4,11 @@ import { featuresOf } from '../src/data/features';
 import { LOVERS, RESIDENTS } from '../src/data/residents';
 import { standingHeight } from '../src/sim/state';
 import type { AnimKey } from '../src/sim/types';
-import { createCharacter, initCharacterFactory, skinnedMeshes, type Character } from '../src/view/character';
+import { createCharacter, initCharacterFactory, skinnedMeshes, type Character, setFineHair } from '../src/view/character';
 import { CharacterLayer } from '../src/view/characters';
 import { Batch } from '../src/view/geo';
 import { BROWS } from '../src/view/hairStrands';
-import { HairSway } from '../src/view/hairSway';
+import { GUIDES, LINKS } from '../src/view/hairFlow';
 import { newWorld } from './helpers';
 import { loadCharacterAssets } from './viewHelpers';
 
@@ -133,12 +133,95 @@ describe('hair', () => {
     }
   });
 
-  it('trails behind someone who runs, and hangs straight again after', () => {
-    const sway = new HairSway();
-    for (let i = 0; i < 60; i += 1) sway.update(0, 4, 0, STEP);
-    expect(sway.front).toBeLessThan(-0.05);
-    for (let i = 0; i < 240; i += 1) sway.update(0, 0, 0, STEP);
-    expect(Math.abs(sway.front)).toBeLessThan(0.015);
+  /** Where every weight of someone's long hair is, seen from their own feet: to the left, up and ahead. */
+  const hanging = (character: Character) => {
+    let lag: Float32Array | null = null;
+    let held: THREE.Vector4[] = [];
+    let guides: { rest: Float32Array } | null = null;
+    for (const { material, geometry } of skinnedMeshes(character.root)) {
+      if (!geometry.userData.guides) continue;
+      const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+      (material as THREE.Material).onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+      [lag, held, guides] = [shader.uniforms.lag.value, shader.uniforms.held.value, geometry.userData.guides];
+    }
+    if (!lag || !guides) throw new Error('no long hair');
+    return { lag, held, guides };
+  };
+  const tip = (lag: Float32Array, guide: number) => new THREE.Vector3().fromArray(lag, (guide * (LINKS + 1) + LINKS) * 3);
+  const BACK = (GUIDES - 1) / 2;
+  const standing = () => {
+    const yara = made('yara');
+    yara.update(STEP);
+    for (let i = 0; i < 120; i += 1) yara.flowHair(STEP, -10);
+    return yara;
+  };
+
+  it('hangs still on someone who stands, and lies on the body, not in it', () => {
+    const yara = standing();
+    const { lag, held, guides } = hanging(yara);
+    const before = tip(lag, BACK);
+    yara.flowHair(STEP, -10);
+    expect(tip(lag, BACK).distanceTo(before)).toBeLessThan(0.004);
+    const mesh = skinnedMeshes(yara.root).find(({ geometry }) => geometry.userData.guides) as THREE.SkinnedMesh;
+    const head = mesh.skeleton.bones.findIndex(({ name }) => name === 'Head');
+    const carried = new THREE.Matrix4().multiplyMatrices(mesh.skeleton.bones[head].matrixWorld, mesh.skeleton.boneInverses[head]).multiply(mesh.bindMatrix).premultiply(mesh.matrixWorld.clone().invert());
+    const [at, near] = [new THREE.Vector3(), new THREE.Vector3()];
+    for (let i = 0; i < guides.rest.length; i += 3) {
+      if ((i / 3) % (LINKS + 1) === 0) continue;
+      at.fromArray(guides.rest, i).applyMatrix4(carried).add(near.fromArray(lag, i));
+      for (let c = 0; c < held.length; c += 2) {
+        const [a, b] = [held[c], held[c + 1]].map(({ x, y, z }) => new THREE.Vector3(x, y, z));
+        new THREE.Line3(a, b).closestPointToPoint(at, true, near);
+        expect(near.distanceTo(at), `guide ${Math.floor(i / 27)}, capsule ${c / 2}`).toBeGreaterThan(held[c].w * 0.97);
+      }
+    }
+  });
+
+  it('trails behind someone who runs, and comes back when they stop', () => {
+    const yara = standing();
+    const { lag } = hanging(yara);
+    const before = tip(lag, BACK).z;
+    for (let i = 0; i < 60; i += 1) {
+      yara.root.position.z += 4 * STEP;
+      yara.flowHair(STEP, -10);
+    }
+    expect(tip(lag, BACK).z).toBeLessThan(before - 0.05);
+    for (let i = 0; i < 240; i += 1) yara.flowHair(STEP, -10);
+    expect(Math.abs(tip(lag, BACK).z - before)).toBeLessThan(0.03);
+  });
+
+  it('comes after a head that turns, and never flies to pieces', () => {
+    for (const dt of [1 / 144, 1 / 60, 1 / 20]) {
+      const yara = standing();
+      const { lag } = hanging(yara);
+      let most = 0;
+      for (let t = 0; t < 3; t += dt) {
+        yara.root.rotation.y = Math.sin(t * 5) * 1.5;
+        yara.root.position.x += Math.sin(t * 3) * 5 * dt;
+        yara.flowHair(dt, -10);
+        for (let g = 0; g < GUIDES; g += 1) most = Math.max(most, tip(lag, g).length());
+      }
+      expect(most).toBeGreaterThan(0.05);
+      // No longer than twice the hair itself.
+      expect(most).toBeLessThan(1.4);
+    }
+  });
+
+  it('floats in water', () => {
+    const yara = standing();
+    const { lag } = hanging(yara);
+    const before = tip(lag, BACK).y;
+    for (let i = 0; i < 180; i += 1) yara.flowHair(STEP, 10);
+    expect(tip(lag, BACK).y).toBeGreaterThan(before + 0.05);
+  });
+
+  it('has fine strands that Low leaves out', () => {
+    const { geometry } = skinnedMeshes(made('yara').root).find((mesh) => mesh.geometry.userData.guides) as THREE.SkinnedMesh;
+    setFineHair(false);
+    expect(geometry.drawRange.count).toBeLessThan((geometry.index as THREE.BufferAttribute).count * 0.9);
+    setFineHair(true);
+    expect(geometry.drawRange.count).toBe(Infinity);
+    setFineHair(false);
   });
 });
 
@@ -205,6 +288,11 @@ describe('hair in strips', () => {
   });
 
   it('stays within its share of a person', () => {
-    for (const id of ['yara', 'kaue']) expect((hairOf(id).index?.count ?? 0) / 3, id).toBeLessThan(11000);
+    for (const id of ['yara', 'kaue']) {
+      const { index, drawRange } = hairOf(id);
+      const all = (index?.count ?? 0) / 3;
+      expect(Math.min(all, drawRange.count / 3), `${id} on Low`).toBeLessThan(11000);
+      expect(all, `${id} on High`).toBeLessThan(12500);
+    }
   });
 });

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { SkinMaps } from './assets';
 import type { Gaze } from './gaze';
+import { CAPSULES, flowing, GUIDES, LINKS, type Flowing } from './hairFlow';
 import { BROWS } from './hairStrands';
 import { swap } from './shaderEdit';
 import { skinDetail } from './skinDetail';
@@ -29,8 +30,8 @@ export interface BodyLook {
   setColours(colours: BodyColours): void;
   /** Turns both eyes. */
   setGaze(gaze: Gaze): void;
-  /** Moves the tips of long hair, in metres: to the body's left, and forward. */
-  setSway(left: number, front: number): void;
+  /** Where long hair hangs. view/hairFlow.ts writes to it. */
+  flowing: Flowing;
   dispose(): void;
 }
 
@@ -84,7 +85,7 @@ const STRAND_LIGHT = swap(THREE.ShaderChunk.lights_physical_pars_fragment, [
 		float lit = saturate( dot( geometryNormal, directLight.direction ) * 0.8 + 0.2 );
 		float sharp = pow( max( 0.0, 1.0 - first * first ), 110.0 );
 		float wide = pow( max( 0.0, 1.0 - second * second ), 16.0 );
-		reflectedLight.directSpecular += lit * directLight.color * strandTone * ( vec3( 0.034 ) * sharp + ( material.diffuseColor * 0.6 + 0.004 ) * wide );
+		reflectedLight.directSpecular += lit * directLight.color * strandTone * ( vec3( 0.034 ) * sharp + ( material.diffuseColor * 0.6 + 0.0022 ) * wide );
 	}`,
 ], [
   'vec3 diffuse = irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - singleScattering - multiScattering );',
@@ -92,7 +93,7 @@ const STRAND_LIGHT = swap(THREE.ShaderChunk.lights_physical_pars_fragment, [
 	if ( dot( strandAlong, strandAlong ) > 0.0 ) {
 		// The sky shines along the strands too, or black hair is a hole in the shade.
 		float fromSky = dot( strandAlong, normalize( geometryViewDir + viewMatrix[ 1 ].xyz ) );
-		reflectedLight.indirectSpecular += irradiance * strandTone * ( 0.004 + 0.012 * pow( max( 0.0, 1.0 - fromSky * fromSky ), 8.0 ) );
+		reflectedLight.indirectSpecular += irradiance * strandTone * ( 0.003 + 0.008 * pow( max( 0.0, 1.0 - fromSky * fromSky ), 8.0 ) );
 	}`,
 ]);
 
@@ -171,21 +172,54 @@ function bodyMaterial({ map, normalMap, arm }: SkinMaps, tints: Tints, face: THR
   return material;
 }
 
+/**
+ * Long hair goes with the two guides it hangs between, and lies on the body where they would take it through. The light on
+ * it turns with it.
+ */
+const HANGING = `#include <common>
+attribute vec4 strand;
+attribute vec3 hang;
+uniform vec3 lag[ ${GUIDES * (LINKS + 1)} ];
+uniform vec4 held[ ${CAPSULES * 2} ];
+varying vec3 vStrand;
+void hangDown( inout vec3 at, inout vec3 along ) {
+  int guide = int( hang.x ) * ${LINKS + 1};
+  // Hair keeps to the nearer guide, so little of it is left between two that have parted.
+  float aside = smoothstep( 0.15, 0.85, fract( hang.x ) );
+  int link = min( int( hang.y ), ${LINKS - 1} );
+  vec3 above = mix( lag[ guide + link ], lag[ guide + link + ${LINKS + 1} ], aside );
+  vec3 below = mix( lag[ guide + link + 1 ], lag[ guide + link + ${LINKS + 2} ], aside );
+  float deep = length( strand.xyz );
+  at += mix( above, below, min( hang.y - float( link ), 1.0 ) );
+  vec3 way = normalize( along ) * hang.z + below - above;
+  // The deeper a layer, the closer to the body. The shell under them all touches it.
+  float off = ( deep - 0.5 ) * 0.026 + 0.004 * strand.w;
+  for ( int i = 0; i < ${CAPSULES * 2}; i += 2 ) {
+    vec3 line = held[ i + 1 ].xyz - held[ i ].xyz;
+    vec3 beside = at - held[ i ].xyz;
+    beside -= line * clamp( dot( beside, line ) / max( dot( line, line ), 1e-6 ), 0.0, 1.0 );
+    float gap = length( beside );
+    float into = ( held[ i ].w + off - gap ) * step( 1e-5, held[ i ].w );
+    if ( into > 0.0 ) at += beside / gap * into;
+  }
+  along = normalize( way ) * deep;
+}`;
+
 export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture, face: THREE.Texture | null = null): BodyLook {
   const tints: Tints = { skinTint: { value: new THREE.Color(1, 1, 1) }, briefTint: { value: new THREE.Color(1, 1, 1) }, bandTint: { value: new THREE.Color(1, 1, 1) }, gaze: { value: new THREE.Vector2() } };
   const body = bodyMaterial(skin, tints, face);
   const hair = new THREE.MeshStandardMaterial({ name: 'hair', map: hairMap, roughness: 0.6, metalness: 0, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide });
-  const sway = { value: new THREE.Vector2() };
+  const flow = flowing();
   hair.onBeforeCompile = (shader) => {
-    shader.uniforms.sway = sway;
+    Object.assign(shader.uniforms, flow);
     shader.vertexShader = swap(
       shader.vertexShader,
-      ['#include <common>', '#include <common>\nattribute vec4 strand;\nuniform vec2 sway;\nvarying vec3 vStrand;'],
+      ['#include <common>', HANGING],
       ['#include <skinning_vertex>',
         `#include <skinning_vertex>
-  transformed.xz += sway * strand.w * strand.w;
-  transformed.y += dot( sway, sway ) * strand.w * 1.5;
-  vStrand = normalMatrix * mat3( bindMatrixInverse ) * mat3( skinMatrix ) * mat3( bindMatrix ) * strand.xyz;`],
+  vec3 along = mat3( bindMatrixInverse ) * mat3( skinMatrix ) * mat3( bindMatrix ) * strand.xyz;
+  if ( hang.y > 0.0 ) hangDown( transformed, along );
+  vStrand = normalMatrix * along;`],
     );
     shader.fragmentShader = swap(
       shader.fragmentShader,
@@ -228,9 +262,7 @@ export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture, face: THR
     setGaze({ side, up }) {
       tints.gaze.value.set((Math.sin(side) * EYES.radius) / SHEET.width, (Math.sin(up) * EYES.radius) / SHEET.height);
     },
-    setSway(left, front) {
-      sway.value.set(left, front);
-    },
+    flowing: flow,
     dispose() {
       body.dispose();
       hair.dispose();

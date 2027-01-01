@@ -368,7 +368,7 @@ How a person is drawn
 | | Near | Far |
 |---|---|---|
 | Triangles, body with teeth | 29k | 7.5k |
-| Triangles, hair with brows and lashes | 1.6k to 4.7k, long hair 10.5k | 0.7k to 2.2k |
+| Triangles, hair with brows and lashes | 1.6k to 4.7k, long hair 9.3k on Low and 12k on High | 0.7k to 2.2k |
 
 Skin and eyes (`src/view/bodyLook.ts`)
 
@@ -410,7 +410,11 @@ Hair
 - Long hair is laid in strips up close (`src/view/hairStrips.ts`): four layers from the parting down, darker the deeper they lie (`LAYERS`), and fine short hairs along the hairline. The shell stays underneath, drawn in and dark. From afar there is only the shell.
 - Short hair is laid the same way in short strips that grow out from the crown like shingles (`SHORT`). They end at the hem in the picture (`HEM` in `hairStrands.ts`, set by hand). Cropped hair lies too close to the skin for this: the shell cannot draw back, so the strips showed as patches.
 - `tools/draw_hair.py` draws the strips strand by strand into the top left of `hair.webp`. Run it after `npm run bodies`, which writes that sheet afresh. Where each strip lies is written in both files.
-- `src/view/hairSway.ts` is one weight on a spring per person, for people in full detail. The shader bends long hair to it. None in water.
+- Long hair moves by `src/view/hairFlow.ts`, for people in full detail. 17 guides hang from the head, each a chain of 8 links. Gravity, air, water and the head pull at them, and 14 rounded bars measured from the body (head, neck, trunk, shoulders, arms) and the ground or bed hold them up. About 0.1 ms a person on the cloud machine.
+- The hair's shader (`HANGING` in `bodyLook.ts`) moves every strip with the two guides beside it, then pushes it out of the same bars. The attribute `hang` says where a point hangs. All of a strip follows the guides at its tip, and the side strips keep close to one guide: otherwise strips stretch across the shoulder where hair parts round it.
+- The shell of long hair is cut short under the strips (`SHELL_ENDS`), because its straight hem showed. In front of the ears only strips go on, down to the chest (`FRONT` in `hairFlow.ts`).
+- High draws more fine strands (`fine` in `LAYERS`, `fineHair` in `quality.ts`). They are last in the mesh, so Low only draws less of it.
+- To change how it moves: `ALONG` is how much hair goes along with the head, `STIFF` how firmly it keeps its combed shape, `DRAG`, `GRIP` and `TOGETHER` the rest.
 
 Builds (`src/view/build.ts`)
 
@@ -1045,7 +1049,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - Kapoks and the Great Samaúma are too broad to climb, peach palms have spines and cacao is too small. Nobody can stand on a bough. Residents and the companion do not climb, trees or rocks. Climbing a tree takes no strength; climbing rock does.
 - Eyes blink but do not look around on their own; heads turn. Faces show fear, surprise and anger with the eyelids and mouth only, since the models have no moving brows. People react to players, not to each other's falls or to animals passing by.
 - The player's own lips stay shut in a conversation: they have no lines.
-- Short hair and buns do not move. Long hair swings as one piece, and can pass through a shoulder.
+- Short hair and buns do not move. Long hair does, up close only. It does not feel other people, walls or what someone carries.
 - The river's animals cannot be seen from under the water, and are not mirrored. A catch comes out of the water a few steps from the shore, not from the float.
 - Animals can be hunted and some fight back, but nothing in the story knows they are there. Residents never hunt or fight each other.
 - Fighting: there is no blocking or dodging beyond moving away, no blood or wounds on the body, and arrows are not counted. A shaft that hits someone disappears. The blows are worked-out poses, not recorded movement.

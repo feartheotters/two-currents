@@ -22,7 +22,8 @@ import { FLOAT_LINE } from './breaststroke';
 import type { Expression } from './faceMotion';
 import { hash, seedOf } from './faceMotion';
 import type { Gaze } from './gaze';
-import { withStrands } from './hairStrands';
+import { capsulesOf, HairFlow, type Capsule, type Guides } from './hairFlow';
+import { withStrands, type HeadPlace } from './hairStrands';
 import { Holder } from './hold';
 import { jointNamed, readJoints, reshapeBody, sliceAt, type Joint } from './bodyShape';
 import { merge, tint } from './geo';
@@ -119,14 +120,41 @@ function hairFor(template: BodyTemplate, style: HairStyle): { near: THREE.Buffer
 function strandsFor(template: BodyTemplate, style: HairStyle): { near: THREE.BufferGeometry; far: THREE.BufferGeometry } {
   const { near, far } = hairFor(template, style);
   const worn = template.hair.has(style) ? style : 'cropped';
+  const head = headPlace(template);
+  return {
+    near: sharedGeometry(template, `hair|${worn}`, () => thinned(withStrands(near, worn, head, true))),
+    far: sharedGeometry(template, `hair|${worn}|far`, () => withStrands(far, worn, head, false)),
+  };
+}
+
+let fineHair = false;
+
+/** Leaves out the strands that only High draws, or puts them back. */
+function thinned(hair: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (hair.userData.plain) hair.setDrawRange(0, fineHair ? Infinity : hair.userData.plain);
+  return hair;
+}
+
+export function setFineHair(fine: boolean): void {
+  fineHair = fine;
+  for (const { shared } of templates.values()) shared.forEach(thinned);
+}
+
+function headPlace(template: BodyTemplate): HeadPlace {
   const size = headDiameter(template.metrics) / 0.195;
   const middle = template.head.getCenter(new THREE.Vector3());
   middle.y = template.metrics.height - 0.105 * size;
   middle.z = (template.head.min.z + template.head.max.z) / 2;
-  return {
-    near: sharedGeometry(template, `hair|${worn}`, () => withStrands(near, worn, { middle, size }, true)),
-    far: sharedGeometry(template, `hair|${worn}|far`, () => withStrands(far, worn, { middle, size }, false)),
-  };
+  return { middle, size };
+}
+
+const held = new WeakMap<BodyTemplate, Capsule[]>();
+
+/** What long hair rests on. The same for everyone with this body. */
+function heldBy(template: BodyTemplate): Capsule[] {
+  let capsules = held.get(template);
+  if (!capsules) held.set(template, (capsules = capsulesOf(template.geometry, (name) => jointNamed(template.joints, name).position, headPlace(template))));
+  return capsules;
 }
 
 function bodySphere(metrics: BodyMetrics): THREE.Sphere {
@@ -765,6 +793,7 @@ class Person {
   private readonly body: { near: THREE.SkinnedMesh; far: THREE.SkinnedMesh };
   private hair: { near: THREE.SkinnedMesh; far: THREE.SkinnedMesh } | null = null;
   private style: HairStyle | null = null;
+  private flow: HairFlow | null = null;
   private near = true;
 
   constructor(id: string, asset: BodyAsset, hairMap: THREE.Texture, face: THREE.Texture | null, private readonly template: BodyTemplate, private readonly addSkinned: Wearer['addSkinned']) {
@@ -795,8 +824,9 @@ class Person {
     this.look.setGaze(gaze);
   }
 
-  sway(left: number, front: number): void {
-    this.look.setSway(left, front);
+  /** Lets long hair swing and settle. */
+  flowHair(dt: number, water: number, floor?: number): void {
+    this.flow?.update(dt, water, floor);
   }
 
   dress(appearance: AppearanceRecord, brief: string | null, band: string | null): void {
@@ -807,6 +837,8 @@ class Person {
       // Hair is cut-out cards. The head under it already casts the shadow.
       this.hair = { near: this.addSkinned(near, this.look.hair, false), far: this.addSkinned(far, this.look.hair, false) };
       this.shapeFace(this.hair.near);
+      const guides = near.userData.guides as Guides | undefined;
+      this.flow = guides ? new HairFlow(this.hair.near, guides, heldBy(this.template), this.look.flowing) : null;
       this.style = appearance.hairStyle;
       this.setNear(this.near);
     }
@@ -814,6 +846,7 @@ class Person {
   }
 
   setNear(near: boolean): void {
+    if (near !== this.near) this.flow?.drop();
     this.near = near;
     for (const pair of [this.body, this.hair]) {
       if (!pair) continue;
@@ -865,8 +898,8 @@ export interface Character {
   express(expression: Expression): void;
   /** Turns the eyes. */
   gaze(gaze: Gaze): void;
-  /** Moves the tips of long hair, in metres: to the body's left, and forward. */
-  sway(left: number, front: number): void;
+  /** Moves long hair on by this many seconds, once the body has its pose. `water` is how high the river stands, and `floor` what they stand or lie on. */
+  flowHair(dt: number, water: number, floor?: number): void;
   /** Draws a skirt in round the thighs of someone who sits astride, or lets it hang again. */
   gather(astride: boolean): void;
   /** Poses for staged scenes, on top of the animation. */
@@ -971,7 +1004,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     setNear: (near) => person.setNear(near),
     express: (expression) => person.express(expression),
     gaze: (gaze) => person.gaze(gaze),
-    sway: (left, front) => person.sway(left, front),
+    flowHair: (dt, water, floor) => person.flowHair(dt, water, floor),
     gather(astride) {
       for (const piece of garments.get('legs') ?? []) {
         if (piece.userData.hangs) (piece as THREE.Mesh).geometry = piece.userData.hangs(astride);

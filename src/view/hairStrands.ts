@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import type { AppearanceRecord } from '../sim/types';
+import { GUIDES, guidesIn } from './hairFlow';
 import { LONG, layStrips, SHORT, type Ribbon } from './hairStrips';
 import { seeded } from './skinDetail';
 
@@ -37,6 +38,8 @@ function hemAt(front: number): number {
   const [[from, low], [to, high]] = [HEM[next - 1], HEM[next]];
   return low + ((high - low) * (front - from)) / (to - from);
 }
+/** How far under the middle of the skull the shell of long hair ends, under strips: at the back, and in front of the ears. In metres on a head of average size. */
+const SHELL_ENDS = { back: 0.26, front: 0.1 };
 const PIECES = 5;
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -99,7 +102,8 @@ function floats(attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttrib
 }
 
 /**
- * The same hair with strands. Adds the attribute `strand`: which way hair lies at a point, and how freely it swings, 0 to 1.
+ * The same hair with strands. Adds the attribute `strand`: which way hair lies at a point, and a number of its own from 0 to 1.
+ * And `hang`: where it hangs among the guides (view/hairFlow.ts), for long hair up close. Those are left in `userData.guides`, and `userData.plain` is how much of the index Low draws.
  * With `locks`, loose locks too. The hair given is left as it is.
  */
 export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: HeadPlace, locks: boolean): THREE.BufferGeometry {
@@ -125,7 +129,8 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
   };
   const short = style === 'short' ? { look: SHORT, hem, crown: crownOf(head) } : undefined;
   const perLock = (PIECES + 1) * 2;
-  const ribbons: Ribbon[] = locks && strips ? layStrips({ position, normal, own, flow, head, lowest, short }) : [];
+  const guides = style === 'long' && locks ? guidesIn(position, own, head, lowest) : undefined;
+  const ribbons: Ribbon[] = locks && strips ? layStrips({ position, normal, own, flow, head, lowest, guides, short }) : [];
   const extra = count * perLock + ribbons.reduce((sum, { rows }) => sum + rows.length * 2, 0);
   const total = position.count + extra;
 
@@ -135,18 +140,30 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
   const skinIndex = floats(hair.attributes.skinIndex as THREE.BufferAttribute, extra);
   const skinWeight = floats(hair.attributes.skinWeight as THREE.BufferAttribute, extra);
   const strand = new Float32Array(total * 4);
-  const indices = Array.from(index.array as ArrayLike<number>);
-
-  const nape = head.middle.y - 0.07 * head.size;
-  const swing = (y: number): number => (style === 'long' ? THREE.MathUtils.clamp((nape - y) / (nape - lowest), 0, 1.1) : 0);
+  const hang = new Float32Array(total * 3);
   const [point, facing] = [new THREE.Vector3(), new THREE.Vector3()];
+  let indices = Array.from(index.array as ArrayLike<number>);
+  if (guides) {
+    // The shell has a straight hem. Strips go on without it well before that.
+    const ends = (i: number) => {
+      if (uv.getY(i) >= BROWS) return false;
+      const front = Math.abs(guides.place(point.fromBufferAttribute(position, i)).guide / (GUIDES - 1) - 0.5) > 0.13;
+      return point.y < head.middle.y - SHELL_ENDS[front ? 'front' : 'back'] * head.size;
+    };
+    indices = indices.filter((_, n) => ![0, 1, 2].some((k) => ends(indices[n - (n % 3) + k])));
+  }
+
   for (const i of own) {
     const way = flow(point.fromBufferAttribute(position, i), facing.fromBufferAttribute(normal, i).normalize());
     // How long the direction is says how deep the hair lies: shorter is darker. Under strips the shell is in their shade.
     way.multiplyScalar(ribbons.length ? LONG.under : 1);
-    strand.set([way.x, way.y, way.z, swing(point.y)], i * 4);
+    strand.set([way.x, way.y, way.z, 0], i * 4);
+    if (guides) {
+      const { guide, down, link } = guides.place(point);
+      hang.set([guide, down, link], i * 3);
+    }
     // And drawn in a little, so that it does not come through between them.
-    if (ribbons.length) point.addScaledVector(facing, -(short ? SHORT.inside : LONG.inside) * head.size).toArray(positions, i * 3);
+    if (ribbons.length) point.addScaledVector(facing, -(short ? SHORT.inside : LONG.inside * (1 + 2 * THREE.MathUtils.smoothstep(head.middle.y - point.y, 0.05, 0.2))) * head.size).toArray(positions, i * 3);
     if (style === 'long') uvs[i * 2] = LONG.shell[0] + (LONG.shell[1] - LONG.shell[0]) * Math.min(1, uv.getX(i) * 2);
   }
 
@@ -197,7 +214,7 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
           skinIndex[v * 4 + k] = skinIndex[skin * 4 + k];
           skinWeight[v * 4 + k] = skinWeight[skin * 4 + k];
         }
-        strand.set([way.x, way.y, way.z, swing(at.y)], v * 4);
+        strand.set([way.x, way.y, way.z, 0.5], v * 4);
       }
       if (p < PIECES) {
         const v = first + p * 2;
@@ -229,8 +246,17 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
   }
 
   let next = position.count + count * perLock;
-  for (const { rows, left, right } of ribbons) {
+  let plain = 0;
+  for (const { rows, left, right, fine } of ribbons) {
+    if (!fine) plain = indices.length + (rows.length - 1) * 6;
+    const own = random();
+    const on = (row: number) => guides?.place(point.copy(rows[row].edges[0]).add(rows[row].edges[1]).multiplyScalar(0.5));
+    // All of a strip goes with the guides at its tip, so that it stays whole where hair parts round a shoulder.
+    const tip = on(rows.length - 1);
+    // And well nearer one than the other: two that have parted may have a shoulder between them.
+    if (tip && Math.abs(tip.guide / (GUIDES - 1) - 0.5) > 0.16) tip.guide = Math.round(tip.guide) + (tip.guide - Math.round(tip.guide)) * 0.55;
     rows.forEach(({ edges, normals: facings, way, skin, down }, i) => {
+      const row = on(i);
       for (const edge of [0, 1]) {
         const v = next + i * 2 + edge;
         edges[edge].toArray(positions, v * 3);
@@ -240,7 +266,8 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
           skinIndex[v * 4 + k] = skinIndex[skin * 4 + k];
           skinWeight[v * 4 + k] = skinWeight[skin * 4 + k];
         }
-        strand.set([way.x, way.y, way.z, swing(edges[edge].y)], v * 4);
+        strand.set([way.x, way.y, way.z, own], v * 4);
+        if (row && tip) hang.set([tip.guide, row.down, tip.link], v * 3);
       }
       const v = next + i * 2;
       if (i + 1 < rows.length) indices.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
@@ -248,13 +275,26 @@ export function withStrands(hair: THREE.BufferGeometry, style: HairStyle, head: 
     next += rows.length * 2;
   }
 
+  if (guides) {
+    // The head carries all of it. What the rest of the body does to it is up to the guides.
+    const highest = own.reduce((best, i) => (position.getY(i) > position.getY(best) ? i : best), own[0]);
+    const heaviest = [0, 1, 2, 3].reduce((best, k) => (skinWeight[highest * 4 + k] > skinWeight[highest * 4 + best] ? k : best), 0);
+    const bone = skinIndex[highest * 4 + heaviest];
+    for (let i = 0; i < total; i += 1) {
+      skinIndex.set([bone, 0, 0, 0], i * 4);
+      skinWeight.set([1, 0, 0, 0], i * 4);
+    }
+  }
+
   const made = new THREE.BufferGeometry();
+  if (guides) Object.assign(made.userData, { guides, plain });
   made.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   made.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   made.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   made.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(skinIndex), 4));
   made.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
   made.setAttribute('strand', new THREE.BufferAttribute(strand, 4));
+  made.setAttribute('hang', new THREE.BufferAttribute(hang, 3));
   made.setIndex(indices);
   made.morphTargetsRelative = hair.morphTargetsRelative;
   for (const [name, shapes] of Object.entries(hair.morphAttributes) as Array<['position', THREE.BufferAttribute[]]>) {

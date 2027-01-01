@@ -60,6 +60,11 @@ export class ReposePose {
     return this.share > 0 && this.place !== null && this.place.kind !== 'seat' && this.place.kind !== 'floor';
   }
 
+  /** How high the bed or the ground is that someone lies on, or null. */
+  get bed(): number | null {
+    return this.lying && this.place ? this.place.y : null;
+  }
+
   /** Call once the animation has moved on and the root is where the sim says. `seen` is false for anyone out of view. */
   update(state: GameState, agent: AgentState, distance: number, seen: boolean, dt: number): void {
     const { root } = this;
