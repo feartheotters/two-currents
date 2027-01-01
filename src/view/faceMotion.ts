@@ -35,22 +35,41 @@ export function seedOf(id: string): number {
 
 /* ------------------------------ Blinking --------------------------- */
 
-const BLINK_EVERY = 4;
-const BLINK = { shut: 0.07, held: 0.05, open: 0.14 };
-const TWICE = 0.15;
+/** Seventeen a minute, as people at rest. */
+const BLINK_EVERY = 3.5;
+/** Seconds a lid takes to fall and then stays down, and how fast it opens. From github.com/dark13b/eye-blink, after Kwon and others, 2013. */
+const BLINK = { shut: 0.08, held: 0.05, opens: 35 };
+const TWICE = 0.12;
+/** The share of blinks that stop short of shut, and the least they come to. */
+const SHORT = { share: 0.3, least: 0.82 };
 
-function lid(since: number): number {
+/** How far shut a lid is, by seconds since the blink began. It falls fast and opens softly, slower and slower. */
+export function lid(since: number): number {
   if (since < 0) return 0;
-  if (since < BLINK.shut) return since / BLINK.shut;
+  if (since < BLINK.shut) return smooth(since / BLINK.shut);
   if (since < BLINK.shut + BLINK.held) return 1;
-  return Math.max(0, 1 - (since - BLINK.shut - BLINK.held) / BLINK.open);
+  const u = BLINK.opens * (since - BLINK.shut - BLINK.held);
+  return u > 12 ? 0 : (1 + u) * Math.exp(-u);
 }
 
-/** How closed the eyes are. About one blink every four seconds, never quite regular, and now and then two at once. */
+const smooth = (t: number): number => t * t * (3 - 2 * t);
+
+/** How closed the eyes are. About one blink every three or four seconds, never quite regular, and now and then two at once. */
 export function blinkAt(seed: number, seconds: number): number {
   const slot = Math.floor(seconds / BLINK_EVERY);
   const since = seconds - (slot + hash(seed, slot) * 0.8) * BLINK_EVERY;
-  return Math.max(lid(since), hash(~seed, slot) < TWICE ? lid(since - 0.32) : 0);
+  const short = hash(seed ^ 0x2f6e2b1, slot) / SHORT.share;
+  const deep = short < 1 ? SHORT.least + (1 - SHORT.least) * short : 1;
+  return Math.max(lid(since) * deep, hash(~seed, slot) < TWICE ? lid(since - 0.38) * 0.94 : 0);
+}
+
+/** How far lids follow eyes that look down, and up. */
+const FOLLOW = { down: 1, up: 0.5 };
+
+/** Where the lids are when the eyes look `up` radians upward. They go with the eye, or it would show white above the iris. */
+export function lidsWith(up: number, blink: number): number {
+  const rest = up < 0 ? -up * FOLLOW.down : -up * FOLLOW.up;
+  return blink < 0 ? blink + rest : rest + (1 - rest) * blink;
 }
 
 /* ------------------------------- Talking --------------------------- */
@@ -141,6 +160,8 @@ export class FaceMotion {
   private line: { key: string; startedAt: number; keys: MouthKey[]; warmth: number } | null = null;
   private clock = -1;
   private stillFor = 0;
+  /** When the eyes last made a wide jump, which mostly comes with a blink. */
+  private jumpedAt = -9;
 
   constructor(private readonly id: string) {
     this.seed = seedOf(id);
@@ -159,8 +180,10 @@ export class FaceMotion {
     return { mouth: CLOSED, warmth: 0 };
   }
 
-  update(agent: AgentState, state: GameState, dt: number): Expression {
+  /** `jumped`: the eyes have just set off for somewhere well to the side. */
+  update(agent: AgentState, state: GameState, dt: number, jumped = false): Expression {
     this.seconds += dt;
+    if (jumped && this.seconds - this.jumpedAt > 1) this.jumpedAt = this.seconds;
     this.stillFor = state.clock.seconds === this.clock ? this.stillFor + dt : 0;
     this.clock = state.clock.seconds;
     // Bubbles are hidden while a scene plays, and the clock stops. Mouths rest, but eyes go on blinking.
@@ -172,7 +195,7 @@ export class FaceMotion {
     const smile = Math.min(1, mouth.smile * 0.6 + warmth);
     this.now.smile += (smile - this.now.smile) * (smile > this.now.smile ? quick * 0.5 : slow);
     if (isAsleep(agent)) this.now.blink += (1 - this.now.blink) * slow;
-    else this.now.blink = Math.max(blinkAt(this.seed, this.seconds), this.now.blink * (1 - quick));
+    else this.now.blink = Math.max(blinkAt(this.seed, this.seconds), lid(this.seconds - this.jumpedAt) * 0.9, this.now.blink * (1 - quick));
     return this.now;
   }
 }

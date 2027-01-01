@@ -5,7 +5,8 @@ import { LOVERS } from '../src/data/residents';
 import { serialize } from '../src/sim/save';
 import type { AgentState, GameState } from '../src/sim/types';
 import { createCharacter, initCharacterFactory, skinnedMeshes } from '../src/view/character';
-import { blinkAt, FaceMotion, mouthAt, mouthKeys, murmurAt, seedOf } from '../src/view/faceMotion';
+import { blinkAt, FaceMotion, lid, lidsWith, mouthAt, mouthKeys, murmurAt, seedOf } from '../src/view/faceMotion';
+import { afterBlink, Pupils, restingWidth } from '../src/view/pupil';
 import { newWorld } from './helpers';
 import { loadCharacterAssets } from './viewHelpers';
 
@@ -37,7 +38,7 @@ function run(face: FaceMotion, agent: AgentState, state: GameState, seconds: num
 }
 
 describe('blinking', () => {
-  it('happens about every four seconds, briefly, and closes the eyes fully', () => {
+  it('happens every three or four seconds, briefly, and closes the eyes fully', () => {
     const seed = seedOf('yara');
     let shut = 0;
     let most = 0;
@@ -49,6 +50,28 @@ describe('blinking', () => {
     expect(most).toBeGreaterThan(0.95);
     expect(shut / 240).toBeGreaterThan(0.02);
     expect(shut / 240).toBeLessThan(0.08);
+  });
+
+  it('falls fast, holds, and opens softly', () => {
+    expect(lid(0.04)).toBeCloseTo(0.5, 2);
+    for (const held of [0.08, 0.1, 0.129]) expect(lid(held)).toBe(1);
+    expect(lid(0.2)).toBeGreaterThan(0.2);
+    expect(lid(0.284)).toBeLessThan(0.04);
+    // At 30 pictures a second, one of them always has the eye shut.
+    for (let start = 0; start < 1 / 30; start += 0.003) expect(Math.max(...[0, 1, 2, 3, 4, 5].map((n) => lid(start + n / 30)))).toBe(1);
+  });
+
+  it('comes with a wide jump of the eyes', () => {
+    const { state, agent, face } = setup();
+    let most = 0;
+    for (let i = 0; i < 12; i += 1) most = Math.max(most, face.update(agent, state, FRAME, i === 0).blink);
+    expect(most).toBeGreaterThan(0.85);
+  });
+
+  it('leaves the lids where the eyes look', () => {
+    expect(lidsWith(-0.3, 0)).toBeGreaterThan(0.2);
+    expect(lidsWith(0.3, 0)).toBeLessThan(-0.1);
+    for (const up of [-0.3, 0, 0.3]) expect(lidsWith(up, 1)).toBeCloseTo(1);
   });
 
   it('is not in step between people', () => {
@@ -63,6 +86,35 @@ describe('blinking', () => {
   it('carries on while the world is paused for a scene', () => {
     const { state, agent, face } = setup();
     expect(run(face, agent, state, 30, false).blinks).toBeGreaterThan(4);
+  });
+});
+
+describe('pupils', () => {
+  const settle = (eyes: Pupils, light: number, seconds: number, shut = 0) => {
+    let now = 0;
+    for (let t = 0; t < seconds; t += FRAME) now = eyes.update(light, shut, FRAME);
+    return now;
+  };
+
+  it('are wide in the dark and small in the sun', () => {
+    expect(restingWidth(0)).toBeGreaterThan(4.5);
+    expect(restingWidth(1)).toBeLessThan(2.8);
+  });
+
+  it('wait, then close faster than they open', () => {
+    const eyes = new Pupils();
+    const dark = settle(eyes, 0, 2);
+    expect(Math.abs(settle(eyes, 1, 0.15) - dark)).toBeLessThan(0.02);
+    const bright = settle(eyes, 1, 0.6);
+    expect(dark - bright).toBeGreaterThan(0.1);
+    const small = settle(eyes, 1, 5);
+    expect(settle(eyes, 0, 0.75) - small).toBeLessThan((dark - small) * 0.6);
+  });
+
+  it('draw in a little after a blink', () => {
+    expect(afterBlink(0.2)).toBe(0);
+    expect(afterBlink(0.9)).toBeCloseTo(0.2);
+    expect(afterBlink(3)).toBeCloseTo(0);
   });
 });
 
@@ -162,7 +214,7 @@ describe('on the model', () => {
       const moving = skinnedMeshes(character.root).filter((mesh) => mesh.visible && mesh.geometry.morphAttributes.position);
       expect(moving).toHaveLength(2);
       for (const mesh of moving) {
-        expect(mesh.morphTargetInfluences?.slice(3)).toEqual([1, 0.5, 0.2, 0.1]);
+        expect(mesh.morphTargetInfluences?.slice(3)).toEqual([1, 0.5, 0.2, 0.1, 0]);
         const blink = mesh.geometry.morphAttributes.position!.find((face) => face.name === 'blink') as THREE.BufferAttribute;
         let furthest = 0;
         for (let i = 0; i < blink.count; i += 1) furthest = Math.max(furthest, -blink.getY(i));

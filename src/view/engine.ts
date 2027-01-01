@@ -181,7 +181,9 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       wonders.update(state, time, rig.camera);
       rig.camera.getWorldDirection(ahead);
       const forest = canopy.thickness(rig.focus);
-      const exposure = exposureFor({ open: roomLight.openness(rig.focus, ahead), forest, daylight: sky.daylight, towardSun: ahead.dot(sky.sunDir) });
+      const open = roomLight.openness(rig.focus, ahead);
+      characters.light = open * sky.daylight * (1 - 0.35 * forest);
+      const exposure = exposureFor({ open, forest, daylight: sky.daylight, towardSun: ahead.dot(sky.sunDir) });
       const cut = jump;
       renderer.toneMappingExposure = jump ? exposure : adjust(renderer.toneMappingExposure, exposure, dt);
       jump = false;

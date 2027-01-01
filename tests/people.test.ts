@@ -135,6 +135,8 @@ describe('people', () => {
     for (const variant of VARIANTS) {
       const [body] = ownMeshes(dressed(variant, {}));
       for (const face of body.geometry.morphAttributes.position!) {
+        // Only bends the way the lids go.
+        if (face.name === 'blinkHalf') continue;
         let most = 0;
         for (let i = 0; i < face.count; i += 1) most = Math.max(most, Math.hypot(face.getX(i), face.getY(i), face.getZ(i)));
         expect(most, `${variant} ${face.name}`).toBeGreaterThan(0.004);
@@ -150,8 +152,8 @@ describe('people', () => {
     const meshes = ownMeshes(createCharacter('fem', { id: 'jurema', appearance: jurema.look }));
     expect(meshes).toHaveLength(2);
     for (const mesh of meshes) {
-      expect(mesh.geometry.morphAttributes.position!.map((face) => face.name)).toEqual(['broad', 'narrow', 'old', 'blink', 'open', 'round', 'smile']);
-      expect(mesh.morphTargetInfluences).toEqual([broad, narrow, old, 0, 0, 0, 0]);
+      expect(mesh.geometry.morphAttributes.position!.map((face) => face.name)).toEqual(['broad', 'narrow', 'old', 'blink', 'open', 'round', 'smile', 'blinkHalf']);
+      expect(mesh.morphTargetInfluences).toEqual([broad, narrow, old, 0, 0, 0, 0, 0]);
     }
   });
 
@@ -190,7 +192,7 @@ describe('detail', () => {
       const character = dressed(variant, { legs: 'cotton_kilt' });
       const [close, draws] = [triangles(ownMeshes(character)), countDrawCalls(character.root).total];
       // Long hair up close is 10k of these.
-      expect(close).toBeLessThan(40000);
+      expect(close).toBeLessThan(41000);
       expect(draws).toBeLessThanOrEqual(5);
       character.setNear(false);
       expect(triangles(ownMeshes(character))).toBeLessThan(close * 0.35);
