@@ -5,12 +5,13 @@ import { actions } from '../app/game';
 import { useUi } from '../app/store';
 import { goesInDish } from '../data/dishes';
 import { findGarment, garmentsFor } from '../data/garments';
-import { findItem, findTool, type ItemDefinition, type ItemKind } from '../data/items';
+import { findItem, findTool, toolsCarried, type ItemDefinition, type ItemKind } from '../data/items';
 import { SKILLS } from '../data/skills';
 import { UI } from '../data/ui';
 import { USES } from '../data/uses';
 import { isWeapon, REMEDIES } from '../data/weapons';
 import { packFilled, packLimit, stacksOf, type Stack } from '../sim/pack';
+import { isTorchLit } from '../sim/blazes';
 import { playerAgent } from '../sim/state';
 import { flagKey, maxOf } from '../sim/stats';
 import { LAYER_IDS, type CharId, type GameState } from '../sim/types';
@@ -87,7 +88,7 @@ export function ThingCard({ state, charId, id, onUse }: { state: GameState; char
   const { inventory, stats } = state.characters[charId];
   const item = findItem(id);
   const count = inventory.filter((held) => held === id).length;
-  const use = item ? undefined : toolUse(state, charId, id);
+  const uses = item ? [] : toolUses(state, charId, id);
   return (
     <>
       <div className="flex items-center gap-2">
@@ -98,7 +99,7 @@ export function ThingCard({ state, charId, id, onUse }: { state: GameState; char
         </div>
       </div>
       {item && <ItemActions item={item} count={count} hurt={stats.health < maxOf(state, charId, 'health')} onUse={onUse} />}
-      {use && <button onClick={() => { use.run(); onUse(); }} className={`${SMALL} mt-1.5`}>{use.label}</button>}
+      {uses.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1.5">{uses.map(({ label, run }) => <button key={label} onClick={() => { run(); onUse(); }} className={SMALL}>{label}</button>)}</div>}
     </>
   );
 }
@@ -194,16 +195,21 @@ function BareCraft({ charId, pack }: { charId: CharId; pack: readonly string[] }
 }
 
 /** What can be done with a tool from here, if anything. */
-export function toolUse(state: GameState, charId: CharId, toolId: string): { label: string; run: () => void } | undefined {
+function toolUses(state: GameState, charId: CharId, toolId: string): Array<{ label: string; run: () => void }> {
   if (isWeapon(toolId)) {
     const held = state.combat.wielding[charId] === toolId;
-    return { label: held ? UI.putAway : UI.hold, run: () => actions.wield(held ? null : toolId) };
+    return [{ label: held ? UI.putAway : UI.hold, run: () => actions.wield(held ? null : toolId) }];
+  }
+  if (toolId === 'torch') {
+    return isTorchLit(state, charId)
+      ? [{ label: UI.torchOut, run: () => actions.torch() }, { label: UI.setFireHere, run: () => actions.setFire() }]
+      : [{ label: UI.lightTorch, run: () => actions.torch() }];
   }
   const gourd = state.flags[flagKey(charId, 'gourd')] ?? 0;
-  if (toolId === 'bark_map') return { label: UI.openIt, run: () => actions.openPanel('map') };
-  if (toolId === 'gourd' && gourd > 0) return { label: `${UI.drink} (${gourd})`, run: () => actions.useOnSelf('drink_gourd') };
-  if (toolId === 'sleeping_mat') return { label: UI.restHere, run: () => actions.useOnSelf('make_camp') };
-  return undefined;
+  if (toolId === 'bark_map') return [{ label: UI.openIt, run: () => actions.openPanel('map') }];
+  if (toolId === 'gourd' && gourd > 0) return [{ label: `${UI.drink} (${gourd})`, run: () => actions.useOnSelf('drink_gourd') }];
+  if (toolId === 'sleeping_mat') return [{ label: UI.restHere, run: () => actions.useOnSelf('make_camp') }];
+  return [];
 }
 
 function Tools({ state, charId }: { state: GameState; charId: CharId }) {
@@ -211,9 +217,9 @@ function Tools({ state, charId }: { state: GameState; charId: CharId }) {
     <>
       <p className={LABEL}>{UI.tools}</p>
       <ul className="mt-1 space-y-1.5">
-        {state.characters[charId].tools.map((toolId) => {
+        {toolsCarried(state.characters[charId].tools).map((toolId) => {
           const tool = findTool(toolId);
-          const use = toolUse(state, charId, toolId);
+          const uses = toolUses(state, charId, toolId);
           return (
             <li key={toolId} className={`${CARD} flex items-center justify-between gap-2 px-2 py-1.5`}>
               <ItemIcon id={toolId} />
@@ -221,7 +227,7 @@ function Tools({ state, charId }: { state: GameState; charId: CharId }) {
                 <div className="font-display text-sm">{tool?.name ?? toolId}</div>
                 <div className={NOTE}>{tool?.use}</div>
               </div>
-              {use && <button onClick={use.run} className={`${GHOST} shrink-0 px-2 py-1 text-xs`}>{use.label}</button>}
+              {uses.length > 0 && <div className="flex shrink-0 flex-col gap-1">{uses.map(({ label, run }) => <button key={label} onClick={run} className={`${GHOST} px-2 py-1 text-xs`}>{label}</button>)}</div>}
             </li>
           );
         })}
@@ -269,7 +275,8 @@ export function Pack({ state }: { state: GameState }) {
   const bare = useUi((ui) => ui.packView === 'icons');
   const charId = state.playerChar;
   if (!charId) return null;
-  const { inventory: pack, tools, stats } = state.characters[charId];
+  const { inventory: pack, stats } = state.characters[charId];
+  const tools = toolsCarried(state.characters[charId].tools);
   const stacks = stacksOf(pack);
   const on = (kind: Tab): Stack[] => stacks.filter(({ itemId }) => findItem(itemId)?.kind === kind);
   const counts: Partial<Record<Tab, number>> = { tools: tools.length };

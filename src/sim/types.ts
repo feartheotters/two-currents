@@ -399,6 +399,8 @@ export interface CharacterRecord {
   inventory: string[];
   /** Things kept for good: the map, a bow, a net. They take no room in the pack. */
   tools: string[];
+  /** Everyone carries one torch. `until` is the clock hour it burns out at, or null when it is not lit. `left` is how long it would burn then. */
+  torch: { until: number | null; left: number };
 }
 
 /** What the player's map has on it. The ground is always there; these are the marks made on the way. */
@@ -628,6 +630,20 @@ export interface GameState {
   dropped: Record<string, Dropped>;
   /** How well each animal that can be ridden knows each lover, 0 to 1, by its id. At 1 it is tame, and comes to their whistle. */
   bonds: Record<string, Partial<Record<CharId, number>>>;
+  /** Small fires set in the forest, and the burnt ground they leave, by id. See sim/blazes.ts. */
+  blazes: Record<string, Blaze>;
+}
+
+/** Written once and then left alone: how it looks follows from the clock. */
+export interface Blaze {
+  x: number;
+  z: number;
+  /** Clock hours when it was lit, and when the heap in the middle has burnt down. */
+  lit: number;
+  until: number;
+  /** When something put it out before its time. */
+  out?: number;
+  by: CharId;
 }
 
 export interface GoalsRecord {
@@ -704,7 +720,7 @@ export interface WorldEvent {
 export type ObjectType =
   | 'npc' | 'animal' | 'post' | 'doorframe' | 'hearth' | 'hammock' | 'canoe' | 'clue'
   | 'acai' | 'cacao' | 'peach_palm' | 'manioc' | 'workspot' | 'flood_marker'
-  | 'map_roll' | 'self' | 'dropped'
+  | 'map_roll' | 'self' | 'dropped' | 'blaze'
   /* Household things, from data/uses.ts. */
   | 'jar' | 'cook_set' | 'firewood' | 'mortar' | 'platform' | 'basket' | 'fish_basket' | 'seat' | 'floor_mat' | 'drying' | 'mats' | 'paddles'
   | 'bow_rack' | 'weapon_rack' | 'gourds' | 'herbs' | 'net_frame' | 'pots' | 'trade_mat' | 'loom' | 'kiln' | 'hull' | 'carved_post'

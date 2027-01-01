@@ -51,6 +51,8 @@ export const HANDLING = {
   /** Two dishes set down, one after the other. */
   lay: { seconds: 3.4, placed: 0.7 },
   tend: { seconds: 2.4 },
+  /** Holds a torch down to something that burns, or to what is to burn. */
+  kindle: { seconds: 2.6, placed: 0.5 },
   /** Fingers over a carving, a mark or a sign. */
   touch: { seconds: 1.8 },
   /** Holds a line, a net or a bow over the water. As long as the fish takes. */
@@ -84,6 +86,7 @@ export const HAND_NEAR: Partial<Record<ObjectType, number>> = {
   peach_palm: 0.19,
   cacao: 0.17,
   hearth: 0.2,
+  blaze: 0.2,
   hull: 0.3,
   jar: 0.1,
   post: 0.19,

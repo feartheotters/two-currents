@@ -21,6 +21,7 @@ import { CRY, setMode, turnTail } from './combat';
 import { horizontalSpeed } from './controller';
 import { layDown } from './drops';
 import { isDown } from './fighters';
+import { isTorchLit } from './blazes';
 import { isLit } from './fires';
 import { handle } from './handling';
 import { addJournal } from './interactions';
@@ -79,7 +80,9 @@ const isOver = (state: GameState, animal: AnimalRecord): boolean => state.clock.
 const awake = (hours: number): boolean => hours % 24 > CLOCK.sunset - 1.2 || hours % 24 < CLOCK.sunrise + 0.4;
 
 function byFire(state: GameState, { x, z }: Spot): boolean {
-  return getLayout().objects.some((object) => object.type === 'hearth' && apart(object, { x, z }) < JAGUAR.fire && isLit(state, object));
+  return players(state).some(({ charId, body }) => charId && isTorchLit(state, charId) && apart(body, { x, z }) < JAGUAR.fire)
+    || Object.entries(state.blazes).some(([id, blaze]) => apart(blaze, { x, z }) < JAGUAR.fire && isLit(state, { ...blaze, id }))
+    || getLayout().objects.some((object) => object.type === 'hearth' && apart(object, { x, z }) < JAGUAR.fire && isLit(state, object));
 }
 
 const wadesAt = (state: GameState, { body }: AgentState): boolean =>

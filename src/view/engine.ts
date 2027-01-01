@@ -5,6 +5,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { buildingAt } from '../sim/layout';
 import { standingHeight } from '../sim/state';
 import type { GameState } from '../sim/types';
 import { loadAssets, setAnisotropy, type Assets } from './assets';
@@ -158,8 +159,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       water.update(state.world.waterLevel, time, rig.camera.position);
       wetLevel.value = state.world.waterLevel;
       skyTone.value.copy(sky.uniforms.horizon.value as THREE.Color);
-      water.mirrorFire(fire?.spot ?? null, (fire?.power ?? 0) * (1 - sky.daylight));
-      settlements.update(state, rig.camera, sky.daylight, time);
+      settlements.update(state, rig.camera, time);
       finds.update(state, time);
       drops.update(state, rig.camera.position);
       wonders.update(state, time, rig.camera);
@@ -174,12 +174,18 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       fauna.update(state, time, hour, rig.camera.position);
       [level, now] = [state.world.waterLevel, time];
       characters.update(state, rig.camera, dt);
+      // After everyone is in place, for some of them carry a light.
+      const own = state.playerChar ? state.agents[state.playerChar].body : null;
+      settlements.fires.update(state, rig.camera, sky.daylight, time, own !== null && buildingAt(own.x, own.z) !== null, characters.torches);
+      const { lights } = settlements.fires;
+      const [brightest] = [...lights].sort((a, b) => b.intensity - a.intensity);
+      water.mirrorFire(fire?.spot ?? brightest.position, fire ? fire.power * (1 - sky.daylight) : Math.min(1, brightest.intensity / 16));
       splashes.update(time);
       fauna.settle((id) => characters.shoulderOf(id));
       settlements.pieces.update(state, rig.camera.position);
       shots.update(state);
       skyLight.update(state.clock.hours, time, dt, settlements.indoors);
-      roomLight.update(rig.camera.position, sky, settlements.firelight);
+      roomLight.update(rig.camera.position, sky, lights);
       mirrored?.render(scene, rig.camera, water, state.world.waterLevel, cut ? 1 : dt);
       if (contact) contact.render(scene, rig.camera, state.world.waterLevel, sky, forest);
       else renderer.render(scene, rig.camera);

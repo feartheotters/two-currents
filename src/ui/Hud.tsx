@@ -99,6 +99,12 @@ export function Hud() {
           ))}
         </div>
         {hud.whistle && !touch && <div className={`${CHIP} hidden sm:block`}><kbd className="font-semibold">V</kbd> {UI.whistleHelp}</div>}
+        {!touch && (hud.torch || hud.dark) && (
+          <div className={`${CHIP} hidden sm:block`}>
+            <kbd className="font-semibold">T</kbd> {hud.torch ? UI.torchOutHelp : UI.torchHelp}
+            {hud.torch && <span> · <kbd className="font-semibold">B</kbd> {UI.setFireHelp}</span>}
+          </div>
+        )}
         {hud.weapon && (
           <div className={CHIP}>
             {hud.weapon}
@@ -158,6 +164,12 @@ export function Hud() {
       {/* The open wheel lies over these, so they could not be pressed. */}
       {touch && !covered && !wheel && (
         <div className={`absolute right-3 flex flex-col items-end gap-3 ${bar ? 'bottom-[5.25rem] landscape:bottom-5' : 'bottom-5'}`}>
+          {ride?.kind !== 'boto' && hud.mode !== 'swim' && (
+            <div className="flex items-end gap-3">
+              {hud.torch && !ride && <ThumbButton label={UI.setFireHere} onPress={() => actions.setFire()} className={`${ROUND} h-12 min-w-12 px-2 text-xs`}>{UI.setFire}</ThumbButton>}
+              <ThumbButton label={hud.torch ? UI.torchOutHelp : UI.torchHelp} onPress={() => actions.torch()} className={`${ROUND} h-12 min-w-12 px-2 text-xs ${hud.torch ? 'border-terracotta-light text-terracotta-light' : ''}`}>{UI.torch}</ThumbButton>
+            </div>
+          )}
           <div className="flex items-end gap-3">
             {hud.armed && <ThumbButton label={UI.changeWeapon} onPress={() => actions.nextWeapon()} className={`${ROUND} h-12 w-12 text-lg`}>⇄</ThumbButton>}
             {(hud.weapon || hud.foes.length > 0) && <ThumbButton label={UI.attack} onPress={() => actions.attack()} className={`${ROUND} h-14 w-14 border-red-500/80 bg-red-900/70 text-xs font-semibold`}>{UI.attack}</ThumbButton>}

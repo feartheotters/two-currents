@@ -51,6 +51,10 @@ export interface HudSnapshot {
   longing: number;
   warmth: number;
   mode: MoveMode;
+  /** Their torch is alight. */
+  torch: boolean;
+  /** It is dark where they are, or nearly, and a torch would help. */
+  dark: boolean;
   /** They have a tame animal to whistle for. */
   whistle: boolean;
   resting: boolean;

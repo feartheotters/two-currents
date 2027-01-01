@@ -23,6 +23,7 @@ import { ASK_FILTER } from '../data/uses';
 import { stacksOf } from '../sim/pack';
 import { writeDeal, type Deal } from '../sim/trading';
 import { affordancesFor, describeTarget, getAffordance, SELF, type Target } from '../sim/affordances';
+import { isTorchLit } from '../sim/blazes';
 import { canHail, stillWith } from '../sim/attention';
 import { watched } from '../sim/boating';
 import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
@@ -642,6 +643,16 @@ export const actions = {
   hold(way: 'up' | 'down', on: boolean): void {
     game?.input.hold(way, on);
   },
+  /** Lights the player's torch, or puts it out. */
+  torch(): void {
+    const current = state();
+    if (current?.playerChar) actions.useOnSelf(isTorchLit(current, current.playerChar) ? 'douse_torch' : 'light_torch');
+  },
+  /** Sets a small fire ahead of the player, with a torch that burns. */
+  setFire(): void {
+    const current = state();
+    if (current?.playerChar && isTorchLit(current, current.playerChar)) actions.useOnSelf('set_blaze');
+  },
   /** Calls whatever is tame. */
   whistle(): void {
     if (!runner) game?.input.pressWhistle();
@@ -831,6 +842,8 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     longing: record.personal.longing,
     warmth: record.personal.warmth,
     mode: player.body.mode,
+    torch: isTorchLit(current, current.playerChar),
+    dark: hourOfDay(current) < 5.6 || hourOfDay(current) > 17.9,
     whistle: tameOnes(current, current.playerChar).length > 0,
     resting: (current.flags[flagKey(current.playerChar, 'resting')] ?? 0) > 0,
     place: nearestLandmark(player.body.x, player.body.z).name,
@@ -982,6 +995,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
 
   input.onInteractKey = () => actions.interact();
   input.onWeaponKey = () => actions.nextWeapon();
+  input.onTorchKey = () => actions.torch();
+  input.onFireKey = () => actions.setFire();
   input.onPick = (x, y) => {
     sound.start();
     const current = live.world.state;

@@ -81,6 +81,8 @@ export interface Assets {
   steeds: AnimalPack;
   /** The upper half of a sky. R = brightness, G = cover. */
   clouds: THREE.Texture;
+  /** The film of a burning fire, laid out frame by frame: how bright it is, and nothing else. */
+  flames: THREE.Texture;
 }
 
 /* ------------------------------ Models ----------------------------- */
@@ -260,6 +262,7 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     picture('foliage_albedo', true),
     picture('foliage_data', false),
     picture('clouds', false),
+    picture('flames', false),
   ]);
   const [animals, steeds, masc, fem, mascSkins, femSkins, hair, yara, kaue, ...surfaces] = await Promise.all([
     Promise.all([counted(loadGlb(gltf, animalsUrl)), flat('animals_albedo', true), flat('animals_data', false)]),
@@ -280,7 +283,12 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     old: { ...old, tone: body.oldTone },
   });
   const bySurface = Object.fromEntries(names.map((name, index) => [name, surfaces[index]])) as Record<SurfaceName, Surface>;
-  const [plain, fringeAlpha, netAlpha, pottery, leaves, leafData, clouds] = await small;
+  const [plain, fringeAlpha, netAlpha, pottery, leaves, leafData, clouds, flames] = await small;
+  // Smaller copies would run one frame into the next.
+  flames.generateMipmaps = false;
+  flames.minFilter = THREE.LinearFilter;
+  flames.format = THREE.RedFormat;
+  flames.needsUpdate = true;
   // It wraps round the horizon, where shrunken copies would leave a seam.
   // The sky always reads the sharpest version, and the river a soft one (CLOUD_BLUR in sky.ts).
   clouds.generateMipmaps = true;
@@ -300,5 +308,6 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     animals: { models: animals[0].scene, map: animals[1], data: animals[2] },
     steeds: { models: steeds[0].scene, map: steeds[1], data: steeds[2] },
     clouds,
+    flames,
   };
 }

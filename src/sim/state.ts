@@ -3,6 +3,7 @@
 /*  Stat values are seeded from the stat registry, never hard-coded.   */
 /* ================================================================== */
 
+import { TORCH } from '../data/fires';
 import { STARTING_ITEMS } from '../data/items';
 import { SETTLEMENT_SPAWN } from '../data/places';
 import { LOVERS, RESIDENTS, type PersonDef } from '../data/residents';
@@ -71,7 +72,7 @@ export function createAgent(person: PersonDef, kind: AgentState['kind'], at: { x
 }
 
 function createCharacterRecord(charId: CharId): CharacterRecord {
-  return { stats: seedBag('character') as CharacterRecord['stats'], personal: seedBag('personal') as CharacterRecord['personal'], raised: {}, inventory: [...STARTING_ITEMS[charId]], tools: [] };
+  return { stats: seedBag('character') as CharacterRecord['stats'], personal: seedBag('personal') as CharacterRecord['personal'], raised: {}, inventory: [...STARTING_ITEMS[charId]], tools: [], torch: { until: null, left: TORCH.hours } };
 }
 
 function seedRelationships(agents: Record<string, AgentState>): void {
@@ -141,6 +142,7 @@ export function createInitialState(seed: number): GameState {
     reactions: {},
     dropped: {},
     bonds: {},
+    blazes: {},
   };
 }
 
