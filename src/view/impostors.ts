@@ -101,7 +101,7 @@ export function impostorMaterial(pictures: Pictures): THREE.MeshLambertMaterial 
       ['#include <defaultnormal_vertex>',
         /* glsl */ `vec3 foot = instanceMatrix[3].xyz;
         vec2 toEye = normalize(cameraPosition.xz - foot.xz);
-        vTint = leafTint(foot.xz) * (abs(picture.w) > 1.5 ? 0.5 : 1.0);
+        vTint = leafTint(foot.xz) * (abs(picture.w) > 1.5 ? 0.6 : 1.0);
         // Round the card's shading a little from side to side, and turn it up to the sky.
         vec3 sideways = vec3(toEye.y, 0.0, -toEye.x);
         vec3 transformedNormal = normalize((viewMatrix * vec4(vec3(toEye.x, 0.0, toEye.y) * 0.45 + sideways * (uv.x - 0.5) * 1.1 + vec3(0.0, 0.35 + 0.6 * uv.y, 0.0), 0.0)).xyz);`],
