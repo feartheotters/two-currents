@@ -175,7 +175,9 @@ const FRAGMENT = /* glsl */ `
     // Far ripples are smaller than a pixel. Flatten them, or they sparkle. What they would have done to the sun is made up for in the glint.
     float flatter = 1.0 / (1.0 + away * 0.012);
     slope = (slope + real.gb) * flatter;
-    if (raining > 0.02 && away < 30.0) slope += (rings(p * 2.9, 0.0) + rings(p * 4.3 + 7.7, 0.37)) * raining * (1.0 - smoothstep(12.0, 30.0, away));
+    // No rain falls under houses and decks.
+    float wetted = raining * (1.0 - smoothstep(0.25, 0.7, here.b)) * (1.0 - smoothstep(12.0, 30.0, away));
+    if (wetted > 0.02) slope += (rings(p * 2.9, 0.0) + rings(p * 4.3 + 7.7, 0.37)) * wetted;
     vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 
     // What the surface mirrors: walk the reflected ray across the map of the land until it meets a bank, a crown or a roof.
