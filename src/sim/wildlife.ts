@@ -36,6 +36,7 @@ import { flagKey, partnerOf } from './stats';
 import { settlementAt, waterOf } from './useObjects';
 import type { AgentState, AnimalRecord, CharId, GameState } from './types';
 import { headingTo, waterway } from './waterways';
+import { registerSnakes } from './snakeTalk';
 import { emit, type World } from './world';
 
 type Spot = { x: number; z: number };
@@ -47,10 +48,10 @@ export function compass(from: Spot, to: Spot): string {
   return COMPASS[(Math.round(turn / (Math.PI / 4)) + 8) % 8];
 }
 
-const resting = (state: GameState, id: string): boolean => (state.flags[`wild_rest_${id}`] ?? 0) > state.clock.hours;
-const letRest = (state: GameState, id: string, hours: number): void => void (state.flags[`wild_rest_${id}`] = state.clock.hours + hours);
+export const resting = (state: GameState, id: string): boolean => (state.flags[`wild_rest_${id}`] ?? 0) > state.clock.hours;
+export const letRest = (state: GameState, id: string, hours: number): void => void (state.flags[`wild_rest_${id}`] = state.clock.hours + hours);
 
-function tell(world: World, player: AgentState, proseId: string, vars: Record<string, string> = {}): void {
+export function tell(world: World, player: AgentState, proseId: string, vars: Record<string, string> = {}): void {
   emit(world, { type: 'toast', proseId, vars, for: player.charId ?? undefined });
 }
 
@@ -60,7 +61,7 @@ function cry(world: World, animal: AnimalRecord): void {
 }
 
 /** Writes about the first meeting of its kind in the journal. */
-function firstTime(state: GameState, charId: CharId, what: string): void {
+export function firstTime(state: GameState, charId: CharId, what: string): void {
   const key = flagKey(charId, `met_${what}`);
   if ((state.flags[key] ?? 0) > 0) return;
   state.flags[key] = 1;
@@ -68,7 +69,7 @@ function firstTime(state: GameState, charId: CharId, what: string): void {
 }
 
 /** `nextBite` is when this ends, in clock seconds, for every mode in which nothing is bitten. */
-function become(state: GameState, animal: AnimalRecord, mode: AnimalRecord['mode'], charId: CharId | null, seconds: number): void {
+export function become(state: GameState, animal: AnimalRecord, mode: AnimalRecord['mode'], charId: CharId | null, seconds: number): void {
   const t = state.clock.seconds;
   Object.assign(animal, { mode, with: charId, since: t, nextBite: t + seconds, homeX: animal.x, homeZ: animal.z });
 }
@@ -85,11 +86,11 @@ function byFire(state: GameState, { x, z }: Spot): boolean {
     || getLayout().objects.some((object) => object.type === 'hearth' && apart(object, { x, z }) < JAGUAR.fire && isLit(state, object));
 }
 
-const wadesAt = (state: GameState, { body }: AgentState): boolean =>
+export const wadesAt = (state: GameState, { body }: AgentState): boolean =>
   body.mode === 'swim' || (body.mode === 'foot' && !body.haul && state.world.waterLevel - standingHeight(body.x, body.z) > CAIMAN.depth && state.world.waterLevel - body.y > CAIMAN.depth);
 
 /** Somebody a hunter could go for: there, on their feet or in the water, and not only just up again. */
-function preyFor(world: World, animal: AnimalRecord): AgentState[] {
+export function preyFor(world: World, animal: AnimalRecord): AgentState[] {
   const { state } = world;
   return players(state)
     .filter(({ id }) => !world.absent.has(id) && !isDown(state, id) && (id === state.other?.charId ? state.other.safeUntil : state.combat.safeUntil) < state.clock.seconds)
@@ -456,13 +457,16 @@ function settle(world: World, id: string, bird: AnimalRecord, player: AgentState
   firstTime(state, charId, 'macaw');
 }
 
+/** What a macaw on a shoulder screams at. */
+const SCREAMS: Record<string, string> = { jaguar: 'A jaguar', caiman: 'A caiman', boa: 'A boa in the branches', anaconda: 'An anaconda', viper: 'A lancehead in the leaves' };
+
 function keepWatch(world: World, bird: AnimalRecord, player: AgentState): void {
   const { state } = world;
   for (const [id, animal] of Object.entries(state.combat.animals)) {
-    if ((animal.species !== 'jaguar' && animal.species !== 'caiman') || !['calm', 'stalk'].includes(animal.mode) || bird.told?.includes(id) || apart(animal, player.body) > MACAW.sees) continue;
+    if ((!(animal.species in SCREAMS)) || !['calm', 'stalk'].includes(animal.mode) || bird.told?.includes(id) || apart(animal, player.body) > MACAW.sees) continue;
     bird.told = [...(bird.told ?? []), id];
     emit(world, { type: 'fight', sound: { voice: 'macaw_1', x: bird.x, y: bird.y, z: bird.z } });
-    tell(world, player, 'toast_macaw_screams', { animal: animal.species === 'jaguar' ? 'A jaguar' : 'A caiman', way: compass(player.body, animal) });
+    tell(world, player, 'toast_macaw_screams', { animal: SCREAMS[animal.species], way: compass(player.body, animal) });
   }
 }
 
@@ -557,12 +561,13 @@ export function hunterOf(state: GameState, charId: CharId | null): { id: string;
   const me = charId && state.agents[charId];
   if (!me) return null;
   return Object.entries(state.combat.animals)
-    .filter(([, { mode, with: whom }]) => mode === 'stalk' && whom === charId)
+    .filter(([, { mode, with: whom }]) => (mode === 'stalk' || mode === 'hold') && whom === charId)
     .map(([id, animal]) => ({ id, animal }))
-    .sort((a, b) => apart(a.animal, me.body) - apart(b.animal, me.body))[0] ?? null;
+    .sort((a, b) => Number(b.animal.mode === 'hold') - Number(a.animal.mode === 'hold') || apart(a.animal, me.body) - apart(b.animal, me.body))[0] ?? null;
 }
 
 export function registerWildlife(): void {
+  registerSnakes();
   registerInteraction('stand_tall', standTall);
   registerInteraction('throw_food', throwFood);
   registerInteraction('share_fish', shareFish);

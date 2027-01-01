@@ -353,7 +353,8 @@ export class CharacterLayer {
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (visible && distance < SURE_FOOTED) {
           avatar.footing ??= new FootingPose(agent.id, character.root, character.poser);
-          avatar.footing.update(agent, character.stride, (avatar.fighting?.braced ?? false) || agent.id in state.combat.moves, avatar.sinceUpdate, body.haul != null || body.dive != null || padUnder(body, state.world.waterLevel) !== null);
+          const free = near && !staged && !(avatar.handling?.busy ?? false) && !(avatar.fighting?.hand ?? null) && !agent.task.using && !state.reactions[agent.id];
+          avatar.footing.update(agent, character.stride, (avatar.fighting?.braced ?? false) || agent.id in state.combat.moves, avatar.sinceUpdate, body.haul != null || body.dive != null || padUnder(body, state.world.waterLevel) !== null, near && !staged ? (free ? 'free' : 'busy') : null);
         } else avatar.footing?.drop();
         // Sat down first: a bow is drawn from the seat.
         const sits = staged ? 0 : seated(body);
@@ -426,6 +427,7 @@ export class CharacterLayer {
     // Last, because hair hangs from the head and lies on the shoulders wherever those have ended up.
     for (const [id, { character, near, repose }] of this.avatars) {
       const body = state.agents[id]?.body;
+      if (near && character.root.visible) character.swingSkirt(dt);
       if (near && body && character.root.visible) character.flowHair(dt, state.world.waterLevel, repose.bed ?? (body.mode === 'foot' ? body.y : undefined));
     }
   }

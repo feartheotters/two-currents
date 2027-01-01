@@ -386,6 +386,17 @@ Software renderer, 640 by 360, trail in the thickest forest, all far forest plan
 
 The two Low rows disagree by more than the change could cost, so read Low as no clear difference. Take pictures of the far forest only once `forest.ready` is true: before that it is still being planted, and the gaps are not real.
 
+## Standing poses and skirts that swing, against the build before: 1 January 2027
+
+Time to move twelve people in the plaza each frame, our own code only, on the cloud machine. Five of them are in full detail on Low, all twelve on High. Two runs each; the machine is noisy. Nothing more is drawn.
+
+| | Low before | Low now | High before | High now |
+|---|---|---|---|---|
+| All standing about | 0.42 to 0.45 ms | 0.70 to 0.99 ms | 0.59 to 0.98 ms | 1.17 to 1.33 ms |
+| All walking | 0.40 to 0.55 ms | 0.46 to 0.48 ms | 0.61 to 1.07 ms | 0.74 to 0.85 ms |
+
+Hands that rest somewhere cost the most. Closing fingers was made cheaper to help pay for it, in every pose that uses hands.
+
 ## Texture memory on Low
 
 Added up on 28 December 2026 from what the game gives the graphics chip in the test browser, with every smaller copy, not read from a device. Shadow maps and the canvas are not counted.

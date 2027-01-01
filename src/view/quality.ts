@@ -44,6 +44,12 @@ export interface Quality {
   mirror: { steps: number; growth: number };
   /** The world drawn again as the river mirrors it (mirror.ts), with this share of the screen's dots along each side. */
   mirrored: { size: number } | null;
+  /** The river's sheet: points in each ring round the camera, metres to the first ring, how much further apart each next one is, and whether it rises and falls with the waves. */
+  river: { around: number; first: number; grows: number; raised: boolean };
+  /** Waves round the player (waveField.ts): cells along each side of the grid, and metres to a cell. */
+  waves: { cells: number; cell: number };
+  /** What lies under the river is bent and tinted by it (seeThrough.ts). Without this it is only covered. */
+  seeThrough: boolean;
   /** Light by the part of the sky a side faces, and a faint mirrored sky on smooth things (skyLight.ts). */
   skyLight: boolean;
   /** Soft shade where things meet (contact.ts): looks per dot, how many metres they go, and how dark it gets, 0 to 1. */
@@ -71,6 +77,9 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     animalShadows: 42,
     mirror: { steps: 10, growth: 1.55 },
     mirrored: null,
+    river: { around: 64, first: 4, grows: 0.13, raised: false },
+    waves: { cells: 192, cell: 0.11 },
+    seeThrough: false,
     skyLight: false,
     contact: null,
     shafts: { steps: 0, reach: 0 },
@@ -92,6 +101,9 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     animalShadows: 80,
     mirror: { steps: 22, growth: 1.22 },
     mirrored: { size: 0.5 },
+    river: { around: 176, first: 0.25, grows: 0.05, raised: true },
+    waves: { cells: 384, cell: 0.06 },
+    seeThrough: true,
     skyLight: true,
     contact: { samples: 16, reach: 0.9, strength: 0.9 },
     shafts: { steps: 22, reach: 60 },

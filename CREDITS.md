@@ -60,3 +60,10 @@ Libraries: three.js, React, zustand, Vite, Tailwind CSS, vite-plugin-singlefile,
 Playing together
 
 - PeerJS, by Michelle Bu, Eric Zhang and contributors. MIT. The code is in the build; its free public service is used only when someone opens or joins a room.
+
+## Water
+
+The waves, the light on the river bed and the see-through river were written for this game after studying:
+
+- [wobble-fx, realistic-water](https://github.com/dxu/wobble-fx) by dxu, MIT License, Copyright (c) 2026 dxu. The wave grid and the way its light is gathered follow its `wave-grid.mjs` and `wave-light.mjs`.
+- [Fast Real-Time Caustics from Height Fields](https://www.cemyuksel.com/research/heightfield_caustics/), Cem Yuksel and John Keyser, The Visual Computer (CGI 2009).

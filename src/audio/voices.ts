@@ -169,6 +169,37 @@ function caimanHiss(rng: Rng): Float32Array {
   return finish(shape(breath, line([[0, 0], [0.35, 0.8], [0.8, 1], [1.7, 0]], n, rate), wander(n, rate, 30, rng).map((v) => 0.85 + v * 0.18)), rate);
 }
 
+/** Air pushed out past the windpipe: one long breath with no voice in it. */
+function snakeHiss(rng: Rng): Float32Array {
+  const rate = LOW;
+  const n = Math.round(1.3 * rate);
+  const air = hiss(n, rng);
+  const breath = sum([band(air, rate, line([[0, 2400], [0.4, 3400], [1.3, 2600]], n, rate), 0.7), 1], [band(air, rate, 6400, 0.9), 0.5]);
+  return finish(shape(breath, line([[0, 0], [0.12, 0.7], [0.5, 1], [1.3, 0]], n, rate), wander(n, rate, 9, rng).map((v) => 0.85 + v * 0.2)), rate);
+}
+
+/** No rattle on a lancehead: it shakes its tail against the litter, some forty times a second. */
+function leafRattle(rng: Rng): Float32Array {
+  const rate = LOW;
+  const n = Math.round(1.2 * rate);
+  const dry = hiss(n, rng);
+  const leaves = sum([band(dry, rate, 2100, 1.2), 1], [band(dry, rate, 5200, 1), 0.7]);
+  const beats = Float32Array.from({ length: n }, (_, i) => Math.pow(Math.abs(Math.sin((i / rate) * Math.PI * (36 + 5 * Math.sin((i / rate) * 7)))), 5));
+  return finish(shape(leaves, line([[0, 0], [0.08, 1], [0.8, 0.9], [1.2, 0]], n, rate), beats), rate);
+}
+
+/** Breath with the shapes of words in it, and no words. */
+function snakeWhisper(rng: Rng): Float32Array {
+  const rate = LOW;
+  const n = Math.round(2.6 * rate);
+  const air = hiss(n, rng);
+  const mouth = sum(
+    [band(air, rate, line([[0, 700], [0.5, 1500], [0.9, 800], [1.4, 1900], [1.9, 900], [2.6, 600]], n, rate), 3), 1.4],
+    [band(air, rate, line([[0, 2300], [0.6, 3100], [1.2, 2200], [1.8, 3300], [2.6, 2500]], n, rate), 3), 0.7],
+  );
+  return finish(shape(mouth, line([[0, 0], [0.15, 1], [0.5, 0.3], [0.65, 1], [1.15, 0.2], [1.3, 0.9], [1.8, 0.25], [1.95, 0.8], [2.6, 0]], n, rate)), rate);
+}
+
 /** Mostly too low to hear. What is left is a rumble with a growl on top. */
 function caimanBellow(rng: Rng): Float32Array {
   const rate = LOW;
@@ -542,6 +573,9 @@ const MAKERS: Record<VoiceId, readonly [rate: number, make: (rng: Rng) => Float3
   otter_snort: [FULL, otterSnort],
   tapir_whistle: [FULL, tapirWhistle],
   eagle_scream: [FULL, eagleScream],
+  snake_hiss: [LOW, snakeHiss],
+  snake_rattle: [LOW, leafRattle],
+  snake_whisper: [LOW, snakeWhisper],
   caiman_hiss: [FULL, caimanHiss],
   caiman_bellow: [LOW, caimanBellow],
   jaguar_saw: [LOW, jaguarSaw],

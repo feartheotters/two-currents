@@ -20,7 +20,7 @@ export const LONG = {
   /** Where the shell's own picture is, from side to side. */
   shell: across(16, 120),
   /** How much light reaches the shell under the strips, 0 to 1. */
-  under: 0.5,
+  under: 0.42,
   /** How far the shell draws back under them, in metres on a head of average size. */
   inside: 0.0035,
 };
@@ -51,13 +51,18 @@ interface Layer {
 const LAYERS: readonly Layer[] = [
   { strips: 46, from: -0.05, to: 0.05, parting: 1, wide: 0.034, lift: 0.002, loose: 0.003, open: 0.62, pictures: FULL },
   { strips: 56, from: 0.02, to: 0.09, parting: 1, wide: 0.032, lift: 0.0032, loose: 0.006, open: 0.82, pictures: FULL },
-  { strips: 78, from: 0.0, to: 1, parting: 0.012, wide: 0.029, lift: 0.0044, loose: 0.009, open: 1, pictures: FULL },
-  { strips: 26, from: 0.0, to: 1, parting: 0.05, wide: 0.022, lift: 0.0054, loose: 0.02, open: 1, pictures: WISPY },
+  { strips: 78, from: 0.055, to: 1, parting: 0.012, wide: 0.029, lift: 0.0044, loose: 0.009, open: 1, pictures: FULL },
+  { strips: 26, from: 0.055, to: 1, parting: 0.05, wide: 0.022, lift: 0.0054, loose: 0.02, open: 1, pictures: WISPY },
   { strips: 20, from: -0.04, to: 0.05, parting: 1, wide: 0.024, lift: 0.0028, loose: 0.006, open: 0.7, pictures: FULL, front: true },
   { strips: 18, from: -0.03, to: 0.06, parting: 1, wide: 0.02, lift: 0.004, loose: 0.016, open: 0.95, pictures: WISPY, front: true },
-  { strips: 42, from: 0.0, to: 1, parting: 0.03, wide: 0.018, lift: 0.0058, loose: 0.02, open: 1, pictures: WISPY, fine: true },
-  { strips: 28, from: -0.03, to: 0.09, parting: 1, wide: 0.02, lift: 0.0048, loose: 0.018, open: 0.9, pictures: WISPY, fine: true },
+  { strips: 17, from: 0.055, to: 1, parting: 0.03, wide: 0.018, lift: 0.0058, loose: 0.02, open: 1, pictures: WISPY, fine: true },
+  { strips: 11, from: -0.03, to: 0.09, parting: 1, wide: 0.02, lift: 0.0048, loose: 0.018, open: 0.9, pictures: WISPY, fine: true },
 ];
+/** Hair is always growing, so some of it is short, wherever it is. Those few hairs stand off the rest. */
+const STRAYS = { strips: 44, long: [0.06, 0.34], wide: 0.005, lift: 0.005, loose: 0.02 };
+const FEW = [across(412, 14), across(432, 14), across(466, 14), across(488, 14)];
+/** Hair that hangs side by side is drawn together toward the tips: how many locks there are, how near a strip must be to one, and how far it goes toward it. */
+const LOCKS = { most: 44, near: 0.028, pull: 0.45 };
 /** Fine short hairs along the hairline, so that it does not start like the edge of a cap. */
 const HAIRLINE = { strips: 34, long: 0.075, wide: 0.014, out: 0.005, lift: 0.0012 };
 
@@ -79,10 +84,13 @@ const TUFT_WISP = across(82, 32);
 const TUFT = { top: 515 / 1280, tall: 110 / 1280 };
 
 const STEP = 0.034;
-const MOST_ROWS = 34;
+const MOST_ROWS = 38;
+const mix = THREE.MathUtils.lerp;
 const DOWN = new THREE.Vector3(0, -1, 0);
 
 export interface Ribbon {
+  /** The lock it goes with, as a number from 0 to 1. */
+  lock?: number;
   /** Only drawn on High. */
   fine?: boolean;
   left: number;
@@ -160,7 +168,7 @@ export function layStrips({ position, normal, own, flow, head, lowest, guides, s
       if (long && gone >= long * size - 1e-6) break;
       if (hanging > 0 && here.y <= end) break;
       // Below the head hair runs straight, and needs fewer corners.
-      const stride = (!long && !hanging && here.y < middle.y - 0.09 * size ? 1.5 : 1) * (hanging > 0 ? Math.min(step * 1.5, Math.max(0.004, here.y - end)) : step);
+      const stride = (!long && !hanging && here.y < middle.y - 0.09 * size ? 1.25 : 1) * (hanging > 0 ? Math.min(step * 1.25, Math.max(0.004, here.y - end)) : step);
       here.addScaledVector(way, stride);
       gone += stride;
       if (hanging > 0) {
@@ -198,7 +206,7 @@ export function layStrips({ position, normal, own, flow, head, lowest, guides, s
       const narrow = half * (1 - 0.3 * t * t);
       const edge = (k: number) => spot.clone().addScaledVector(out, height).addScaledVector(side, k * narrow);
       // Rounded a little, so that a strip is not a flat card to the light.
-      const round = (k: number) => out.clone().addScaledVector(side, k * 0.4).normalize();
+      const round = (k: number) => out.clone().addScaledVector(side, k * 0.2).normalize();
       return { edges: [edge(-1), edge(1)] as [THREE.Vector3, THREE.Vector3], normals: [round(-1), round(1)] as [THREE.Vector3, THREE.Vector3], way: way.clone().multiplyScalar(open), skin: moves, down: short ? TUFT.top + t * TUFT.tall : (0.002 + 0.996 * t) * TALL };
     });
     const [left, right] = flip ? [picture[1], picture[0]] : picture;
@@ -251,5 +259,31 @@ export function layStrips({ position, normal, own, flow, head, lowest, guides, s
     ribbons.push(lay({ root, start, long: HAIRLINE.long * (0.7 + 0.6 * random()), past: 0, wide: HAIRLINE.wide, lift: HAIRLINE.lift, loose: 0.002, open: 1, picture: WISPY[n % 2] }));
   }
   for (const one of LAYERS) if (one.fine) layer(one);
+  const { strips, long: [least, most], wide, lift, loose } = STRAYS;
+  sow(strips, ({ y }) => y > middle.y - 0.06 * size, (root, n) => ribbons.push({ fine: true, ...lay({ root, long: mix(least, most, random()), past: 0, wide, lift: lift * random(), loose: loose * (0.3 + random()), open: 1, picture: FEW[n % FEW.length] }) }));
+  gather(ribbons, size, random);
   return ribbons;
+}
+
+/** Draws strips that end near each other together into locks. */
+function gather(ribbons: readonly Ribbon[], size: number, random: () => number): void {
+  const endOf = ({ rows }: Ribbon) => new THREE.Vector3().addVectors(...rows[rows.length - 1].edges).multiplyScalar(0.5);
+  const locks: Array<{ at: THREE.Vector3; own: number }> = [];
+  const beside = new THREE.Vector3();
+  for (const ribbon of ribbons) {
+    const end = endOf(ribbon);
+    const gap = (at: THREE.Vector3) => Math.hypot(at.x - end.x, at.z - end.z);
+    const near = locks.filter(({ at }) => gap(at) < LOCKS.near * size).sort((a, b) => gap(a.at) - gap(b.at))[0];
+    if (!near) {
+      ribbon.lock = random();
+      if (locks.length < LOCKS.most && ribbon.rows.length > 8) locks.push({ at: end, own: ribbon.lock });
+      continue;
+    }
+    ribbon.lock = near.own;
+    beside.subVectors(near.at, end).setY(0).multiplyScalar(LOCKS.pull);
+    ribbon.rows.forEach(({ edges }, i) => {
+      const t = (i / (ribbon.rows.length - 1)) ** 2;
+      for (const edge of edges) edge.addScaledVector(beside, t);
+    });
+  }
 }

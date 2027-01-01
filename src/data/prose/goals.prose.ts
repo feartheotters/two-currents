@@ -145,6 +145,12 @@ const entries: ProseEntry[] = [
   note('step_giant_share', 'A fish that size is never for one person. Give it to someone, raw, grilled or dried.'),
   line('knot_giant', 'hopeful', 'People will say how long it was, and the length will grow. What matters is that you gave it away.'),
 
+  note('route_serpents', 'Learn what the snakes know'),
+  note('step_serpent_first', 'Some snakes speak to whoever stands still and listens. Keep out from under a boa, and out of reach of a lancehead. Coral snakes are shy, and say the most. Be told a secret.'),
+  note('step_serpent_three', 'They do not always answer, and never twice in a day. Be told three secrets in all.'),
+  note('step_serpent_mother', 'The oldest of them keeps the Deep Lake, far to the west. She is longer than a canoe and hunts nobody. Go to her, and listen.'),
+  line('knot_serpents', 'hopeful', 'One great snake carried the first people up the river, and both towns got out of her. Neither council can say that it was here before the other.'),
+
   /* ------------------------- After the solstice --------------------- */
   note('chapter_cord_title', 'The Cord'),
   line('chapter_cord', 'calm', 'The solstice has passed. Four knots in the cord will bring both councils to one fire.'),

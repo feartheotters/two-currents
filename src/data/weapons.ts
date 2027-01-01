@@ -155,6 +155,10 @@ export const QUARRY: Record<Quarry, QuarryDef> = {
   howler: { health: 34, hide: 'animal', radius: 0.4, middle: 0.35, temper: 'cling', speed: 0, bite: null, leash: 0, yields: ['game_meat'] },
   macaw: { health: 10, hide: 'animal', radius: 0.42, middle: 0, temper: 'fly', speed: 8, bite: null, leash: 0, yields: ['macaw_feather'] },
   tapir: { health: 160, hide: 'animal', radius: 0.7, middle: 0.75, temper: 'run', speed: 7, bite: null, leash: 0, yields: ['game_meat', 'game_meat', 'game_meat'] },
+  boa: { health: 55, hide: 'animal', radius: 0.5, middle: 0, temper: 'run', speed: 1.3, bite: null, leash: 0, yields: ['game_meat'] },
+  anaconda: { health: 150, hide: 'animal', radius: 0.65, middle: 0.05, temper: 'run', speed: 2.3, bite: null, leash: 0, yields: ['game_meat', 'game_meat', 'game_meat'] },
+  viper: { health: 16, hide: 'animal', radius: 0.38, middle: 0.06, temper: 'run', speed: 1.7, bite: null, leash: 0, yields: ['game_meat'] },
+  coral: { health: 8, hide: 'animal', radius: 0.32, middle: 0.04, temper: 'run', speed: 1.5, bite: null, leash: 0, yields: [] },
   eagle: { health: 150, hide: 'animal', radius: 0.9, middle: 0.2, temper: 'fly', speed: 12, bite: null, leash: 0, yields: [] },
 };
 

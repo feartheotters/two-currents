@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { RESPONSES, type FaceKey, type Gesture, type ResponseId } from '../data/reactions';
 import { inFight } from '../sim/fighters';
 import { angleDelta, clamp } from '../sim/math';
+import { heldBy } from '../sim/snakes';
 import type { AgentState, GameState, Reacting } from '../sim/types';
 import type { Expression } from './faceMotion';
 import type { Holder } from './hold';
@@ -42,8 +43,8 @@ const HA = 4.9;
 
 const ease = (from: number, to: number, rate: number, dt: number): number => from + (to - from) * (1 - Math.exp(-rate * dt));
 
-/** `tall`: arms up and out, to look too big to eat. */
-type Shown = Gesture | 'tall';
+/** `tall`: arms up and out, to look too big to eat. `bound`: pushing at the coils of a snake. */
+type Shown = Gesture | 'tall' | 'bound';
 
 export class ReactPose {
   private yaw = 0;
@@ -66,7 +67,7 @@ export class ReactPose {
     const quick = def ? 10 : 3;
     for (const shape of SHAPES) this.mood[shape] = ease(this.mood[shape], face[shape], quick, dt);
 
-    const wanted: Shown = agent.task.tall ? 'tall' : now && distance < GESTURES_WITHIN ? this.wanted(agent, now) : 'none';
+    const wanted: Shown = heldBy(state, agent.id) ? 'bound' : agent.task.tall ? 'tall' : now && distance < GESTURES_WITHIN ? this.wanted(agent, now) : 'none';
     // One gesture goes down before another comes up.
     if (wanted !== this.gesture && this.share < 0.05) this.gesture = wanted;
     this.share = ease(this.share, wanted === this.gesture && wanted !== 'none' ? 1 : 0, ARM_RATE, dt);
@@ -135,6 +136,15 @@ export class ReactPose {
       for (const side of ['l', 'r'] as const) {
         const out = side === 'l' ? 1 : -1;
         poser.press(side, this.from(chest(), size, out * (0.42 + shake), 0.56 + shake, 0.08), way(out * 0.35, 1, 0.1), way(-out * 0.1, 0, 1), 0.05, share);
+      }
+    } else if (gesture === 'bound') {
+      // Bent over the coils, both hands dragging at the topmost one.
+      const heave = Math.sin(seconds * 7) * 0.5 + Math.sin(seconds * 4.3) * 0.5;
+      lean(0.16 + heave * 0.07);
+      poser.bend('Head', across, (-0.22 + heave * 0.05) * share);
+      for (const side of ['l', 'r'] as const) {
+        const out = side === 'l' ? 1 : -1;
+        poser.press(side, this.from(chest(), size, out * (0.15 + heave * 0.02), -0.1 + heave * out * 0.03, 0.3), way(-out * 0.75, 0.1, 0.35), way(0, -0.35, -1), 0.75, share);
       }
     } else if (gesture === 'laugh') {
       const dying = clamp(1.25 - since / 2.6, 0.25, 1);

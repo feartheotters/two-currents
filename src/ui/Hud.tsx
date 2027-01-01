@@ -48,9 +48,9 @@ function RideCard({ ride, touch }: { ride: RideView; touch: boolean }) {
 function DangerCard({ danger, touch }: { danger: NonNullable<HudSnapshot['danger']>; touch: boolean }) {
   return (
     <div role="alert" className="flex max-w-full flex-col items-center gap-1.5 rounded-2xl border-2 border-red-500/80 bg-earth/90 px-3 py-2 text-center font-ui text-xs text-parchment shadow-lg backdrop-blur-sm">
-      <div className="text-sm font-semibold">{UI.huntsYou.replace('{animal}', danger.name.toLowerCase())}</div>
+      <div className="text-sm font-semibold">{danger.title}</div>
       <div>{danger.advice}</div>
-      {danger.nerve !== null && <div className="flex items-center gap-2">{UI.boldness} <Meter value={danger.nerve} max={1} tone="bg-red-600" /></div>}
+      {danger.nerve !== null && <div className="flex items-center gap-2">{danger.meter} <Meter value={danger.nerve} max={1} tone="bg-red-600" /></div>}
       {danger.answers.length > 0 && (
         <div className="flex flex-wrap justify-center gap-2">
           {danger.answers.map((answer, i) => (
