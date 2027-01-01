@@ -21,8 +21,8 @@ export const VALLEY_HALF = 300;
 /** Things built by hand keep this far from the seam, because they are drawn in one place only. */
 export const SEAM_CLEAR = 330;
 
-/** Radius of the curve that far land falls away with, in metres. The true one for this size would be so tight that nothing could be seen. */
-export const CURVE_RADIUS = 1300;
+/** Radius of the curve that far land falls away with, in metres. The true one for this size would be so tight that nothing could be seen. From an eagle at its highest, the horizon is about 690 m off. */
+export const CURVE_RADIUS = 5200;
 
 /** How far the ground has dropped below level at this distance from the eye. */
 export function curveDrop(away: number): number {

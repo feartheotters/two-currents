@@ -1,15 +1,18 @@
 /* ================================================================== */
 /*  Terrain mesh. Heights come from the sim's groundHeight, so what    */
 /*  you see is exactly what bodies collide with. It is made in patches */
-/*  as the camera moves: fine ones near it, coarse ones to the         */
-/*  horizon. Scanned ground textures are blended per vertex: forest    */
-/*  floor, red earth, mud, earth again bleached to sand, and stone.    */
+/*  as the camera moves: fine ones near it, coarse ones beyond, and    */
+/*  the coarsest to the horizon. Scanned ground textures are blended   */
+/*  per vertex: forest floor, red earth, mud, earth again bleached to  */
+/*  sand, and stone.                                                   */
 /* ================================================================== */
 
 import * as THREE from 'three';
 import { roundFbm, smoothstep } from '../sim/math';
 import { GROUND_CELL, groundBlend, groundHeight } from '../sim/terrain';
-import { PATCH } from '../sim/woods';
+import { PATCH, treesIn } from '../sim/woods';
+import { WORLD_HALF } from '../data/planet';
+import { MOST_TREES } from './quality';
 import { surfaceMaterial, type Assets } from './assets';
 import { edgeOf, PatchWindow, Roll, spend, type Patch } from './roll';
 import { swap } from './shaderEdit';
@@ -18,13 +21,29 @@ import { plantsReach, THICK } from './undergrowth';
 import { puddled, soak, wetLevel } from './wet';
 
 const TILE = 5.5;
+/** Metres over which wooded ground takes the colour of the tree tops above it. */
+const TOPS = [90, 260] as const;
 /** The colour of the sky low down, as light, for puddles to show. */
 export const skyTone = { value: new THREE.Color() };
 /** Squares a side of a patch, and patches kept to each side of the camera's own. */
 const FINE = { squares: Math.round(PATCH / GROUND_CELL), reach: 2 };
-const COARSE = { squares: 10, reach: 7 };
+const COARSE = { squares: 10, reach: 6 };
+const COARSEST = { squares: 5, reach: Math.ceil(MOST_TREES / PATCH) + 1 };
+/** Frames between two lists of the patches to draw, while far ones are still being made. */
+const WAIT = 20;
+/** Trees in a patch where the forest closes over it. */
+const CLOSED = 15;
 /** Metres that the edge of a patch hangs down, to close the cracks between fine and coarse. */
 const SKIRT = 3;
+
+/** How closed the forest is over a place, 0 to 1, by the trees in the patches round it. Enough for far off, where the tree tops cover the ground. */
+function woodsAt(x: number, z: number): number {
+  const [u, v] = [(x + WORLD_HALF) / PATCH - 0.5, (z + WORLD_HALF) / PATCH - 0.5];
+  const [i, j] = [Math.floor(u), Math.floor(v)];
+  const { lerp } = THREE.MathUtils;
+  const at = (a: number, b: number): number => treesIn(a, b).length;
+  return Math.min(1, lerp(lerp(at(i, j), at(i + 1, j), u - i), lerp(at(i, j + 1), at(i + 1, j + 1), u - i), v - j) / CLOSED);
+}
 
 /** One size of patch. All of its patches are one draw. */
 class Layer {
@@ -35,7 +54,7 @@ class Layer {
   private readonly points: number;
   private readonly order: Uint32Array;
   private readonly heights: Float32Array;
-  private readonly attributes: Record<'position' | 'normal' | 'uv' | 'blend' | 'color', THREE.BufferAttribute>;
+  private readonly attributes: Record<'position' | 'normal' | 'uv' | 'blend' | 'color' | 'woods', THREE.BufferAttribute>;
   private row = 0;
   private making: Patch | null = null;
 
@@ -47,7 +66,7 @@ class Layer {
     this.order = this.triangles();
     const slots = this.window.side ** 2;
     const attribute = (size: number) => new THREE.BufferAttribute(new Float32Array(slots * this.points * size), size).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute;
-    this.attributes = { position: attribute(3), normal: attribute(3), uv: attribute(2), blend: attribute(4), color: attribute(3) };
+    this.attributes = { position: attribute(3), normal: attribute(3), uv: attribute(2), blend: attribute(4), color: attribute(3), woods: attribute(1) };
     const geometry = new THREE.BufferGeometry();
     for (const [name, value] of Object.entries(this.attributes)) geometry.setAttribute(name, value);
     geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(slots * this.order.length), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute);
@@ -109,7 +128,7 @@ class Layer {
 
   private point(first: number, i: number, j: number, x: number, z: number, cell: number): void {
     const { n, heights } = this;
-    const { position, normal, uv, blend, color } = this.attributes;
+    const { position, normal, uv, blend, color, woods } = this.attributes;
     const at = (j + 1) * (n + 2) + i + 1;
     const [dx, dz] = [(heights[at - 1] - heights[at + 1]) / (2 * cell), (heights[at - n - 2] - heights[at + n + 2]) / (2 * cell)];
     const long = Math.hypot(dx, 1, dz);
@@ -125,7 +144,9 @@ class Layer {
     // In town the paths are beaten to pale dust, and the red shows beside them.
     const inTown = worn > 0 || damp > 0 || weeds > 0;
     const pale = (0.86 + weights.earth * 0.46) * (inTown ? 0.84 + worn * 0.58 + weeds * 0.5 : 1);
+    const wooded = woodsAt(x, z);
     const put = (k: number, y: number): void => {
+      woods.setX(k, wooded);
       position.setXYZ(k, x, y, z);
       normal.setXYZ(k, dx / long, 1 / long, dz / long);
       uv.setXY(k, x / TILE, z / TILE);
@@ -184,8 +205,8 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces' | 'plain'>): THRE
     });
     shader.vertexShader = swap(
       shader.vertexShader,
-      ['#include <common>', '#include <common>\nattribute vec4 blend;\nvarying vec4 vBlend;\nvarying vec3 vPlace;\nvarying vec3 vFacing;'],
-      ['#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend;\nvPlace = position;\nvFacing = normal;'],
+      ['#include <common>', '#include <common>\nattribute vec4 blend;\nvarying vec4 vBlend;\nvarying vec3 vPlace;\nvarying vec3 vFacing;\nattribute float woods;\nvarying float vWoods;'],
+      ['#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend;\nvPlace = position;\nvFacing = normal;\nvWoods = woods;'],
     );
     shader.fragmentShader = swap(
       shader.fragmentShader,
@@ -204,6 +225,7 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces' | 'plain'>): THRE
        varying vec4 vBlend;
        varying vec3 vPlace;
        varying vec3 vFacing;
+       varying float vWoods;
        ${STONE_GLSL}
        /** How much earth, and mud, lies at this dot. */
        vec2 laid;
@@ -250,6 +272,9 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces' | 'plain'>): THRE
        vec2 spot = vMapUv * ${TILE.toFixed(1)};
        float plants = smoothstep(plantsReach * 0.55, plantsReach, length(vViewPosition)) * smoothstep(0.3, 0.75, thickAt(spot.x, spot.y) + (forestFine.g - forestWide.g)) * (1.0 - laid.x) * (1.0 - laid.y * 0.7) * (1.0 - bare);
        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.085, 0.022) * (0.6 + 2.4 * forestFine.g), plants * 0.75);
+       // Farther still, what one sees of wooded ground from above is tree tops.
+       float tops = vWoods * smoothstep(${TOPS[0]}.0, ${TOPS[1]}.0, length(vViewPosition)) * (1.0 - laid.x) * (1.0 - bare);
+       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.034, 0.062, 0.018) * (0.7 + 0.9 * thickAt(spot.x, spot.y)), tops * 0.9);
        vec3 groundArm = ground(texture2D(roughnessMap, vMapUv).rgb, texture2D(earthArm, vMapUv).rgb, texture2D(mudArm, vMapUv).rgb);
        groundArm = mix(groundArm, vec3(1.0, 0.93, 0.0), bare);`],
       ['#include <roughnessmap_fragment>', `float roughnessFactor = roughness * groundArm.g;\n${soak(0.42, '(mudTex.g - 0.3) * 0.5')}\nroughnessFactor = mix(mix(roughnessFactor, 0.55, damp * 0.7), 0.07, pool);`],
@@ -270,25 +295,36 @@ export interface Terrain {
 
 export function createTerrain(assets: Pick<Assets, 'surfaces' | 'plain'>): Terrain {
   const material = groundMaterial(assets);
-  const [fine, coarse] = [new Layer(FINE.squares, FINE.reach, material), new Layer(COARSE.squares, COARSE.reach, material)];
-  fine.mesh.name = 'terrain';
-  coarse.mesh.name = 'terrain_far';
+  const layers = [FINE, COARSE, COARSEST].map(({ squares, reach }) => new Layer(squares, reach, material));
+  const [fine, coarse, coarsest] = layers;
+  ['terrain', 'terrain_far', 'terrain_horizon'].forEach((name, i) => (layers[i].mesh.name = name));
+  let [stale, waited] = [false, 0];
   const roll = new Roll();
   return {
-    meshes: [fine.mesh, coarse.mesh],
+    meshes: layers.map(({ mesh }) => mesh),
     update(camera) {
       const leapt = roll.follow(camera);
-      for (const { mesh } of [fine, coarse]) mesh.position.set(roll.offX, 0, roll.offZ);
-      const moved = [fine, coarse].map(({ window }) => window.move(roll.x, roll.z)).some(Boolean);
-      const before = fine.window.left + coarse.window.left;
-      if (before === 0 && !moved) return;
-      // Coarse land first: there must be something to stand on.
+      for (const { mesh } of layers) mesh.position.set(roll.offX, 0, roll.offZ);
+      const moved = layers.map(({ window }) => window.move(roll.x, roll.z)).some(Boolean);
+      const near = fine.window.left + coarse.window.left;
+      const far = coarsest.window.left;
+      if (near + far === 0 && !moved && !stale) return;
+      // Coarse land first: there must be something to stand on. The horizon can wait.
       spend(coarse.window, () => coarse.step(), leapt);
       spend(fine.window, () => fine.step(), leapt);
-      if (moved || fine.window.left + coarse.window.left !== before) {
+      spend(coarsest.window, () => coarsest.step(), leapt);
+      const made = moved || fine.window.left + coarse.window.left !== near;
+      const covers = (by: Layer, patch: Patch) => by.window.wants(patch) && by.window.has(patch);
+      if (made) {
         fine.draw(() => true);
-        coarse.draw((patch) => !(fine.window.wants(patch) && fine.window.has(patch)));
+        coarse.draw((patch) => !covers(fine, patch));
       }
+      // Its list is long, so while it fills it is not sent every frame.
+      stale ||= made || coarsest.window.left !== far;
+      waited += 1;
+      if (!made && !(stale && (coarsest.window.left === 0 || waited > WAIT))) return;
+      coarsest.draw((patch) => !covers(coarse, patch) && !covers(fine, patch));
+      [stale, waited] = [coarsest.window.left > 0, 0];
     },
   };
 }

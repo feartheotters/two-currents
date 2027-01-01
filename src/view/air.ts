@@ -17,6 +17,11 @@ const MIST = { dawn: 0.011, day: 0.0006, night: 0.0028, thins: 0.34, over: 0.4 }
 /** The hours at which morning mist starts to rise, is thickest, and is gone. */
 const MORNING = { from: 4.2, thickest: 6.3, gone: 8.6 };
 
+/** Thickness of the haze for someone on the ground, and the metres above it over which it thins. */
+const HAZE = { low: 0.0046, from: 5, to: 38 };
+/** How deep in haze the farthest trees are, seen from up high: this much leaves a twentieth of them. */
+const LAST = 1.73;
+
 const { ShaderChunk, ShaderLib, UniformsLib } = THREE;
 
 /** Toward the sun (x, y, z), strength of the glow; colour of the glow, thickness of the mist; colour of air among trees, height of the mist. */
@@ -51,6 +56,11 @@ export function mistAt(hour: number, daylight: number): number {
   const { smoothstep, lerp } = THREE.MathUtils;
   const morning = smoothstep(hour, MORNING.from, MORNING.thickest) * (1 - smoothstep(hour, MORNING.thickest, MORNING.gone));
   return lerp(lerp(MIST.night, MIST.day, daylight), MIST.dawn, morning);
+}
+
+/** Haze lies low. From a hill, a tall tree or a bird one sees farther, as far as there are trees to see. */
+export function hazeAt(above: number, farTrees: number): number {
+  return THREE.MathUtils.lerp(HAZE.low, LAST / farTrees, THREE.MathUtils.smoothstep(above, HAZE.from, HAZE.to));
 }
 
 const glow = new THREE.Color();
