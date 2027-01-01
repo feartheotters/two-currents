@@ -15,9 +15,11 @@ import { edgeOf, PatchWindow, Roll, spend, type Patch } from './roll';
 import { swap } from './shaderEdit';
 import { STONE_GLSL, stoneUniforms } from './stone';
 import { plantsReach, THICK } from './undergrowth';
-import { soak, wetLevel } from './wet';
+import { puddled, soak, wetLevel } from './wet';
 
 const TILE = 5.5;
+/** The colour of the sky low down, as light, for puddles to show. */
+export const skyTone = { value: new THREE.Color() };
 /** Squares a side of a patch, and patches kept to each side of the camera's own. */
 const FINE = { squares: Math.round(PATCH / GROUND_CELL), reach: 2 };
 const COARSE = { squares: 10, reach: 7 };
@@ -117,15 +119,19 @@ class Layer {
     const rock = Math.max(weights.rock, smoothstep(1.1, 1.7, steepest));
     // Slow colour drift hides texture repetition and bakes a little occlusion into hollows.
     const drift = 0.86 + 0.16 * roundFbm(x, z, 48, 9) + 0.06 * roundFbm(x, z, 9, 5);
+    const { worn, damp, weeds } = weights.use;
     // Moss and seedlings green the forest floor in patches. Trodden earth is paler than the photograph of it, and the forest floor is damp and darker.
-    const green = Math.max(0, roundFbm(x, z, 22, 12) * 1.5 - 0.35) * (1 - weights.earth);
-    const pale = 0.86 + weights.earth * 0.46;
+    const green = Math.max(weeds * 0.8, Math.max(0, roundFbm(x, z, 22, 12) * 1.5 - 0.35) * (1 - weights.earth));
+    // In town the paths are beaten to pale dust, and the red shows beside them.
+    const inTown = worn > 0 || damp > 0 || weeds > 0;
+    const pale = (0.86 + weights.earth * 0.46) * (inTown ? 0.84 + worn * 0.58 + weeds * 0.5 : 1);
     const put = (k: number, y: number): void => {
       position.setXYZ(k, x, y, z);
       normal.setXYZ(k, dx / long, 1 / long, dz / long);
       uv.setXY(k, x / TILE, z / TILE);
-      blend.setXYZW(k, weights.earth, weights.mud, weights.pale, rock);
-      color.setXYZ(k, drift * pale * (1.12 - green * 0.42), drift * pale * (1.1 + green * 0.12 + weights.earth * 0.05), drift * pale * (1.06 - green * 0.4 + weights.earth * 0.04));
+      // Below 0 is not pale but low, where water stands.
+      blend.setXYZW(k, weights.earth, weights.mud, damp > 0 ? -damp : weights.pale, rock);
+      color.setXYZ(k, drift * pale * (1.12 - green * 0.42), drift * pale * (1.1 + green * 0.12 + weights.earth * 0.05 + worn * 0.16), drift * pale * (1.06 - green * 0.4 + weights.earth * 0.04 + worn * 0.2));
     };
     put(first + j * n + i, heights[at]);
     const under = first + n * n;
@@ -166,6 +172,8 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces' | 'plain'>): THRE
     Object.assign(shader.uniforms, {
       ...stoneUniforms(assets.plain.rock),
       wetLevel,
+      puddled,
+      skyTone,
       plantsReach,
       earthMap: { value: earth.map },
       mudMap: { value: mud.map },
@@ -184,6 +192,8 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces' | 'plain'>): THRE
       ['#include <common>',
       `#include <common>
        uniform float wetLevel;
+       uniform float puddled;
+       uniform vec3 skyTone;
        uniform sampler2D earthMap;
        uniform sampler2D mudMap;
        uniform sampler2D earthNormal;
@@ -205,11 +215,18 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces' | 'plain'>): THRE
        vec3 earthTex = mix(texture2D(earthMap, vMapUv).rgb, texture2D(earthMap, vMapUv * 0.27).rgb, 0.35);
        // Sand and salt are earth with the red washed out of it.
        float grain = dot(earthTex, vec3(0.4, 0.4, 0.2));
-       earthTex = mix(earthTex, vec3(0.7, 0.645, 0.54) * (0.5 + 1.5 * grain), vBlend.z);
+       earthTex = mix(earthTex, vec3(0.7, 0.645, 0.54) * (0.5 + 1.5 * grain), max(vBlend.z, 0.0));
        vec3 mudTex = mix(texture2D(mudMap, vMapUv).rgb, texture2D(mudMap, vMapUv * 0.31).rgb, 0.35);
        // One ground does not fade into another. Leaves lie over the edge of a path, and earth shows between them.
        float litter = (forestFine.g - forestWide.g) * 1.6 + (forestWide.g - 0.2) * 0.7;
        laid = clamp((vBlend.xy - 0.5) * 2.6 + 0.5 - litter * vec2(1.0, 0.6), 0.0, 1.0);
+       // Rain water finds the low spots: first the earth darkens, then it is under.
+       float lies = -vBlend.z * 0.9 + (0.3 - grain) * 0.9 + puddled * 0.5 - 0.98;
+       float damp = smoothstep(-0.3, 0.0, lies) * laid.x;
+       float pool = smoothstep(0.0, 0.05, lies) * step(0.001, -vBlend.z) * laid.x;
+       earthTex *= 1.0 - 0.42 * damp;
+       // Stirred-up clay hides most of the bottom.
+       earthTex = mix(earthTex, vec3(0.13, 0.068, 0.036), pool * 0.75);
        vec3 groundTex = ground(forestTex, earthTex, mudTex);
        // Leaves lie over the edge of bare stone too.
        vec3 facing = normalize(vFacing);
@@ -235,8 +252,10 @@ export function groundMaterial(assets: Pick<Assets, 'surfaces' | 'plain'>): THRE
        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.085, 0.022) * (0.6 + 2.4 * forestFine.g), plants * 0.75);
        vec3 groundArm = ground(texture2D(roughnessMap, vMapUv).rgb, texture2D(earthArm, vMapUv).rgb, texture2D(mudArm, vMapUv).rgb);
        groundArm = mix(groundArm, vec3(1.0, 0.93, 0.0), bare);`],
-      ['#include <roughnessmap_fragment>', `float roughnessFactor = roughness * groundArm.g;\n${soak(0.42, '(mudTex.g - 0.3) * 0.5')}`],
-      ['#include <normal_fragment_maps>', `${swap(THREE.ShaderChunk.normal_fragment_maps, ['vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;\n mapN.xy *= 1.0 - bare;'])}\nnormal = normalize(normal + (viewMatrix * vec4(stone.lean * bare, 0.0)).xyz);`],
+      ['#include <roughnessmap_fragment>', `float roughnessFactor = roughness * groundArm.g;\n${soak(0.42, '(mudTex.g - 0.3) * 0.5')}\nroughnessFactor = mix(mix(roughnessFactor, 0.55, damp * 0.7), 0.07, pool);`],
+      ['#include <normal_fragment_maps>', `${swap(THREE.ShaderChunk.normal_fragment_maps, ['vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = ground(texture2D(normalMap, vMapUv).xyz, texture2D(earthNormal, vMapUv).xyz, texture2D(mudNormal, vMapUv).xyz) * 2.0 - 1.0;\n mapN.xy *= (1.0 - bare) * (1.0 - pool);'])}\nnormal = normalize(normal + (viewMatrix * vec4(stone.lean * bare, 0.0)).xyz);`],
+      // Still water shows the sky. High mirrors it on every smooth thing already.
+      ['#include <emissivemap_fragment>', `#ifndef USE_ENVMAP\n totalEmissiveRadiance += skyTone * pool * 0.65 * (0.04 + 0.96 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 5.0));\n#endif`],
       ['#include <aomap_fragment>', swap(THREE.ShaderChunk.aomap_fragment, ['texture2D( aoMap, vAoMapUv ).r', 'groundArm.r'])],
     );
   };

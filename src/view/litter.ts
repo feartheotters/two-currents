@@ -1,8 +1,8 @@
 /* ================================================================== */
 /*  What lies loose on the ground near you: fallen leaves and twigs    */
 /*  under the trees, pebbles along paths, banks and the feet of rocks. */
-/*  People sweep their towns, so little lies there. Farther off, the   */
-/*  pictures on the ground have to do.                                 */
+/*  People sweep their towns, so little lies there but the scraps of   */
+/*  the day's work. Farther off, the pictures on the ground have to do. */
 /* ================================================================== */
 
 import * as THREE from 'three';
@@ -17,7 +17,7 @@ import { swap } from './shaderEdit';
 
 /** Goes evenly into the world. */
 const SQUARE = 1.1;
-const KINDS = ['drift', 'loose', 'pebbles'] as const;
+const KINDS = ['drift', 'loose', 'pebbles', 'scraps'] as const;
 type Kind = (typeof KINDS)[number];
 
 /* ------------------------------ Shapes ----------------------------- */
@@ -78,9 +78,23 @@ function pebble(seed: number, x: number, z: number, radius: number): THREE.Buffe
   return tint(ball, colors[Math.floor(chance(seed + 3) * colors.length)], 0.45);
 }
 
+/** What work leaves behind: chips of wood, husks, and now and then a piece of a broken pot. */
+function scrap(seed: number, x: number, z: number): THREE.BufferGeometry {
+  const what = chance(seed);
+  const long = 0.012 + chance(seed + 1) * 0.022;
+  const [shape, color] = what < 0.55
+    ? [new THREE.BoxGeometry(long * 2, 0.006, long * 0.7), '#a98a5e']
+    : what < 0.85
+      ? [new THREE.SphereGeometry(long * 0.8, 5, 3).scale(1, 0.5, 0.8), '#6f5232']
+      : [new THREE.CylinderGeometry(long * 1.3, long * 1.5, 0.008, 5), '#96583a'];
+  shape.rotateX((chance(seed + 2) - 0.5) * 0.3).rotateY(chance(seed + 3) * 6.28).translate(x, 0.006, z);
+  return tint(shape, color, 0.5);
+}
+
 function build(kind: Kind): THREE.BufferGeometry {
   if (kind === 'drift') return merge([leaves(3, 13), twig(5, 0.2, -0.3, 0.16)]);
   if (kind === 'loose') return merge([leaves(41, 8), twig(9, -0.2, 0.1, 0.22), twig(12, 0.35, 0.3, 0.09)]);
+  if (kind === 'scraps') return merge(Array.from({ length: 14 }, (_, i) => scrap(i * 13 + 4, Math.cos(i * 2.4) * Math.sqrt((i + 0.5) / 14) * 0.6, Math.sin(i * 2.4) * Math.sqrt((i + 0.5) / 14) * 0.6)));
   return merge(Array.from({ length: 11 }, (_, i) => {
     const [turn, far] = [i * 2.4 + chance(i) * 0.8, Math.sqrt((i + 0.3) / 11) * 0.6];
     // Many small ones to each large one.
@@ -106,7 +120,12 @@ export function drawnGround(x: number, z: number): { y: number; normal: THREE.Ve
 
 /** What lies at a place, and how thickly: 0 is never, 1 always. */
 export function litterAt(x: number, z: number, roll: number): { kind: Kind; share: number } {
-  const { earth, mud, pale, rock } = groundBlend(x, z);
+  const { earth, mud, pale, rock, use } = groundBlend(x, z);
+  if (use.worn > 0 || use.damp > 0) {
+    // Feet kick things off the paths, and they gather beside them.
+    if (roll < 0.5) return { kind: 'scraps', share: 0.45 * (1 - use.worn * 0.6) };
+    return roll < 0.62 ? { kind: 'pebbles', share: 0.6 } : { kind: 'loose', share: 0.08 };
+  }
   // The edge of a path, where feet and rain push things aside.
   const verge = smoothstep(0.05, 0.3, earth) * (1 - smoothstep(0.7, 0.98, earth));
   const stones = Math.max(verge * 0.55, mud * 0.4, rock * 0.4, earth * 0.1, 0.05);

@@ -362,6 +362,15 @@ Software renderer, 640 x 360, one run each. These say nothing about a real graph
 
 High makes one more small pass. Low gains one matrix in the shader and nothing in our own code.
 
+## Worn ground, weeds and puddles in the hill town, against the build before: 1 January 2027
+
+Software renderer, 640 x 360, one run each. No real device has run it.
+
+| View | High before | High after | Low before | Low after | Objects before and after, Low |
+|---|---|---|---|---|---|
+| Across the plaza | 1905 ms | 1966 ms | 237 ms | 237 ms | 99, 115 |
+| Behind the houses, among the weeds | 2080 ms | 2470 ms | 236 ms | 245 ms | 111, 121 |
+
 ## Texture memory on Low
 
 Added up on 28 December 2026 from what the game gives the graphics chip in the test browser, with every smaller copy, not read from a device. Shadow maps and the canvas are not counted.
