@@ -27,6 +27,7 @@ import { findObject } from './layout';
 import { padIndex, padObject, padUnder } from './pads';
 import { floorBetween } from './floors';
 import { standingHeight } from './state';
+import { maxOf } from './stats';
 import { introduce, willTrade } from './temperament';
 import { canFloat } from './water';
 import type { AgentState, AnimalRecord, CharId, GameState, ObjectType, WorldEvent } from './types';
@@ -103,7 +104,7 @@ export interface AffordanceRule {
   trades?: boolean;
   /** The target is a resident, not the other lover. */
   resident?: boolean;
-  /** Actor's endurance is below its maximum. */
+  /** Actor's endurance is below its maximum, or they carry a dish that would raise a bar. */
   tired?: boolean;
   /** The actor has, or does not yet have, this tool. */
   hasTool?: string;
@@ -231,7 +232,7 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.relationshipMin !== undefined && (target.agent?.relationships[actor.id] ?? 0) < rule.relationshipMin) return false;
   if ((rule.resident || rule.trades !== undefined) && target.agent?.kind !== 'resident') return false;
   if (rule.trades !== undefined && target.agent && willTrade(target.agent, charId) !== rule.trades) return false;
-  if (rule.tired && record.stats.endurance >= 10) return false;
+  if (rule.tired && record.stats.endurance >= maxOf(state, charId, 'endurance') && !record.inventory.some((id) => findItem(id)?.lifts)) return false;
   if (rule.hasTool && !record.tools.includes(rule.hasTool)) return false;
   if (rule.lacksTool && record.tools.includes(rule.lacksTool)) return false;
   if (rule.hasItem && !record.inventory.includes(rule.hasItem)) return false;
@@ -250,7 +251,7 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
     if (!animal || !rule.beast.includes(beastOf(animal.species, target.id)) || (rule.riding === undefined && !(rule.doing ?? ['calm']).includes(animal.mode))) return false;
   }
   if (rule.treat && !TREATS[rule.treat].some((id) => record.inventory.includes(id))) return false;
-  if (rule.hurt && record.stats.health >= 100) return false;
+  if (rule.hurt && record.stats.health >= maxOf(state, charId, 'health')) return false;
   if (rule.climbing !== undefined && holdsTo(actor.body, target) !== rule.climbing) return false;
   if (rule.hanging !== undefined && (hangsOn(actor.body, target.id) !== rule.hanging || (!rule.hanging && (vineAt(target.id)?.y ?? 0) - 4.8 < state.world.waterLevel))) return false;
   if (rule.onPad !== undefined && (actor.body.mode === 'canoe' || Boolean(actor.body.haul) || (padUnder(actor.body, state.world.waterLevel)?.index === padIndex(target.id)) !== rule.onPad)) return false;

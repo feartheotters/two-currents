@@ -8,6 +8,7 @@
 /* ================================================================== */
 
 import type { EndingId, Settlement } from '../sim/types';
+import { DISHES } from './dishes';
 
 /** Something that must be true for a step to be done. */
 export type Goal =
@@ -80,8 +81,8 @@ export const GARDEN = ['farinha', 'acai_berries', 'peach_palm_fruit', 'cacao_pod
 export const GIFT_GROUPS: Record<string, readonly string[]> = {
   fish: FISH,
   dried: ['dried_fish', 'dried_pirarucu'],
-  cooked: [...GRILLED, 'steamed_mussels', 'roast_meat'],
-  food: [...FISH, ...GARDEN, 'steamed_mussels', 'mussels', 'roast_meat', 'game_meat', 'manioc_root'],
+  cooked: [...GRILLED, 'steamed_mussels', 'roast_meat', ...DISHES.map(({ id }) => id)],
+  food: [...FISH, ...GARDEN, 'steamed_mussels', 'mussels', 'roast_meat', 'game_meat', 'manioc_root', ...DISHES.map(({ id }) => id)],
   giant: ['pirarucu', 'grilled_pirarucu', 'dried_pirarucu'],
   /** Made by hand: a pot, a band, a basket. */
   craft: ['painted_pot', 'woven_band', 'carry_basket'],

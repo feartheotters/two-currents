@@ -109,7 +109,7 @@ export const FIGHT = {
   riseSeconds: 1.4,
   /** Nobody can hurt the player for this long after they get up. */
   graceSeconds: 4,
-  /** Health comes back this fast, once this long has gone by without being hurt. */
+  /** A resident's health comes back this fast, once this long has gone by without being hurt. A player's does not. */
   healPerSecond: 0.8,
   healAfter: 8,
   /** What the first blow costs with the person hit, and with anyone of their town who sees it. */

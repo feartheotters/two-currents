@@ -4,6 +4,7 @@
 /* ================================================================== */
 
 import { fighterOf, isWeapon, WEAPONS, type WeaponDef } from '../data/weapons';
+import { maxOf } from './stats';
 import type { AnimalRecord, GameState } from './types';
 
 /** A macaw flying to someone, sitting on them, or flying home. */
@@ -36,7 +37,7 @@ export function canBeFought(state: GameState, id: string): boolean {
 /** Someone's health as a share of what they have when well. */
 export function healthShare(state: GameState, id: string): number {
   const agent = state.agents[id];
-  if (agent?.charId) return state.characters[agent.charId].stats.health / 100;
+  if (agent?.charId) return state.characters[agent.charId].stats.health / maxOf(state, agent.charId, 'health');
   return (state.combat.people[id]?.health ?? fighterOf(id).health) / fighterOf(id).health;
 }
 

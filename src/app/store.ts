@@ -11,7 +11,7 @@ import type { GuestStatus } from '../net/host';
 import type { Refusal } from '../net/messages';
 import type { Trouble } from '../net/peer';
 import { DEFAULT_HEAT } from '../sim/config';
-import type { MoveMode, CharId, EndingId, Heat, Phase } from '../sim/types';
+import type { MoveMode, CharId, EndingId, Heat, Phase, RaisedStat } from '../sim/types';
 import type { PackView } from './packView';
 import type { GraphicsChoice, QualityLevel } from '../view/quality';
 
@@ -36,6 +36,8 @@ export interface HudSnapshot {
   waterPeak: number;
   endurance: number;
   health: number;
+  /** The bars a dish has raised: by how much, and for how many more seconds. */
+  raised: Partial<Record<RaisedStat, { by: number; left: number }>>;
   /** The weapon in the player's hand, by its name. Null when nothing is out. */
   weapon: string | null;
   /** They have a weapon to change to. */

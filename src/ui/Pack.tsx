@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { actions } from '../app/game';
 import { useUi } from '../app/store';
+import { goesInDish } from '../data/dishes';
 import { findGarment, garmentsFor } from '../data/garments';
 import { findItem, findTool, type ItemDefinition, type ItemKind } from '../data/items';
 import { SKILLS } from '../data/skills';
@@ -11,8 +12,9 @@ import { USES } from '../data/uses';
 import { isWeapon, REMEDIES } from '../data/weapons';
 import { packFilled, packLimit, stacksOf, type Stack } from '../sim/pack';
 import { playerAgent } from '../sim/state';
-import { flagKey } from '../sim/stats';
+import { flagKey, maxOf } from '../sim/stats';
 import { LAYER_IDS, type CharId, type GameState } from '../sim/types';
+import { BareDishes, Dishes, liftText } from './Dishes';
 import { ItemIcon } from './ItemIcon';
 import { Sheet } from './Sheet';
 import { GHOST, LABEL } from './styles';
@@ -56,11 +58,11 @@ function TabBar({ tab, bare, counts, onPick }: { tab: Tab; bare: boolean; counts
 
 /** What a thing is good for, in a few words. */
 export function aboutItem(item: ItemDefinition, count: number): string {
-  const uses = [item.cooksTo && UI.cooks, item.driesTo && UI.dries, item.poundsTo && UI.pounds].filter(Boolean).join(' · ');
+  const uses = [item.cooksTo && UI.cooks, item.driesTo && UI.dries, item.poundsTo && UI.pounds, goesInDish(item.id) && UI.inDish].filter(Boolean).join(' · ');
   const spare = item.room ? count - USES.carriersInUse : 0;
   const about = item.room
     ? `${UI.givesRoom.replace('{count}', String(item.room * Math.min(count, USES.carriersInUse)))}${spare > 0 ? ` · ${UI.spare.replace('{count}', String(spare))}` : ''}`
-    : item.food > 0 ? `${UI.food} +${item.food}` : item.gift >= 6 ? UI.gift : UI.material;
+    : item.lifts ? liftText(item) : item.food > 0 ? `${UI.food} +${item.food}` : item.gift >= 6 ? UI.gift : UI.material;
   return uses ? `${about} · ${uses}` : about;
 }
 
@@ -95,7 +97,7 @@ export function ThingCard({ state, charId, id, onUse }: { state: GameState; char
           <div className={NOTE}>{item ? aboutItem(item, count) : findTool(id)?.use}</div>
         </div>
       </div>
-      {item && <ItemActions item={item} count={count} hurt={stats.health < 100} onUse={onUse} />}
+      {item && <ItemActions item={item} count={count} hurt={stats.health < maxOf(state, charId, 'health')} onUse={onUse} />}
       {use && <button onClick={() => { use.run(); onUse(); }} className={`${SMALL} mt-1.5`}>{use.label}</button>}
     </>
   );
@@ -291,6 +293,7 @@ export function Pack({ state }: { state: GameState }) {
             {things.map(({ id, count }) => <Tile key={id} id={id} count={count} name={findItem(id)?.name ?? findTool(id)?.name ?? id} chosen={open === id} onPick={() => setOpen(open === id ? null : id)} />)}
           </div>
           {things.some(({ id }) => id === open) && open && <div className={`${CARD} mt-2 p-2`}><ThingCard state={state} charId={charId} id={open} onUse={() => setOpen(null)} /></div>}
+          {tab === 'food' && <BareDishes pack={pack} />}
           {tab === 'attire' && <Attire state={state} bare />}
         </div>
       </Sheet>
@@ -303,8 +306,9 @@ export function Pack({ state }: { state: GameState }) {
         {tab === 'carrier' && <Craft charId={charId} pack={pack} />}
         {counts[tab] === 0 && <p className="font-ui text-sm text-parchment-dark">{UI.emptyTabs[tab]}</p>}
         <ul className="grid grid-cols-2 gap-1.5">
-          {shown.map((stack) => <ItemCard key={stack.itemId} stack={stack} hurt={stats.health < 100} />)}
+          {shown.map((stack) => <ItemCard key={stack.itemId} stack={stack} hurt={stats.health < maxOf(state, charId, 'health')} />)}
         </ul>
+        {tab === 'food' && <Dishes pack={pack} />}
         {tab === 'carrier' && <p className={`${NOTE} mt-2`}>{UI.roomNote.replace('{base}', String(USES.packBase)).replace('{room}', String(findItem('carry_basket')?.room)).replace('{most}', String(USES.carriersInUse))}</p>}
         {tab === 'tools' && tools.length > 0 && <Tools state={state} charId={charId} />}
         {tab === 'attire' && <Attire state={state} bare={false} />}

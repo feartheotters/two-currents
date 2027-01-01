@@ -23,6 +23,7 @@ import { clearPath, followPoints, walkTo } from './mover';
 import { whatFits, wouldSpill } from './pack';
 import { padIndex, padOf, padTop, padUnder, startHaul } from './pads';
 import { bedTaken, lieDown } from './repose';
+import { nourish, wouldHelp } from './meals';
 import { bumpStat, flagKey, markTaken, partnerOf } from './stats';
 import { answer, ownUp, refuse } from './dealings';
 import { noteGift } from './deeds';
@@ -244,10 +245,11 @@ function eat(context: InteractionContext): void {
     context.emit({ type: 'toast', proseId: 'toast_nothing_to_eat' });
     return;
   }
+  if (!wouldHelp(context.state, context.charId, item)) return context.emit({ type: 'toast', proseId: 'toast_not_hungry' });
   record.inventory.splice(record.inventory.indexOf(item.id), 1);
-  bumpStat(context.state, context.charId, 'endurance', item.food);
+  const told = nourish(context.state, context.charId, item);
   handle(context.state, context.actor, 'eat', item.id, context.target, { targetId: context.target.id });
-  context.emit({ type: 'forage', proseId: 'toast_ate', vars: { item: item.name } });
+  context.emit({ type: 'forage', ...told });
 }
 
 /** Foraging in the other town's orchard without a friend there costs trust, once per town. */

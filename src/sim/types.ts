@@ -387,9 +387,14 @@ export interface JournalEntry {
   for?: CharId;
 }
 
+/** The bars a cooked dish can raise. */
+export type RaisedStat = 'health' | 'endurance';
+
 export interface CharacterRecord {
   stats: { endurance: number; [key: string]: number };
   personal: { longing: number; warmth: number; [key: string]: number };
+  /** How much more a bar holds after a strengthening dish, and the clock second it wears off. */
+  raised: Partial<Record<RaisedStat, { by: number; until: number }>>;
   /** One entry for each thing. Things of one kind share a place: see sim/pack.ts. */
   inventory: string[];
   /** Things kept for good: the map, a bow, a net. They take no room in the pack. */

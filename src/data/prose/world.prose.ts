@@ -52,7 +52,7 @@ const entries: ProseEntry[] = [
   note('hint_swing', 'calm', 'Hold forward and you swing wider. Press Jump and you leap for the next vine as soon as you can reach it. Press it again, or with nothing ahead, and you let go. Slide down with Act.'),
   note('toast_swing_tiring', 'tense', 'Your hands are tiring. Find a tree, or slide down.'),
   note('toast_climb_tiring', 'tense', 'Your arms are tiring. Find a place to stand, or start down.'),
-  note('toast_climb_spent', 'tense', 'You have no strength left to climb. You let yourself down. Rest or eat first.'),
+  note('toast_climb_spent', 'tense', 'You have no strength left to climb. You let yourself down. Get your breath back first: rest or food is quickest.'),
   note('toast_up_a_tree', 'calm', 'Not from up here. Climb down first.'),
   note('toast_fall_hurt', 'tense', 'You land badly.'),
   note('toast_fall_hard', 'tense', 'You hit the ground hard. That was too far to drop.'),

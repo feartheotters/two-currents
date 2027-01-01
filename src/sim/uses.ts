@@ -5,7 +5,9 @@
 /* ================================================================== */
 
 import { CARRIED } from '../data/weapons';
+import { findDish, type Dish } from '../data/dishes';
 import { findItem, findTool, ITEMS } from '../data/items';
+import { ingredientsFor, nourish, wouldHelp } from './meals';
 import { LOVERS } from '../data/residents';
 import type { HandlingId } from '../data/handling';
 import { SKILLS, type CraftStep } from '../data/skills';
@@ -129,7 +131,23 @@ function drink(context: InteractionContext): void {
   say(context, filled ? 'toast_drank_filled' : 'toast_drank');
 }
 
+/** Several things into one dish. Says so if any of them is missing. */
+function cookDish(context: InteractionContext, dish: Dish): void {
+  const pack = context.state.characters[context.charId].inventory;
+  const parts = ingredientsFor(pack, dish);
+  if (!parts) return say(context, 'toast_dish_lacks', { item: nameOf(dish.id) });
+  if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
+  if (!hasPlace(context, dish.id, [...parts, 'firewood'])) return;
+  for (const part of [...parts, 'firewood']) spend(context, part);
+  pack.push(dish.id);
+  doing(context, 'cook', parts[0], dish.id);
+  context.emit({ type: 'forage', proseId: 'toast_cooked', vars: { item: nameOf(dish.id) } });
+  stamp(context.state, 'cook');
+}
+
 function cook(context: InteractionContext): void {
+  const dish = findDish(context.arg ?? '');
+  if (dish) return cookDish(context, dish);
   const item = findItem(context.arg ?? '');
   if (!item?.cooksTo) return say(context, 'toast_nothing_to_cook');
   if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
@@ -359,11 +377,11 @@ function eatHere(context: InteractionContext): void {
   const { state, charId } = context;
   const item = findItem(context.arg ?? '');
   if (!item || item.food <= 0 || !carries(context, item.id)) return say(context, 'toast_nothing_to_eat');
-  if (state.characters[charId].stats.endurance >= 9.95) return say(context, 'toast_not_hungry');
+  if (!wouldHelp(state, charId, item)) return say(context, 'toast_not_hungry');
   spend(context, item.id);
-  bumpStat(state, charId, 'endurance', item.food);
+  const told = nourish(state, charId, item);
   doing(context, 'eat', item.id);
-  context.emit({ type: 'forage', proseId: 'toast_ate', vars: { item: item.name } });
+  context.emit({ type: 'forage', ...told });
 }
 
 function drinkGourd(context: InteractionContext): void {
