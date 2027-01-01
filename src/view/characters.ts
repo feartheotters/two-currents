@@ -71,8 +71,6 @@ interface Avatar {
   trailing?: Trailing;
   /** Getting off an animal: where the hips were, then how far they still are from where they will be. */
   leaving?: Leaving;
-  /** They were on an animal when last seen. */
-  rode?: boolean;
   fighting: Fighting | null;
   reacting: ReactPose;
   handling: HandlingPose | null;
@@ -339,10 +337,6 @@ export class CharacterLayer {
       const afloat = body.mode === 'swim' ? MOTOR.swimSubmerge - character.floatLine * agent.appearance.scale : 0;
       avatar.buoyancy += (afloat - avatar.buoyancy) * (1 - Math.exp(-6 * dt));
       character.root.position.set(body.x, body.y + avatar.buoyancy, body.z);
-      // A rider's whole body was turned with the animal. It is turned anew from upright, and once more when they are off it.
-      if (body.ride || avatar.rode || avatar.lean !== 0) character.root.rotation.set(0, avatar.yaw, 0);
-      else character.root.rotation.y = avatar.yaw;
-      avatar.rode = Boolean(body.ride);
       // Stepping back from something, still facing it, is the walk played the other way.
       const backward = body.mode === 'foot' && body.vx * Math.sin(body.yaw) + body.vz * Math.cos(body.yaw) < -0.2;
       character.setAnim(agent.anim, horizontalSpeed(body) * (backward ? -1 : 1), avatar.footing?.active ?? false);
@@ -359,6 +353,8 @@ export class CharacterLayer {
       avatar.sinceUpdate += dt;
       const due = staged || visible ? (distance > FAR ? avatar.sinceUpdate > 0.1 : true) : avatar.sinceUpdate > 0.5;
       if (due) {
+        // Everyone starts from upright. What lays them along an animal, a vine, a rock or the ground does it anew each time, so no tilt is ever left over.
+        character.root.rotation.set(0, avatar.yaw, 0, 'YXZ');
         // A second is enough for the last animation to have faded out.
         character.update(staged && this.placed ? 1 : avatar.sinceUpdate);
         if (visible && distance < SURE_FOOTED) {
@@ -406,7 +402,6 @@ export class CharacterLayer {
           avatar.leaving = { from: character.poser.joint('pelvis'), t: 0 };
         }
         else if (body.haul && !staged && visible) poseHaul(character.root, character.poser, body.haul, state.world.waterLevel, agent.appearance.scale);
-        else if (character.root.rotation.x !== 0 && avatar.lean === 0 && body.mode !== 'canoe' && !avatar.repose.lying) character.root.rotation.set(0, avatar.yaw, 0);
         if (!mount && avatar.leaving) this.slideOff(avatar, avatar.sinceUpdate, staged || !visible);
         if (agent.charId && this.materials && !staged) {
           avatar.torch ??= new TorchPose(this.scene, character.root, character.poser, this.materials, agent.id);
