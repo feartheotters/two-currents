@@ -15,6 +15,7 @@ import { loosened } from '../sim/boughs';
 import { getLayout } from '../sim/layout';
 import { PATCH, treesNear } from '../sim/woods';
 import type { Assets } from './assets';
+import { Horizon } from './horizon';
 import { impostorMaterial, photograph, THICKET } from './impostors';
 import { leafMaterial, leafShadowMaterial, shapeBoughs } from './leafMaterial';
 import { growPatch, matrixOf, SMALL, standingTree, type Standing } from './planting';
@@ -54,16 +55,14 @@ interface Grove {
   /** Young trees between the tall ones, for High. */
   young: Groups;
   thickets: Standing[];
+  /** All but the young ones, as they came. */
+  plants: Standing[];
 }
 
-/** Metres beyond which no trees are drawn. They are below the horizon by then, and deep in the haze. */
-export const FAR_TREES = 300;
-/** Patches of forest kept ready to each side of the camera's own. */
-const REACH = FAR_TREES / PATCH;
+/** Patches to each side of the camera's own where each tree is looked at by itself. All beyond are pictures (horizon.ts). No tree keeps its leaves as far as the nearest of those. */
+const REACH = 5;
 /** Radius of a ball round a patch and all that grows in it. */
 const GROVE = 48;
-/** Metres beyond which thickets are left out: the ground they stand on is below the horizon. */
-const FAR_THICKETS = 220;
 /** How far young trees keep each level, next to grown ones. */
 const YOUNG = 0.45;
 /** Plants of a kind there is room for to begin with. */
@@ -83,6 +82,8 @@ export class Forest {
   private readonly stands: Stand[] = [];
   private readonly kinds: Map<TreeKind, number>;
   private readonly far: THREE.InstancedMesh;
+  /** The forest beyond the patches kept here. */
+  private readonly horizon: Horizon;
   private readonly roll = new Roll();
   private readonly window = new PatchWindow(REACH);
   private readonly groves: Array<Grove | null>;
@@ -140,21 +141,24 @@ export class Forest {
     const distant = kinds.filter((kind) => THICKET_KINDS.includes(kind) || !SMALL.includes(kind));
     const pictures = renderer
       ? photograph(renderer, distant.map((kind) => ({ parts: THICKET_KINDS.includes(kind) ? thickened(kind) : (close.get(kind) as TreeParts), bark: { map: assets.plain[TREES[kind].bark].map, light: barks[TREES[kind].bark].color } })), assets.foliage)
-      : { texture: new THREE.Texture(), sizes: distant.map(() => [1, 1] as const) };
+      : { texture: new THREE.Texture(), sizes: distant.map(() => [1, 1, 1] as const) };
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-    quad.setAttribute('picture', new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    quad.setAttribute('picture', new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 2), 2).setUsage(THREE.DynamicDrawUsage));
     this.far = new THREE.InstancedMesh(quad, impostorMaterial(pictures), ROOM);
     this.far.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.far.frustumCulled = false;
     this.far.count = 0;
     scene.add(this.far);
+    this.seats = new Map(distant.map((kind, i) => [kind, i]));
+    this.horizon = new Horizon(scene, pictures, this.seats);
     this.setQuality(QUALITY.low);
-    this.seats = new Map(distant.map((kind, i) => [kind, [i, ...pictures.sizes[i]] as const]));
   }
 
-  private readonly seats: Map<TreeKind, readonly [number, number, number]>;
+  /** Which picture each kind is. */
+  private readonly seats: Map<TreeKind, number>;
 
-  setQuality({ trees, leafShadows, understory }: Quality): void {
+  setQuality({ trees, leafShadows, understory, farTrees }: Quality): void {
+    this.horizon.setReach(farTrees);
     this.reach = trees;
     this.understory = understory;
     for (const { kind, middle, fade } of this.stands) {
@@ -190,7 +194,7 @@ export class Forest {
     const { plants, young, thickets } = growPatch(across, down);
     const heights = plants.map(({ y }) => y);
     const y = plants.length > 0 ? (Math.min(...heights) + Math.max(...heights)) / 2 + 8 : 8;
-    this.groves[this.window.slotOf(patch)] = { patch, x: edgeOf(patch.i) + PATCH / 2, y, z: edgeOf(patch.j) + PATCH / 2, groups: this.sorted(plants), young: this.sorted(young), thickets };
+    this.groves[this.window.slotOf(patch)] = { patch, x: edgeOf(patch.i) + PATCH / 2, y, z: edgeOf(patch.j) + PATCH / 2, groups: this.sorted(plants), young: this.sorted(young), thickets, plants };
     this.window.keep(patch);
     return true;
   }
@@ -221,6 +225,10 @@ export class Forest {
     const before = this.window.left;
     if (before > 0) spend(this.window, () => this.plant(), leapt);
     const planted = this.window.left !== before;
+    this.horizon.update(camera.position, (patch) => {
+      const grove = this.window.wants(patch) && this.window.has(patch) ? this.groves[this.window.slotOf(patch)] : null;
+      return grove && { plants: grove.plants, thickets: grove.thickets };
+    }, planted && this.window.left === 0);
     camera.getWorldDirection(this.facing);
     if (!planted && camera.position.distanceToSquared(this.lastPosition) < MOVED * MOVED && this.facing.dot(this.lastFacing) > TURNED) return;
     this.lastPosition.copy(camera.position);
@@ -234,7 +242,7 @@ export class Forest {
       return this.frustum.intersectsSphere(this.ball);
     };
     let farCount = 0;
-    const place = ({ x, y, z, scale }: Standing, dx: number, dz: number, [cell, wide, high]: readonly [number, number, number], way: number) => {
+    const place = ({ x, y, z, scale }: Standing, dx: number, dz: number, cell: number, way: number) => {
       this.widen(this.far, farCount + 1);
       const matrices = this.far.instanceMatrix.array as Float32Array;
       const at = farCount * 16;
@@ -244,7 +252,7 @@ export class Forest {
       matrices[at + 13] = y;
       matrices[at + 14] = z + dz;
       matrices[at + 15] = 1;
-      (this.far.geometry.attributes.picture.array as Float32Array).set([cell, wide, high, way], farCount * 4);
+      (this.far.geometry.attributes.picture.array as Float32Array).set([cell, way], farCount * 2);
       farCount += 1;
     };
     for (const { near, middle } of this.stands) near.count = middle.count = 0;
@@ -264,7 +272,6 @@ export class Forest {
       const [gx, gz] = [grove.x + this.roll.offX, grove.z + this.roll.offZ];
       const off = Math.hypot(gx - ex, gz - ez);
       const nearest = off - GROVE;
-      if (nearest > FAR_TREES) continue;
       // The plants know their places inside the world. This patch may be drawn once more round it.
       const [dx, dz] = [gx - PATCH / 2 - (inWorld(grove.patch.i) * PATCH - WORLD_HALF), gz - PATCH / 2 - (inWorld(grove.patch.j) * PATCH - WORLD_HALF)];
       const inView = seen(gx, grove.y, gz, GROVE + SPARE, off);
@@ -275,7 +282,7 @@ export class Forest {
         const near = TREES[stand.kind].near * this.reach.near * (young ? YOUNG : 1);
         const last = TREES[stand.kind].middle * this.reach.middle;
         const middle = young && !stand.small ? last * YOUNG : last;
-        const end = stand.small || young ? last : FAR_TREES;
+        const end = stand.small || young ? last : Infinity;
         if (nearest > (inView ? end : near)) return;
         const seat = this.seats.get(stand.kind);
         group.trees.forEach((tree, i) => {
@@ -284,7 +291,7 @@ export class Forest {
           if (!inView || away > end) return;
           if (!seen(tree.x + dx, tree.y + (stand.height * tree.scale) / 2, tree.z + dz, stand.reach * tree.scale + SPARE, away)) return;
           if (away <= middle) put(stand.middle, group.matrices, i * 16, dx, dz);
-          else if (seat) place(tree, dx, dz, seat, tree.nth % 2 ? 1 : -1);
+          else if (seat !== undefined) place(tree, dx, dz, seat, tree.nth % 2 ? 1 : -1);
         });
       };
       grove.groups.forEach((group, k) => draw(group, k, false));
@@ -294,7 +301,7 @@ export class Forest {
       grove.thickets.forEach((plant) => {
         const seat = this.seats.get(plant.kind);
         const away = Math.hypot(plant.x + dx - ex, plant.z + dz - ez);
-        if (!seat || away < THICKET.gone - MOVED || away > FAR_THICKETS || !seen(plant.x + dx, plant.y + 5, plant.z + dz, 8 + SPARE, away)) return;
+        if (seat === undefined || away < THICKET.gone - MOVED || !seen(plant.x + dx, plant.y + 5, plant.z + dz, 8 + SPARE, away)) return;
         place(plant, dx, dz, seat, plant.nth % 2 ? 2 : -2);
       });
     }
@@ -306,7 +313,7 @@ export class Forest {
     this.send(this.far, farCount);
     const picture = this.far.geometry.attributes.picture as THREE.InstancedBufferAttribute;
     picture.clearUpdateRanges();
-    picture.addUpdateRange(0, farCount * 4);
+    picture.addUpdateRange(0, farCount * 2);
     picture.needsUpdate = true;
   }
 
@@ -338,11 +345,11 @@ export class Forest {
 
   /** Whether all the forest in reach has been planted. */
   get ready(): boolean {
-    return this.window.left === 0;
+    return this.window.left === 0 && this.horizon.ready;
   }
 
   /** How many trees are drawn at each level. For tests and the performance notes. */
-  counts(): { near: number; middle: number; far: number } {
-    return { near: this.stands.reduce((sum, stand) => sum + stand.near.count, 0), middle: this.stands.reduce((sum, stand) => sum + stand.middle.count, 0), far: this.far.count };
+  counts(): { near: number; middle: number; far: number; horizon: number } {
+    return { near: this.stands.reduce((sum, stand) => sum + stand.near.count, 0), middle: this.stands.reduce((sum, stand) => sum + stand.middle.count, 0), far: this.far.count, horizon: this.horizon.count };
   }
 }

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { buildingAt } from '../sim/layout';
 import { standingHeight } from '../sim/state';
+import { groundHeight } from '../sim/terrain';
 import type { GameState } from '../sim/types';
 import { loadAssets, setAnisotropy, type Assets } from './assets';
 import { CameraRig } from './cameraRig';
@@ -21,7 +22,7 @@ import { createTerrain, skyTone } from './terrainMesh';
 import { ContactShadows } from './contact';
 import { createRoomLight } from './roomLight';
 import { createCanopy } from './canopy';
-import { updateAir } from './air';
+import { hazeAt, updateAir } from './air';
 import { createSkyLight } from './skyLight';
 import { createWater, type Water } from './waterMesh';
 import { createSettlements, type Settlements } from './buildings';
@@ -175,6 +176,8 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       // The sky closes in some seconds and takes longer to open.
       overcast = jump ? raining : overcast + (raining - overcast) * (1 - Math.exp(-dt / (raining ? 3 : 9)));
       sky.update(state.clock.hours, rig.focus, renderer.toneMappingExposure, overcast);
+      const { x, y, z } = rig.camera.position;
+      (scene.fog as THREE.FogExp2).density = hazeAt(y - Math.max(groundHeight(x, z), state.world.waterLevel), quality.farTrees);
       updateAir(sky, state.clock.hours, state.world.waterLevel, renderer.toneMappingExposure);
       canopy.update(sky.daylight);
       water.update(state.world.waterLevel, time, rig.camera.position);
@@ -199,7 +202,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       characters.update(state, rig.camera, dt);
       // After everyone is in place, for some of them carry a light.
       const own = state.playerChar ? state.agents[state.playerChar].body : null;
-      settlements.fires.update(state, rig.camera, sky.daylight, time, own !== null && buildingAt(own.x, own.z) !== null, characters.torches);
+      settlements.fires.update(state, rig.camera, sky.daylight, time, own !== null && buildingAt(own.x, own.z, own.y) !== null, characters.torches);
       const { lights } = settlements.fires;
       const [brightest] = [...lights].sort((a, b) => b.intensity - a.intensity);
       water.mirrorFire(fire?.spot ?? brightest.position, fire ? fire.power * (1 - sky.daylight) : Math.min(1, brightest.intensity / 16));

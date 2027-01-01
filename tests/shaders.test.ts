@@ -49,6 +49,7 @@ describe('changes to the shaders of three.js', () => {
       [shapeBoughs(new THREE.MeshDepthMaterial(), 0.9), 'depth'],
       [createBodyLook(skin, blank).hair, 'standard'],
       [impostorMaterial({ texture: blank, sizes: [] }), 'lambert'],
+      [impostorMaterial({ texture: blank, sizes: [] }, { end: { value: 500 } }), 'lambert'],
     ] as const) expect(edited(material, kind)).not.toMatchObject({ vertexShader: ShaderLib[kind].vertexShader, fragmentShader: ShaderLib[kind].fragmentShader });
   });
 

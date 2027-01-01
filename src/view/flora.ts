@@ -11,7 +11,8 @@ import { getLayout, type TreeDef } from '../sim/layout';
 import { groundHeight } from '../sim/terrain';
 import type { Body } from '../sim/types';
 import type { Assets } from './assets';
-import { FAR_TREES, Forest } from './forest';
+import { Forest } from './forest';
+import { MOST_TREES } from './quality';
 import { leafMaterial, updateLeaves } from './leafMaterial';
 import { LilyPads } from './lilies';
 import { Litter } from './litter';
@@ -59,7 +60,7 @@ export function createFlora(scene: THREE.Scene, assets: Assets, renderer: THREE.
     update(camera, focus, waterLevel, time, bodies = []) {
       updateLeaves(time, camera.position, focus);
       // It is three times as tall as the rest, so it shows over the horizon from farther off.
-      for (const mesh of giant) mesh.visible = apart(mesh.position, camera.position) < FAR_TREES * 1.4;
+      for (const mesh of giant) mesh.visible = apart(mesh.position, camera.position) < MOST_TREES;
       forest.update(camera);
       undergrowth.update(camera, waterLevel);
       vines.update(camera, time, bodies);

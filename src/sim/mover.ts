@@ -6,7 +6,9 @@
 import { gap } from '../data/planet';
 import { MOTOR } from '../data/rules';
 import { horizontalSpeed, NO_MOVE } from './controller';
+import { isUnder } from './floors';
 import { findPath, type NavMode } from './nav';
+import { deckAt, listDecks } from './terrain';
 import type { AgentState, MoveCommand } from './types';
 import { distance } from './math';
 
@@ -26,9 +28,28 @@ export function hasPath(agent: AgentState): boolean {
   return agent.pathIndex < agent.path.length;
 }
 
-/** Plans a route for an agent. Returns false when the goal is cut off right now. */
+/** How to go: whoever is not up on a deck, and does not want to be, can pass underneath it. */
+export function wayTo({ body }: AgentState, x: number, z: number, mode: NavMode): NavMode {
+  if (mode === 'canoe' || mode === 'under') return mode;
+  if (isUnder(body)) return 'under';
+  return mode === 'swim' && deckAt(body.x, body.z) === null && deckAt(x, z) === null ? 'under' : mode;
+}
+
+/** From under the decks up onto one: out to the foot of the ramp first, then as anyone would walk. */
+function roundByRamp(from: { x: number; z: number }, to: { x: number; z: number }, level: number, mode: NavMode): number[] | null {
+  const ramp = listDecks().find((deck) => deck.id === 'deck_ramp');
+  if (!ramp) return null;
+  const foot = { x: (ramp.x0 + ramp.x1) / 2, z: ramp.z0 - 1.5 };
+  const out = findPath(from, foot, { level, mode: 'under' });
+  const up = out && findPath(foot, to, { level, mode });
+  return up && [...out, ...up];
+}
+
+/** Plans a route for an agent. Returns false when the goal is cut off right now. A goal where a deck is means on the deck, unless `mode` is 'under'. */
 export function walkTo(agent: AgentState, x: number, z: number, level: number, mode: NavMode = 'foot'): boolean {
-  const path = findPath({ x: agent.body.x, z: agent.body.z }, { x, z }, { level, mode });
+  const from = { x: agent.body.x, z: agent.body.z };
+  const way = wayTo(agent, x, z, mode);
+  const path = way === 'under' && mode !== 'under' && deckAt(x, z) !== null ? roundByRamp(from, { x, z }, level, mode) : findPath(from, { x, z }, { level, mode: way });
   if (!path) {
     clearPath(agent);
     return false;

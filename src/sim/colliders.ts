@@ -17,7 +17,21 @@ export type Collider = (
 ) & {
   /** The river's height at which the thing floats off and is no longer in the way. */
   floatsAt?: number;
+  /** The height of the deck it stands on. It is not in the way of anyone passing underneath. */
+  floor?: number;
+  /** Not a thing at all, but where the deck at `floor` comes down too low to pass under: only whoever is below it is stopped. */
+  low?: true;
 };
+
+/** Room that someone needs between their feet and the boards over them. */
+export const UNDER_DECK = 1.6;
+
+/** Whether a collider has nothing to do with a body whose feet are at `y`, because there is a deck in between. Without `y`, the body is on top. */
+function floorApart({ floor, low }: Collider, y: number | undefined): boolean {
+  if (floor === undefined) return false;
+  if (low) return y === undefined || y > floor - 0.5;
+  return y !== undefined && y < floor - UNDER_DECK;
+}
 
 const CELL = 8;
 /** How much of a standing body can bump into a boulder, from its feet up. */
@@ -76,10 +90,11 @@ export class ColliderField {
     return this.cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [];
   }
 
-  /** Distance from a point to the nearest collider surface (negative when inside). Without `boulders`, only what goes on up over anyone's head counts. */
-  clearance(x: number, z: number, boulders = true): number {
+  /** Distance from a point to the nearest collider surface (negative when inside). Without `boulders`, only what goes on up over anyone's head counts. With `y`, the height of the feet, what is on a deck overhead does not. */
+  clearance(x: number, z: number, boulders = true, y?: number): number {
     let best = Infinity;
     for (const collider of this.near(x, z)) {
+      if (floorApart(collider, y)) continue;
       if (collider.kind === 'boulder') {
         if (boulders) best = Math.min(best, distance(x, z, collider.x, collider.z) - outline(collider.stone, Math.atan2(gap(z - collider.z), gap(x - collider.x))));
         continue;
@@ -92,7 +107,7 @@ export class ColliderField {
 
   /**
    * Pushes a body circle out of anything it overlaps. Two passes settle corners. What floats at this water level gives way.
-   * With `y`, the height of the body's feet, a boulder is only in the way where it stands higher than a step.
+   * With `y`, the height of the body's feet, a boulder is only in the way where it stands higher than a step, and what stands on a deck only to those on the deck.
    */
   resolve(x: number, z: number, radius: number, level = -Infinity, y?: number): { x: number; z: number; hit: boolean } {
     let px = x;
@@ -101,6 +116,7 @@ export class ColliderField {
     for (let pass = 0; pass < 2; pass += 1) {
       for (const collider of this.near(px, pz)) {
         if (collider.floatsAt !== undefined && level > collider.floatsAt) continue;
+        if (floorApart(collider, y)) continue;
         let nx: number;
         let nz: number;
         let r = collider.r;

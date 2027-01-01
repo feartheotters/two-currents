@@ -247,7 +247,9 @@ The world is a square, 2,200 m a side, whose edges are joined: walk east long en
 
 **To make the world bigger:** set `WORLD_SIZE` in `planet.ts` to a larger multiple of 1100, and give the new land some places. Today's places stay where they are, except that the far side of a trail or river that crossed the seam moves out with it: look at the trails in `regions/` whose numbers go past 1100. Cost while playing does not grow, because only what is near is drawn. Loading takes about half a second longer for each doubling of the area, for the trees.
 
-**How it is drawn.** `src/view/roll.ts` keeps what is near the camera in patches of 50 m and makes new ones a little at a time, all within 1.5 ms of a frame. The ground (`terrainMesh.ts`), the forest (`forest.ts`, `planting.ts`) and the two pictures of the land that shaders read (`landWindow.ts`) all use it. `src/view/curve.ts` bends everything: three.js materials by themselves, and any shader written by hand has to include `BEND`. A shader that works out where a dot is in the world from the camera has to add `dropOf` back. `seam.ts` puts people and canoes across the seam where they look to be. `zones.ts` keeps houses and posts of one place out of the frame of another. `CURVE_RADIUS` is how strongly the world curves; the sky and haze need no change with it.
+**How it is drawn.** `src/view/roll.ts` keeps what is near the camera in patches of 50 m and makes new ones a little at a time, all within 1.5 ms of a frame. The ground (`terrainMesh.ts`), the forest (`forest.ts`, `planting.ts`) and the two pictures of the land that shaders read (`landWindow.ts`) all use it. `src/view/curve.ts` bends everything: three.js materials by themselves, and any shader written by hand has to include `BEND`. A shader that works out where a dot is in the world from the camera has to add `dropOf` back. `seam.ts` puts people and canoes across the seam where they look to be. `zones.ts` keeps houses and posts of one place out of the frame of another, and draws them across the seam when they are seen from there. `CURVE_RADIUS` is how strongly the world curves. At 5,200 m the horizon is about 690 m off from an eagle at its highest. Change it together with `farTrees` in `QUALITY`, or the land will end before the trees do.
+
+**The view from up high.** Three things end together, and have to: the forest (`farTrees`), the ground (`COARSEST` in `terrainMesh.ts`) and what the haze lets through (`hazeAt` in `air.ts`). On the ground the haze is as thick as it always was; 38 m above it, it has thinned until the last trees are just gone.
 
 Nobody lives beyond the valley yet.
 
@@ -262,6 +264,10 @@ Nobody lives beyond the valley yet.
   - People further off, or asleep, get the wheel with Greet on it, as before. Someone in a fight cannot be greeted, and a blow ends the waiting.
   - Going somewhere calls off an attack on someone; pressing attack stops the walk.
   - Neither starts while the player is up a tree.
+- Nothing up on a deck is in the way of someone underneath it. Anything solid that stands on one has the deck's height as `floor` in its collider (walls, rails, pots, posts), and `resolve` and `clearance` pass over it for feet more than `UNDER_DECK` below. Give new solid things on a deck their `floor`, and give `resolve` the height of the body. `buildingAt` takes a height for the same reason.
+  - `NavMode` `under` finds ways between the stilts. `walkTo` picks it for whoever is not on a deck. From under a deck up onto it, the way leads round by the foot of the ramp.
+  - The view stays between the water and the boards (`CAMERA.underDeck`), and a tap from down there means the water, not the deck overhead.
+  - The shore end of the ramp, where no head would fit, is closed from below (`low`). `tests/under.test.ts` holds all this.
 - Nothing is offered through a floor. Someone under the pier or a stilt house gets nothing that is on the boards, and someone on the boards gets nothing under them. `floorBetween` in `src/sim/floors.ts` decides, and `affordancesFor` asks it, so it holds for the Act key, taps, the wheel and a guest alike. Someone beside a deck can still talk to a person on it once the river has risen near the boards.
 
 ## Using things
@@ -608,6 +614,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Dots per CSS pixel | up to 1.5 | 1.5 to 2, at most 9 million in all |
 | Sun shadows | 1024, to 46 m | 4096, to 80 m |
 | Full trees, then lighter ones | to 37 m, 112 m | to 88 m, 202 m |
+| Farthest trees, as pictures | to 500 m | to 650 m |
 | Leaf shadows | near trees | lighter trees and small plants too |
 | Small plants | to 30 m, half as thick again as at first | to 60 m, twice as thick as at first |
 | Shade under trees, haze and morning mist | yes | the same |
@@ -665,7 +672,8 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 
 - `src/view/trees.ts`: the shape of each kind of tree. `TREES` lists the kinds, with how far away each level of detail reaches. Leaves are flat cards that show cells of one leaf sheet (`LEAF`).
 - `src/view/leafMaterial.ts`: how leaves take light, glow with the sun behind them and move in the wind. Leaves between the camera and the player dissolve.
-- `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/impostors.ts` takes the far pictures once, at start-up.
+- `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/impostors.ts` takes the far pictures once, at start-up: each kind from the side and from above, and a card leans back and shows the second as the camera rises over it.
+- `src/view/horizon.ts`: the forest more than five patches off, all of it pictures in one draw, all round the camera. Its list is made again only when the camera comes into another patch. Wooded ground beyond 90 m takes the green of the tree tops (`TOPS` and `woodsAt` in `terrainMesh.ts`), so gaps between far trees do not show bare earth.
 - `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses. Beyond their reach the ground itself turns green where they would stand (`THICK`, in `terrainMesh.ts`).
 - `src/view/litter.ts`: fallen leaves, twigs and pebbles near the camera, as small shapes laid flat on the ground as it is drawn. Leaves under the trees, pebbles along paths, banks and rocks, only chips, husks and potsherds in the swept towns. `litterAt` decides. It shares its grid with the small plants (`src/view/scatter.ts`).
 - `src/sim/trodden.ts`: how the people of the hill town use its ground, as `use` in `groundBlend`: paths worn pale from every front door to the fire and out of the gates, weeds where nobody walks, and low spots. Its puddles are drawn in the ground's shader and fill with `puddled` (`wet.ts`) when it rains. Low spots share an attribute with pale sand: below 0 is low. Work places in the open (`WORKED`) stay dry and clear, so add a new one there as well as in `decor.ts`.
@@ -868,6 +876,7 @@ A liana is strung between two tall trees and another hangs from the middle of it
 - `src/sim/swing.ts` is a pendulum with the hands as its weight (`body.mode` is `swing`, `body.swing` holds the rest). A leap is worked out before the hands let go, so it cannot miss: `leapFrom` looks for a throw within what the arms can add (`push`, `up`, `down`) with nothing in the way. If a goal takes too long to reach, raise `pump` or `push`.
 - Swinging takes half the endurance of climbing rock, hanging still a quarter (`swingShare`, `climbHoldShare`). With none left they slide down unhurt. Residents do not swing.
 - `src/view/swingPose.ts` hangs the body from the hands, with long arms, legs out in front on the way forward and trailing on the way back. The arms turn at most `ARMS` radians a second into a new pose: from down to up is half a turn, and a plain mix would flip. `src/view/vines.ts` draws them all in a few instanced meshes; only a vine in use is a real rope.
+- `CharacterLayer.update` stands every body upright before anything poses it. A pose that tips the whole body (vine, rock, animal, dive, bed, a knock-down) does so anew each frame and never has to undo it. Before this, a tilt from a vine could stay for good: people went up trees and walked about lying flat.
 - The co-op snapshot carries it, so both players need the same build. `tests/vines.test.ts` holds all of this.
 
 ## Weapons and fighting
