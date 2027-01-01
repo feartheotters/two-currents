@@ -99,7 +99,7 @@ export const RESPONSES: Record<ResponseId, ResponseDef> = {
 
 export type DeedId =
   | 'pass' | 'crowd' | 'rush' | 'bump' | 'hop' | 'wet' | 'wounded' | 'armed' | 'swing' | 'near_miss'
-  | 'climb' | 'leap' | 'splash' | 'tumble' | 'crash' | 'violence' | 'felled' | 'beaten' | 'beast' | 'kill' | 'kill_boto'
+  | 'climb' | 'leap' | 'splash' | 'tumble' | 'crash' | 'violence' | 'felled' | 'beaten' | 'snatched' | 'beast' | 'kill' | 'kill_boto'
   | 'theft' | 'labour' | 'eat' | 'gift' | 'catch' | 'arrive_guest' | 'arrive_home' | 'shunned';
 
 type Range = readonly [from: number, to: number];
@@ -169,6 +169,7 @@ export const DEEDS: Record<DeedId, DeedDef> = {
   violence: { see: 24, hear: 18, again: 6, voices: 1, grave: true, rules: [{ nerve: low(0.36), do: 'flee', say: 'violence_fear' }, { bond: true, do: 'plead', say: 'violence' }, { nerve: high(0.7), do: 'guard', say: 'violence' }, { ...ANY, do: 'recoil', say: 'violence' }] },
   felled: { see: 24, hear: 10, again: 12, voices: 1, grave: true, rules: [{ bond: true, care: high(0.4), most: 1, do: 'tend', say: 'felled' }, { care: high(0.6), most: 1, do: 'tend', say: 'felled' }, { nerve: low(0.4), do: 'flee' }, { ...ANY, do: 'dread' }] },
   beaten: { see: 20, hear: 10, again: 12, voices: 1, grave: true, rules: [{ feeling: [20, 100], care: high(0.45), most: 1, do: 'help', say: 'help' }, { care: high(0.9), most: 1, do: 'help', say: 'help' }, { ...ANY, do: 'watch' }] },
+  snatched: { see: 45, hear: 30, again: 10, voices: 2, grave: true, regard: -4, rules: [{ nerve: low(0.36), do: 'flee', say: 'snatched' }, { bond: true, do: 'plead', say: 'snatched' }, { mirth: high(0.85), do: 'gawk', say: 'snatched' }, { ...ANY, do: 'dread', say: 'snatched' }] },
   beast: { see: 20, hear: 20, again: 14, voices: 1, grave: true, rules: [{ nerve: high(0.7), do: 'guard', say: 'beast' }, { ...ANY, do: 'flee', say: 'beast' }] },
   shunned: { see: 5, hear: 0, again: 16, voices: 1, dulls: true, rules: [{ ...ANY, do: 'shun', say: 'shunned' }] },
 

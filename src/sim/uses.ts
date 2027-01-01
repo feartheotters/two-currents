@@ -39,11 +39,11 @@ function doing(context: InteractionContext, move: HandlingId, thing: string | nu
 }
 
 /** True if the thing has had time to fill again since it was last used. */
-function isReady(state: GameState, key: string): boolean {
+export function isReady(state: GameState, key: string): boolean {
   return (state.flags[`ready_${key}`] ?? 0) <= state.clock.hours;
 }
 
-function restock(state: GameState, key: string, hours: number): void {
+export function restock(state: GameState, key: string, hours: number): void {
   state.flags[`ready_${key}`] = state.clock.hours + hours;
 }
 

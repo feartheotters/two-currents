@@ -14,6 +14,10 @@ import type { Call, VoiceId } from '../data/sounds';
 import type { Quarry } from '../data/weapons';
 import type { Sighting } from '../sim/combat';
 import { findBuilding } from '../sim/layout';
+import { TALONS, WINGS } from '../data/flight';
+import { bankOf, beatRate, effortOf, slowest } from '../sim/flight';
+import { liesAt } from '../sim/steeds';
+import { loadOf, preyAt } from '../sim/talons';
 import { MORPHO as FOLLOWED } from '../data/wildlife';
 import { riderOf } from '../sim/bonds';
 import { mountOf, type Mount } from '../sim/riding';
@@ -29,7 +33,7 @@ import { QUALITY, type Quality } from './quality';
 import { Ripples } from './ripples';
 import { HOUSE, MALOCA } from './roofShape';
 import { drift, glance, now_and_then, pawAt, smooth, type Gait } from './gait';
-import { eagle, tapir } from './steeds';
+import { eagle, pacer, tapir } from './steeds';
 import { airRoute, landRoute, mudbank, waterRoute, type Route } from './routes';
 import { createSnakes } from './snakes';
 import { swap } from './shaderEdit';
@@ -63,6 +67,9 @@ export interface Moment {
   /** This animal after someone has attacked it, and the clock its times are in. Null while it is calm. */
   hunted: AnimalRecord | null;
   seconds: number;
+  /** For an eagle: how many times its own weight it carries, and how near it is to closing its feet on something, 0 to 1. */
+  load: number;
+  strikes: number;
   /** Makes a sound where the animal is. */
   call(voice: VoiceId, at: THREE.Vector3): void;
 }
@@ -227,26 +234,106 @@ function menacing(rig: Rig, animal: AnimalRecord, now: Moment): boolean {
   return true;
 }
 
-/** Wings going as hard as they can. */
-function flush(rig: Rig, animal: AnimalRecord, time: number): boolean {
-  const beat = time * 21;
+/** A macaw's wings, tail and body, from how it goes. They beat without a pause: shallow and quick along the way, deep to climb, and deep and slow to stop. */
+function wingbeat(rig: Rig, beat: number, { air, rise, turned, effort }: { air: number; rise: number; turned: number; effort: number }): void {
+  const slowing = smooth(MACAW_SLOW * 0.95, MACAW_SLOW * 0.55, air);
+  const deep = THREE.MathUtils.clamp(0.42 + effort * 0.5 + slowing * 0.3, 0.3, 1);
   const flap = sin(beat);
-  rig.root.position.set(animal.x, animal.y - flap * 0.05, animal.z);
-  rig.root.rotation.set(-0.35, animal.yaw, 0.2 * sin(time * 3));
-  const fold = max(0, cos(beat)) * 0.5;
-  rig.turnPair('wing', 0, fold * 0.35, 0.12 + 0.85 * flap);
-  rig.turnPair('elbow', 0, -fold * 0.3, -fold * 0.75);
-  rig.turnPair('tip', 0, fold * 0.8, 0.45 * sin(beat - 1.3));
+  const fold = max(0, cos(beat)) * deep;
+  rig.root.rotation.x = liesAt(WINGS.macaw, air, rise);
+  rig.root.rotation.z = -bankOf(air, turned);
+  rig.turnPair('wing', -0.2 * slowing, fold * 0.3 - slowing * 0.12, 0.1 + 0.12 * slowing + 0.72 * deep * flap);
+  rig.turnPair('elbow', 0, -fold * 0.28, -fold * 0.62 + deep * 0.14 * sin(beat - 0.7));
+  rig.turnPair('tip', 0, fold * 0.7, 0.06 + deep * 0.42 * sin(beat - 1.2));
+  rig.turn('tail', 0.04 + 0.05 * flap * deep + 0.5 * slowing, THREE.MathUtils.clamp(turned * 0.25, -0.3, 0.3));
+  rig.turn('neck', 0.04 - rig.root.rotation.x * 0.5, THREE.MathUtils.clamp(turned * 0.2, -0.3, 0.3));
+}
+
+/** Wherever the sim has it: on its way to someone, home, or away from whoever shot at it. */
+const winged = new WeakMap<Rig, { pace: ReturnType<typeof pacer>; beat: number }>();
+function onTheWing(rig: Rig, animal: AnimalRecord, time: number): boolean {
+  let own = winged.get(rig);
+  if (!own) winged.set(rig, (own = { pace: pacer(), beat: 0 }));
+  const { dt, speed, rise, turned, gain } = own.pace(animal, time);
+  own.beat += dt * 2 * PI * beatRate(WINGS.macaw);
+  const air = Math.hypot(speed, rise);
+  rig.root.position.set(animal.x, animal.y - sin(own.beat) * 0.03, animal.z);
+  rig.root.rotation.set(0, animal.yaw, 0);
+  wingbeat(rig, own.beat, { air, rise, turned, effort: effortOf(WINGS.macaw, air, rise, gain, turned) });
   return true;
+}
+
+/** Held by the back in an eagle's feet, or on the way down from them, legs going. */
+function dangling(model: AnimalModel, rig: Rig, animal: AnimalRecord, time: number): boolean {
+  const falls = animal.mode === 'falling';
+  const fight = falls ? 15 : 8 + 3 * sin(time * 0.9);
+  const swing = sin(time * 2.1);
+  // A cat comes down on its feet. The rest turn over as they will.
+  const over = falls && animal.fall && model !== 'jaguar' ? (animal.fall.top - animal.y) * 0.12 : 0;
+  rig.root.position.set(animal.x, animal.y, animal.z);
+  rig.root.rotation.set(0.22 + 0.1 * swing + over, animal.yaw + 0.12 * sin(time * 1.3), 0.1 * sin(time * 1.7));
+  const bones = new Set(rig.boneNames());
+  const turn = (name: string, x: number, y = 0, z = 0) => bones.has(name) && rig.turn(name, x, y, z);
+  for (const [tag, sign] of [['l', 1], ['r', -1]] as const) {
+    const kick = sin(time * fight * 0.9 + (sign > 0 ? 0 : 2.4));
+    turn(`arm_${tag}`, -0.25 + 0.4 * kick, 0, 0.12 * sign);
+    turn(`fore_${tag}`, 0.35 - 0.3 * kick);
+    turn(`hand_${tag}`, 0.35);
+    turn(`thigh_${tag}`, 0.4 - 0.4 * sin(time * fight * 0.9 + (sign > 0 ? 1.2 : 3.9)), 0, 0.1 * sign);
+    turn(`shin_${tag}`, 0.2 + 0.3 * kick);
+    turn(`foot_${tag}`, 0.35);
+  }
+  turn('neck', -0.2 + 0.15 * sin(time * 3.1), 0.3 * sin(time * 2.3));
+  turn('head', -0.1, 0.25 * sin(time * 2.9 + 1));
+  turn('jaw', 0.18 + 0.16 * sin(time * 6));
+  turn('spine', 0.06 * swing, 0.1 * sin(time * 4));
+  turn('hips', 0.18, 0.14 * sin(time * 4 - 0.8));
+  ['tail1', 'tail2', 'tail3', 'tail4'].forEach((name, i) => turn(name, 0.16, sin(time * (falls ? 12 : 5) - i * 0.8) * (0.2 + i * 0.05)));
+  return true;
+}
+
+/** An otter humping over dry land, or a howler out of its tree, on all fours. */
+function scurrying(model: AnimalModel, rig: Rig, animal: AnimalRecord, time: number): boolean {
+  const beat = time * 13;
+  const [fx, fz] = [sin(animal.yaw) * 0.4, cos(animal.yaw) * 0.4];
+  const slope = -Math.atan2(groundHeight(animal.x + fx, animal.z + fz) - groundHeight(animal.x - fx, animal.z - fz), 0.8);
+  const otters = model === 'otter';
+  rig.root.position.set(animal.x, animal.y + (otters ? 0.13 : 0.3) + 0.06 * max(0, sin(beat)), animal.z);
+  rig.root.rotation.set(slope + 0.12 * sin(beat + 1), animal.yaw, 0);
+  const bones = new Set(rig.boneNames());
+  const turn = (name: string, x: number, y = 0) => bones.has(name) && rig.turn(name, x, y);
+  turn('spine', 0.2 * sin(beat));
+  turn('hips', -0.22 * sin(beat));
+  turn('neck', -0.25 + 0.1 * sin(beat));
+  for (const [tag, lag] of [['l', 0], ['r', 0.5]] as const) {
+    turn(`arm_${tag}`, 0.55 * sin(beat - lag));
+    turn(`thigh_${tag}`, -0.55 * sin(beat - lag));
+  }
+  ['tail1', 'tail2', 'tail3'].forEach((name, i) => turn(name, -0.12 + 0.12 * sin(beat - i * 0.7)));
+  return true;
+}
+
+/** What is in the eagle's feet, and how near they are to closing on something. */
+function feetOf(state: GameState, id: string): { load: number; strikes: number } {
+  const talons = state.talons[id];
+  const eagle = state.combat.animals[id];
+  if (!talons || !eagle) return { load: 1, strikes: 0 };
+  if (talons.holds) return { load: loadOf(state, talons.holds), strikes: 1 };
+  const prey = talons.aim ? preyAt(state, talons.aim) : null;
+  if (!prey) return { load: 1, strikes: 0 };
+  const away = Math.hypot(prey.x - eagle.x, prey.z - eagle.z, prey.y + TALONS.reach - eagle.y);
+  return { load: 1, strikes: smooth(TALONS.strikes * TALONS.reaches * 1.5, TALONS.strikes * TALONS.reaches * 0.4, away) };
 }
 
 /** Draws an attacked animal. The jaguar has its own way of running, so it is not here. */
 function drawHunted(model: AnimalModel, rig: Rig, animal: AnimalRecord, now: Moment, live: (now: Moment) => boolean): boolean {
   if (animal.mode === 'gone') return false;
   if (animal.mode === 'down') return lifeless(model, rig, animal, now.seconds);
+  if (animal.mode === 'held' || animal.mode === 'falling') return dangling(model, rig, animal, now.time);
+  if (animal.mode === 'scurry') return scurrying(model, rig, animal, now.time);
   if (model === 'jaguar') return live(now);
   if (model === 'caiman') return animal.mode === 'stalk' || animal.mode === 'feed' ? menacing(rig, animal, now) : lunging(rig, animal, now);
-  if (model === 'macaw') return flush(rig, animal, now.time);
+  if (model === 'macaw') return onTheWing(rig, animal, now.time);
   if (model === 'macaw_perched') {
     rig.root.position.set(animal.x, animal.y, animal.z);
     rig.root.rotation.set(0, animal.yaw, 0.25 * sin(now.time * 19));
@@ -558,6 +645,11 @@ function howler(rig: Rig, seat: { at: THREE.Vector3; along: number }, seed: numb
 
 /* ------------------------------ Macaws ----------------------------- */
 
+/** How fast they go by: a little under the speed that takes them farthest. */
+const PASSING = 11.5;
+/** Below this a macaw's wings begin to let go of the air. */
+const MACAW_SLOW = slowest(WINGS.macaw);
+
 function flyingMacaw(rig: Rig, def: AnimalDef, index: number): Animal['live'] {
   // They mate for life and fly wing to wing.
   const pair = Math.floor(index / 2);
@@ -568,24 +660,16 @@ function flyingMacaw(rig: Rig, def: AnimalDef, index: number): Animal['live'] {
   const squawks = onset();
   return ({ time, hour, call }) => {
     if (hour < 5.7 || hour > 18.4) return false; // asleep, high in a crown
-    const at = route.at(time * 7.4 + pair * 47 - beside * 1.1);
-    const effort = 0.35 + 0.65 * smooth(-0.35, 0.15, sin(time * 0.62 + index * 1.7));
-    const beat = time * 11.5 + index * 2.2;
-    const flap = sin(beat);
-    const bank = THREE.MathUtils.clamp(-at.turn * 5, -0.55, 0.55);
-    rig.root.position.set(at.x + cos(at.heading) * beside, height + drift(time * 0.35, seed) * 2.6 + beside * 0.4 - flap * 0.035 * effort, at.z - sin(at.heading) * beside);
-    rig.root.rotation.set(-0.05, at.heading, bank);
+    const at = route.at(time * PASSING + pair * 47 - beside * 1.1);
+    const beat = time * 2 * PI * beatRate(WINGS.macaw) + index * 2.2;
+    const sway = (t: number) => drift(t * 0.35, seed) * 2.6;
+    const rise = (sway(time + 0.1) - sway(time - 0.1)) / 0.2;
+    rig.root.position.set(at.x + cos(at.heading) * beside, height + sway(time) + beside * 0.4 - sin(beat) * 0.02, at.z - sin(at.heading) * beside);
+    rig.root.rotation.set(0, at.heading, 0);
+    wingbeat(rig, beat, { air: PASSING, rise, turned: at.turn * PASSING, effort: effortOf(WINGS.macaw, PASSING, rise, 0, at.turn * PASSING) });
     // One calls and its mate answers. Some rounds they pass in silence.
     const round = Math.floor((time + seed * 5) / 12);
     if (squawks(chance(round + seed) > 0.42 && into(time + seed * 5 - (index % 2) * 1.5, 12) < 0.4)) call(index % 2 ? 'macaw_2' : 'macaw_1', rig.root.position);
-    // Down with the whole wing open, up with it half folded.
-    const lift = 0.16 * (1 - effort) + effort * (0.10 + 0.72 * flap);
-    const fold = effort * max(0, cos(beat)) * 0.5;
-    rig.turnPair('wing', 0, fold * 0.35, lift);
-    rig.turnPair('elbow', 0, -fold * 0.3, -fold * 0.75 + effort * 0.15 * sin(beat - 0.7));
-    rig.turnPair('tip', 0, fold * 0.8, effort * 0.45 * sin(beat - 1.3) + 0.06);
-    rig.turn('tail', 0.05 * flap * effort + 0.04, at.turn * 1.4);
-    rig.turn('neck', 0.04, at.turn);
     return true;
   };
 }
@@ -594,19 +678,6 @@ function flyingMacaw(rig: Rig, def: AnimalDef, index: number): Animal['live'] {
 interface Seat {
   at: THREE.Vector3;
   heading: number;
-}
-
-/** On its way to somebody, or home: not hurried. */
-function visiting(rig: Rig, animal: AnimalRecord, time: number): void {
-  const beat = time * 13;
-  const flap = sin(beat);
-  const fold = max(0, cos(beat)) * 0.5;
-  rig.root.position.set(animal.x, animal.y - flap * 0.04, animal.z);
-  rig.root.rotation.set(-0.12, animal.yaw, 0.12 * sin(time * 2.4));
-  rig.turnPair('wing', 0, fold * 0.35, 0.1 + 0.75 * flap);
-  rig.turnPair('elbow', 0, -fold * 0.3, -fold * 0.75);
-  rig.turnPair('tip', 0, fold * 0.8, 0.45 * sin(beat - 1.3));
-  rig.turn('tail', 0.05 * flap + 0.04);
 }
 
 /** Feet of the perched model, in its own space. They hold the ridge while the body is stood up round them. */
@@ -885,7 +956,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
         flyers.push(wings);
       }
       wings.root.visible = true;
-      visiting(wings, animal, now.time);
+      onTheWing(wings, animal, now.time);
       return false;
     });
   });
@@ -938,7 +1009,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
       }
       const called = player !== null && player.body.mode === 'canoe' && (state.flags.boto_until ?? 0) > state.clock.seconds;
       const escort = called && player ? { x: player.body.x, z: player.body.z, heading } : null;
-      const now: Moment = { time, hour, level: state.world.waterLevel, person: player ? person : null, escort, ripples, call, hunted: null, seconds: state.clock.seconds };
+      const now: Moment = { time, hour, level: state.world.waterLevel, person: player ? person : null, escort, ripples, call, hunted: null, seconds: state.clock.seconds, load: 1, strikes: 0 };
       latest = now;
       sitting.length = 0;
       flyers.forEach(({ root }) => (root.visible = false));
@@ -946,6 +1017,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
         const { root } = rig;
         const record = state.combat.animals[id];
         now.hunted = record && record.mode !== 'calm' ? record : null;
+        if (model === 'eagle') Object.assign(now, feetOf(state, id));
         if (now.hunted && tended && (TENDED.has(now.hunted.mode) || (STEEDS.has(model) && now.hunted.mode === 'flee'))) {
           const rider = now.hunted.mode === 'carry' ? riderOf(state, id) : null;
           const mount = rider && mountOf(rider.body, now.level);

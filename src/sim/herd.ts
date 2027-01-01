@@ -8,6 +8,7 @@
 /* ================================================================== */
 
 import { apart, gap, wrap } from '../data/planet';
+import { WINGS } from '../data/flight';
 import { CALLED, EAGLE, findSteed, LEAP, TAPIR, type SteedKind } from '../data/steeds';
 import { registerInteraction, type InteractionContext, type Target } from './affordances';
 import { canHold, isTame, learn, mountKind, nameFor, riderOf, setTrust, tameOnes, trustOf } from './bonds';
@@ -22,7 +23,8 @@ import { isPlayer, players } from './players';
 import { mountOf } from './riding';
 import { standingHeight } from './state';
 import { flagKey } from './stats';
-import { fallTime, flyTo, getOffSteed, takeSeat } from './steeds';
+import { alightOn } from './alight';
+import { fallTime, getOffSteed, takeSeat } from './steeds';
 import type { AgentState, AnimalRecord, CharId, GameState } from './types';
 import { headingTo } from './waterways';
 import { emit, type World } from './world';
@@ -39,6 +41,7 @@ function become(state: GameState, animal: AnimalRecord, mode: AnimalRecord['mode
   // As for dolphins, `nextBite` is when this ends, in clock seconds.
   Object.assign(animal, { mode, with: charId, since: state.clock.seconds, nextBite: state.clock.seconds + seconds, homeX: animal.x, homeZ: animal.z });
   delete animal.way;
+  if (animal.air) animal.air.flown = 1;
 }
 
 const VOICE = { tapir: 'tapir_whistle', eagle: 'eagle_scream' } as const;
@@ -258,6 +261,7 @@ export function callSteeds(world: World, player: AgentState): boolean {
       const toward = headingTo(body, findSteed(eagle) ?? spot);
       const from = { x: body.x + Math.sin(toward) * CALLED.eagleFrom, z: body.z + Math.cos(toward) * CALLED.eagleFrom };
       animals[eagle] = newcomer(eagle, 'eagle', from, standingHeight(wrap(from.x), wrap(from.z)) + 34, headingTo(from, body));
+      animals[eagle].air = { speed: CALLED.flies.cruise, vy: 0, turn: 0, flown: 1 };
     }
     become(state, animals[eagle], 'come', charId, CALLED.patience);
     animals[eagle].way = [spot.x, spot.z];
@@ -328,24 +332,11 @@ function tapirStays(state: GameState, animal: AnimalRecord, id: string, rider: A
   } else animal.y = approach(animal.y, floats(state, animal.x, animal.z), 2 * dt);
 }
 
-/** Flies toward a place, `y` being where the middle of its body should be. */
-function fly(state: GameState, animal: AnimalRecord, goal: Spot, y: number, speed: number, dt: number): void {
-  animal.yaw += clamp(angleDelta(animal.yaw, headingTo(animal, goal)), -2.2 * dt, 2.2 * dt);
-  const off = Math.abs(angleDelta(animal.yaw, headingTo(animal, goal)));
-  const go = Math.min(speed * (off > 0.8 ? 0.45 : 1) * dt, apart(animal, goal));
-  const to = flyTo(animal, { x: animal.x + Math.sin(animal.yaw) * go, z: animal.z + Math.cos(animal.yaw) * go }, animal.y, { ground: standingHeight, resolve: (px, pz, radius, y) => getLayout().colliders.resolve(px, pz, radius, undefined, y) });
-  animal.x = wrap(to.x);
-  animal.z = wrap(to.z);
-  const least = Math.max(standingHeight(animal.x, animal.z), state.world.waterLevel) + EAGLE.stands;
-  animal.y = Math.max(least, approach(animal.y, y, 9 * dt));
-}
-
-/** Goes over the treetops, and comes down only once it is above the place. True once it stands there. */
+/** Comes in over the treetops and down onto a place. True once it stands there. */
 function alight(state: GameState, animal: AnimalRecord, spot: Spot, dt: number): boolean {
-  const ground = Math.max(standingHeight(spot.x, spot.z), state.world.waterLevel) + EAGLE.stands;
-  const away = apart(animal, spot);
-  fly(state, animal, spot, ground + clamp((away - 1.5) * 1.1, 0, 24), clamp(away * 0.9, 1.5, CALLED.eagleSpeed), dt);
-  return away < 0.6 && animal.y < ground + 0.1;
+  const level = state.world.waterLevel;
+  const y = Math.max(standingHeight(spot.x, spot.z), level) + EAGLE.stands;
+  return alightOn(animal, WINGS.eagle, { ...spot, y }, CALLED.flies, level, dt);
 }
 
 function eagleComes(world: World, animal: AnimalRecord, id: string, rider: AgentState | null, dt: number): void {
@@ -365,6 +356,7 @@ function eagleStays(state: GameState, animal: AnimalRecord, rider: AgentState | 
   if (animal.y < ground + EAGLE.stands + 0.1 && !wet) {
     animal.y = ground + EAGLE.stands;
     delete animal.way;
+    delete animal.air;
     return;
   }
   if (!animal.way) {
@@ -411,7 +403,11 @@ export function stepHerd(world: World, dt: number): void {
       const under = riderOf(state, id);
       const at = under && mountOf(under.body, state.world.waterLevel);
       if (at) Object.assign(animal, { x: wrap(at.x), y: at.y, z: wrap(at.z), yaw: at.yaw });
-      else become(state, animal, 'stay', animal.with ?? null, isTame(state, id, animal.with ?? null) ? CALLED.stays : CALLED.lingers);
+      // Left in the air, it flies on as it was going.
+      const ride = under?.body.grounded ? null : under?.body.ride;
+      if (!tapir && ride) animal.air = { speed: ride.speed, vy: under!.body.vy, turn: ride.turn, flown: 1 };
+      else if (under) delete animal.air;
+      if (!at) become(state, animal, 'stay', animal.with ?? null, isTame(state, id, animal.with ?? null) ? CALLED.stays : CALLED.lingers);
     } else if (animal.mode === 'come') (tapir ? tapirComes : eagleComes)(world, animal, id, rider, dt);
     else if (animal.mode === 'stay') tapir ? tapirStays(state, animal, id, rider, dt) : eagleStays(state, animal, rider, dt);
     else if (animal.mode === 'leave') goHome(world, animal, id, dt);

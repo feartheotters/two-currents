@@ -194,14 +194,23 @@ describe('the eagle', () => {
     expect(world.state.characters.yara.stats.health).toBe(100);
   });
 
-  it('rises, hovers, flies, comes down and lands as asked', () => {
+  it('rises, circles when left to itself, flies, comes down and lands as asked', () => {
     const world = newWorld();
     const { body } = world.state.agents.yara;
     aloft(world, 25);
-    const hover = { x: body.x, y: body.y, z: body.z };
-    play(world, 3);
-    expect(Math.abs(body.y - hover.y)).toBeLessThan(0.6);
-    expect(apart(hover, body)).toBeLessThan(1);
+    // Nothing holds a bird up that stands still. Left to itself it goes round and round, and keeps its height.
+    const wait = { x: body.x, y: body.y, z: body.z };
+    let [least, farthest] = [99, 0];
+    play(world, 20, undefined, () => {
+      least = Math.min(least, Math.hypot(body.vx, body.vz));
+      farthest = Math.max(farthest, apart(wait, body));
+      return false;
+    });
+    expect(least).toBeGreaterThan(9);
+    expect(farthest).toBeGreaterThan(30);
+    expect(farthest).toBeLessThan(85);
+    expect(Math.abs(body.y - wait.y)).toBeLessThan(4);
+    const hover = { x: body.x, z: body.z };
     play(world, 5, () => push(Math.PI / 2, { sprint: true }));
     expect(apart(hover, body)).toBeGreaterThan(45);
     play(world, 20, () => ({ ...IDLE_INTENT, jump: true }));

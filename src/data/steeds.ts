@@ -96,19 +96,21 @@ export const EAGLE = {
   stands: 1.28,
   /** How far it stands from level with someone on it. */
   stoops: -0.3,
-  wildSpeed: 8,
-  cruise: 10.5,
-  fast: 16,
-  /** On the ground, and going down with a rider who has lost their hold. */
+  /** How fast it likes to go: wild, with someone it knows, with Run, and on the way down. In the air it never stops. What its wings allow is in data/flight.ts. */
+  wildSpeed: 12,
+  cruise: 13,
+  fast: 18.5,
+  swoops: 22,
+  /** On the ground. */
   walks: 1.7,
-  downed: 5,
-  accel: 6,
+  /** The most it is asked to turn. How much of that it can do depends on its speed. */
   turnRate: 1.35,
   lurch: 1.7,
-  /** How fast it goes up and comes down, and how quickly it changes between them. */
-  rises: 6.5,
-  sinks: 7.5,
-  lift: 9,
+  /** How fast it turns while it waits for its rider to choose a way. */
+  circles: 0.42,
+  /** Speed upward off its legs, and how high up it begins to lean back to land. */
+  leaps: 4,
+  flares: 4.5,
   /** A dive or a rearing up, in metres. */
   dive: 3,
   rear: 1.6,
@@ -149,7 +151,8 @@ export const CALLED = {
   tapirFrom: 42,
   eagleFrom: 80,
   tapirSpeed: 7.5,
-  eagleSpeed: 15,
+  /** How the eagle comes in to land: see sim/perching.ts. */
+  flies: { cruise: 13.5, high: 24, slope: 0.45, dips: 0, near: 0.9, wide: true },
   /** How near they come, and how far out the eagle looks for a place to land. */
   stops: 2.6,
   lands: 22,

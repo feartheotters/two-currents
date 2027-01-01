@@ -27,6 +27,10 @@ export interface RideView {
   grip: number;
   /** Which way to push to hold on, turned clockwise from straight up the screen. Null when it swims quietly. */
   push: number | null;
+  /** What the eagle would go down on, what it is going down on, and what it has in its feet. */
+  prey: string | null;
+  stoops: boolean;
+  holds: string | null;
 }
 
 export interface HudSnapshot {

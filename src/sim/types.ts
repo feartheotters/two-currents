@@ -265,6 +265,13 @@ export interface MoveCommand {
   jumpHeld: boolean;
   /** The way down is held, for whoever is on the eagle. */
   sink?: boolean;
+  /** Where the middle of the eagle has to be to close its feet on what it is going down on. */
+  stoop?: { x: number; y: number; z: number } | null;
+  /** How many times its own weight it is carrying, itself included, and how far that hangs below its feet. */
+  load?: number;
+  hangs?: number;
+  /** It has just taken hold of something and is climbing away with it. */
+  heaves?: boolean;
   /** Slow a canoe down with the paddle when it goes faster than this asks for. */
   hold?: boolean;
   /** Multiplies a canoe's top speed. A good paddle is worth a quarter. */
@@ -375,6 +382,8 @@ export interface AgentState {
   pathIndex: number;
   /** An affordance to perform once the walk-to finishes. */
   pending: PendingAct | null;
+  /** On their way down after an eagle let go of them. */
+  fall?: Fall | null;
   speech: Speech | null;
   greetReadyAt: number;
   stuckFor: number;
@@ -488,11 +497,12 @@ export interface AnimalRecord {
   health: number;
   /**
    * `carry`, `come`, `stay` and `leave` are for an animal that has to do with someone: one under them, on its way to a
-   * whistle, waiting nearby, going home. The last four are in sim/wildlife.ts: hunting someone, eating what they threw,
-   * leading them somewhere, sitting on their shoulder.
+   * whistle, waiting nearby, going home. The next four are in sim/wildlife.ts: hunting someone, eating what they threw,
+   * leading them somewhere, sitting on their shoulder. `held`, `falling` and `scurry` are in sim/talons.ts: in an eagle's
+   * feet, let go of in the air, and running back to where it was taken from.
    * A snake can also `drop` out of a tree, `hold` someone in its coils, and `speak` (sim/snakes.ts).
    */
-  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone' | 'carry' | 'come' | 'stay' | 'leave' | 'stalk' | 'feed' | 'lead' | 'perch' | 'drop' | 'hold' | 'speak';
+  mode: 'calm' | 'charge' | 'flee' | 'down' | 'gone' | 'carry' | 'come' | 'stay' | 'leave' | 'stalk' | 'feed' | 'lead' | 'perch' | 'held' | 'falling' | 'scurry' | 'drop' | 'hold' | 'speak';
   /** Clock seconds when the mode began. */
   since: number;
   /** Clock hours when a body or an absence ends. */
@@ -515,6 +525,10 @@ export interface AnimalRecord {
   prize?: string;
   /** Hunters a macaw on someone's shoulder has already screamed at. */
   told?: string[];
+  /** How a bird that the sim flies is moving. */
+  air?: { speed: number; vy: number; turn: number; flown: number };
+  /** Let go of in the air: how it is falling, and from how high. */
+  fall?: Fall;
 }
 
 export interface Shot {
@@ -593,6 +607,26 @@ export interface Dropped {
   count: number;
   x: number;
   z: number;
+  /** On its way down from an eagle's feet, and where it is. */
+  fall?: Fall & { y: number };
+}
+
+/** Something on its way down: its speed, and the height it began from. */
+export interface Fall {
+  vx: number;
+  vy: number;
+  vz: number;
+  top: number;
+}
+
+/** What an eagle has in its feet. */
+export type Held = { kind: 'thing'; item: string; count: number } | { kind: 'animal' | 'person'; id: string };
+
+/** An eagle's feet: what its rider has sent it down on, and what it holds. Times are clock seconds. */
+export interface Talons {
+  aim: string | null;
+  holds: Held | null;
+  since: number;
 }
 
 export interface EndingResolution {
@@ -649,6 +683,8 @@ export interface GameState {
   reactions: Record<string, Reacting>;
   /** Things put down out of a pack, by the id they are picked up by. */
   dropped: Record<string, Dropped>;
+  /** What each eagle is after, or carries, by its id. */
+  talons: Record<string, Talons>;
   /** How well each animal that can be ridden knows each lover, 0 to 1, by its id. At 1 it is tame, and comes to their whistle. */
   bonds: Record<string, Partial<Record<CharId, number>>>;
   /** Small fires set in the forest, and the burnt ground they leave, by id. See sim/blazes.ts. */

@@ -38,6 +38,7 @@ const ANYBODY: Record<string, Lines> = {
   violence: ['tense', 'Enough! Leave it!', 'Stop! What did they do to you?', 'Not here! Not between us!'],
   violence_fear: ['tense', 'They are fighting! They are fighting!', 'Somebody call the elders!'],
   felled: ['tender', 'Stay still. I am here.', 'Open your eyes. That is it.', 'Look at what you have done!'],
+  snatched: ['tense', 'The uiraçu! It has somebody!', 'Bring them back! Bring them back down!', 'Under the roofs! All of you!'],
   beast: ['tense', 'Jaguar or caiman, get away from it!', 'Behind you! It is coming!', 'Get back! Get back!'],
   shunned: ['tense', 'I have nothing to say to you today.', 'We saw what you did.', 'Go and be angry somewhere else.'],
   kill: ['hopeful', 'Well struck! That will feed more than one house.', 'Good. Share it round, and nobody will forget it.', 'A clean kill. Thank it before you cut.'],

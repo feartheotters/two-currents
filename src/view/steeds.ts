@@ -8,7 +8,10 @@
 
 import * as THREE from 'three';
 import type { AnimalDef } from '../data/species';
+import { WINGS } from '../data/flight';
 import { EAGLE, TAPIR } from '../data/steeds';
+import { bankOf, beatRate, effortOf, slowest } from '../sim/flight';
+import { liesAt } from '../sim/steeds';
 import type { Mount } from '../sim/riding';
 import { standingHeight } from '../sim/state';
 import type { AnimalRecord } from '../sim/types';
@@ -29,9 +32,9 @@ export interface SteedView {
 type At = { x: number; y: number; z: number; yaw: number };
 
 /** How fast something goes, up and along, and how fast it turns, eased from where it was drawn last. */
-function pacer(): (at: At, time: number) => { dt: number; went: number; speed: number; rise: number; turned: number } {
+export function pacer(): (at: At, time: number) => { dt: number; went: number; speed: number; rise: number; turned: number; gain: number } {
   const was = { x: 0, y: 0, z: 0, yaw: 0, time: -1 };
-  let [speed, rise, turned] = [0, 0, 0];
+  let [speed, rise, turned, gain] = [0, 0, 0, 0];
   return (at, time) => {
     const step = time - was.time;
     const jumped = was.time < 0 || step > 0.5 || step < 0 || Math.hypot(at.x - was.x, at.z - was.z) > 6;
@@ -39,11 +42,13 @@ function pacer(): (at: At, time: number) => { dt: number; went: number; speed: n
     const went = jumped ? 0 : Math.hypot(at.x - was.x, at.z - was.z);
     // The screen may draw more often than the animal moves.
     const ease = 1 - Math.exp(-dt * 8);
-    speed += (went / dt - speed) * ease;
+    const before = speed;
+    speed += (jumped && was.time < 0 ? 0 : (jumped ? speed : went / dt) - speed) * ease;
+    gain += ((speed - before) / dt - gain) * ease;
     rise += ((jumped ? 0 : (at.y - was.y) / dt) - rise) * ease;
     turned += ((jumped ? 0 : Math.atan2(sin(at.yaw - was.yaw), cos(at.yaw - was.yaw)) / dt) - turned) * ease;
     Object.assign(was, { x: at.x, y: at.y, z: at.z, yaw: at.yaw, time });
-    return { dt, went, speed, rise, turned };
+    return { dt, went, speed, rise, turned, gain };
   };
 }
 
@@ -143,6 +148,8 @@ export function tapir(rig: Rig, def: AnimalDef, seed: number): SteedView {
 
 /* ------------------------------ The eagle -------------------------- */
 
+/** Below this its wings begin to let go of the air, and it beats them to stop itself. */
+const WINGS_SLOW = slowest(WINGS.eagle);
 /** How it leans when it stands by itself: upright, as they do. */
 const UPRIGHT = -0.72;
 
@@ -152,34 +159,42 @@ export function eagle(rig: Rig, def: AnimalDef, seed: number): SteedView {
   /** How high the hips are over the middle of a body that leans this far. */
   const hips = (pitch: number): number => hip.y * cos(pitch) - hip.z * sin(pitch);
   const facing = chance(def.x * 0.37 + def.z) * PI * 2;
-  let [open, beat, power] = [0, 0, 0];
+  let [open, beat, power, legs] = [0, 0, 0, 0];
 
   const pose = (at: At, mount: Mount | null, now: Moment): boolean => {
     const { time, level, person, call } = now;
-    const { dt, speed, rise, turned } = pace(at, time);
+    const { dt, speed, rise, turned, gain } = pace(at, time);
     const ground = standingHeight(at.x, at.z);
     const up = at.y > ground + EAGLE.stands + 0.12 || level - ground > 0.4;
     open = clamp(open + (up ? dt / 0.35 : -dt / 0.5), 0, 1);
     const spread = smooth(0, 1, open);
     const stoop = mount ? EAGLE.stoops : UPRIGHT;
-    const flight = mount ? mount.pitch : clamp(-Math.atan2(rise, max(7, speed)), -0.7, 0.7);
+    const air = Math.hypot(speed, rise);
+    const flight = mount ? mount.pitch : liesAt(WINGS.eagle, air, rise);
     const pitch = lerp(stoop, flight, spread);
     // It stands on its feet however far it leans.
     const lift = (hips(EAGLE.stoops) - hips(pitch)) * (1 - spread);
     // Each beat lifts it a little, and it sinks between them.
     const heave = -0.09 * sin(beat - 1.1) * power * spread;
     rig.root.position.set(at.x, at.y + lift + heave, at.z);
-    rig.root.rotation.set(pitch, at.yaw, (mount ? mount.roll : clamp(-turned * 0.5, -0.8, 0.8)) * spread);
+    rig.root.rotation.set(pitch, at.yaw, (mount ? mount.roll : -bankOf(air, turned)) * spread);
 
-    // Hard beats to rise or to hover, a few easy ones along the way, and a long glide down.
-    const effort = clamp(0.25 + rise * 0.16 + smooth(7, 2, speed) * 0.75, 0, 1) * (rise < -2.5 && speed > 4 ? 0.1 : 1);
-    const easy = 0.55 * now_and_then(time + seed, 5.5, 2.6);
-    power += (max(effort > 0.3 ? effort : 0, easy) - power) * min(1, dt * 3.5);
-    beat += dt * 2 * PI * (0.95 + power * 0.55);
-    const stroke = (lag: number): number => sin(beat - lag) * power;
-    rig.turnPair('wing', 0.1 * stroke(1.6), 0.16 * smooth(-2, -6, rise) + (1 - spread) * 0.9, 0.08 + 0.48 * stroke(0) + (1 - spread) * 0.5);
-    rig.turnPair('elbow', 0, (1 - spread) * 0.7, 0.03 + 0.28 * stroke(0.75));
-    rig.turnPair('tip', 0.12 * stroke(1.5), 0, 0.06 + 0.38 * stroke(1.35) + 0.02 * sin(time * 9));
+    // It beats only as hard as the air asks: not at all on a long glide, a few strokes now and then to hold its height,
+    // and without a pause to climb, to carry something, or to stop itself over the ground.
+    const load = now.load;
+    const slowing = smooth(WINGS_SLOW * 1.02, WINGS_SLOW * 0.7, air);
+    const asks = effortOf(WINGS.eagle, air, rise, gain, turned, load);
+    const bout = asks > 0.55 ? 1 : asks < 0.06 ? 0 : smooth(0, 0.16, asks / 0.6 - euclideanModulo((time + seed) / 6.2, 1)) * 0.85;
+    power += (max(asks > 0.55 ? min(1, 0.55 + asks * 0.5) : bout * 0.8, slowing * 0.95) * spread - power) * min(1, dt * 3.5);
+    beat += dt * 2 * PI * beatRate(WINGS.eagle, load) * (1 + 0.25 * slowing);
+    const stroke = (lag: number): number => cos(beat - lag) * power;
+    // Wide open on the way down, half closed on the way up. In a stoop they are drawn in, and the faster it goes the more.
+    const lifting = max(0, sin(beat + PI)) * power;
+    const drawn = clamp(smooth(16, 25, air) * 0.55 + smooth(-3, -9, rise) * 0.7, 0, 1) * (1 - slowing) * (1 - power * 0.7);
+    const shut = 1 - spread;
+    rig.turnPair('wing', 0.1 * stroke(-PI / 2) - 0.25 * slowing, drawn * 0.12 + lifting * 0.12 - slowing * 0.18 + shut * 0.9, 0.1 + 0.16 * slowing + drawn * 0.1 + 0.5 * stroke(0) + shut * 0.5);
+    rig.turnPair('elbow', 0, drawn * 0.62 + lifting * 0.3 + shut * 0.7, 0.02 + 0.24 * stroke(0.7) - lifting * 0.22 - drawn * 0.06);
+    rig.turnPair('tip', 0.12 * stroke(1.5), drawn * 0.72 + lifting * 0.34, 0.1 * (1 - drawn) + 0.34 * stroke(1.25) + 0.02 * sin(time * 9));
     for (const tag of ['l', 'r']) {
       rig.size(`wing_${tag}`, up || open > 0.35 ? lerp(0.35, 1, spread) : 0);
       rig.size(`fold_${tag}`, up || open > 0.35 ? 0 : 1);
@@ -198,15 +213,20 @@ export function eagle(rig: Rig, def: AnimalDef, seed: number): SteedView {
     const screams = now_and_then(time + seed * 11, 58, 1.5);
     rig.turn('jaw', 0.4 * screams);
     if (!mount && euclideanModulo(time + seed * 11, 58) < dt) call('eagle_scream', rig.root.position);
-    rig.turn('tail', lerp(0.25, 0.05 + 0.1 * stroke(2) - clamp(rise * 0.03, -0.15, 0.2), spread), 0, clamp(turned * 0.3, -0.4, 0.4) * spread);
+    // The tail goes down and across the air to stop, and twists into a turn.
+    rig.turn('tail', lerp(0.25, 0.04 + 0.62 * slowing + 0.07 * stroke(1) - clamp(rise * 0.02, -0.12, 0.1), spread), 0, clamp(turned * 0.35, -0.45, 0.45) * spread);
     rig.tell({ phase: beat / (2 * PI), going: power * spread, gallop: 0, rise: heave, speed, turned });
-    // Straight down to the ground, or drawn up behind.
-    const tuck = smooth(0.2, 1, open) * smooth(0.6, 2.2, at.y - ground - EAGLE.stands + 0.6);
+    // Under its tail while it flies. Straight down to stand, or to hold something. Swung out in front to take hold of it, or of the ground.
+    const grasp = max(now.strikes, load > 1 ? 1 : 0);
+    legs += (grasp - legs) * min(1, dt * 9);
+    const nears = slowing * smooth(5, 1.5, at.y - ground - EAGLE.stands);
+    const tuck = smooth(0.2, 1, open) * smooth(0.6, 2.2, at.y - ground - EAGLE.stands + 0.6) * (1 - legs) * (1 - nears);
+    const thrown = (load > 1 ? 0 : 0.75 * now.strikes) + 0.55 * nears * spread;
     const gone = speed > 0.2 && !up ? sin(time * 9) * 0.3 : 0;
     for (const [tag, sign] of [['l', 1], ['r', -1]] as const) {
-      rig.turn(`thigh_${tag}`, lerp(-pitch + gone * sign, 1.15 - pitch * 0.3, tuck));
+      rig.turn(`thigh_${tag}`, lerp(-pitch - thrown + gone * sign, 1.15 - pitch * 0.3, tuck));
       rig.turn(`shin_${tag}`, lerp(max(0, -gone * sign), 0.2, tuck));
-      rig.turn(`foot_${tag}`, lerp(-gone * sign * 0.5, 0.5, tuck));
+      rig.turn(`foot_${tag}`, lerp(-gone * sign * 0.5 - thrown * 0.5 + (load > 1 ? 0.35 : 0), 0.5, tuck));
     }
     return true;
   };

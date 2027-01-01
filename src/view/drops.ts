@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { TALONS } from '../data/flight';
 import { restsAt } from '../sim/drops';
 import { notYet } from '../sim/handling';
 import type { Dropped, GameState } from '../sim/types';
@@ -66,15 +67,21 @@ export class Drops {
   }
 
   update(state: GameState, eye: THREE.Vector3): void {
+    // What an eagle has in its feet is drawn the same way, under it.
+    const all: Record<string, Dropped> = { ...state.dropped };
+    for (const [mount, { holds }] of Object.entries(state.talons)) {
+      const eagle = state.combat.animals[mount];
+      if (holds?.kind === 'thing' && eagle) all[`held_${mount}`] = { item: holds.item, count: holds.count, x: eagle.x, z: eagle.z, fall: { vx: 0, vy: 0, vz: 0, top: eagle.y - TALONS.reach - 0.12, y: eagle.y - TALONS.reach - 0.12 } };
+    }
     for (const [id, { pile, model }] of this.drawn) {
-      const now = state.dropped[id];
-      const same = now?.item === pile.item && now.count === pile.count && now.x === pile.x && now.z === pile.z;
+      const now = all[id];
+      const same = now?.item === pile.item && now.count === pile.count && Math.hypot(now.x - pile.x, now.z - pile.z) < 3;
       if (same || notYet(state, id, now ? 'placed' : 'taken')) continue;
       model.removeFromParent();
       for (const mesh of model.children) (mesh as THREE.Mesh).geometry.dispose();
       this.drawn.delete(id);
     }
-    for (const [id, pile] of Object.entries(state.dropped)) {
+    for (const [id, pile] of Object.entries(all)) {
       let shown = this.drawn.get(id);
       if (!shown) {
         if (notYet(state, id, 'placed')) continue;
@@ -83,7 +90,11 @@ export class Drops {
         this.scene.add(shown.model);
         this.drawn.set(id, shown);
       }
-      shown.model.position.set(pile.x, restsAt(state, pile), pile.z);
+      Object.assign(shown.pile, { x: pile.x, z: pile.z });
+      shown.model.position.set(pile.x, pile.fall?.y ?? restsAt(state, pile), pile.z);
+      // It turns over on the way down.
+      const over = pile.fall ? (pile.fall.top - pile.fall.y) * 0.35 : 0;
+      shown.model.rotation.x = over * Math.min(1, pile.fall ? (pile.fall.y - restsAt(state, pile)) / 2 : 0);
       shown.model.visible = Math.hypot(pile.x - eye.x, pile.z - eye.z) < FAR;
     }
   }

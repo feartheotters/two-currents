@@ -31,7 +31,7 @@ Controls
 - Trees: jump into a trunk, or use Act, to take hold. Forward climbs, back comes down, left and right go round, Jump leaps clear, Act slides down.
 - Rock: jump at a boulder or a cliff of bare stone, or use Act, to take hold. Forward climbs the face the camera looks at, and goes down one it looks away from. Left and right go across, Jump leaps clear, Act slides down. Walk over an edge and you turn and hold on; run and you go over.
 - Dolphins: E or the on-screen button takes hold of a fin, V or Whistle calls a tame one. See "Riding dolphins".
-- Tapirs and the giant eagle: E or the on-screen button gets on. On the eagle, hold Space or "Up" to rise and C or "Down" to come down and land. See "Riding tapirs and the giant eagle".
+- Tapirs and the giant eagle: E or the on-screen button gets on. On the eagle, hold Space or "Up" to rise and C or "Down" to come down and land. In the air, F or the "Swoop" button sends it down for what the marker names, and the same again lets go. See "Riding tapirs and the giant eagle" and "How birds fly, and what the eagle carries".
 - Diving: Jump toward water at least 1.35 m deep goes in head first. In a canoe, alone, Jump dives over the side. Hold Jump in the air, off a tree or a bird, to turn the fall into a dive.
 - Lily pads: swim up to one and press Jump or Act to climb on. Act again sits. Walk or jump off.
 - Touch: left thumb stick, drag anywhere else to look, tap a person or object for the wheel, double-tap a place to go there, Act / Jump / Run buttons. Attack and ⇄ (change weapon) appear once there is a weapon to use.
@@ -789,7 +789,7 @@ Five tapirs and three giant harpy eagles (the uiraçu of the stories) can be rid
 | Old mounds | 589, -97 | 622, -130 |
 
 - Taming takes about 45 seconds on a tapir and 75 on the eagle, in as many rides as it takes. Push the way the arrow points to stay on. A tapir's rider slides off. The eagle comes down low first, so losing hold never hurts.
-- The eagle: hold Space or "Up" to rise, C or "Down" to sink and land, Run to go faster. It hovers when nothing is pushed. It keeps clear of ground, trunks and houses by itself. "Get off" is refused more than `LEAP.dares` metres up, unless there is deep water below.
+- The eagle: hold Space or "Up" to rise, C or "Down" to sink and land, Run to go faster. It never stops in the air: with nothing pushed it glides round in a wide circle and holds its height. It keeps clear of ground, trunks and houses by itself. "Get off" is refused more than `LEAP.dares` metres up, unless there is deep water below.
 - Leaping: when a tapir is in reach below, the button and the marker say so. One press does it (E on the eagle, Space or "Leap" in a tree). The way through the air is worked out so that it always lands. The tapir stands still for it, and there is no fall damage. Someone who simply falls onto a tapir lands on it too. A leap onto a wild one counts toward taming it.
 - V or "Whistle" calls the tame ones of every kind. The tapir comes from about 40 m off, and waits under a rider who is flying. The eagle lands where there is room within 22 m. A tame one that is being ridden answers from where it is.
 - The jump press that gets someone off an animal does nothing more until it is let go (`body.spent`, `unspent` in `src/sim/world.ts`). Only a fall of `LEAP.drop` or more lands on a tapir's back by itself.
@@ -797,6 +797,27 @@ Five tapirs and three giant harpy eagles (the uiraçu of the stories) can be rid
 - `src/view/steeds.ts` moves the animals and `src/view/steedPose.ts` seats the rider. A ridden animal says how it is moving (`rig.tell`, `Stride`), and the rider's hips, back, head, arms and legs go with that. `SEATS` is where hips, knees, feet and hands go, in metres from the animal's middle. `Spring` makes a body late to start, stop and turn. A skirt has a second shape, drawn in round the thighs, for sitting astride (`gather`). Getting off is eased in `characters.ts` (`SLIDES`), since the sim puts the rider on the ground at once. `EAGLE.stands` is the height of the eagle's middle over its feet, and must change with the model.
 - Someone flying over the island has not reached it until they land. New places are found from the air, and the map fills in further out the higher they are.
 - New ones: add a row at the end of `WILD_ANIMALS` in `src/data/species.ts`. A tapir needs a trunk more than 8 m tall within 6 m, and the eagle 3 m of open ground. `tests/steeds.test.ts` checks both.
+
+## How birds fly, and what the eagle carries
+
+Every bird that leaves the ground uses `src/sim/flight.ts`, with its numbers (mass, span, wing area, speeds) in `src/data/flight.ts`.
+
+- **Always forward.** Nothing flies slower than its stall speed. A tighter turn or a heavier load raises that speed.
+- **Turning is banking.** The turn rate follows from the bank angle and the speed, so a fast bird turns wide.
+- **Height and speed trade.** A dive gains speed, a pull-up spends it. Gliding sinks at a rate that depends on the speed, and climbing is limited by what the bird has to spare. A load makes that less.
+- **Wingbeats** follow Pennycuick's formula for mass, span and wing area, and get deeper when climbing or carrying. Between them the bird glides.
+- **Landing** (`src/sim/alight.ts`): glide in below the perch, sweep up, flare, feet first. A bird that comes in badly flies past and comes round again.
+
+Swooping and carrying (`src/sim/talons.ts`, numbers in `TALONS` and `LOADS`):
+
+- One press sends the eagle down, another calls it off, and Up does too. It lines up first, and goes round if it is too close or too steep. It takes what it finds without landing. A press with something in its feet drops it.
+- It takes things on the ground, people, howlers, otters, caimans and jaguars. A full-grown tapir is too heavy, and snakes are left alone for now. To allow another animal, add its weight to `LOADS` and how it is held to `GRIPS`.
+- What is dropped keeps the eagle's speed and falls. People and animals are hurt by the height they fall from, and not in deep water. People who are carried off complain, think less of whoever did it, and walk home. Nobody who is being played can be taken, nor the other lover before the story after the flood, since the two have to find each other by themselves.
+- `state.talons[eagle]` is `{ aim, holds, since }`. Old saves get an empty one.
+
+Sources: wingbeats, Pennycuick 1996 (J Exp Biol 199:1613); gliding and turning, Pennycuick 1971 on vultures (J Exp Biol 55:13); landing, KleinHeerenbrink and others 2022 on hawks (Nature, PMC9259480); what harpy eagles carry, Wikipedia. Made up: an eagle this big. Its numbers are a harpy's scaled up, and no real bird could carry a rider. Macaw speed is from general knowledge.
+
+Tests: `tests/flight.test.ts` and `tests/talons.test.ts`.
 
 ## Canoes
 

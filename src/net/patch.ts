@@ -62,7 +62,7 @@ export function applyOps(state: GameState, ops: readonly Op[]): void {
 
 /** A person without what snapshots carry, and without what only the host's rules look at. */
 function personOf(agent: AgentState): Tree {
-  const { body, anim: _anim, path: _path, pathIndex: _index, needs: _needs, stuckFor: _stuck, greetReadyAt: _ready, pending: _pending, sighting: _seen, sightings: _both, ...rest } = agent;
+  const { body, anim: _anim, path: _path, pathIndex: _index, needs: _needs, stuckFor: _stuck, greetReadyAt: _ready, pending: _pending, sighting: _seen, sightings: _both, fall: _fall, ...rest } = agent;
   return { ...rest, body: { canoeId: body.canoeId } };
 }
 
@@ -79,7 +79,7 @@ export function shareOf(state: GameState): Tree {
     combat: {
       ...combat,
       // Each player's own game moves the calm animals. From the moment one is hurt, the host does.
-      animals: Object.fromEntries(Object.entries(combat.animals).filter(([, { mode }]) => mode !== 'calm').map(([id, { x: _x, y: _y, z: _z, yaw: _yaw, ...animal }]) => [id, animal])),
+      animals: Object.fromEntries(Object.entries(combat.animals).filter(([, { mode }]) => mode !== 'calm').map(([id, { x: _x, y: _y, z: _z, yaw: _yaw, air: _air, fall: _fall, ...animal }]) => [id, animal])),
       shots: combat.shots,
     },
   };
