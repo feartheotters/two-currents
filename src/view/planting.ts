@@ -9,7 +9,7 @@ import { BLUFF, PORT, ROUTES, TRAILS } from '../data/places';
 import { WORLD_SEED } from '../data/rules';
 import { canopyKind, stretchOf } from '../sim/climb';
 import { getLayout, type TreeDef } from '../sim/layout';
-import { distance, polylineDistance } from '../sim/math';
+import { distance, polylineDistance, roundFbm } from '../sim/math';
 import { createRng } from '../sim/rng';
 import { farTrailDistance, groundHeight } from '../sim/terrain';
 import { PATCHES, treesIn } from '../sim/woods';
@@ -42,6 +42,10 @@ function kept(x: number, z: number): boolean {
   return TRAILS.some((name) => polylineDistance(x, z, ROUTES[name]) < CLEAR) || farTrailDistance(x, z, CLEAR) < CLEAR || distance(x, z, BLUFF.x, BLUFF.z) < BLUFF.ditchRadius + 2 || distance(x, z, PORT.x, PORT.z) < 20;
 }
 
+/** Metres to either side of a trail where nothing bigger than a bush grows, so that the way ahead stays open. */
+const OPEN = 4.5;
+const nearestTrail = (x: number, z: number): number => Math.min(farTrailDistance(x, z, OPEN + 1), ...TRAILS.map((name) => polylineDistance(x, z, ROUTES[name])));
+
 /** The bushes round one tree. */
 function bushes(tree: TreeDef, random: () => number): Standing[] {
   const found: Standing[] = [];
@@ -65,6 +69,46 @@ function thicket(tree: TreeDef, random: () => number): Standing[] {
   if (h < LOW_THICKET || kept(x, z)) return [];
   const kind = roll < 0.75 ? ('bush' as const) : ('cacao' as const);
   return [{ kind, x, y: h - 0.3, z, yaw: 0, scale: kind === 'bush' ? 2.2 + size * 1.6 : 1.3 + size * 0.7, nth: Math.floor(size * 100) }];
+}
+
+/** How close the forest stands at a place: about -0.4 in its gaps, 0.4 in its thickest clumps. */
+const clump = (x: number, z: number): number => roundFbm(x, z, 46, 83);
+
+/** A spot beside a tree with room for something bigger than a bush, or null. */
+function beside(tree: TreeDef, random: () => number, near: number, far: number): { x: number; y: number; z: number } | null {
+  const [turn, off] = [random() * 6.28, near + random() * (far - near)];
+  const [x, z] = [tree.x + Math.cos(turn) * off, tree.z + Math.sin(turn) * off];
+  const h = groundHeight(x, z);
+  const roomy = h >= LOW_THICKET && !kept(x, z) && nearestTrail(x, z) > OPEN && getLayout().colliders.clearance(x, z) > 0.5;
+  return roomy ? { x, y: h - 0.1, z } : null;
+}
+
+const IN_FOREST: ReadonlyArray<TreeDef['species']> = ['canopy', 'copaiba', 'samauma'];
+
+/** Young trees and palms under the tall ones, in clumps, for High. They are thin enough to push through. */
+function understory(tree: TreeDef, random: () => number): Standing[] {
+  const found: Standing[] = [];
+  const thick = clump(tree.x, tree.z);
+  for (let i = 0; i < 4; i += 1) {
+    const [roll, size, yaw, spot] = [random(), random(), random() * 6.28, beside(tree, random, 1.8, 6.5)];
+    if (!spot || !IN_FOREST.includes(tree.species) || random() > 0.45 + thick * 1.4) continue;
+    const [kind, scale]: [TreeKind, number] = roll < 0.26 ? ['acai', 0.3 + size * 0.35] : roll < 0.52 ? [canopyKind(Math.floor(size * 997)), 0.28 + size * 0.3] : roll < 0.78 ? ['cacao', 0.8 + size * 0.9] : roll < 0.92 ? ['bush', 1.7 + size * 0.9] : ['heliconia', 1.2 + size * 0.4];
+    found.push({ kind, ...spot, yaw, scale, nth: Math.floor(size * 100) });
+  }
+  return found;
+}
+
+/** Half-grown trees far off, in layers under the tall ones, so that no bare sky shows between the trunks. Pictures, like `thicket`. */
+function layers(tree: TreeDef, random: () => number): Standing[] {
+  const found: Standing[] = [];
+  const thick = clump(tree.x, tree.z);
+  for (let i = 0; i < 3; i += 1) {
+    const [roll, size, spot] = [random(), random(), beside(tree, random, 2.5, 7)];
+    if (!spot || !IN_FOREST.includes(tree.species) || random() > 0.75 + thick) continue;
+    const [kind, scale]: [TreeKind, number] = roll < 0.55 ? [canopyKind(Math.floor(size * 997)), 0.4 + size * 0.42] : roll < 0.7 ? ['acai', 0.45 + size * 0.35] : ['bush', 2.6 + size * 1.8];
+    found.push({ kind, ...spot, yaw: 0, scale, nth: Math.floor(size * 100) });
+  }
+  return found;
 }
 
 interface Known {
@@ -104,18 +148,22 @@ export function standingTree(index: number): Standing | null {
 }
 
 /** All that grows in one patch, with its thickets apart. Always the same for the same patch. */
-export function growPatch(across: number, down: number): { plants: Standing[]; thickets: Standing[] } {
+export function growPatch(across: number, down: number): { plants: Standing[]; young: Standing[]; thickets: Standing[] } {
   const { trees, wildFrom } = getLayout();
   const { bushes: valley, thickets: valleyThickets } = know();
   const random = createRng(WORLD_SEED + 2200 + down * PATCHES + across);
-  const [plants, thickets]: [Standing[], Standing[]] = [[], []];
+  // Chances of their own, so that they move nothing that grew here before them.
+  const more = createRng(WORLD_SEED + 9100 + down * PATCHES + across);
+  const [plants, young, thickets]: [Standing[], Standing[], Standing[]] = [[], [], []];
   for (const index of treesIn(across, down)) {
     const tree = standingTree(index);
     if (tree) plants.push(tree);
     plants.push(...(index < wildFrom ? valley[index] : bushes(trees[index], random)));
     thickets.push(...(index < wildFrom ? valleyThickets[index] : thicket(trees[index], random)));
+    young.push(...understory(trees[index], more));
+    thickets.push(...layers(trees[index], more));
   }
-  return { plants, thickets };
+  return { plants, young, thickets };
 }
 
 /** The plants of the first valley, trees first. */
@@ -125,6 +173,9 @@ export function standingPlants(): Standing[] {
 }
 
 /** The far thickets of the first valley. */
+/** Every young tree in the world. For tests. */
+export const youngTrees = (): Standing[] => Array.from({ length: PATCHES * PATCHES }, (_, i) => growPatch(i % PATCHES, Math.floor(i / PATCHES)).young).flat();
+
 export const farThickets = (): Standing[] => know().thickets.flat();
 
 const [place, turn, up, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0), new THREE.Vector3()];

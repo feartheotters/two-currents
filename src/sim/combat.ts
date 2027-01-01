@@ -20,11 +20,12 @@ import { getLayout } from './layout';
 import { angleDelta, clamp, distance } from './math';
 import { clearPath, distanceTo, hasPath, steerAlongPath, walkTo } from './mover';
 import { whatFits } from './pack';
+import { isPerched, turnToAim } from './perching';
 import { draw, drawRange } from './rng';
 import { asPlayer, isPlayer, nearestPlayer, players } from './players';
 import { letGoOfMount } from './riding';
 import { idleTask, playerAgent, shallowsHeight, standingHeight } from './state';
-import { bumpStat, setStat } from './stats';
+import { bumpStat, flagKey, setStat } from './stats';
 import { JAGUAR } from '../data/wildlife';
 import { stepWildlife } from './wildlife';
 import { emit, say, stopResting, type World } from './world';
@@ -88,9 +89,12 @@ function strike(world: World, actor: AgentState, targetId: string | null, yaw: n
   const { combat } = world.state;
   const t = now(world);
   const last = combat.moves[actor.id];
-  if (actor.body.mode !== 'foot' || isDown(world.state, actor.id) || (last?.kind === 'strike' && last.until > t)) return false;
+  const perched = isPerched(actor.body);
+  if ((actor.body.mode !== 'foot' && !perched) || isDown(world.state, actor.id) || (last?.kind === 'strike' && last.until > t)) return false;
   const weapon = weaponOf(world.state, actor.id);
-  combat.moves[actor.id] = { kind: 'strike', weapon: weapon.id, at: t, until: t + weapon.windup + weapon.recover, targetId, yaw, done: false, side: last?.side === 0 ? 1 : 0 };
+  // On a bough they turn about first, and then raise it.
+  const at = t + (perched ? turnToAim(actor.body, yaw, weapon.id) : 0);
+  combat.moves[actor.id] = { kind: 'strike', weapon: weapon.id, at, until: at + weapon.windup + weapon.recover, targetId, yaw, done: false, side: last?.side === 0 ? 1 : 0 };
   if (actor.charId) {
     stopResting(world, actor);
     bumpStat(world.state, actor.charId, 'endurance', -weapon.effort);
@@ -120,6 +124,7 @@ function markOf(state: GameState, id: string): Mark | null {
 /** What the player would hit from here, looking this way: whoever is already fighting first, then animals, then who is squarely in front. */
 export function pickFoe(state: GameState, actor: AgentState, yaw: number, weapon: WeaponDef): string | null {
   const reach = weapon.shot ? weapon.reach : weapon.reach + 2.2;
+  const hunting = isPerched(actor.body);
   let best: string | null = null;
   let bestScore = Infinity;
   for (const id of [...Object.keys(state.agents), ...Object.keys(state.combat.animals)]) {
@@ -131,10 +136,18 @@ export function pickFoe(state: GameState, actor: AgentState, yaw: number, weapon
     const hostile = Boolean(state.combat.people[id]?.foe) || ['charge', 'stalk'].includes(state.combat.animals[id]?.mode ?? '');
     // A bystander has to be looked straight at, so that a wild swing starts no feuds.
     if (off > (hostile ? 1.5 : id in state.agents ? 0.4 : 0.6)) continue;
-    const score = gap / reach + off * 1.2 - (hostile ? 1 : 0);
+    // From a tree the whole village may be in view. Whoever hunts from there is after the animals.
+    const passer = hunting && id in state.agents && !hostile;
+    const score = gap / reach + off * 1.2 - (hostile ? 1 : 0) + (passer ? 2 : 0);
     if (score < bestScore) [best, bestScore] = [id, score];
   }
   return best;
+}
+
+/** What someone who sits in a tree would shoot from there. It is worth a sign over it, as the leaves hide so much. */
+export function markFromPerch(state: GameState, actor: AgentState, yaw: number): string | null {
+  const weapon = weaponOf(state, actor.id);
+  return isPerched(actor.body) && weapon.shot ? pickFoe(state, actor, yaw, weapon) : null;
 }
 
 /** How hard this person hits with a weapon, as a share of what it can do. */
@@ -486,13 +499,19 @@ export function playerFight(world: World, player: AgentState, intent: InputInten
   if (isDown(state, player.id)) return NO_MOVE;
   const weapon = weaponOf(state, player.id);
   if (steering || intent.affordance) combat.engage = intent.affordance?.affordanceId === 'attack' ? combat.engage : null;
-  if (intent.attack && player.body.mode === 'foot') {
+  const perched = isPerched(player.body);
+  if (intent.attack && (player.body.mode === 'foot' || perched)) {
     const foe = pickFoe(state, player, intent.look.yaw, weapon);
     const mark = foe ? markOf(state, foe) : null;
+    // Nobody steps off a branch to get nearer.
+    if (perched && !weapon.shot && (!mark || flat(player.body, mark) - mark.radius > weapon.reach)) {
+      emit(world, { type: 'toast', proseId: 'toast_perch_reach' });
+      return null;
+    }
     player.pending = null;
     clearPath(player);
     // A step or two short: walk up and hit. Holding a direction means strike from here.
-    if (foe && mark && !steering && !weapon.shot && flat(player.body, mark) - mark.radius > weapon.reach) combat.engage = foe;
+    if (foe && mark && !perched && !steering && !weapon.shot && flat(player.body, mark) - mark.radius > weapon.reach) combat.engage = foe;
     else strike(world, player, foe, mark ? bearing(player.body, mark) : intent.look.yaw);
   }
   if (!combat.engage) return null;
@@ -518,7 +537,10 @@ function takeInHand(world: World, player: AgentState, weaponId: string | null): 
 }
 
 /** A body in the middle of a blow, or with poison in it, is slower. */
-export function hampered(state: GameState, agent: AgentState, cmd: MoveCommand): MoveCommand {
+export function hampered(state: GameState, agent: AgentState, given: MoveCommand): MoveCommand {
+  // Out of breath: no running until some of it is back. An animal runs on its own strength.
+  const winded = given.sprint && agent.charId && agent.body.mode !== 'ride' && (state.flags[flagKey(agent.charId, 'winded')] ?? 0) > 0;
+  const cmd = winded ? { ...given, sprint: false } : given;
   const move = state.combat.moves[agent.id];
   const striking = move?.kind === 'strike' && move.until > state.clock.seconds;
   const pace = (striking ? FIGHT.strikingPace : 1) * (isPoisoned(state, agent.id) ? FIGHT.poisonedPace : 1);
@@ -695,8 +717,10 @@ export function stepCombat(world: World, dt: number, cinematic: boolean): void {
     // They follow whoever they are aiming at until the blow falls.
     const mark = !move.done && move.targetId ? markOf(state, move.targetId) : null;
     if (mark) move.yaw = bearing(actor.body, mark);
-    actor.body.yaw = move.yaw;
-    if (actor.body.mode !== 'foot') delete combat.moves[id];
+    const perched = isPerched(actor.body);
+    // Whoever sits on a bough turns from the hips up: see sim/perching.ts.
+    if (!perched) actor.body.yaw = move.yaw;
+    if (actor.body.mode !== 'foot' && !perched) delete combat.moves[id];
     else if (!move.done && t >= move.at + WEAPONS[isWeapon(move.weapon) ? move.weapon : 'fists'].windup) forActor(world, id, () => impact(world, actor, move));
   }
   for (const shot of combat.shots) if (!shot.stuck) forActor(world, shot.from, () => stepShot(world, shot, dt));
