@@ -5,6 +5,7 @@
 /* ================================================================== */
 
 import { FIRE } from '../data/afloat';
+import { blazeNow } from './blazes';
 import { findObject, getLayout } from './layout';
 import { smoothstep } from './math';
 import { standingHeight } from './state';
@@ -25,6 +26,8 @@ function above(bed: number, level: number): number {
 
 /** How strongly a fire burns, from 0 for one that is out to 1. */
 export function flameOf(state: GameState, fire: Place): number {
+  const blaze = state.blazes[fire.id];
+  if (blaze) return blazeNow(blaze, state.clock.hours).heap;
   const bed = bedOf(fire);
   const now = above(bed, state.world.waterLevel);
   if (now === 0) return 0;

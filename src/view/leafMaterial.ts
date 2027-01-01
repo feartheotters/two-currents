@@ -18,6 +18,15 @@ const watched = { value: new THREE.Vector3() };
 /** Where the camera is. The shadow pass has a camera of its own, and leaves shrink by distance from this one. */
 const eye = { value: new THREE.Vector3() };
 
+/** Ground that fire has gone over: where its middle is, and how far out. Small plants there are gone. */
+export const BURNT = 6;
+const burnt = { value: Array.from({ length: BURNT }, () => new THREE.Vector3()) };
+
+/** Says where fire has been, the nearest first. */
+export function scorchPlants(places: ReadonlyArray<{ x: number; z: number; reach: number }>): void {
+  burnt.value.forEach((spot, i) => spot.set(places[i]?.x ?? 0, places[i]?.z ?? 0, places[i]?.reach ?? -1));
+}
+
 /** How far the leaves have parted for someone who looks out from among them, 0 to 1. */
 const parted = { value: 0 };
 
@@ -110,10 +119,10 @@ export function shapeBoughs<T extends THREE.Material>(material: T, loose: number
 function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, tall, loose, boughs = false, fade }: LeafOptions): void {
   shader.uniforms.windTime = wind;
   shader.uniforms.eye = eye;
-  if (fade) shader.uniforms.fade = fade;
+  if (fade) Object.assign(shader.uniforms, { fade, burnt });
   shader.vertexShader = swap(
     shader.vertexShader,
-    ['#include <common>', `#include <common>\nuniform float windTime; uniform vec3 eye; uniform vec2 fade;\n${LEAF_TINT}`],
+    ['#include <common>', `#include <common>\nuniform float windTime; uniform vec3 eye; uniform vec2 fade;\n${fade ? `uniform vec3 burnt[${BURNT}];\n` : ''}${LEAF_TINT}`],
     ['#include <begin_vertex>',
       /* glsl */ `#include <begin_vertex>
       #ifdef USE_INSTANCING
@@ -127,7 +136,7 @@ function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, ta
       float gust = 0.6 + 0.4 * sin(windTime * 0.31 + root.x * 0.013 + root.z * 0.017);
       transformed.x += (sin(windTime * 0.9 + root.x * 0.21 + root.z * 0.13) + 0.35 * sin(windTime * 2.9 + position.z * 1.9 + root.z)) * high * gust * ${sway.toFixed(3)};
       transformed.z += (cos(windTime * 0.7 + root.z * 0.19) + 0.35 * cos(windTime * 2.5 + position.x * 2.1 + root.x)) * high * gust * ${sway.toFixed(3)};
-      ${fade ? 'float away = distance(stood, eye); transformed *= (1.0 - smoothstep(fade.x, fade.y, away)) * smoothstep(0.7, 1.9, away);' : ''}`],
+      ${fade ? `float away = distance(stood, eye); transformed *= (1.0 - smoothstep(fade.x, fade.y, away)) * smoothstep(0.7, 1.9, away);\n      for (int i = 0; i < ${BURNT}; i++) transformed *= burnt[i].z <= 0.0 ? 1.0 : smoothstep(burnt[i].z - 0.3, burnt[i].z + 0.12, distance(stood.xz, burnt[i].xy));` : ''}`],
   );
 }
 

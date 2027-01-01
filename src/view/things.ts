@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { isWeapon } from '../data/weapons';
 import { CLUE_GEOMETRY } from './buildings';
 import { paddle } from './canoe';
-import { Batch, chance, log, tint, tube, v3 } from './geo';
+import { Batch, chance, lashing, log, tint, tube, v3 } from './geo';
 import type { Materials, Stuff } from './materials';
 import { basket, BOTTLE, BOWL, COOKPOT, fish, heap, HERB_COLORS, herbs, PAINT, pot, stone } from './props';
 import { weaponKit } from './weaponModels';
@@ -30,6 +30,9 @@ export interface Grasp {
   /** What comes off a pile is not what is held: a net is gathered up. */
   gathered?: boolean;
 }
+
+/** From the grip of a torch to where its flame stands, in metres. */
+export const TORCH_TOP = 0.4;
 
 const SMALL: Grasp = { hold: 'one', half: 0.045 };
 const GRASPS: Record<string, Grasp> = {
@@ -68,6 +71,7 @@ const GRASPS: Record<string, Grasp> = {
   stirrer: { hold: 'one', half: 0.014 },
   blade: { hold: 'one', half: 0.02 },
   cup: { hold: 'one', half: 0.075 },
+  torch: { hold: 'one', half: 0.018, long: true },
   gourd: { hold: 'one', half: 0.075 },
   greenstone_bead: { hold: 'one', half: 0.018 },
   macaw_feather: { hold: 'one', half: 0.01 },
@@ -247,6 +251,12 @@ const BUILD: Record<string, (kit: Kit) => void> = {
   paddle: (kit) => kit.add('timber', ...paddle(3).map((part) => part.translate(0, -0.8, 0))),
   gourd: (kit) => kit.add('pottery', pot(BOTTLE, PAINT.gourd, 0.72, 14).translate(0, -0.09, 0)),
   sleeping_mat: (kit) => kit.add('weave', tint(new THREE.CylinderGeometry(0.075, 0.08, 1.2, 12), '#d6bb86', 0.7)).add('rope', new THREE.TorusGeometry(0.08, 0.008, 5, 14).rotateX(Math.PI / 2).translate(0, 0.2, 0)),
+  torch: (kit) => {
+    kit.add('timber', log(v3(0, -0.3, 0), v3(0, 0.3, 0), 0.016, { sides: 7, bend: 0.008, taper: 1.15, color: '#6b4a30', ends: '#b08d64', seed: 5 }));
+    // Strips of bark and resin, bound on and burnt black at the top.
+    kit.add('bark', tint(new THREE.CylinderGeometry(0.036, 0.024, 0.2, 10, 3).translate(0, 0.33, 0), '#3a2a1f', 0.8), tint(new THREE.SphereGeometry(0.036, 9, 6).scale(1, 0.55, 1).translate(0, 0.43, 0), '#120d0b'));
+    kit.add('rope', ...[0.26, 0.32, 0.38].map((y) => lashing(v3(0, y, 0), v3(0.12, 1, 0.05), 0.029 + (y - 0.26) * 0.06, 0.018)), lashing(v3(0, 0, 0), v3(0, 1, 0), 0.0165, 0.14));
+  },
   /* Things of the place, and what one works with. */
   cup: (kit) => kit.add('pottery', pot(BOWL, PAINT.gourd, 0.42, 14).translate(0, -0.027, 0)),
   blade: (kit) => kit.add('rock', tint(new THREE.SphereGeometry(1, 7, 5).scale(0.006, 0.026, 0.075).translate(0, 0, 0.05), '#6f7468')).add('timber', log(v3(0, 0, -0.06), v3(0, 0, 0.02), 0.014, { sides: 6, color: '#7a5636' })),

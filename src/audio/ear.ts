@@ -65,8 +65,8 @@ export interface Place {
 
 const LOOK = [0, 4, 9, 16, 26, 40, 60];
 
-/** `burns` says which fires can be heard. */
-export function survey(x: number, z: number, waterLevel: number, burns: (fire: WorldObject) => boolean = () => true): Place {
+/** `burns` says which hearths can be heard, and `others` is where else something burns. */
+export function survey(x: number, z: number, waterLevel: number, burns: (fire: WorldObject) => boolean = () => true, others: ReadonlyArray<{ x: number; z: number }> = []): Place {
   const layout = getLayout();
   let trees = 0;
   for (const index of treesNear(x, z, 45)) {
@@ -87,13 +87,11 @@ export function survey(x: number, z: number, waterLevel: number, burns: (fire: W
   }
   let fire: Place['fire'] = null;
   let best = 25;
-  for (const object of layout.objects) {
-    if (object.type !== 'hearth') continue;
+  for (const object of [...layout.objects.filter((one) => one.type === 'hearth' && burns(one)), ...others]) {
     const away = distance(object.x, object.z, x, z);
-    if (away < best && burns(object)) {
-      best = away;
-      fire = { x: object.x, y: (deckAt(object.x, object.z) ?? groundHeight(object.x, object.z)) + 0.2, z: object.z };
-    }
+    if (away >= best) continue;
+    best = away;
+    fire = { x: object.x, y: (deckAt(object.x, object.z) ?? groundHeight(object.x, object.z)) + 0.2, z: object.z };
   }
   return { woods: Math.min(1, trees / 9), water, shore, fire };
 }

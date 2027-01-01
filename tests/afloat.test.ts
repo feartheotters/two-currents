@@ -150,7 +150,7 @@ describe('what is drawn', () => {
     let time = 0;
     const draw = (hours: number) => {
       at(state, hours);
-      for (let i = 0; i < 4; i += 1) settlements.update(state, eye, 1, (time += 0.03));
+      for (let i = 0; i < 4; i += 1) settlements.update(state, eye, (time += 0.03));
     };
     draw(66);
     spans().forEach((box, i) => {

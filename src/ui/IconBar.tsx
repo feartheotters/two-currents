@@ -3,8 +3,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { actions, getGame } from '../app/game';
 import { useUi } from '../app/store';
-import { findItem, findTool, ITEM_KINDS } from '../data/items';
+import { findItem, findTool, ITEM_KINDS, toolsCarried } from '../data/items';
 import { UI } from '../data/ui';
+import { isTorchLit } from '../sim/blazes';
 import { stacksOf } from '../sim/pack';
 import { flagKey } from '../sim/stats';
 import { ItemIcon } from './ItemIcon';
@@ -108,7 +109,7 @@ export function IconBar() {
   const stacks = stacksOf(inventory);
   const things = [
     ...ITEM_KINDS.flatMap((kind) => stacks.filter(({ itemId }) => findItem(itemId)?.kind === kind)).map(({ itemId, count }) => ({ id: itemId, name: findItem(itemId)?.name ?? itemId, count, tool: false })),
-    ...tools.map((id) => ({ id, name: findTool(id)?.name ?? id, count: id === 'gourd' ? state.flags[flagKey(charId, 'gourd')] ?? 0 : 1, tool: true })),
+    ...toolsCarried(tools).map((id) => ({ id, name: findTool(id)?.name ?? id, count: id === 'gourd' ? state.flags[flagKey(charId, 'gourd')] ?? 0 : 1, tool: true })),
   ];
   const inHand = state.combat.wielding[charId];
   const chosen = things.find(({ id }) => id === open);
@@ -124,7 +125,7 @@ export function IconBar() {
       <div className="ui flex max-w-full items-center rounded-2xl border border-earth-line/70 bg-earth/75 p-1 backdrop-blur-sm">
         <div {...row} role="toolbar" aria-label={UI.pack} className="flex min-w-0 touch-none gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ maskImage: fade, WebkitMaskImage: fade }}>
           {things.map(({ id, name, count, tool }) => {
-            const held = inHand === id;
+            const held = inHand === id || (id === 'torch' && isTorchLit(state, charId));
             return (
               <button key={id} data-thing={id} aria-label={count > 1 ? `${name}, ${count}` : name} aria-expanded={open === id} title={touch ? undefined : name} onClick={(event) => event.detail === 0 && pick(id)} className={`relative shrink-0 rounded-lg border ${open === id ? 'border-parchment' : held ? 'border-terracotta-light bg-terracotta/50' : 'border-transparent'}`}>
                 <ItemIcon id={id} size="h-11 w-11" />

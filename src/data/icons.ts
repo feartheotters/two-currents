@@ -53,6 +53,7 @@ export const ICON_IDS: readonly string[] = [
   'paddle',
   'gourd',
   'sleeping_mat',
+  'torch',
   'palm_fibre_band',
   'feather_circlet',
   'cotton_wrap',

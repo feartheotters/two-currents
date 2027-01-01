@@ -36,6 +36,7 @@ import { Fighting } from './fighting';
 import type { Boat } from './canoe';
 import { HandlingPose } from './handling';
 import type { Materials } from './materials';
+import { TorchPose, type TorchFlame } from './torch';
 import { BoatPose } from './paddling';
 import type { Pieces } from './pieces';
 import { QUALITY, type Quality } from './quality';
@@ -54,6 +55,9 @@ const SLIDES = 0.34;
 
 interface Avatar {
   character: Character;
+  /** Only the lovers carry one. `flame` is how it burns now. */
+  torch?: TorchPose;
+  flame?: TorchFlame | null;
   look: string;
   yaw: number;
   sinceUpdate: number;
@@ -121,6 +125,8 @@ export class CharacterLayer {
   private holds: Record<CharId, Hold | null> | null = null;
   /** They have just been moved to their marks, so nothing should ease there. */
   private placed = false;
+  /** Every torch that burns in someone's hand, as they were last drawn. */
+  readonly torches: TorchFlame[] = [];
 
   private readonly metrics = new Map<Variant, BodyMetrics>();
   private fullDetail = true;
@@ -224,6 +230,7 @@ export class CharacterLayer {
 
   private remove(agentId: string): void {
     this.avatars.get(agentId)?.handling?.dispose();
+    this.avatars.get(agentId)?.torch?.drop();
     this.avatars.get(agentId)?.character.dispose();
     this.avatars.delete(agentId);
   }
@@ -305,6 +312,7 @@ export class CharacterLayer {
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.matrix);
     this.visibleCount = 0;
+    this.torches.length = 0;
     for (const id of this.avatars.keys()) if (!state.agents[id]) this.remove(id);
     const nearest = this.nearest(state, camera);
 
@@ -394,6 +402,13 @@ export class CharacterLayer {
         else if (body.haul && !staged && visible) poseHaul(character.root, character.poser, body.haul, state.world.waterLevel, agent.appearance.scale);
         else if (character.root.rotation.x !== 0 && avatar.lean === 0 && body.mode !== 'canoe' && !avatar.repose.lying) character.root.rotation.set(0, avatar.yaw, 0);
         if (!mount && avatar.leaving) this.slideOff(avatar, avatar.sinceUpdate, staged || !visible);
+        if (agent.charId && this.materials && !staged) {
+          avatar.torch ??= new TorchPose(this.scene, character.root, character.poser, this.materials, agent.id);
+          avatar.flame = avatar.torch.update(state, agent, agent.appearance.scale, avatar.handling?.busy ?? false, visible, avatar.sinceUpdate);
+        } else if (avatar.torch) {
+          avatar.torch.drop();
+          avatar.flame = null;
+        }
         avatar.sinceUpdate = 0;
         if (visible) this.strokes(avatar, body);
         this.wade(avatar, body, visible);
@@ -413,6 +428,7 @@ export class CharacterLayer {
         character.gaze({ side: gaze.side, up: gaze.up - 0.05 * shut, inward: gaze.inward + 0.03 * shut }, (avatar.pupils ??= new Pupils()).update(this.light, shut, dt));
         character.express({ ...shown, blink: lidsWith(gaze.up, shown.blink) });
       }
+      if (avatar.flame) this.torches.push(avatar.flame);
       if (visible) this.visibleCount += 1;
     }
     this.hold(state, dt);

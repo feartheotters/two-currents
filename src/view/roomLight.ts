@@ -21,7 +21,7 @@ const WARM = [1.06, 0.98, 0.87] as const;
 /** How strongly a patch of sun on the floor lights the room. */
 const PATCH = 0.3;
 /** The share of a fire's strength that comes back from the walls and the roof of its room. */
-const GLOW = 0.022;
+const GLOW = 0.031;
 
 const { ShaderChunk, ShaderLib } = THREE;
 
@@ -93,7 +93,7 @@ ShaderChunk.lights_fragment_begin = swap(
 );
 
 export interface RoomLight {
-  update(eye: THREE.Vector3, sky: Sky, fire: THREE.PointLight): void;
+  update(eye: THREE.Vector3, sky: Sky, fires: readonly THREE.PointLight[]): void;
   /** The share of the light outdoors, from 0 to 1, that someone at `at` has before them when they look `ahead`. */
   openness(at: THREE.Vector3, ahead: THREE.Vector3): number;
 }
@@ -124,7 +124,7 @@ export function createRoomLight(): RoomLight {
       const look = toLocal(b, b.x + ahead.x, b.z + ahead.z);
       return THREE.MathUtils.clamp(values[k] + values[k + 1] * look.x + values[k + 2] * ahead.y + values[k + 3] * look.z * side, 0, 1);
     },
-    update(eye, { sunDir, sun: { color, intensity } }, fire) {
+    update(eye, { sunDir, sun: { color, intensity } }, fires) {
       let [nearest, gap] = [buildings[0], Infinity];
       for (const b of buildings) {
         const away = Math.hypot(b.x - eye.x, b.z - eye.z) - b.halfLength;
@@ -145,8 +145,9 @@ export function createRoomLight(): RoomLight {
       const reach = Math.min(nearest.halfWidth * 1.6, (height * inward) / Math.max(0.12, sun.y));
       const lit = sun.y > 0.02 ? width * height * inward * intensity * PATCH : 0;
       room.value.set([(-sun.x / Math.max(0.2, inward)) * reach * 0.5, 0.05, door * nearest.halfWidth - door * reach * 0.5, 1, color.r * lit, color.g * lit, color.b * lit, 0], 12);
-      const glow = buildingAt(fire.position.x, fire.position.z) === nearest ? fire.intensity * GLOW : 0;
-      room.value.set([fire.color.r * glow, fire.color.g * glow, fire.color.b * glow], 20);
+      const glow = fires.reduce((sum, { position, intensity: candela }) => sum + (buildingAt(position.x, position.z) === nearest ? candela * GLOW : 0), 0);
+      const [{ color: warm }] = fires;
+      room.value.set([warm.r * glow, warm.g * glow, warm.b * glow], 20);
     },
   };
 }

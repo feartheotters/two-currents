@@ -49,6 +49,9 @@ export class Input {
   onInteractKey: () => void = () => undefined;
   /** Called when the change-weapon key is pressed. */
   onWeaponKey: () => void = () => undefined;
+  /** Called when the torch key is pressed, and when the key that sets a fire with it is. */
+  onTorchKey: () => void = () => undefined;
+  onFireKey: () => void = () => undefined;
   enabled = true;
 
   private readonly keys = new Set<string>();
@@ -165,6 +168,8 @@ export class Input {
     if (event.code === 'KeyE' && !event.repeat) this.onInteractKey();
     if (event.code === 'KeyF' && !event.repeat) this.pendingAttack = true;
     if (event.code === 'KeyR' && !event.repeat) this.onWeaponKey();
+    if (event.code === 'KeyT' && !event.repeat) this.onTorchKey();
+    if (event.code === 'KeyB' && !event.repeat) this.onFireKey();
     if (event.code === 'KeyV' && !event.repeat) this.pendingWhistle = true;
   };
 

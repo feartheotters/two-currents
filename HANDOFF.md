@@ -27,7 +27,7 @@ npm run check        # single file, web build, tests, size limits, in that order
 
 Controls
 
-- Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, click a person or object for the wheel, double-click a place to go there, J journal, I pack, G goals, Esc menu, backquote dev panel.
+- Desktop: WASD move, mouse drag look, wheel zoom, Shift sprint, Space jump, E act, F attack, R change weapon, T light or put out the torch, B set a small fire with it, click a person or object for the wheel, double-click a place to go there, J journal, I pack, G goals, Esc menu, backquote dev panel.
 - Trees: jump into a trunk, or use Act, to take hold. Forward climbs, back comes down, left and right go round, Jump leaps clear, Act slides down.
 - Rock: jump at a boulder or a cliff of bare stone, or use Act, to take hold. Forward climbs the face the camera looks at, and goes down one it looks away from. Left and right go across, Jump leaps clear, Act slides down. Walk over an edge and you turn and hold on; run and you go over.
 - Dolphins: E or the on-screen button takes hold of a fin, V or Whistle calls a tame one. See "Riding dolphins".
@@ -303,6 +303,16 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - Someone sitting or lying gets up when the water over their place is 10 cm deep.
 - `tests/afloat.test.ts` holds these.
 
+## Fires, torches and fires in the forest
+
+- The flames are filmed, not painted. `tools/bake_fire.py` burns a small wood fire in simulated air and writes its light to one sheet, `src/assets/tex/flames.webp`: 64 frames from the front, 64 from the side. `src/view/flames.ts` plays it on upright cards, blends each frame into the next, colours the glow by how hot it is (soot, from dark red to pale yellow) and lets tall fires play slower than small ones. No two cards start at the same frame, and half are mirrored. All flames, smoke and sparks in the world are three draw calls.
+- `src/view/fires.ts` lays the hearths and says what burns. Two lights serve the whole world: they go to the fires that light most of what the camera sees. `flicker` gives light the rhythm of a fire of that width.
+- `instanced()` gives a mesh a copy of its material. Change uniforms on `mesh.material`, never on the one passed in. Every fire stood still for four days because of this; `tests/torches.test.ts` now reads them from the meshes.
+- Torch: everyone has one, whatever is in `tools` (`toolsCarried`). `characters[id].torch` is `{ until, left }`: the hour it burns out while lit, or the hours left while it is not. Rules in `src/sim/torches.ts`, numbers in `src/data/fires.ts`. It lasts 12 hours. It takes from a fire, or from the drill anywhere dry. Water, a weapon, climbing, swinging, going down and resting put it out. Firewood makes a spent one new. Jaguars keep off it as off any fire.
+- On the screen it is in the left hand (`src/view/torch.ts`), stuck in the ground while both hands are busy, and in the bow of a canoe. Its light falls off more slowly than in nature (`decay`), or the bearer's face would burn out to white.
+- Small fires: `state.blazes`, set with `set_blaze` while the torch burns. A fire creeps 2.7 m through the leaves, burns about seven hours, and leaves black ground for thirty. It can be cooked at, fed and put out; rain and the river put it out. It is refused near houses, boats and other fires, on bare or wet ground and in rain. It hurts bare feet, and animals leave. It never spreads further and never burns a tree.
+- How far one has crept is worked out from `lit` and the clock (`src/sim/blazes.ts`), so nothing in the state changes as it burns and co-op sends it once. `src/view/blazes.ts` draws it. Small plants inside the burnt ground vanish in the leaf shader (`scorchPlants`), for the six nearest.
+
 ## Handling things
 
 Whatever the player uses is moved by their hands: the person reaches, steps up, bends, takes hold, and the thing goes with the hands.
@@ -571,7 +581,7 @@ Rooms are lit by what gets in, on Low and High (`src/view/roomLight.ts`).
 
 - `src/view/roomField.ts` sends rays from a grid of points in and round each kind of house, against the roof and wall shapes in `roofShape.ts`, and lets the light bounce three times. This runs once at load, about half a second for both kinds on a slow machine. If you move a wall, a door or a roof, it follows by itself, as long as the shape in `walled` is right.
 - The result is one small 3D picture. Each dot near the nearest house looks into it once, and twice under the roof. Only the nearest house has it; it fades in between `NEAR.starts` and `NEAR.full`, so two houses must not be so near that the change shows.
-- The sun on the floor by a door lights the room (`PATCH`), and so does firelight from the walls (`GLOW`). The hearth is one light for the whole world, at the nearest fire.
+- The sun on the floor by a door lights the room (`PATCH`), and so does firelight from the walls (`GLOW`). Hearths, torches and forest fires share two lights (`fires.ts`).
 - The picture is read a little way off the surface, toward the camera, because a wall is one sheet with two sides. Its triangles must turn the way its normals point, or three.js swaps the light of the two sides. A test in `tests/room.test.ts` holds that.
 - `roomSun` takes the sun away above the doors. The roof's shadow starts too far under the roof to cover the poles tied to it.
 
@@ -1132,5 +1142,5 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - Thatch, pots and tools follow the general forms of Amazonian building and craft. The pottery patterns are invented for the game, not copied from a people or a museum piece.
 - Residents do not use canoes.
 - The story after the flood: the councils are told of in the last scene but nobody walks to the island; the fever shows in words only, residents look as they always do; the weir's catch does not depend on the hour. The other lover carries nothing and does no work, only follows.
-- Surprises: the eyes in the dark can be hidden behind a trunk; rain does not wet the ground or put out fires.
+- Surprises: the eyes in the dark can be hidden behind a trunk; rain does not wet the ground, and puts out only the fires set in the forest.
 - Every sound is made from numbers, not recorded. They were checked by measuring and by looking at pictures of them. Nobody who worked on them could listen. There is no music.

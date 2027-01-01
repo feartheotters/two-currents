@@ -175,6 +175,8 @@ const MOVES: Record<HandlingId, readonly Track[]> = {
     { hand: 'r', keys: [[0, REST], [0.16, WAIST], [0.36, at(0.1, 1.17, 0.35)], [0.76, at(0.1, 1.17, 0.35)], [0.9, WAIST], [1, REST]], carries: [carry('thing', 0.12, 0.93, 'pack', 'pack')], beat: { from: 0.36, to: 0.76, move: (s) => [0.07 * wave(s, 0.7), 0.012 * wave(s, 0.35), 0] } },
     { hand: 'l', bare: 'offer', keys: [[0.08, REST], [0.3, at(-0.06, 1.1, 0.36)], [0.78, at(-0.06, 1.1, 0.36)], [0.96, REST]], carries: [] },
   ],
+  // The torch itself is drawn by torch.ts, which has it in the left hand before and after.
+  kindle: [{ hand: 'l', keys: [[0, null], [0.36, beside(0.02, 0.3)], [0.7, beside(0.02, 0.3)], [1, null]], carries: [] }],
   touch: [{ hand: 'r', bare: 'flat', keys: [[0, REST], [0.28, beside(-0.04, 0.06)], [0.72, beside(-0.04, 0.06)], [1, REST]], carries: [], beat: { from: 0.26, to: 0.74, move: (s) => [0.05 * wave(s, 1.1), -0.09 * between(s, 0.5, 1.3), 0] } }],
   angle: [{ keys: [[0, REST], [0.1, at(-0.08, 1.12, 0.42)], [0.94, at(-0.08, 1.12, 0.42)], [1, REST]], carries: [carry('thing', 0.05, 0.97, 'pack', 'pack')], beat: { from: 0.1, to: 0.94, move: (s) => [0, 0.012 * wave(s, 2.6), 0] } }],
   haul: [{
