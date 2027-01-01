@@ -6,7 +6,8 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
-import { TRUNKS, type TrunkForm } from '../data/trunks';
+import { BOUGHS_FROM, CROWNS, TRUNKS, type CrownForm, type TrunkForm } from '../data/trunks';
+import { boughLines, clumpsOf as clumpsIn } from '../sim/boughs';
 import { trunkMiddle, trunkReach } from '../sim/climb';
 import { Surface3, chance, mergeIndexed, rgb, tint, tube, v3, type Rgb } from './geo';
 
@@ -182,16 +183,7 @@ interface Clump {
   radius: number;
 }
 
-/** Branches from the trunk to each clump, forking off at different heights. */
-function boughLines(shape: TrunkForm, clumps: Clump[], from: number): Array<[THREE.Vector3, THREE.Vector3, THREE.Vector3, number]> {
-  return clumps.map((clump, i) => {
-    const t = from + (1 - from) * (i / clumps.length) * 0.9;
-    const start = trunkLine(shape, t);
-    const end = clump.at.clone().add(v3(0, -clump.radius * 0.2, 0));
-    const middle = start.clone().lerp(end, 0.5).add(v3(0, -0.12 * start.distanceTo(end) + 0.3, 0));
-    return [start, middle, end, t];
-  });
-}
+const vec = ({ x, y, z }: { x: number; y: number; z: number }): THREE.Vector3 => v3(x, y, z);
 
 /* ------------------------------ Hangers-on ------------------------- */
 
@@ -233,7 +225,7 @@ function epiphytes(into: Surface3, shape: TrunkShape, seed: number, count: numbe
 interface BroadleafShape {
   trunk: Omit<TrunkShape, 'sides' | 'rings'>;
   /** Clumps round the crown, and rings of them. */
-  crown: { wide: number; tall: number; low: number; clumps: number; radius: number; flat?: number };
+  crown: Omit<CrownForm, 'branch'>;
   cells: readonly Cell[];
   tone: string;
   branch: number;
@@ -264,22 +256,8 @@ interface Habit {
 }
 const HABIT: Habit = { branches: 6, sprays: 5, size: 0.62, rise: [0.12, 0.75], onward: 0.7, bare: 0.36, hang: 0.06, level: 0.8, droop: 0 };
 
-function clumpsOf(shape: BroadleafShape): Clump[] {
-  const { wide, tall, low, clumps, radius, flat = 0 } = shape.crown;
-  const { seed } = shape.trunk;
-  const top = trunkLine(shape.trunk, 1);
-  const list: Clump[] = [];
-  for (let i = 0; i < clumps; i += 1) {
-    const t = (i + 0.5) / clumps;
-    const up = flat ? 0.55 + 0.45 * Math.sin(i * 2.1 + seed) * 0.5 : t;
-    const a = i * 2.4 + seed;
-    const ring = flat ? Math.sqrt(t) : Math.sqrt(Math.max(0.05, 1 - Math.pow(up * 1.9 - 0.75, 2))) * (0.75 + 0.25 * chance(seed + i));
-    // Uneven on purpose: some boughs reach out, some are sparse, and no crown is a ball.
-    const bough = 0.72 + chance(seed + i * 5) * 0.62;
-    list.push({ at: v3(top.x + Math.cos(a) * wide * ring * bough, low + up * tall * 2 + (chance(seed + i * 11) - 0.5) * radius * 0.6, top.z + Math.sin(a) * wide * ring * bough), radius: radius * (0.62 + chance(seed + i * 7) * 0.62) });
-  }
-  return list;
-}
+/** Where the clumps are, from sim/boughs.ts, which also tells people where they can sit. */
+const clumpsOf = ({ trunk: form, crown }: BroadleafShape): Clump[] => clumpsIn(form, crown).map(({ at, radius }) => ({ at: vec(at), radius }));
 
 /** A branch as thin as a finger, three-sided and ending in a point. There are some seventy on a tree. */
 function twigWood(from: THREE.Vector3, bend: THREE.Vector3, tip: THREE.Vector3, radius: number, color: string, u: number): THREE.BufferGeometry {
@@ -317,7 +295,9 @@ function branching(shape: BroadleafShape, close: boolean, extraWood: THREE.Buffe
   const base = rgb(shape.tone);
   const wood = [trunk(full), ...extraWood];
   const surface = new Surface3();
-  boughLines(full, clumps, 0.62).forEach(([start, middle, end, t], c) => {
+  boughLines(full, clumps, BOUGHS_FROM).forEach((line, c) => {
+    const { t } = line;
+    const [start, middle, end] = [vec(line.start), vec(line.middle), vec(line.end)];
     const { seed } = full;
     const bough = shape.branch * (1 - 0.3 * t);
     if (close || c % 2 === 0) wood.push(tube([start, middle, end], bough, { sides: close ? 5 : 3, taper: 0.4, seed: c + seed, color: full.color, tile: 1.4 }));
@@ -412,9 +392,9 @@ function palm(stems: PalmStem[], radius: number, color: string, fronds: number, 
 export type TreeKind = 'canopy_round' | 'canopy_tall' | 'canopy_flat' | 'copaiba' | 'igapo' | 'samauma' | 'acai' | 'peach_palm' | 'cacao' | 'manioc' | 'bush' | 'heliconia';
 
 const CANOPY: Record<'canopy_round' | 'canopy_tall' | 'canopy_flat', BroadleafShape> = {
-  canopy_round: { trunk: { ...TRUNKS.canopy_round, color: '#a39a8c', moss: 0.8 }, crown: { wide: 3.7, tall: 2.2, low: 9.4, clumps: 13, radius: 1.65 }, cells: [LEAF.laurel, LEAF.sparse], tone: '#eef2e4', branch: 0.13, vines: 2, ferns: 1 },
-  canopy_tall: { trunk: { ...TRUNKS.canopy_tall, color: '#8f8577', moss: 0.6 }, crown: { wide: 3.1, tall: 3.3, low: 11.0, clumps: 13, radius: 1.6 }, cells: [LEAF.broad], tone: '#e6efdc', branch: 0.13, vines: 3, ferns: 1, habit: { branches: 5, sprays: 4, size: 0.72, rise: [0.5, 0.8], onward: 0.9, hang: 0 } },
-  canopy_flat: { trunk: { ...TRUNKS.canopy_flat, color: '#b3a897', moss: 1 }, crown: { wide: 4.6, tall: 1.3, low: 10.2, clumps: 13, radius: 1.6, flat: 1 }, cells: [LEAF.laurel], tone: '#fbfbe6', branch: 0.13, vines: 1, ferns: 2, habit: { branches: 5, sprays: 4, size: 0.68, rise: [0.05, 0.3], onward: 1, bare: 0.3, hang: 0, level: 1.3 } },
+  canopy_round: { trunk: { ...TRUNKS.canopy_round, color: '#a39a8c', moss: 0.8 }, crown: CROWNS.canopy_round, cells: [LEAF.laurel, LEAF.sparse], tone: '#eef2e4', branch: CROWNS.canopy_round.branch, vines: 2, ferns: 1 },
+  canopy_tall: { trunk: { ...TRUNKS.canopy_tall, color: '#8f8577', moss: 0.6 }, crown: CROWNS.canopy_tall, cells: [LEAF.broad], tone: '#e6efdc', branch: CROWNS.canopy_tall.branch, vines: 3, ferns: 1, habit: { branches: 5, sprays: 4, size: 0.72, rise: [0.5, 0.8], onward: 0.9, hang: 0 } },
+  canopy_flat: { trunk: { ...TRUNKS.canopy_flat, color: '#b3a897', moss: 1 }, crown: CROWNS.canopy_flat, cells: [LEAF.laurel], tone: '#fbfbe6', branch: CROWNS.canopy_flat.branch, vines: 1, ferns: 2, habit: { branches: 5, sprays: 4, size: 0.68, rise: [0.05, 0.3], onward: 1, bare: 0.3, hang: 0, level: 1.3 } },
 };
 
 /** Where a monkey could sit: the middle of the most level boughs, with the way each bough runs. */
@@ -422,7 +402,8 @@ export function seats(kind: TreeKind): Array<{ at: THREE.Vector3; along: THREE.V
   if (!(kind in CANOPY)) return [];
   const shape = CANOPY[kind as keyof typeof CANOPY];
   const clumps = clumpsOf(shape);
-  return boughLines(shape.trunk, clumps, 0.62)
+  return boughLines(shape.trunk, clumps, BOUGHS_FROM)
+    .map(({ start, middle }) => [vec(start), vec(middle)] as const)
     .sort(([a, b], [c, d]) => (b.y - a.y) / b.distanceTo(a) - (d.y - c.y) / d.distanceTo(c))
     .slice(0, 3)
     .map(([start, middle]) => ({ at: start.clone().lerp(middle, 0.8).add(v3(0, shape.branch * 0.75, 0)), along: middle.clone().sub(start).normalize() }));
@@ -435,7 +416,7 @@ function igapo(close: boolean): TreeParts {
     return tube([v3(Math.cos(a) * reach, -0.5, Math.sin(a) * reach), v3(Math.cos(a) * reach * 0.8, 0.8, Math.sin(a) * reach * 0.8), v3(0, 2.1 + chance(i * 3) * 0.6, 0)], 0.05, { sides: close ? 5 : 3, taper: 1.5, seed: i, color: '#7d7263', foot: 0.5 });
   });
   return branching(
-    { trunk: { ...TRUNKS.igapo, color: '#857a6b', moss: 0.9 }, crown: { wide: 3.2, tall: 1.7, low: 9.6, clumps: 11, radius: 1.3 }, cells: [LEAF.sparse, LEAF.laurel], tone: '#d6e4d2', branch: 0.1, vines: 1, habit: { branches: 5, sprays: 4, size: 0.6, rise: [0, 0.6], hang: 0.22, level: 0.6, droop: 0.5 } },
+    { trunk: { ...TRUNKS.igapo, color: '#857a6b', moss: 0.9 }, crown: CROWNS.igapo, cells: [LEAF.sparse, LEAF.laurel], tone: '#d6e4d2', branch: CROWNS.igapo.branch, vines: 1, habit: { branches: 5, sprays: 4, size: 0.6, rise: [0, 0.6], hang: 0.22, level: 0.6, droop: 0.5 } },
     close,
     roots,
   );
@@ -542,7 +523,7 @@ export const TREES: Record<TreeKind, { bark: Bark; build(close: boolean): TreePa
   canopy_round: { bark: 'trunk', build: (close) => branching(CANOPY.canopy_round, close), near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
   canopy_tall: { bark: 'trunk', build: (close) => branching(CANOPY.canopy_tall, close), near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
   canopy_flat: { bark: 'trunk', build: (close) => branching(CANOPY.canopy_flat, close), near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
-  copaiba: { bark: 'trunk', build: (close) => branching({ trunk: { ...TRUNKS.copaiba, color: '#b08a72', moss: 0.4 }, crown: { wide: 3.5, tall: 2.6, low: 10.8, clumps: 12, radius: 2.0 }, cells: [LEAF.fine], tone: '#eef0dc', branch: 0.14, vines: 2, ferns: 1, habit: { sprays: 4, size: 0.66, rise: [0.1, 0.6], hang: 0.16, droop: 0.2 } }, close), near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
+  copaiba: { bark: 'trunk', build: (close) => branching({ trunk: { ...TRUNKS.copaiba, color: '#b08a72', moss: 0.4 }, crown: CROWNS.copaiba, cells: [LEAF.fine], tone: '#eef0dc', branch: CROWNS.copaiba.branch, vines: 2, ferns: 1, habit: { sprays: 4, size: 0.66, rise: [0.1, 0.6], hang: 0.16, droop: 0.2 } }, close), near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
   igapo: { bark: 'trunk', build: igapo, near: 44, middle: 112, sway: 0.09, tall: 14, boughs: true },
   samauma: { bark: 'trunk', build: (close) => samauma(1, close), near: 80, middle: 170, sway: 0.09, tall: 14, boughs: true },
   acai: { bark: 'palm', build: (close) => palm([{ x: 0, z: 0, height: 9.4, lean: 0.7, seed: 1 }, { x: 0.28, z: -0.2, height: 7.4, lean: -0.8, seed: 3.1 }, { x: -0.22, z: 0.26, height: 5.6, lean: 0.9, seed: 5.3 }], 0.075, '#bdb3a4', 10, 2.7, 1.35, LEAF.acai, 0.75, 1.35, close, { color: '#2a1a36', size: 0.02, drop: 0.25, strands: 9 }), near: 44, middle: 112, sway: 0.09, tall: 14 },

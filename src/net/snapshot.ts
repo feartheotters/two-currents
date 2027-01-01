@@ -5,7 +5,7 @@
 /* ================================================================== */
 
 import { mountKind, type MountKind } from '../sim/bonds';
-import type { AnimKey, Boating, BoatStep, Climb, Dive, Haul, MoveMode, Riding, Swing } from '../sim/types';
+import type { AnimKey, Boating, BoatStep, Climb, Dive, Haul, MoveMode, Perch, Riding, Swing } from '../sim/types';
 import { ON_ROCK } from '../sim/climb';
 
 /** The number each animation goes by. The type asks for every one, so a new animation has to be added here, at the end. */
@@ -62,6 +62,10 @@ export type Led = (typeof LED)[number];
 const HEAD = 41;
 const POSE = 21;
 const CLIMB = 8;
+/** More about someone who sits on a bough, and how the last byte says that it follows. */
+const PERCH = 8;
+const PERCHED = 16;
+const PERCH_STAGES: ReadonlyArray<Perch['stage']> = ['reach', 'mount', 'sit', 'off'];
 const BOAT = 5;
 const STEP = 16;
 const HAUL = 5;
@@ -92,7 +96,8 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
   const riders = snapshot.poses.filter(({ ride }) => ride).length;
   const divers = snapshot.poses.filter(({ dive }) => dive).length;
   const swingers = snapshot.poses.filter(({ swing }) => swing).length;
-  const buffer = new ArrayBuffer(HEAD + swingers * SWING + divers * DIVE + riders * RIDE + snapshot.poses.length * POSE + climbers * CLIMB + boats + snapshot.poses.filter(({ haul }) => haul).length * HAUL);
+  const perched = snapshot.poses.filter(({ climb }) => climb?.perch).length;
+  const buffer = new ArrayBuffer(HEAD + perched * PERCH + swingers * SWING + divers * DIVE + riders * RIDE + snapshot.poses.length * POSE + climbers * CLIMB + boats + snapshot.poses.filter(({ haul }) => haul).length * HAUL);
   const view = new DataView(buffer);
   view.setUint32(0, snapshot.seq);
   view.setFloat64(4, snapshot.at);
@@ -116,7 +121,7 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
     view.setInt8(at + 17, clamp(pose.vz * 10, 127));
     view.setUint8(at + 18, (pose.ride ? RIDING : Math.max(0, MODES.indexOf(pose.mode))) | (pose.grounded ? 4 : 0) | (pose.climb ? 8 : 0) | (pose.boat ? 16 : 0) | (pose.haul ? 32 : 0) | (pose.dive ? DIVING : 0));
     view.setUint8(at + 19, ANIM_ORDER[pose.anim]);
-    view.setUint8(at + 20, pose.climb ? (pose.climb.ready ? 1 : 0) | (pose.climb.sliding ? 2 : 0) : pose.swing ? SWINGING | (pose.swing.ready ? 1 : 0) | (pose.swing.sliding ? 2 : 0) | (pose.swing.stage === 'fly' ? 8 : 0) : 0);
+    view.setUint8(at + 20, pose.climb ? (pose.climb.ready ? 1 : 0) | (pose.climb.sliding ? 2 : 0) | (pose.climb.perch ? PERCHED : 0) : pose.swing ? SWINGING | (pose.swing.ready ? 1 : 0) | (pose.swing.sliding ? 2 : 0) | (pose.swing.stage === 'fly' ? 8 : 0) : 0);
     at += POSE;
     if (pose.boat) at = putBoat(view, at, pose.boat);
     if (pose.haul) {
@@ -135,8 +140,26 @@ export function encode(snapshot: Snapshot): ArrayBuffer {
     view.setInt16(at + 4, clamp(pose.climb.height * 100, 32767));
     view.setInt16(at + 6, clamp((pose.climb.lean ?? 0) * TURN, 32767));
     at += CLIMB;
+    if (pose.climb.perch) at = putPerch(view, at, pose.climb.perch);
   }
   return buffer;
+}
+
+function putPerch(view: DataView, at: number, perch: Perch): number {
+  view.setUint8(at, perch.bough);
+  view.setUint8(at + 1, PERCH_STAGES.indexOf(perch.stage) | ((perch.side + 1) << 2));
+  view.setUint16(at + 2, clamp(perch.t * 1000, 65535));
+  view.setUint16(at + 4, clamp(perch.along * 1000, 65535));
+  view.setInt8(at + 6, clamp(perch.turn * 100, 127));
+  view.setInt8(at + 7, perch.then === null ? -1 : perch.then === 'down' ? -2 : perch.then);
+  return at + PERCH;
+}
+
+function takePerch(view: DataView, at: number): Perch {
+  const kind = view.getUint8(at + 1);
+  const side = ((kind >> 2) & 3) - 1;
+  const then = view.getInt8(at + 7);
+  return { bough: view.getUint8(at), stage: PERCH_STAGES[kind & 3], t: view.getUint16(at + 2) / 1000, along: view.getUint16(at + 4) / 1000, side: side > 0 ? 1 : side < 0 ? -1 : 0, turn: view.getInt8(at + 6) / 100, then: then === -2 ? 'down' : then < 0 ? null : then };
 }
 
 function putRide(view: DataView, at: number, ride: Riding): number {
@@ -291,6 +314,11 @@ export function decode(buffer: ArrayBuffer): Snapshot | null {
       pose.climb = { tree, angle: view.getInt16(at + 2) / TURN, height: view.getInt16(at + 4) / 100, ready: (held & 1) > 0, sliding: (held & 2) > 0 };
       if (tree === 65535) Object.assign(pose.climb, { tree: ON_ROCK, lean: view.getInt16(at + 6) / TURN });
       at += CLIMB;
+      if (held & PERCHED) {
+        if (at + PERCH > buffer.byteLength) return null;
+        pose.climb.perch = takePerch(view, at);
+        at += PERCH;
+      }
     }
     snapshot.poses.push(pose);
   }
