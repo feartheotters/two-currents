@@ -25,12 +25,11 @@ import { mountKind } from '../sim/bonds';
 import { poseClimber } from './climbPose';
 import { ON_ROCK } from '../sim/climb';
 import { RockPose } from './rockPose';
-import { createCharacter, type Character } from './character';
+import { createCharacter, setFineHair, type Character } from './character';
 import { FaceMotion } from './faceMotion';
 import { OUT_OF_WATER, poseHaul } from './haulPose';
 import { GazeMotion, turnTo, watched } from './gaze';
 import { FootingPose } from './footing';
-import { HairSway } from './hairSway';
 import { Fighting } from './fighting';
 import type { Boat } from './canoe';
 import { HandlingPose } from './handling';
@@ -61,7 +60,6 @@ interface Avatar {
   /** Made the first time they are seen up close. */
   gaze?: GazeMotion;
   footing?: FootingPose;
-  sway?: HairSway;
   astride?: Astride;
   trailing?: Trailing;
   /** Getting off an animal: where the hips were, then how far they still are from where they will be. */
@@ -153,8 +151,9 @@ export class CharacterLayer {
     this.fullDetail = on;
   }
 
-  setQuality({ people }: Quality): void {
+  setQuality({ people, fineHair }: Quality): void {
     this.close = people;
+    setFineHair(fineHair);
   }
 
   /** The nearest few people, who get full detail this frame. */
@@ -388,11 +387,6 @@ export class CharacterLayer {
         this.wade(avatar, body, visible);
       }
       if (visible && near) {
-        avatar.sway ??= new HairSway();
-        // Water carries it, so there it lies as it is.
-        const dry = body.mode !== 'swim' && !onDolphin(body);
-        avatar.sway.update(dry ? body.vx : 0, dry ? body.vz : 0, avatar.yaw, dt);
-        character.sway(avatar.sway.left, avatar.sway.front);
         const other = watched(agent, state);
         const theirs = other ? this.partAt(other, 'face') : null;
         avatar.gaze ??= new GazeMotion(agent.id);
@@ -406,5 +400,10 @@ export class CharacterLayer {
       if (visible) this.visibleCount += 1;
     }
     this.hold(state, dt);
+    // Last, because hair hangs from the head and lies on the shoulders wherever those have ended up.
+    for (const [id, { character, near, repose }] of this.avatars) {
+      const body = state.agents[id]?.body;
+      if (near && body && character.root.visible) character.flowHair(dt, state.world.waterLevel, repose.bed ?? (body.mode === 'foot' ? body.y : undefined));
+    }
   }
 }

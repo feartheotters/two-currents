@@ -34,6 +34,8 @@ export interface Quality {
   houses: number;
   /** People in full detail: within this many metres, and at most this many. */
   people: { near: number; most: number };
+  /** More fine strands over long hair (hairStrips.ts). */
+  fineHair: boolean;
   /** Metres within which animals throw a shadow. */
   animalShadows: number;
   /** How many steps the river takes to find what it mirrors, and how much longer each is than the last. */
@@ -62,6 +64,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     litter: { reach: 12, density: 0.7 },
     houses: 1,
     people: { near: 15, most: 5 },
+    fineHair: false,
     animalShadows: 42,
     mirror: { steps: 10, growth: 1.55 },
     mirrored: null,
@@ -81,6 +84,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     litter: { reach: 20, density: 0.95 },
     houses: 1.9,
     people: { near: 30, most: 12 },
+    fineHair: true,
     animalShadows: 80,
     mirror: { steps: 22, growth: 1.22 },
     mirrored: { size: 0.5 },
