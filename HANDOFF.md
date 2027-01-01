@@ -718,6 +718,27 @@ Each kind has its own dealings with the lovers. Two are dangerous, the rest help
 
 What is known and what is made up. Known: giant otters live in families and drive off caimans; tame macaws were kept for their feathers; morphos drink from fallen fruit; howlers may foul whoever stands under them; the usual advice for a big cat is to face it and not run. Made up: otters and butterflies that lead people, howlers that point out a jaguar, and all distances and times. Tests: `tests/wildlife.test.ts`.
 
+## Snakes
+
+Four kinds, 25 snakes. Each moves and hunts in the way of its kind, and each may tell a secret to someone who stands still and listens.
+
+| Snake | Where, and how it moves | The danger | The way out |
+| --- | --- | --- | --- |
+| Boa constrictor (3.9 m) | Lies along a real bough over a trail, tail wound round it, head hanging. | Lets herself down when someone comes within 6 m, and drops on whoever stays under her for half a second. Then she holds on and squeezes at each breath out. | Keep walking, or stand back. If she falls wide she crawls off. |
+| Green anaconda (5.4 m) | Swims rounds with her head out. Where the water is too low to swim, she lies coiled on the mud. | Comes for swimmers and waders, and holds them. On land she only hisses and strikes at whoever is close. | Get out of the water, or into a canoe. |
+| Lancehead (1.35 m) | Coiled in the leaf litter by day, the colour of the leaves. Goes about at night. | Buzzes its tail in the leaves, then strikes whoever keeps coming closer, or runs up to it. Venom goes on hurting. | Stand still or back away. A remedy, herbs or copaíba oil stops the venom. |
+| Coral snake (0.95 m) | Crawls in the litter. Hides its head and holds up its tail when afraid. | Bites only whoever treads on it. | Keep your feet away. |
+
+- Held: every press of jump, hit or Act loosens the coils (`HEAVE`), and a blow with a club, axe or spear in the hand does more. About seven presses are enough. A blow from the other lover counts too. A hold ends by itself in the end, and nobody dies of it.
+- Listening: Act, from the distance in `LISTEN.range`, then 3.4 seconds without moving. It may say nothing. Each snake then rests for hours. Killing one silences them all for a day (`snake.feud`).
+- What they tell is always true, and most of it is of use: where a thing lies hidden (it is put there), who in the towns has lied to you, what somebody would like as a gift, when the water will stand highest, a place not found yet, where the other lover is, and that a fever is coming. `SECRETS` are in `src/sim/snakeTalk.ts`. To add one: a function there that gives a line and its words, or null when it has nothing to say.
+- The story: the road `serpents` of the goal `forest`. It ends at the Mother of the River, a very large anaconda in the Deep Lake (`MOTHER`).
+- `src/data/snakes.ts`: places and every number. `src/sim/snakes.ts`: the rules. Record modes `drop`, `hold` and `speak` are theirs. `heldBy` says which snake holds someone, and `world.ts` gives a held player no steps.
+- `src/view/snakes.ts`: one body of 58 points for all kinds. It coils, hangs, falls, winds round a person, and crawls or swims along the line its neck has taken, so the body follows and never slides sideways. `src/view/snakeSkin.ts` paints skins and builds heads in code, so nothing is downloaded. A snake farther off than the eye can find is not worked out at all. One in sight costs 0.05 to 0.4 ms on the test machine.
+- Boas need the boughs in `src/sim/boughs.ts`. They lie past the bend of a bough, and people sit before it. Add new snakes at the end of `SNAKES`.
+
+What is known and what is made up. Known: boas hunt from branches and hold with the tail; anacondas are heavy on land and hunt in water; lanceheads lie still by day, hunt at night and shake their tails; coral snakes hide the head and show the tail; some peoples of the north-west Amazon tell of an ancestor canoe that was an anaconda. Made up or stretched: a boa does not take grown people for prey, and an anaconda very rarely does; both let go here when they find out. Snakes do not talk. All distances and times are for play. Tests: `tests/snakes.test.ts` and `tests/snakeView.test.ts`.
+
 ## Riding dolphins
 
 Six river dolphins live in the world, two in each of three stretches (`src/data/dolphins.ts`). Someone in deep water or in a canoe can take hold of one by the fin. At first it throws them off within seconds. About 90 seconds of holding on, over as many rides as it takes, tames that dolphin for that rider. A tame one goes where it is steered, never throws anyone, and comes to a whistle.
@@ -860,7 +881,7 @@ Seven goals, open from the first morning in any order. Each is a knot in the cor
 | `quarrel` The Salt and the Weirs | `table` (each town eats the other's food), `trade`, `weir` (after the crest) |
 | `fever` The Fever After the Flood | `ready` (until the crest), `cure` and `nurse` (once it has come) |
 | `home` A Place of Your Own | `roof` on the island, `hearth` (trusted at someone's fire), `camp` |
-| `forest` What the Forest Keeps | `carvings`, three `wonders`, `giant` (land a pirarucu and give it away) |
+| `forest` What the Forest Keeps | `carvings`, three `wonders`, `giant` (land a pirarucu and give it away), `serpents` (hear a snake, hear three secrets, find the Mother of the River) |
 
 - Data: `src/data/goals.ts`. A road is a run of steps made of the same `Goal`s as the chapters. `from` and `until` say when it is open. `settles` on a step means the steps before it stop mattering once it holds. `closes` is a scene. The head of the file says how to add a road or a goal. Text: `src/data/prose/goals.prose.ts`.
 - Rules: `src/sim/goals.ts`. `stepGoals` runs twice a second and moves every open road on, whichever one is followed. The first road finished ties the knot: 10 endurance and 1 warmth for both, plus what `TIED` gives. Winning over a town makes `welcomeIn` true there for good.
@@ -903,7 +924,7 @@ The river, health and endurance bars open a panel when tapped: what the bar is, 
 
 ## Sound
 
-There are no sound files. 44 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
+There are no sound files. 47 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
 
 - `src/data/sounds.ts`: every sound's name, loudness and how far it carries. Also the birds, frogs and insects you hear but never see (`UNSEEN`): their hours, how often, how far off.
 - `src/audio/synth.ts`: the kit. `throat` is a voice box, `whistle` a pure note, `band` a hollow space it rings in, `bubble` and `knock` what they say.
