@@ -195,7 +195,6 @@ export class Fighting {
   update(state: GameState, agent: AgentState, dt: number): void {
     const t = state.clock.seconds;
     const { combat } = state;
-    this.root.rotation.x = 0;
     const move = combat.moves[agent.id];
     const live = move && (move.until > t || move.kind === 'down') ? move : null;
     const perched = isPerched(agent.body);
