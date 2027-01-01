@@ -241,6 +241,12 @@ export class CharacterLayer {
     root.updateMatrixWorld(true);
   }
 
+  /** The foot that someone walking has just put down, or null. Undefined when their feet are not followed: out of sight or far off. */
+  footfall(id: string): 'l' | 'r' | null | undefined {
+    const footing = this.avatars.get(id)?.footing;
+    return footing?.active ? footing.landed : undefined;
+  }
+
   /** Tells of the moments a swimmer's stroke has passed since the last frame. */
   private strokes(avatar: Avatar, body: AgentState['body']): void {
     const [before, now] = [avatar.stroke, avatar.character.stroke];

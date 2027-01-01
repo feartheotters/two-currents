@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { beds, gustAt, hear, stepSound, survey, type Ear } from '../src/audio/ear';
+import { Chorus, type ChorusCall } from '../src/audio/chorus';
+import { beds, gustAt, hear, stepSound, survey, swellAt, type Ear, type Place } from '../src/audio/ear';
+import { footWeight, Gait } from '../src/audio/footfall';
 import { makeVoice, VOICE_ORDER, type Voice } from '../src/audio/voices';
 import { BLUFF, PORT, ROUTES } from '../src/data/places';
 import { SOUNDS, UNSEEN, type VoiceId } from '../src/data/sounds';
+import { createRng } from '../src/sim/rng';
 import { groundHeight } from '../src/sim/terrain';
 import { waterLevelAt } from '../src/sim/water';
 
@@ -138,5 +141,87 @@ describe('places', () => {
     expect(at(BLUFF.x, BLUFF.z)).toBe('step_earth');
     expect(at(PORT.pierX, PORT.pierEndZ - 8, PORT.deckHeight)).toBe('step_wood');
     expect(at(-30, -110)).toBe('step_leaf');
+  });
+});
+
+describe('the forest calling', () => {
+  const ear = { x: 0, y: 1.6, z: 0 };
+  const place: Place = { woods: 0.8, water: 10, shore: { x: 10, z: 0 }, fire: null };
+  const listen = (hour: number, seconds: number, rain = false, at = place): Array<ChorusCall & { when: number }> => {
+    const chorus = new Chorus(createRng(Math.round(hour * 100)));
+    const heard: Array<ChorusCall & { when: number }> = [];
+    for (let t = 0; t < seconds; t += 0.1) {
+      const call = chorus.next(at, ear, hour, 0.1, rain);
+      if (call) heard.push({ ...call, when: t });
+    }
+    return heard;
+  };
+
+  it('is mostly quiet, day and night, and fuller at first light', () => {
+    const minutes = 120;
+    const [dawn, noon, night] = [6.5, 12, 22].map((hour) => listen(hour, minutes * 60).length / minutes);
+    for (const rate of [noon, night]) {
+      expect(rate).toBeGreaterThan(1);
+      expect(rate).toBeLessThan(4.5);
+    }
+    expect(dawn).toBeGreaterThan(noon);
+    expect(dawn).toBeLessThan(7);
+  });
+
+  it('has one animal call a few times from one spot, in one voice, before the next begins', () => {
+    const calls = listen(12, 3600);
+    let bouts = 1;
+    for (let i = 1; i < calls.length; i += 1) {
+      const [was, now] = [calls[i - 1], calls[i]];
+      expect(now.when - was.when).toBeGreaterThan(4);
+      if (now.x === was.x && now.z === was.z) {
+        expect(now.voice).toBe(was.voice);
+        expect(Math.abs(now.pitch / was.pitch - 1)).toBeLessThan(0.013);
+      } else {
+        bouts += 1;
+        expect(now.when - was.when).toBeGreaterThan(14);
+      }
+    }
+    expect(calls.length / bouts).toBeGreaterThan(1.8);
+  });
+
+  it('keeps still in the rain, and has no frogs far from water', () => {
+    expect(listen(12, 1200, true)).toEqual([]);
+    expect(listen(22, 3600, false, { ...place, water: 90 }).some((call) => call.voice === 'frog_trill')).toBe(false);
+  });
+
+  it('lets insects sink away and come back', () => {
+    const swell = Array.from({ length: 600 }, (_, t) => swellAt(t, 3));
+    expect(Math.min(...swell)).toBeLessThan(0.25);
+    expect(Math.max(...swell)).toBeGreaterThan(0.8);
+  });
+});
+
+describe('footsteps', () => {
+  it('sounds when the foot comes down on screen, and never twice for one step', () => {
+    const gait = new Gait();
+    expect(gait.next(3.7, 0.016, null)).toBeNull();
+    expect(gait.next(3.7, 0.016, 'l')).toBe('l');
+    expect(gait.next(3.7, 0.016, 'l')).toBeNull();
+    expect(gait.next(0.2, 1, 'r')).toBeNull();
+  });
+
+  it('counts steps from the way gone when nobody sees the feet', () => {
+    const gait = new Gait();
+    const steps: string[] = [];
+    for (let t = 0; t < 10; t += 1 / 60) {
+      const side = gait.next(1.65, 1 / 60, undefined);
+      if (side) steps.push(side);
+    }
+    expect(steps.length).toBeGreaterThan(15);
+    expect(steps.length).toBeLessThan(21);
+    expect(steps[1]).not.toBe(steps[0]);
+  });
+
+  it('is softer and duller at a walk than at a run', () => {
+    const [walk, run, sprint] = [1.65, 3.7, 6.1].map(footWeight);
+    expect(walk.push).toBeLessThan(run.push * 0.6);
+    expect(run.push).toBeLessThan(sprint.push);
+    expect(walk.cut).toBeLessThan(run.cut);
   });
 });

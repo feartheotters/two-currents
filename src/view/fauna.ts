@@ -548,10 +548,10 @@ function howler(rig: Rig, seat: { at: THREE.Vector3; along: number }, seed: numb
   return ({ time, hour, person, call }) => {
     rig.root.position.copy(seat.at);
     rig.root.rotation.set(0.04, facing, 0);
-    // The whole troop calls together at first light and again before dusk.
+    // The troop calls at first light and again before dusk, with long rests. One or two are heard over the others.
     const chorus = (hour > 5.3 && hour < 7.4) || (hour > 16.6 && hour < 17.8);
-    const howl = chorus ? now_and_then(time + seed * 0.35, 13, 7.5) : 0;
-    if (roars(chorus && into(time + seed * 0.35, 13) < 0.5)) call(deep ? 'howl_deep' : 'howl_high', rig.root.position);
+    const howl = chorus ? now_and_then(time + seed * 0.35, 38, 7.5) : 0;
+    if (roars(chorus && into(time + seed * 0.35, 38) < 0.5)) call(deep ? 'howl_deep' : 'howl_high', rig.root.position);
     const look = glance(rig.root, 0.45, person, 22);
     const scratch = now_and_then(time + seed * 17, 41, 3.4) * (1 - howl);
     const breath = sin(time * (1.3 + howl * 2.2) + seed);
@@ -590,9 +590,9 @@ function flyingMacaw(rig: Rig, def: AnimalDef, index: number): Animal['live'] {
     const bank = THREE.MathUtils.clamp(-at.turn * 5, -0.55, 0.55);
     rig.root.position.set(at.x + cos(at.heading) * beside, height + drift(time * 0.35, seed) * 2.6 + beside * 0.4 - flap * 0.035 * effort, at.z - sin(at.heading) * beside);
     rig.root.rotation.set(-0.05, at.heading, bank);
-    // One calls and its mate answers. Some rounds they pass in silence.
+    // One calls and its mate answers. Most rounds they pass in silence.
     const round = Math.floor((time + seed * 5) / 12);
-    if (squawks(chance(round + seed) > 0.42 && into(time + seed * 5 - (index % 2) * 1.5, 12) < 0.4)) call(index % 2 ? 'macaw_2' : 'macaw_1', rig.root.position);
+    if (squawks(chance(round + seed) > 0.8 && into(time + seed * 5 - (index % 2) * 1.5, 12) < 0.4)) call(index % 2 ? 'macaw_2' : 'macaw_1', rig.root.position);
     // Down with the whole wing open, up with it half folded.
     const lift = 0.16 * (1 - effort) + effort * (0.10 + 0.72 * flap);
     const fold = effort * max(0, cos(beat)) * 0.5;
@@ -911,7 +911,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
   const calls: Call[] = [];
   const ear = new THREE.Vector3();
   const call = (voice: VoiceId, { x, y, z }: THREE.Vector3): void => {
-    if (calls.length < 32 && Math.hypot(x - ear.x, z - ear.z) < EARSHOT) calls.push({ voice, x, y, z });
+    if (calls.length < 32 && Math.hypot(x - ear.x, z - ear.z) < EARSHOT) calls.push({ voice, x, y, z, idle: true });
   };
 
   let latest: Moment | null = null;

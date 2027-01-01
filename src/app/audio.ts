@@ -1,13 +1,15 @@
 /* ================================================================== */
-/*  Sound. Nothing here is a recording: src/audio makes every sound    */
+/*  Sound. Footsteps are recordings. src/audio makes everything else   */
 /*  from numbers, once, after the first tap or key. This file plays    */
 /*  them: steady sounds for the place, calls from animals where they   */
 /*  stand, birds nobody sees, footsteps, and the menu's small tones.   */
 /* ================================================================== */
 
 import type { Camera } from 'three';
-import { SOUNDS, UNSEEN, type Call, type VoiceId } from '../data/sounds';
-import { beds, gustAt, hear, stepSound, survey, type Ear, type Heard, type Place } from '../audio/ear';
+import { SOUNDS, type Call, type VoiceId } from '../data/sounds';
+import { Chorus } from '../audio/chorus';
+import { beds, gustAt, hear, stepSound, survey, swellAt, type Ear, type Heard, type Place } from '../audio/ear';
+import { footWeight, Gait, loadSteps, type Side } from '../audio/footfall';
 import { makeAllVoices } from '../audio/studio';
 import type { Voice } from '../audio/voices';
 import { ON_ROCK } from '../sim/climb';
@@ -27,6 +29,8 @@ export interface Listening {
   calls: Call[];
   /** Rain on the leaves: the rustle of the forest, much louder, everywhere. */
   rain?: boolean;
+  /** The player's foot that came down in this frame, null if none did. Undefined: nobody is watching their feet. */
+  footfall?: Side | null;
 }
 
 const VOLUME = 1.05;
@@ -44,12 +48,17 @@ export class SoundScape {
   private echo: ConvolverNode | null = null;
   private readonly tapes = new Map<VoiceId, AudioBuffer>();
   private readonly steady = new Map<VoiceId, GainNode>();
-  private readonly nextUnseen = UNSEEN.map((one) => one.gap * Math.random() * 0.6);
+  /** Recorded takes of one sound. Never the same one twice running. */
+  private readonly takes = new Map<VoiceId, AudioBuffer[]>();
+  private readonly lastTake = new Map<VoiceId, number>();
+  /** Seconds until an animal may say this again to itself. */
+  private readonly resting = new Map<VoiceId, number>();
+  private readonly chorus = new Chorus();
+  private readonly gait = new Gait();
   private playing = 0;
   private stride = 0;
   /** How they hung on a vine a moment ago. */
   private hung: { stage: string; out: number } | null = null;
-  private foot = 1;
   private place: Place | null = null;
   /** A staged scene's fire, heard instead of the nearest hearth. */
   private camp: Place['fire'] = null;
@@ -87,6 +96,7 @@ export class SoundScape {
     this.echo.buffer = this.forestEcho(context);
     this.echo.connect(this.outside);
     makeAllVoices((id, voice) => this.keep(id, voice));
+    void loadSteps(context, (id, take) => this.takes.set(id, [...(this.takes.get(id) ?? []), take]));
     document.addEventListener('visibilitychange', () => void (document.hidden ? context.suspend() : context.resume()));
   }
 
@@ -114,14 +124,33 @@ export class SoundScape {
     buffer.getChannelData(0).set(voice.data);
     this.tapes.set(id, buffer);
     if (!voice.loop) return;
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
     const gain = context.createGain();
     gain.gain.value = 0;
-    source.connect(gain).connect(id === 'fire' ? master : outside);
-    source.start(0, Math.random() * buffer.duration);
+    gain.connect(id === 'fire' ? master : outside);
+    // Heard all round, from two places in the loop at two speeds, so that it never comes round the same. A fire is one thing in one place.
+    for (const [side, speed] of id === 'fire' ? [[0, 1]] : [[-0.6, 1], [0.6, 0.94]]) {
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.playbackRate.value = speed;
+      const pan = context.createStereoPanner();
+      pan.pan.value = side;
+      const half = context.createGain();
+      half.gain.value = id === 'fire' ? 1 : Math.SQRT1_2;
+      source.connect(half).connect(pan).connect(gain);
+      source.start(0, Math.random() * buffer.duration);
+    }
     this.steady.set(id, gain);
+  }
+
+  /** The sound to play: one of its recordings, or the one made from numbers. */
+  private tape(id: VoiceId): AudioBuffer | undefined {
+    const takes = this.takes.get(id);
+    if (!takes) return this.tapes.get(id);
+    const last = this.lastTake.get(id) ?? 0;
+    const next = takes.length > 1 ? (last + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length : 0;
+    this.lastTake.set(id, next);
+    return takes[next];
   }
 
   setMuted(muted: boolean): void {
@@ -129,11 +158,12 @@ export class SoundScape {
     if (this.master && this.context) this.master.gain.setTargetAtTime(muted ? 0 : VOLUME, this.context.currentTime, 0.05);
   }
 
-  /** Plays a sound once, as heard. */
-  private play(id: VoiceId, heard: Heard, pitch = 1, near = false): void {
+  /** Plays a sound once, as heard. With `made`, the one made from numbers even if there are recordings. */
+  private play(id: VoiceId, heard: Heard, pitch = 1, near = false, made = false): void {
     const { context, outside, master, echo } = this;
-    const buffer = this.tapes.get(id);
-    if (!context || !outside || !master || !echo || !buffer || heard.gain < FAINTEST || this.playing >= MOST_AT_ONCE || context.state !== 'running') return;
+    if (!context || !outside || !master || !echo || heard.gain < FAINTEST || this.playing >= MOST_AT_ONCE || context.state !== 'running') return;
+    const buffer = made ? this.tapes.get(id) : this.tape(id);
+    if (!buffer) return;
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = pitch;
@@ -221,30 +251,29 @@ export class SoundScape {
     outsideGain.gain.setTargetAtTime(now.indoors ? 0.62 : 1, at, 0.25);
     const shares = beds(place, hour, gustAt(now.time, body.x, body.z));
     if (now.rain) Object.assign(shares, { leaves: 2.6, cicadas: 0, crickets: shares.crickets * 0.2 });
-    for (const id of BEDS) this.steady.get(id)?.gain.setTargetAtTime(shares[id] * SOUNDS[id].level, at, now.rain ? 1.5 : 0.5);
+    BEDS.forEach((id, i) => {
+      const alive = id === 'leaves' || id === 'river' ? 1 : swellAt(now.time, i);
+      this.steady.get(id)?.gain.setTargetAtTime(shares[id] * alive * SOUNDS[id].level, at, now.rain ? 1.5 : 0.5);
+    });
     this.steady.get('fire')?.gain.setTargetAtTime(place.fire ? hear('fire', place.fire, ear, 0).gain : 0, at, 0.2);
 
-    for (const call of calls) this.play(call.voice, hear(call.voice, call, ear, place.woods), 0.94 + Math.random() * 0.12);
-    this.unseen(place, ear, hour, now.dt);
-    this.steps(body, level, now.dt);
-  }
-
-  /** Birds, frogs and insects that call from somewhere out there. */
-  private unseen(place: Place, ear: Ear, hour: number, dt: number): void {
-    const dawn = hour > 5.2 && hour < 7.8 ? 2 : 1;
-    UNSEEN.forEach((one, i) => {
-      if (hour < one.hours[0] || hour > one.hours[1]) return;
-      this.nextUnseen[i] -= dt * dawn;
-      if (this.nextUnseen[i] > 0) return;
-      this.nextUnseen[i] = one.gap * (0.45 + Math.random() * 1.1);
-      const turn = Math.random() * Math.PI * 2;
-      // From a clearing, the woods are further off.
-      const reach = one.home === 'water' ? 6 + Math.random() * 14 : (one.away[0] + Math.random() * (one.away[1] - one.away[0])) * (1.7 - 0.7 * place.woods);
-      if (one.home === 'water' && place.water > 40) return;
-      const from = one.home === 'water' ? place.shore : ear;
-      const spot = { x: from.x + Math.cos(turn) * reach, y: ear.y + (one.home === 'water' ? -1 : 4 + Math.random() * 10), z: from.z + Math.sin(turn) * reach };
-      this.play(one.voice, hear(one.voice, spot, ear, place.woods), 0.93 + Math.random() * 0.14);
-    });
+    for (const [id, left] of this.resting) this.resting.set(id, left - now.dt);
+    for (const call of calls) {
+      const heard = hear(call.voice, call, ear, place.woods);
+      const { rest } = SOUNDS[call.voice];
+      if (call.idle && rest && heard.gain >= FAINTEST) {
+        if ((this.resting.get(call.voice) ?? 0) > 0) continue;
+        this.resting.set(call.voice, rest * (0.8 + Math.random() * 0.5));
+      }
+      this.play(call.voice, heard, 0.96 + Math.random() * 0.08);
+    }
+    // Birds, frogs and insects that call from somewhere out there.
+    const song = this.chorus.next(place, ear, hour, now.dt, now.rain);
+    if (song) {
+      const heard = hear(song.voice, song, ear, place.woods);
+      this.play(song.voice, { ...heard, gain: heard.gain * song.push }, song.pitch);
+    }
+    this.steps(body, level, now.dt, now.footfall);
   }
 
   /** Leaves shaken as hands take hold of a vine or leave it, and the creak of it at the bottom of each swing, where it bears the most. */
@@ -254,12 +283,12 @@ export class SoundScape {
     const was = this.hung;
     this.hung = now;
     const speed = Math.hypot(body.vx, body.vz);
-    const rustle = (gain: number, pitch: number): void => this.play('step_leaf', { gain: SOUNDS.step_leaf.level * gain, pan: 0, cut: 7000, echo: 0.05 }, pitch * (0.92 + Math.random() * 0.16), true);
+    const rustle = (gain: number, pitch: number): void => this.play('step_leaf', { gain: SOUNDS.step_leaf.level * gain, pan: 0, cut: 7000, echo: 0.05 }, pitch * (0.92 + Math.random() * 0.16), true, true);
     if (now?.stage !== was?.stage) rustle(now?.stage === 'hold' ? 1.1 : 0.75, now?.stage === 'hold' ? 0.8 : 1.1);
-    else if (now?.stage === 'hold' && was && now.out > 0 && was.out <= 0 && speed > 1.2) this.play('step_wood', { gain: SOUNDS.step_wood.level * Math.min(0.5, speed * 0.07), pan: 0, cut: 2600, echo: 0.05 }, 0.5 + Math.random() * 0.12, true);
+    else if (now?.stage === 'hold' && was && now.out > 0 && was.out <= 0 && speed > 1.2) this.play('step_wood', { gain: SOUNDS.step_wood.level * Math.min(0.5, speed * 0.07), pan: 0, cut: 2600, echo: 0.05 }, 0.5 + Math.random() * 0.12, true, true);
   }
 
-  private steps(body: AgentState['body'], waterLevel: number, dt: number): void {
+  private steps(body: AgentState['body'], waterLevel: number, dt: number, seen: Side | null | undefined): void {
     if (body.mode === 'climb') {
       // Hands and feet on bark or stone, one after the other.
       const rock = body.climb?.tree === ON_ROCK;
@@ -274,13 +303,13 @@ export class SoundScape {
     const speed = Math.hypot(body.vx, body.vz);
     // A swimmer's strokes are heard as the legs kick, and a paddle as it goes in: see src/view/characters.ts.
     if (body.mode !== 'foot') return;
-    if (speed < 0.6 || !body.grounded) return;
-    this.stride += speed * dt;
-    if (this.stride < 0.62 + speed * 0.13) return;
-    this.stride = 0;
-    this.foot = -this.foot;
+    if (!body.grounded) return;
+    const side = this.gait.next(speed, dt, seen);
+    if (!side) return;
     const id = stepSound(body.x, body.y, body.z, waterLevel);
-    const push = 0.55 + Math.min(1, speed / 6) * 0.5;
-    this.play(id, { gain: SOUNDS[id].level * push * (0.8 + Math.random() * 0.3), pan: this.foot * 0.09, cut: 12000, echo: 0.03 }, 0.9 + Math.random() * 0.2, true);
+    const { push, cut } = footWeight(speed);
+    // The made-up step is denser than a recorded one, so it is turned down to match.
+    const even = this.takes.has(id) || id === 'step_wade' ? 1 : 0.4;
+    this.play(id, { gain: SOUNDS[id].level * push * even * (0.75 + Math.random() * 0.4), pan: side === 'l' ? -0.07 : 0.07, cut: cut * (0.85 + Math.random() * 0.3), echo: 0.02 }, 0.92 + Math.random() * 0.16, true);
   }
 }

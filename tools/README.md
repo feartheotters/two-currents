@@ -75,3 +75,12 @@ What `npm run bodies` (`scripts/packBodies.mjs`) does
 The tapir and the giant eagle have a sheet of their own, made the same way: `python3 tools/gen_steeds.py /tmp/steeds`, copy the two pictures to `RAW/drawn`, `node scripts/buildAssets.mjs RAW steeds`, `node scripts/compressTextures.mjs steeds_albedo steeds_data`, and copy `steeds.glb` to `src/assets/models`.
 
 To add an animal: write a function that returns a `Body` and a `paint` function, and give it a place on the sheet in `KINDS`. Then add its name to `AnimalModel` in `src/view/animals.ts` and a behaviour to `src/view/fauna.ts`.
+
+## Footsteps
+
+`src/assets/sounds/` is mixed from Kenney's Impact Sounds (CC0): `footstep_carpet`, `footstep_grass` and `footstep_wood`, five takes of each. They were taken from the npm package `game-sound-effects` 0.2.6 (SHA-256 92ac6b3f6a5920d030edf433f6a0f6b46afc01260b56679ff591ac66a5e46020), which carries Kenney's sounds trimmed and as MP3.
+
+```
+npm pack game-sound-effects@0.2.6 && tar xzf game-sound-effects-0.2.6.tgz
+node tools/pack_steps.mjs package/public/sounds/impact-sounds
+```
