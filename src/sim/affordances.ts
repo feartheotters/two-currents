@@ -5,6 +5,7 @@
 /*  handler, registered by id.                                         */
 /* ================================================================== */
 
+import { isSnake } from '../data/snakes';
 import { SOAKED } from '../data/afloat';
 import { CHAPTERS } from '../data/chapters';
 import { ARMS_REACH } from '../data/handling';
@@ -60,7 +61,7 @@ export function describeTarget(state: GameState, id: string, heightAt: (x: numbe
   if (animal && animal.mode !== 'gone') {
     const kind = animal.species as Quarry;
     const knows = carriesPeople(kind) && animal.mode !== 'down' ? stageOf(trustOf(state, id, state.playerChar)) : '';
-    return { id, type: 'animal', label: nameFor(state, id, state.playerChar) ?? [...ANIMALS, ...WILD_ANIMALS].find((entry) => entry.species === kind)?.name ?? kind, sublabel: animal.mode === 'stalk' ? 'Hunting you' : knows, x: animal.x, y: animal.y + (QUARRY[kind]?.middle ?? 0), z: animal.z, standX: animal.x, standZ: animal.z, agent: null };
+    return { id, type: 'animal', label: nameFor(state, id, state.playerChar) ?? [...ANIMALS, ...WILD_ANIMALS].find((entry) => entry.species === kind)?.name ?? kind, sublabel: animal.mode === 'stalk' ? (isSnake(animal.species) ? 'It has seen you' : 'Hunting you') : knows, x: animal.x, y: animal.y + (QUARRY[kind]?.middle ?? 0), z: animal.z, standX: animal.x, standZ: animal.z, agent: null };
   }
   const pad = padObject(id, state.world.waterLevel);
   if (pad) return { id, type: pad.type, label: pad.label, sublabel: '', x: pad.x, y: state.world.waterLevel + pad.lift, z: pad.z, standX: pad.standX, standZ: pad.standZ, agent: null };

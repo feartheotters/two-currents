@@ -269,6 +269,15 @@ export const GOALS: readonly GoalDef[] = [
           { id: 'giant_share', goals: [{ gave: ['giant>anyone'], fresh: true }] },
         ],
       },
+      {
+        // What the snakes know (sim/snakes.ts).
+        id: 'serpents',
+        steps: [
+          { id: 'serpent_first', goals: [{ flag: 'snake.secrets', min: 1 }] },
+          { id: 'serpent_three', goals: [{ flag: 'snake.secrets', min: 3 }] },
+          { id: 'serpent_mother', goals: [{ flag: 'snake.mother', min: 1 }], marks: ['deep_lake'], settles: true },
+        ],
+      },
     ],
   },
 ];

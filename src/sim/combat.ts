@@ -14,6 +14,7 @@ import { NO_MOVE } from './controller';
 import { carriesPeople } from './bonds';
 import { betray, stepDolphins } from './dolphins';
 import { stepHerd } from './herd';
+import { heldBy, snakeHurt, stepSnakes } from './snakes';
 import { canBeFought, isDown, isPoisoned, weaponOf } from './fighters';
 import { handle } from './handling';
 import { getLayout } from './layout';
@@ -25,6 +26,7 @@ import { asPlayer, isPlayer, nearestPlayer, players } from './players';
 import { letGoOfMount } from './riding';
 import { idleTask, playerAgent, shallowsHeight, standingHeight } from './state';
 import { bumpStat, setStat } from './stats';
+import { isSnake, LISTEN } from '../data/snakes';
 import { JAGUAR } from '../data/wildlife';
 import { stepWildlife } from './wildlife';
 import { emit, say, stopResting, type World } from './world';
@@ -69,7 +71,7 @@ function standDown(world: World, agent: AgentState): void {
 export function calmEveryone(world: World): void {
   foesOf(world.state).forEach((agent) => standDown(world, agent));
   world.state.combat.engage = null;
-  for (const animal of Object.values(world.state.combat.animals)) if ((animal.mode === 'charge' || animal.mode === 'stalk') && nearestPlayer(world.state, animal)?.id === world.state.playerChar) turnTail(world, animal);
+  for (const animal of Object.values(world.state.combat.animals)) if (['charge', 'stalk', 'hold', 'drop', 'speak'].includes(animal.mode) && nearestPlayer(world.state, animal)?.id === world.state.playerChar) turnTail(world, animal);
 }
 
 /** Nobody touches the player for the moment: they are watching a scene, or are not there. */
@@ -128,7 +130,7 @@ export function pickFoe(state: GameState, actor: AgentState, yaw: number, weapon
     const gap = flat(actor.body, mark) - mark.radius;
     if (gap > reach || (!weapon.shot && Math.abs(mark.y - actor.body.y - 0.9) > 1.7)) continue;
     const off = Math.abs(angleDelta(yaw, bearing(actor.body, mark)));
-    const hostile = Boolean(state.combat.people[id]?.foe) || ['charge', 'stalk'].includes(state.combat.animals[id]?.mode ?? '');
+    const hostile = Boolean(state.combat.people[id]?.foe) || ['charge', 'stalk', 'hold'].includes(state.combat.animals[id]?.mode ?? '');
     // A bystander has to be looked straight at, so that a wild swing starts no feuds.
     if (off > (hostile ? 1.5 : id in state.agents ? 0.4 : 0.6)) continue;
     const score = gap / reach + off * 1.2 - (hostile ? 1 : 0);
@@ -519,6 +521,7 @@ function takeInHand(world: World, player: AgentState, weaponId: string | null): 
 
 /** A body in the middle of a blow, or with poison in it, is slower. */
 export function hampered(state: GameState, agent: AgentState, cmd: MoveCommand): MoveCommand {
+  if (heldBy(state, agent.id)) return NO_MOVE;
   const move = state.combat.moves[agent.id];
   const striking = move?.kind === 'strike' && move.until > state.clock.seconds;
   const pace = (striking ? FIGHT.strikingPace : 1) * (isPoisoned(state, agent.id) ? FIGHT.poisonedPace : 1);
@@ -558,7 +561,7 @@ export function turnTail(world: World, animal: AnimalRecord): void {
   setMode(world, animal, 'flee');
 }
 
-export const CRY: Record<Quarry, VoiceId> = { jaguar: 'jaguar_growl', caiman: 'caiman_hiss', otter: 'otter_snort', boto: 'boto_blow', howler: 'howl_high', macaw: 'macaw_2', tapir: 'tapir_whistle', eagle: 'eagle_scream' };
+export const CRY: Record<Quarry, VoiceId> = { jaguar: 'jaguar_growl', caiman: 'caiman_hiss', otter: 'otter_snort', boto: 'boto_blow', howler: 'howl_high', macaw: 'macaw_2', tapir: 'tapir_whistle', eagle: 'eagle_scream', boa: 'snake_hiss', anaconda: 'snake_hiss', viper: 'snake_rattle', coral: 'snake_hiss' };
 
 function hurtAnimal(world: World, id: string, animal: AnimalRecord, amount: number, by: AgentState | null): void {
   const { state } = world;
@@ -572,12 +575,15 @@ function hurtAnimal(world: World, id: string, animal: AnimalRecord, amount: numb
   if (animal.health <= 0) {
     animal.poison = null;
     setMode(world, animal, 'down', ANIMAL_HOURS.lies);
+    // The others hear of it.
+    if (isSnake(species) && by) state.flags['snake.feud'] = state.clock.hours + LISTEN.feud;
     if (state.combat.engage === id) state.combat.engage = null;
     sound(world, CRY[species], animal);
     emit(world, { type: 'fight', targetId: id, byId: by?.id, proseId: species === 'boto' ? 'toast_hunt_boto' : species === 'eagle' ? 'toast_hunt_eagle' : 'toast_hunt_down', vars: { animal: species } });
     return;
   }
   if (by) sound(world, CRY[species], animal);
+  if (isSnake(species)) return by ? snakeHurt(world, id, animal, amount, by) : undefined;
   // Once it has been hurt it fights in earnest.
   if (by) delete animal.bites;
   if (animal.mode === 'charge' || animal.mode === 'flee' || animal.mode === 'down' || animal.mode === 'gone') {
@@ -658,6 +664,8 @@ function stepAnimals(world: World, dt: number): void {
       if (animal.poison.until < t) animal.poison = null;
       else hurtAnimal(world, id, animal, animal.poison.perSecond * dt, null);
     }
+    // A snake goes its own way until it is dead or out of sight.
+    if (isSnake(animal.species) && (animal.mode === 'charge' || animal.mode === 'flee')) continue;
     if (animal.mode === 'charge') stepCharge(world, animal, dt);
     else if (animal.mode === 'flee') stepFlee(world, animal, dt);
     else if (animal.mode === 'down') {
@@ -702,6 +710,7 @@ export function stepCombat(world: World, dt: number, cinematic: boolean): void {
   for (const shot of combat.shots) if (!shot.stuck) forActor(world, shot.from, () => stepShot(world, shot, dt));
   if (combat.shots.some((shot) => shot.until <= t)) combat.shots = combat.shots.filter((shot) => shot.until > t);
   stepWildlife(world, dt);
+  stepSnakes(world, dt);
   stepAnimals(world, dt);
   stepDolphins(world, dt);
   stepHerd(world, dt);
@@ -721,7 +730,7 @@ function dressGame(context: InteractionContext): void {
   const animal = state.combat.animals[target.id];
   if (animal?.mode !== 'down') return;
   const { yields } = QUARRY[animal.species as Quarry];
-  if (yields.length === 0) return context.emit({ type: 'toast', proseId: animal.species === 'eagle' ? 'toast_hunt_leave_eagle' : 'toast_hunt_leave_boto' });
+  if (yields.length === 0) return context.emit({ type: 'toast', proseId: animal.species === 'eagle' ? 'toast_hunt_leave_eagle' : animal.species === 'coral' ? 'toast_hunt_leave_coral' : 'toast_hunt_leave_boto' });
   const taken = whatFits(state, charId, yields);
   if (taken.length === 0) return context.emit({ type: 'toast', proseId: 'toast_pack_full' });
   state.characters[charId].inventory.push(...taken);

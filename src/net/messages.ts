@@ -95,11 +95,11 @@ function readOrder(raw: unknown): Order | null {
   return raw.do === 'wear' && layer ? { do: 'wear', layer, garment: name(raw.garment) } : null;
 }
 
-const SPECIES: ReadonlyArray<Sighting['species']> = ['jaguar', 'caiman', 'otter', 'boto', 'howler', 'macaw', 'morpho', 'tapir', 'eagle'];
+const SPECIES: ReadonlyArray<Sighting['species']> = ['jaguar', 'caiman', 'otter', 'boto', 'howler', 'macaw', 'morpho', 'tapir', 'eagle', 'boa', 'anaconda', 'viper', 'coral'];
 
 function readAnimals(raw: unknown): Sighting[] {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, 24).flatMap((entry: unknown) => {
+  return raw.slice(0, 32).flatMap((entry: unknown) => {
     if (!isRecord(entry)) return [];
     const id = name(entry.id);
     const species = SPECIES.find((known) => known === entry.species);

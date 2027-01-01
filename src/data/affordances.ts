@@ -6,6 +6,7 @@
 
 import type { AffordanceDef } from '../sim/affordances';
 import { RIDE } from './dolphins';
+import { LISTEN } from './snakes';
 import { EAGLE, TAPIR } from './steeds';
 import { SWING } from './vines';
 import { FEED, HOWLER, MACAW, MORPHO, OTTER } from './wildlife';
@@ -31,7 +32,11 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'listen_howler', label: 'Listen', glyph: '♪', targets: ['animal'], rule: { beast: ['howler'] }, interaction: 'listen_howler', range: HOWLER.hears, afar: true },
   { id: 'wait_below', label: 'Wait for fruit', glyph: '❦', targets: ['animal'], rule: { beast: ['howler'] }, interaction: 'wait_below', range: 7 },
   { id: 'watch_macaws', label: 'See where it flies', glyph: '➳', targets: ['animal'], rule: { beast: ['wild_macaw'] }, interaction: 'watch_macaws', range: MACAW.watched, afar: true },
-  { id: 'watch_animal', label: 'Watch', glyph: '◌', targets: ['animal'], rule: { beast: ['jaguar', 'caiman', 'otter', 'tame_macaw'] }, interaction: 'watch_animal', range: 60, afar: true },
+  { id: 'break_free', label: 'Break free', glyph: '✊', targets: ['animal'], rule: { beast: ['boa', 'anaconda'], doing: ['hold'] }, interaction: 'break_free', range: 60, urgent: true, afar: true },
+  { id: 'listen_boa', label: 'Listen', glyph: '♪', targets: ['animal'], rule: { beast: ['boa'], doing: ['calm', 'stalk'] }, interaction: 'listen_snake', range: LISTEN.range.boa, urgent: true, afar: true },
+  { id: 'listen_anaconda', label: 'Listen', glyph: '♪', targets: ['animal'], rule: { beast: ['anaconda'], doing: ['calm', 'stalk'] }, interaction: 'listen_snake', range: LISTEN.range.anaconda, urgent: true, afar: true },
+  { id: 'listen_small_snake', label: 'Listen', glyph: '♪', targets: ['animal'], rule: { beast: ['viper', 'coral'], doing: ['calm', 'stalk'] }, interaction: 'listen_snake', range: LISTEN.range.viper, urgent: true, afar: true },
+  { id: 'watch_animal', label: 'Watch', glyph: '◌', targets: ['animal'], rule: { beast: ['jaguar', 'caiman', 'otter', 'tame_macaw', 'boa', 'anaconda', 'viper', 'coral'] }, interaction: 'watch_animal', range: 60, afar: true },
   { id: 'barter', label: 'Trade', glyph: '⇄', targets: ['npc'], rule: { trades: true, anyItem: true }, interaction: 'barter', ask: 'deal', range: 2.2 },
   { id: 'barter_refused', label: 'Trade', glyph: '⇄', targets: ['npc'], rule: { trades: false, anyItem: true }, interaction: 'barter', range: 2.2 },
   { id: 'favour', label: 'Favour', glyph: '✦', targets: ['npc'], rule: { resident: true, relationshipMin: -30 }, interaction: 'favour', range: 2.2 },
