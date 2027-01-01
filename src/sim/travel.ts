@@ -9,8 +9,9 @@ import { gap } from '../data/planet';
 import { MOTOR, RULES } from '../data/rules';
 import { NO_MOVE } from './controller';
 import { isDown } from './fighters';
-import { clearPath, hasPath, steerAlongPath, walkTo } from './mover';
-import { isDeep, nearestPassable, pathLength } from './nav';
+import { isUnder } from './floors';
+import { clearPath, hasPath, steerAlongPath, walkTo, wayTo } from './mover';
+import { isDeep, nearestPassable, pathLength, type NavMode } from './nav';
 import { idleTask } from './state';
 import { padNear, padUnder } from './pads';
 import { emit, requestAffordance, stopResting, type World } from './world';
@@ -28,7 +29,7 @@ export interface Travel {
 const SHORE_RINGS = 48;
 
 /** Metres of the player's route that have to be swum. */
-function swimMetres(agent: AgentState, level: number): number {
+function swimMetres(agent: AgentState, level: number, mode: NavMode): number {
   let total = 0;
   let from = { x: agent.body.x, z: agent.body.z };
   for (let i = 0; i < agent.path.length; i += 2) {
@@ -37,7 +38,7 @@ function swimMetres(agent: AgentState, level: number): number {
     const parts = Math.max(1, Math.ceil(length));
     for (let p = 0; p < parts; p += 1) {
       const t = (p + 0.5) / parts;
-      if (isDeep(from.x + gap(to.x - from.x) * t, from.z + gap(to.z - from.z) * t, level)) total += length / parts;
+      if (isDeep(from.x + gap(to.x - from.x) * t, from.z + gap(to.z - from.z) * t, level, mode)) total += length / parts;
     }
     from = to;
   }
@@ -49,6 +50,8 @@ function plan(player: AgentState, x: number, z: number, level: number): boolean 
     const water = nearestPassable(x, z, level, 'canoe', SHORE_RINGS);
     return water !== null && walkTo(player, water.x, water.z, level, 'canoe');
   }
+  // What they can see and tap from under a deck is down there with them.
+  if (isUnder(player.body)) return walkTo(player, x, z, level, 'under');
   const wet = player.body.mode === 'swim' || isDeep(x, z, level);
   return (!wet && walkTo(player, x, z, level)) || walkTo(player, x, z, level, 'swim');
 }
@@ -79,9 +82,10 @@ export function travelTo(world: World, player: AgentState, x: number, z: number)
     emit(world, { type: 'toast', proseId });
     return false;
   };
+  const way = wayTo(player, x, z, 'swim');
   if (!plan(player, x, z, level)) return refuse('toast_no_way');
   if (player.charId && player.body.mode !== 'canoe') {
-    const cost = swimMetres(player, level) / MOTOR.swimSpeed / RULES.swimEnduranceSec;
+    const cost = swimMetres(player, level, way) / MOTOR.swimSpeed / RULES.swimEnduranceSec;
     if (cost > 0 && cost > state.characters[player.charId].stats.endurance - 0.3) return refuse('toast_too_far_to_swim');
   }
   const { path, body } = player;

@@ -23,7 +23,8 @@ interface Point {
   z: number;
 }
 
-function isUnder({ x, y, z }: Point): boolean {
+/** Whether a point is below a deck, rather than on it or out in the open. */
+export function isUnder({ x, y, z }: Point): boolean {
   const deck = deckAt(x, z);
   return deck !== null && deck > y + OVER;
 }

@@ -9,7 +9,9 @@ import { nearTo } from '../data/planet';
 import { CAMERA } from '../data/rules';
 import { buildingAt, getLayout } from '../sim/layout';
 import { clamp } from '../sim/math';
+import { isUnder } from '../sim/floors';
 import { standingHeight } from '../sim/state';
+import { deckAt, groundHeight } from '../sim/terrain';
 import { headroom, inDoorway, underRoof } from './roofShape';
 
 const SAMPLES = 12;
@@ -33,32 +35,41 @@ export class CameraRig {
     this.camera = new THREE.PerspectiveCamera(58, aspect, 0.15, 900);
   }
 
-  /** Longest clear boom toward the wanted camera position. */
-  private clearBoom(target: THREE.Vector3, direction: THREE.Vector3, wanted: number, waterLevel: number): number {
+  /** Longest clear boom toward the wanted camera position. `lid` is as high as it may go, for someone under a deck. */
+  private clearBoom(target: THREE.Vector3, direction: THREE.Vector3, wanted: number, waterLevel: number, lid: number): number {
     const colliders = getLayout().colliders;
-    const room = buildingAt(target.x, target.z);
-    const ceiling = room ? headroom(room) : Infinity;
+    const room = lid < Infinity ? null : buildingAt(target.x, target.z, target.y);
+    const ceiling = room ? headroom(room) : lid;
+    const over = lid < Infinity ? CAMERA.underDeck.over : 0.3;
     let outside = room === null;
+    let beneath = lid < Infinity;
     for (let i = 1; i <= SAMPLES; i += 1) {
       const d = (wanted * i) / SAMPLES;
       const x = target.x + direction.x * d;
       const y = Math.min(target.y + direction.y * d, ceiling);
       const z = target.z + direction.z * d;
-      const floor = Math.max(standingHeight(x, z), waterLevel) + 0.3;
-      const nearWall = y - floor < 2.1 && colliders.clearance(x, z, false) < 0.22;
+      // A deck is a floor to a view above it and a ceiling to one below. The way never goes through its boards.
+      const deck = deckAt(x, z);
+      const under = deck !== null && deck > groundHeight(x, z) && y <= deck - CAMERA.underDeck.below + 1e-6;
+      const through = deck !== null && beneath && !under;
+      beneath = under || (beneath && deck === null);
+      const floor = Math.max(under ? groundHeight(x, z) : standingHeight(x, z), waterLevel) + over;
+      const nearWall = y - floor < 2.1 && colliders.clearance(x, z, false, under ? -Infinity : undefined) < 0.22;
       // Indoors, stay below the thatch. The view may leave only by the open door.
       if (room && !outside && !underRoof(room, x, y, z, 0.35)) {
         if (inDoorway(room, x, y, z)) outside = true;
         else return Math.max(CAMERA.minDistance * 0.6, d - wanted / SAMPLES);
       }
-      if (y < floor || nearWall) return Math.max(CAMERA.minDistance * 0.6, d - wanted / SAMPLES);
+      if (y < floor || nearWall || through) return Math.max(CAMERA.minDistance * 0.6, d - wanted / SAMPLES);
     }
     return wanted;
   }
 
   /** Stays up on the edge they dived from, looking over it, and comes down to them once they are in the water. */
-  private lookDown(dt: number, y: number, diving: Course): void {
-    if (!this.started || diving === 'swing' || (diving === null && this.high - y < 0.02)) this.high = y;
+  private lookDown(dt: number, y: number, diving: Course, under: boolean): void {
+    // Back in under the edge they dived from: the view comes down to them at once, for from above only boards are to be seen.
+    if (under && this.started) this.high = y + (this.high - y) * Math.exp(-CAMERA.dive.eases * dt);
+    else if (!this.started || diving === 'swing' || (diving === null && this.high - y < 0.02)) this.high = y;
     else if (diving === 'air') this.high = clamp(this.high, y, y + CAMERA.dive.above);
     else {
       // Not down onto the pier or the bank itself: first it has to be past the edge.
@@ -71,8 +82,10 @@ export class CameraRig {
 
   /** Places the camera for this frame. `yaw`/`pitch` come from the look intent. `course` says how far along someone is who dives in, or that they swing on a vine. */
   update(dt: number, follow: THREE.Vector3, yaw: number, pitch: number, distance: number, waterLevel: number, course: Course = null): void {
-    this.lookDown(dt, follow.y, course);
-    const target = new THREE.Vector3(follow.x, this.high + CAMERA.height, follow.z);
+    const under = isUnder(follow);
+    this.lookDown(dt, follow.y, course, under);
+    const lid = under ? Math.max((deckAt(follow.x, follow.z) as number) - CAMERA.underDeck.below, Math.max(waterLevel, groundHeight(follow.x, follow.z)) + CAMERA.underDeck.over + 0.01) : Infinity;
+    const target = new THREE.Vector3(follow.x, Math.min(this.high + CAMERA.height, lid), follow.z);
     if (!this.started) {
       this.focus.copy(target);
       this.started = true;
@@ -86,12 +99,12 @@ export class CameraRig {
 
     const cosPitch = Math.cos(pitch);
     const direction = new THREE.Vector3(-Math.sin(yaw) * cosPitch, Math.sin(pitch), -Math.cos(yaw) * cosPitch);
-    const clear = this.clearBoom(this.focus, direction, distance, waterLevel);
+    const clear = this.clearBoom(this.focus, direction, distance, waterLevel, lid);
     const rate = clear < this.boom ? 26 : 5;
     this.boom += (clear - this.boom) * (1 - Math.exp(-rate * dt));
     this.camera.position.copy(this.focus).addScaledVector(direction, this.boom);
-    const room = buildingAt(this.focus.x, this.focus.z);
-    const stoop = room ? Math.max(0, this.camera.position.y - headroom(room)) : 0;
+    const room = under ? null : buildingAt(this.focus.x, this.focus.z, this.focus.y);
+    const stoop = Math.max(0, this.camera.position.y - (room ? headroom(room) : lid));
     // Stoop at once on the way in, and straighten up slowly on the way out.
     this.stoop = stoop > this.stoop ? stoop : this.stoop + (stoop - this.stoop) * (1 - Math.exp(-4 * dt));
     this.camera.position.y -= this.stoop;
