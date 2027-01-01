@@ -37,7 +37,7 @@ function RideCard({ ride, touch }: { ride: RideView; touch: boolean }) {
           <div className="text-parchment-dark">{ride.stage}{!touch && ride.kind !== 'eagle' && <> · <kbd className="font-semibold">Space</kbd> {ride.kind === 'boto' ? UI.letGo : UI.getOff}</>}</div>
         )}
         {!touch && ride.kind === 'eagle' && (ride.name !== null || ride.trust > 0.5) && (
-          <div className="text-parchment-dark"><kbd className="font-semibold">Space</kbd> {UI.up} · <kbd className="font-semibold">C</kbd> {UI.down} · <kbd className="font-semibold">Shift</kbd> {UI.faster}</div>
+          <div className="text-parchment-dark"><kbd className="font-semibold">Space</kbd> {UI.up} · <kbd className="font-semibold">C</kbd> {UI.down} · <kbd className="font-semibold">Shift</kbd> {UI.faster}{ride.flying && (ride.holds || ride.prey) && <> · <kbd className="font-semibold">{UI.swoopKey}</kbd> {ride.holds ? UI.dropIt.replace('{what}', ride.holds) : ride.stoops ? UI.callOff : UI.swoop}</>}</div>
         )}
       </div>
     </div>
@@ -172,7 +172,12 @@ export function Hud() {
           )}
           <div className="flex items-end gap-3">
             {hud.armed && <ThumbButton label={UI.changeWeapon} onPress={() => actions.nextWeapon()} className={`${ROUND} h-12 w-12 text-lg`}>⇄</ThumbButton>}
-            {(hud.weapon || hud.foes.length > 0) && <ThumbButton label={UI.attack} onPress={() => actions.attack()} className={`${ROUND} h-14 w-14 border-red-500/80 bg-red-900/70 text-xs font-semibold`}>{UI.attack}</ThumbButton>}
+            {ride?.kind === 'eagle' && ride.flying && (
+              <ThumbButton label={ride.holds ? UI.letFall : ride.stoops ? UI.callOff : UI.swoop} disabled={!ride.holds && !ride.prey} onPress={() => actions.attack()} className={`${ROUND} h-16 w-16 text-xs font-semibold ${ride.holds || ride.prey ? 'border-terracotta-light bg-terracotta/80' : 'opacity-40'}`}>
+                {ride.holds ? UI.letFall : ride.stoops ? UI.callOff : UI.swoop}
+              </ThumbButton>
+            )}
+            {!ride && (hud.weapon || hud.foes.length > 0) && <ThumbButton label={UI.attack} onPress={() => actions.attack()} className={`${ROUND} h-14 w-14 border-red-500/80 bg-red-900/70 text-xs font-semibold`}>{UI.attack}</ThumbButton>}
             {hud.whistle && ride?.kind !== 'boto' && <ThumbButton label={UI.whistle} onPress={() => actions.whistle()} className={`${ROUND} h-12 min-w-12 px-2 text-xs`}>{UI.whistle}</ThumbButton>}
             <ThumbButton label={UI.run} onPress={() => actions.toggleSprint()} className={`${ROUND} h-12 w-12 text-xs ${sprint ? 'border-jade text-jade' : ''}`}>{UI.run}</ThumbButton>
           </div>

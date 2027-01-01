@@ -25,7 +25,7 @@ describe('snakes, drawn', () => {
       state.clock.seconds += step;
       const record = state.combat.animals[id];
       const eye = record ?? partOf(id)?.position ?? { x: def?.x ?? 0, y: 0, z: def?.z ?? 0 };
-      const now: Moment = { time, hour, level: state.world.waterLevel, person: null, escort: null, ripples: { add: () => undefined } as unknown as Ripples, hunted: null, seconds: state.clock.seconds, call: () => undefined };
+      const now: Moment = { time, hour, level: state.world.waterLevel, person: null, escort: null, ripples: { add: () => undefined } as unknown as Ripples, hunted: null, seconds: state.clock.seconds, call: () => undefined, load: 1, strikes: 0 };
       snakes.update(state, now, new THREE.Vector3(eye.x + 3, 2, eye.z), 40);
     }
   };
@@ -114,7 +114,7 @@ describe('snakes, drawn', () => {
 
   it('costs nothing when nobody is near', () => {
     const eye = new THREE.Vector3(0, 5, 1100);
-    snakes.update(state, { time, hour: 12, level: 1, person: null, escort: null, ripples: { add: () => undefined } as unknown as Ripples, hunted: null, seconds: 0, call: () => undefined }, eye, 40);
+    snakes.update(state, { time, hour: 12, level: 1, person: null, escort: null, ripples: { add: () => undefined } as unknown as Ripples, hunted: null, seconds: 0, call: () => undefined, load: 1, strikes: 0 }, eye, 40);
     expect(SNAKES.every(({ id }) => !partOf(id)?.visible)).toBe(true);
     const kinds: SnakeKind[] = ['boa', 'anaconda', 'viper', 'coral'];
     expect(kinds.every((kind) => SNAKES.some((snake) => snake.kind === kind))).toBe(true);

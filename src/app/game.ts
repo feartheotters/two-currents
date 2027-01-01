@@ -31,6 +31,7 @@ import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
 import { foesOf, markFromPerch, noteAnimals } from '../sim/combat';
 import { spawnNpc, teleport } from '../sim/debug';
+import { nameOf as heldName, preyAt, preyFor } from '../sim/talons';
 import { findMount, mountKind, stageOf, tameOnes } from '../sim/bonds';
 import { tapirBelow } from '../sim/herd';
 import { isPerched, seatUnder } from '../sim/perching';
@@ -242,7 +243,7 @@ function handleEvents(events: WorldEvent[]): void {
     if ((event.type === 'scene' || event.type === 'ending') && event.sceneId) playScene(event.sceneId);
     // What the story asks next is already on the screen, under the clock. Only its last word needs saying.
     else if (event.type === 'story' && event.targetId !== AFTER) continue;
-    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, { how: useUi.getState().touch ? UI.whistleTouch : UI.whistleKeys, fly: useUi.getState().touch ? UI.flyTouch : UI.flyKeys, ...event.vars }), event.type === 'surprise' || event.type === 'story' || (event.type === 'goal' && event.value) || event.proseId.startsWith('hint_') ? 11 : 4.5);
+    else if (event.type !== 'speech' && event.proseId) pushToast(tell(current, event.proseId, { how: useUi.getState().touch ? UI.whistleTouch : UI.whistleKeys, fly: useUi.getState().touch ? UI.flyTouch : UI.flyKeys, swoop: useUi.getState().touch ? UI.swoopTouch : UI.swoopKeys, drop: useUi.getState().touch ? UI.dropTouch : UI.dropKeys, ...event.vars }), event.type === 'surprise' || event.type === 'story' || (event.type === 'goal' && event.value) || event.proseId.startsWith('hint_') ? 11 : 4.5);
     if (event.type === 'tool' && isWeapon(event.targetId)) {
       actions.wield(event.targetId);
       pushToast(tell(current, 'hint_weapon', { how: useUi.getState().touch ? UI.howTouch : UI.howKeys }), 8);
@@ -905,12 +906,27 @@ function updateFocus(current: GameState, live: Game): void {
   if (previous?.id !== focus.id || previous.action !== action) useUi.setState({ focus: { id: focus.id, label: focus.label, sublabel: focus.sublabel, action } });
 }
 
+/** What the eagle under the player would take, and what it has. */
+function feetView(current: GameState, player: AgentState): Pick<RideView, 'prey' | 'stoops' | 'holds'> {
+  const talons = current.talons[player.body.ride?.mount ?? ''];
+  const mark = aimOf(current, player);
+  return { prey: mark?.name ?? null, stoops: Boolean(talons?.aim), holds: talons?.holds ? heldName(current, talons.holds) : null };
+}
+
+/** The thing, animal or person that the eagle is going down on, or would if it were asked. */
+function aimOf(current: GameState, player: AgentState): { x: number; y: number; z: number; name: string } | null {
+  const talons = current.talons[player.body.ride?.mount ?? ''];
+  if (talons?.holds || player.body.mode !== 'ride' || player.body.grounded) return null;
+  const prey = talons?.aim ? preyAt(current, talons.aim) : preyFor(current, player);
+  return prey && { x: prey.x, y: prey.y + 0.35, z: prey.z, name: describeTarget(current, prey.id, standingHeight)?.label ?? '' };
+}
+
 function rideView(current: GameState, live: Game): RideView | null {
   const player = playerAgent(current);
   const ride = player?.body.mode === 'ride' ? player.body.ride : null;
   if (!player || !ride) return null;
   const push = pushFor(player.body);
-  return { kind: mountKind(ride.mount) ?? 'boto', flying: mountKind(ride.mount) === 'eagle' && !player.body.grounded, name: ride.trust >= 1 ? findMount(ride.mount)?.name ?? null : null, stage: stageOf(ride.trust), trust: ride.trust, grip: ride.grip, push: push === null ? null : live.input.yaw - push };
+  return { kind: mountKind(ride.mount) ?? 'boto', flying: mountKind(ride.mount) === 'eagle' && !player.body.grounded, name: ride.trust >= 1 ? findMount(ride.mount)?.name ?? null : null, stage: stageOf(ride.trust), trust: ride.trust, grip: ride.grip, push: push === null ? null : live.input.yaw - push, ...feetView(current, player) };
 }
 
 /** On an animal the view comes round behind it by itself, unless the player has just turned it. */
@@ -1117,7 +1133,10 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     const shot = sitter ? current.combat.animals[markFromPerch(current, sitter, input.yaw) ?? ''] : undefined;
     const quarry = shot && { x: shot.x, y: shot.y + 1.1, z: shot.z, text: `${ui.touch ? '' : `${UI.attackKey} · `}${UI.inRange}` };
     const ahead = next && { x: next.x, y: next.y, z: next.z, text: next.set ? UI.leapSet : `${ui.touch ? '' : `${UI.leapKey} · `}${UI.leapTo[next.to]}` };
-    const marker = (below && !ui.panel && !ui.ending ? { x: below.x, y: below.y + 1.5, z: below.z, text: !ui.touch && playerAgent(current)?.body.mode === 'climb' ? `${UI.leapKey} · ${UI.leapHere}` : UI.leapHere } : null) ?? quarry ?? ahead ?? guide ?? (focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && playerAgent(current)?.body.mode !== 'swing' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null);
+    const diver = ui.panel || ui.ending || runner ? null : playerAgent(current);
+    const prize = diver && aimOf(current, diver);
+    const swoops = prize && { ...prize, text: current.talons[diver.body.ride?.mount ?? '']?.aim ? UI.swooping : `${ui.touch ? '' : `${UI.swoopKey} · `}${UI.swoopOn.replace('{what}', prize.name)}` };
+    const marker = (below && !ui.panel && !ui.ending ? { x: below.x, y: below.y + 1.5, z: below.z, text: !ui.touch && playerAgent(current)?.body.mode === 'climb' ? `${UI.leapKey} · ${UI.leapHere}` : UI.leapHere } : null) ?? swoops ?? quarry ?? ahead ?? guide ?? (focus && !onIt && playerAgent(current)?.body.mode !== 'ride' && playerAgent(current)?.body.mode !== 'swing' && !speaking && !ui.wheel && !ui.panel && !ui.ending ? { x: focus.agent?.body.x ?? focus.x, y: (focus.agent ? focus.agent.body.y + 1.15 : focus.y), z: focus.agent?.body.z ?? focus.z, text: focus.label } : null);
     overlay.update(current, view.rig.camera, marker, input.stick, runner === null && current.phase !== 'menu');
     sound.update(current, playerAgent(current), { camera: view.rig.camera, indoors: view.settlements.indoors, time: now / 1000, dt: frameDt, calls: view.fauna.calls, rain: isRaining(current), footfall: view.characters.footfall(current.playerChar ?? '') });
 
