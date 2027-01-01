@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Chorus, type ChorusCall } from '../src/audio/chorus';
 import { beds, gustAt, hear, stepSound, survey, swellAt, type Ear, type Place } from '../src/audio/ear';
 import { footWeight, Gait } from '../src/audio/footfall';
+import { RECORDINGS } from '../src/audio/recordings';
 import { makeVoice, VOICE_ORDER, type Voice } from '../src/audio/voices';
 import { BLUFF, PORT, ROUTES } from '../src/data/places';
 import { SOUNDS, UNSEEN, type VoiceId } from '../src/data/sounds';
@@ -81,6 +82,11 @@ describe('voices', () => {
 
   it('is the same every time', () => {
     expect(makeVoice('macaw_1').data).toEqual(get('macaw_1').data);
+  });
+
+  it('has recordings only of sounds in the list', () => {
+    for (const [id] of RECORDINGS) expect(SOUNDS[id], id).toBeDefined();
+    for (const ground of ['step_earth', 'step_leaf', 'step_wood']) expect(RECORDINGS.filter(([id]) => id === ground)).toHaveLength(5);
   });
 
   it('fits in a phone', () => {

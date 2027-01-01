@@ -1,15 +1,16 @@
 /* ================================================================== */
-/*  Sound. Footsteps are recordings. src/audio makes everything else   */
-/*  from numbers, once, after the first tap or key. This file plays    */
-/*  them: steady sounds for the place, calls from animals where they   */
-/*  stand, birds nobody sees, footsteps, and the menu's small tones.   */
+/*  Sound. Footsteps and some animals are recordings. The rest is made */
+/*  from numbers by src/audio, once, after the first tap or key. This  */
+/*  file plays them: steady sounds for the place, calls from animals   */
+/*  where they stand, birds nobody sees, footsteps, and small tones.   */
 /* ================================================================== */
 
 import type { Camera } from 'three';
 import { SOUNDS, type Call, type VoiceId } from '../data/sounds';
 import { Chorus } from '../audio/chorus';
 import { beds, gustAt, hear, stepSound, survey, swellAt, type Ear, type Heard, type Place } from '../audio/ear';
-import { footWeight, Gait, loadSteps, type Side } from '../audio/footfall';
+import { footWeight, Gait, type Side } from '../audio/footfall';
+import { loadRecordings } from '../audio/recordings';
 import { makeAllVoices } from '../audio/studio';
 import type { Voice } from '../audio/voices';
 import { ON_ROCK } from '../sim/climb';
@@ -96,7 +97,7 @@ export class SoundScape {
     this.echo.buffer = this.forestEcho(context);
     this.echo.connect(this.outside);
     makeAllVoices((id, voice) => this.keep(id, voice));
-    void loadSteps(context, (id, take) => this.takes.set(id, [...(this.takes.get(id) ?? []), take]));
+    void loadRecordings(context, (id, take) => this.takes.set(id, [...(this.takes.get(id) ?? []), take]));
     document.addEventListener('visibilitychange', () => void (document.hidden ? context.suspend() : context.resume()));
   }
 

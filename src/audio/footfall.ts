@@ -3,24 +3,7 @@
 /*  They are recordings of real steps, five for each kind of ground.   */
 /* ================================================================== */
 
-import type { VoiceId } from '../data/sounds';
-
 export type Side = 'l' | 'r';
-
-const FILES = import.meta.glob<string>('../assets/sounds/*.mp3', { eager: true, query: '?url', import: 'default' });
-
-/** Gets the recorded steps, a few kilobytes each. What does not arrive is left out, and the made-up step plays instead. */
-export async function loadSteps(context: BaseAudioContext, got: (id: VoiceId, take: AudioBuffer) => void): Promise<void> {
-  await Promise.all(Object.entries(FILES).map(async ([path, url]) => {
-    const ground = /\/(\w+)_\d+\.mp3$/.exec(path)?.[1];
-    try {
-      const reply = await fetch(url);
-      if (ground && reply.ok) got(`step_${ground}` as VoiceId, await context.decodeAudioData(await reply.arrayBuffer()));
-    } catch (error) {
-      console.warn('A footstep could not be loaded', path, error);
-    }
-  }));
-}
 
 /** No two steps come closer together than this, in seconds. */
 const SOONEST = 0.17;
