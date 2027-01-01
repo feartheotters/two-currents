@@ -12,6 +12,9 @@ import { swap } from './shaderEdit';
 /** The river's height, shared by everything that can be wet. */
 export const wetLevel = { value: -100 };
 
+/** How hard it is raining this moment, 0 to 1. The river shows a ring for every drop. */
+export const fallingRain = { value: 0 };
+
 /** How full the puddles are: 0 is dry earth, 1 is pouring rain. They never dry out quite: it rained last night, and will again. */
 export const puddled = { value: 0.4 };
 const LEAST = 0.4;
