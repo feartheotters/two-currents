@@ -110,6 +110,12 @@ export function beds(place: Place, hour: number, gust: number): Record<'leaves' 
   };
 }
 
+/** Insects and frogs swell and sink over minutes and stop for a while, each in its own time. 0.15 to 1. */
+export function swellAt(time: number, which: number): number {
+  const slow = 0.5 + 0.3 * Math.sin(time * 0.047 + which * 2.1) + 0.2 * Math.sin(time * 0.113 + which * 4.7);
+  return 0.15 + 0.85 * smooth(0.1, 0.9, slow);
+}
+
 /** How hard the wind blows here and now, 0.2 to 1. The leaves on screen move to the same numbers (leafMaterial.ts). */
 export function gustAt(time: number, x: number, z: number): number {
   return 0.6 + 0.4 * Math.sin(time * 0.31 + x * 0.013 + z * 0.017);

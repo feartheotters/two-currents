@@ -215,9 +215,9 @@ describe('calls', () => {
     };
     const pier = new THREE.Vector3(-165, 6, 226);
     const dawn = listen(6, 60, pier);
-    // Five howlers call every 13 seconds, once each time, though they are far out of sight from here.
-    expect((dawn.get('howl_deep') ?? 0) + (dawn.get('howl_high') ?? 0)).toBeGreaterThanOrEqual(20);
-    expect((dawn.get('howl_deep') ?? 0) + (dawn.get('howl_high') ?? 0)).toBeLessThanOrEqual(26);
+    // Five howlers call every 38 seconds, once each time, though they are far out of sight from here.
+    expect((dawn.get('howl_deep') ?? 0) + (dawn.get('howl_high') ?? 0)).toBeGreaterThanOrEqual(5);
+    expect((dawn.get('howl_deep') ?? 0) + (dawn.get('howl_high') ?? 0)).toBeLessThanOrEqual(10);
     // Two botos by the port, a breath about every ten seconds.
     expect(dawn.get('boto_blow')).toBeGreaterThanOrEqual(8);
     expect(Math.abs((dawn.get('boto_blow') ?? 0) - (dawn.get('boto_dive') ?? 0))).toBeLessThanOrEqual(2);

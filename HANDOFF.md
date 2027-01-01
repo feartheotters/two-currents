@@ -969,12 +969,15 @@ The river, health and endurance bars open a panel when tapped: what the bar is, 
 
 ## Sound
 
-There are no sound files. 47 sounds are made once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
+Footsteps are recordings: five takes each for earth, leaves and boards, in `src/assets/sounds/`, 54 KB in all. They are mixed from Kenney's CC0 footsteps by `tools/pack_steps.mjs`. The howlers are a field recording, in `calls/` beside them, cut by `tools/pack_calls.mjs`. To give another animal a recording, add it there, name it after its sound (`potoo_0.mp3`), and credit it in CREDITS.md. `src/audio/recordings.ts` finds it. Everything else is made from numbers: 47 sounds, once, just after the first tap, in a worker (`src/audio/voiceWorker.ts`). It takes about half a second on the test machine and 12 MB of memory. Opened from a file, where a worker is not allowed, they are made one by one on the main thread.
 
-- `src/data/sounds.ts`: every sound's name, loudness and how far it carries. Also the birds, frogs and insects you hear but never see (`UNSEEN`): their hours, how often, how far off.
+- `src/data/sounds.ts`: every sound's name, loudness and how far it carries. Also the birds, frogs and insects you hear but never see (`UNSEEN`): their hours, how often, how far off. `rest` on a sound is how long an animal's idle call stays unheard after it has been heard once, whoever makes it. Growls and hisses have none, because they are warnings.
 - `src/audio/synth.ts`: the kit. `throat` is a voice box, `whistle` a pure note, `band` a hollow space it rings in, `bubble` and `knock` what they say.
 - `src/audio/voices.ts`: how each sound is made.
 - `src/audio/ear.ts`: distance, side, dullness, echo, the steady sounds of a place by hour, and which footstep fits the ground.
+- `src/audio/chorus.ts`: who calls from the forest, and when. One animal at a time settles in one spot, calls a few times in its own voice, and stops; then quiet for `LULL` seconds. About 2 to 4 calls a minute, a little more at first light, none in rain. For a busier or quieter forest, change `LULL`.
+- `src/audio/footfall.ts`: a step sounds when the foot lands on screen (`landed` in `src/view/footing.ts`), or by distance when the feet are not followed. `footWeight` makes a walk soft and dull, and a sprint heavier.
+- Insects and frogs swell and sink over minutes (`swellAt`), and every steady sound plays from two places in its loop, left and right.
 - `src/app/audio.ts`: plays them. Walls and roofs muffle what is outside.
 - `src/view/fauna.ts`: an animal calls `call('name', place)` at the moment it does the thing. A dolphin's breath plays when its beak is up, and a howler's roar when its mouth opens.
 
@@ -1143,4 +1146,4 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - Residents do not use canoes.
 - The story after the flood: the councils are told of in the last scene but nobody walks to the island; the fever shows in words only, residents look as they always do; the weir's catch does not depend on the hour. The other lover carries nothing and does no work, only follows.
 - Surprises: the eyes in the dark can be hidden behind a trunk; rain does not wet the ground, and puts out only the fires set in the forest.
-- Every sound is made from numbers, not recorded. They were checked by measuring and by looking at pictures of them. Nobody who worked on them could listen. There is no music.
+- Every sound but the footsteps and the howlers is made from numbers, not recorded. They were checked by measuring and by looking at pictures of them. Nobody who worked on them could listen. There is no music.

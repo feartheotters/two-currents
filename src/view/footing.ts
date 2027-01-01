@@ -42,6 +42,8 @@ const STEP = { off: 0.075, turned: 0.45, seconds: 0.3, high: 0.055 };
 const LET_GO = 0.2;
 /** The ball of a foot this near the ground bears weight. */
 const DOWN = 0.03;
+/** Coming down past this, it is heard to land. Higher than DOWN: in a sprint one foot rolls lower than the other, and steps would sound like a limp. */
+const LANDS = 0.055;
 /** Ground this much higher or lower than the body's is an edge, not a slope. */
 const EDGE = 0.34;
 /** From the ball of the foot back to the heel. */
@@ -56,6 +58,8 @@ interface Foot {
   z: number;
   yaw: number;
   planted: boolean;
+  /** As low as a foot that has landed, when last looked at. */
+  low: boolean;
   /** How far it is from where the clip has it. */
   offX: number;
   offZ: number;
@@ -71,7 +75,7 @@ interface Foot {
   readZ: number;
 }
 
-const blank = (): Foot => ({ x: 0, z: 0, yaw: 0, planted: false, offX: 0, offZ: 0, step: null, fromX: 0, fromZ: 0, fromYaw: 0, ground: 0, slope: 0, readX: Infinity, readZ: Infinity });
+const blank = (): Foot => ({ x: 0, z: 0, yaw: 0, planted: false, low: true, offX: 0, offZ: 0, step: null, fromX: 0, fromZ: 0, fromYaw: 0, ground: 0, slope: 0, readX: Infinity, readZ: Infinity });
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class FootingPose {
@@ -82,6 +86,8 @@ export class FootingPose {
   private lift = 0;
   private seconds: number;
   private fresh = true;
+  /** The foot of a walker or runner that came down in the last update. */
+  landed: Side | null = null;
   /** How far they stand with their weight on one leg, 0 to 1. */
   private rest = 0;
   private readonly standing: Standing;
@@ -103,6 +109,7 @@ export class FootingPose {
   drop(): void {
     this.fresh = true;
     this.share = 0;
+    this.landed = null;
   }
 
   /**
@@ -113,6 +120,7 @@ export class FootingPose {
   update(agent: AgentState, stride: number, braced: boolean, dt: number, afloat = false, hands: 'free' | 'busy' | null = null): void {
     const { root, poser, feet } = this;
     const { body, anim } = agent;
+    this.landed = null;
     const wanted = body.mode === 'foot' && (MOVES.has(anim) || STANDS.has(anim));
     // Whoever jumps or sits down lets go of the ground at once. What is left of the pose then fades.
     const moving = MOVES.has(anim) || !wanted;
@@ -158,10 +166,12 @@ export class FootingPose {
       // Some clips sink a little. The ball of the foot never goes under the ground.
       const above = Math.max(ball.y - base, poser.ballHeight(side) * size * 0.8);
       const bearing = ball.y - base < DOWN * size;
+      const low = ball.y - base < LANDS * size;
       const other = feet[side === 'l' ? 'r' : 'l'];
       if (this.fresh || Math.hypot(foot.x - x, foot.z - z) > 0.9) Object.assign(foot, { x, z, yaw, planted: true, step: null });
       let high = 0;
       if (moving) {
+        if (wanted && low && !foot.low && !this.fresh) this.landed = side;
         foot.step = null;
         const off = Math.hypot(foot.x - x, foot.z - z);
         foot.planted = wanted && bearing && (foot.planted ? off < LET_GO * size : off < LET_GO * size * 0.5);
@@ -177,6 +187,7 @@ export class FootingPose {
         foot.planted = true;
         if (off && other.step === null) Object.assign(foot, { step: 0, fromX: foot.x, fromZ: foot.z, fromYaw: foot.yaw });
       }
+      foot.low = low;
       if (foot.step !== null) {
         foot.step += dt / STEP.seconds;
         const t = smoothstep(0, 1, Math.min(1, foot.step));
