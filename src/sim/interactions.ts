@@ -13,6 +13,7 @@ import { DEALINGS } from '../data/temperaments';
 import { registerInteraction, selfTarget, type InteractionContext } from './affordances';
 import { getIn, makeForShore } from './boating';
 import { takeHold, trunkAt } from './climb';
+import { goToPerch, leavePerch, nextPerch, perchFor } from './perching';
 import { placeClue, unreadClueAt } from './clues';
 import { createEnv } from './env';
 import { findBuilding, findObject } from './layout';
@@ -350,7 +351,15 @@ export function registerBuiltInInteractions(): void {
     actor.task = idleTask(actor.body.x, actor.body.z);
     if (once(state, rock ? 'world.climbed_rock' : 'world.climbed')) emit({ type: 'climb', proseId: rock ? 'hint_rock' : 'hint_climb' });
   });
+  registerInteraction('perch', ({ actor, state, emit }) => {
+    const room = perchFor(actor.body);
+    if (!room) return;
+    goToPerch(actor.body, room);
+    if (once(state, 'world.perched')) emit({ type: 'climb', proseId: 'hint_perch' });
+  });
+  registerInteraction('next_perch', ({ actor }) => leavePerch(actor.body, nextPerch(actor.body)));
   registerInteraction('climb_down', ({ actor }) => {
+    if (actor.body.climb?.perch) return leavePerch(actor.body, 'down');
     if (actor.body.climb) actor.body.climb.sliding = true;
   });
   registerInteraction('swing', ({ actor, target, state, emit }) => {

@@ -456,6 +456,15 @@ Climbing and falls
 - A fall is measured from its highest point. The first 3 metres are free, then each metre costs 9 health. Deep water (1.6 metres or more) costs nothing. The cost goes through `hurtPerson` in `src/sim/combat.ts`, so falls and fights share one health value.
 - `tests/climb.test.ts` and `tests/climbPose.test.ts` hold these. `SHOW=1` prints how far each hand and foot is from the bark.
 
+Sitting in trees
+
+- `src/sim/boughs.ts` works out where the boughs of each tree are, and which have room to sit (`perchesOf`). `src/view/trees.ts` draws the same lines. The shape of each crown is `CROWNS` and the rules for a seat are `PERCH`, both in `src/data/trunks.ts`. Palms have none, and some flat-topped trees have none near enough to the trunk.
+- `src/sim/perching.ts` takes a climber onto a bough, along it, over to its other side, to the next one and back. The body stays in mode `climb` with `climb.perch` set. Ask `isPerched` or `seatUnder`, not the mode.
+- `src/view/perchPose.ts` is the pose. It runs before `fighting.ts`, which turns the back and arms toward the mark.
+- From a bough, weapons that carry (bow, spear-thrower, blowgun) work in every direction: `turnToAim` picks which way to sit, and the back does the rest. Other weapons reach only what is beside them. Animals come before people in `pickFoe`, and the one that would be hit has a sign over it (`markFromPerch`).
+- `lookOut` in `src/view/leafMaterial.ts` parts the leaves along the line of sight and opens the wood between the camera and the person. Without it the trunk they sit against fills the view.
+- `tests/perch.test.ts` holds these. `SHOW=1` prints how far the limbs are from the bark.
+
 Rock
 
 - `src/sim/boulders.ts` holds the shape of every boulder. `src/view/boulders.ts` draws it, `colliders.ts` keeps bodies out of it at the height they are at (`outline`), and `boulderTop` is the floor on top of it. Change the shape there only. They used to be circles narrower than the drawn stone, which is why people sank in.

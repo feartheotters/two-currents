@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { isWeapon, WEAPONS, type WeaponId } from '../data/weapons';
 import { inFight } from '../sim/fighters';
-import { clamp } from '../sim/math';
+import { angleDelta, clamp } from '../sim/math';
+import { isPerched } from '../sim/perching';
 import { standingHeight } from '../sim/state';
 import type { AgentState, FightMove, GameState } from '../sim/types';
 import type { Holder } from './hold';
@@ -185,6 +186,8 @@ export class Fighting {
   private armed: Armed | null = null;
   /** 0 at ease, 1 standing ready. */
   private ready = 0;
+  /** How far the trunk is turned from the hips to face what they aim at, in radians. */
+  private swivel = 0;
 
   constructor(private readonly root: THREE.Object3D, private readonly body: Holder, private readonly materials: Materials) {}
 
@@ -195,7 +198,8 @@ export class Fighting {
     this.root.rotation.x = 0;
     const move = combat.moves[agent.id];
     const live = move && (move.until > t || move.kind === 'down') ? move : null;
-    const onFoot = agent.body.mode === 'foot' && !agent.anim.startsWith('sit') && agent.anim !== 'lie';
+    const perched = isPerched(agent.body);
+    const onFoot = perched || (agent.body.mode === 'foot' && !agent.anim.startsWith('sit') && agent.anim !== 'lie');
     this.takeUp(onFoot ? combat.wielding[agent.id] : undefined);
     if (live?.kind === 'down' || live?.kind === 'rise') {
       this.ready = 0;
@@ -216,8 +220,10 @@ export class Fighting {
     const moving = Math.hypot(agent.body.vx, agent.body.vz);
     const rise = striking?.targetId && WEAPONS[held].shot ? aimAt(state, agent, striking.targetId) : 0;
 
-    this.stand(now.num((p) => p.stance) * share * clamp(1 - moving / 1.2, 0, 1));
-    this.trunk((now.num((p) => p.lean) - rise * 0.4) * share - flinch * 0.32, now.num((p) => p.turn) * share + flinch * (live?.side ? 0.35 : -0.35), flinch, rise);
+    // On a bough the legs hang, and the back turns as far as the hips cannot.
+    this.swivel = perched && striking ? clamp(angleDelta(agent.body.yaw, striking.yaw), -1.75, 1.75) * ease(Math.min((t - striking.at) / 0.25 + 1, (striking.until - t) / 0.35)) : 0;
+    if (!perched) this.stand(now.num((p) => p.stance) * share * clamp(1 - moving / 1.2, 0, 1));
+    this.trunk((now.num((p) => p.lean) - rise * 0.4) * share - flinch * 0.32, now.num((p) => p.turn) * share + this.swivel + flinch * (live?.side ? 0.35 : -0.35), flinch, rise);
     if (share > 0) this.arms(held, action, now, share, rise);
     this.rest(1 - share);
     this.load(striking ? now.draw : 0, share, striking !== null && t >= striking.at + WEAPONS[held].windup, rise);
@@ -226,6 +232,11 @@ export class Fighting {
   /** Standing ready, or on the way in or out of it. */
   get braced(): boolean {
     return this.ready > 0;
+  }
+
+  /** The hand that has a weapon in it. */
+  get hand(): 'l' | 'r' | null {
+    return this.armed ? HAND[this.armed.id] : null;
   }
 
   /** Puts the weapon out of the way while the hands are busy with something else. */
@@ -277,7 +288,7 @@ export class Fighting {
     }
     // Eyes stay on whoever it is.
     for (const name of ['neck_01', 'Head']) {
-      this.body.bend(name, up, -turn * 0.46);
+      this.body.bend(name, up, -(turn - this.swivel) * 0.46);
       this.body.bend(name, across, -lean * 0.4 - flinch * 0.12 - rise * 0.3);
     }
   }
@@ -289,7 +300,8 @@ export class Fighting {
     const middle = left.clone().add(right).multiplyScalar(0.5);
     const size = this.root.scale.x;
     const tilt = new THREE.Quaternion().setFromAxisAngle(this.body.direction(1, 0, 0), -rise);
-    const way = (v: V) => this.body.direction(...v).applyQuaternion(tilt);
+    const round = new THREE.Quaternion().setFromAxisAngle(this.body.direction(0, 1, 0), this.swivel);
+    const way = (v: V) => this.body.direction(...v).applyQuaternion(tilt).applyQuaternion(round);
     const grasp = (side: 'l' | 'r', where: THREE.Vector3, stick: THREE.Vector3, fingers: V | undefined) => {
       // Straight on from the forearm, guessing the elbow a hand's breadth below and outside the shoulder.
       const elbow = (side === 'l' ? left : right).clone().add(this.body.direction(side === 'l' ? 0.1 : -0.1, -0.24, 0).multiplyScalar(size));
@@ -338,7 +350,7 @@ export class Fighting {
     if (id === 'spear_thrower' && shot) {
       model.updateWorldMatrix(true, false);
       shot.visible = share > 0.6 && !gone;
-      const level = this.body.direction(0, Math.sin(rise + 0.05), Math.cos(rise)).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
+      const level = this.body.direction(0, Math.sin(rise + 0.05), Math.cos(rise)).applyAxisAngle(this.body.direction(0, 1, 0), this.swivel).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
       shot.quaternion.setFromUnitVectors(Z, level);
       shot.position.set(0, THROWER.hook, 0.03).addScaledVector(level, shaftLength('long_dart'));
     }

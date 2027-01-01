@@ -46,6 +46,7 @@ import { bumpStat, flagKey } from './stats';
 import { wearOff } from './meals';
 import { buildingAt } from './layout';
 import { holdRock } from './rockClimb';
+import { isPerched, leavePerch } from './perching';
 import { createEnv } from './env';
 import { dropOff, hangsOn, jumpForVine, vineAhead, vineFromTree } from './swing';
 import { idleTask, playerAgent, standingHeight } from './state';
@@ -618,7 +619,7 @@ function locomotionAnim(agent: AgentState): AnimKey | null {
   const speed = horizontalSpeed(body);
   if (body.haul || body.dive) return 'idle';
   if (body.mode === 'canoe') return body.boat?.step ? 'idle' : 'paddle';
-  if (body.mode === 'climb') return 'climb';
+  if (body.mode === 'climb') return body.climb?.perch && body.climb.perch.stage !== 'reach' ? 'idle' : 'climb';
   if (body.mode === 'swing') return 'idle';
   if (body.mode === 'ride') return mountKind(body.ride?.mount ?? '') === 'boto' ? 'swimIdle' : 'sit';
   if (body.mode === 'swim') return speed > 0.35 ? 'swim' : 'swimIdle';
@@ -699,7 +700,8 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>, cine
     } else {
       cmd = fightCommand(world, agent, dt) ?? reactionCommand(world, agent, dt) ?? updateResident(world, agent, dt);
     }
-    // Nobody but a player climbs. Anyone who finds themselves on the side of a rock comes down.
+    // Nobody but a player climbs. Anyone who finds themselves on the side of a rock, or on a bough, comes down.
+    if (!played && isPerched(agent.body)) leavePerch(agent.body, 'down');
     if (!played && agent.body.mode === 'climb') cmd = { ...NO_MOVE, climb: { up: -1, around: 0, leap: false, yaw: 0 } };
     if (agent.body.mode === 'canoe' && crewStepping(state, agent.id, agent.body)) cmd = NO_MOVE;
     if (agent.body.mode === 'climb' && isDown(state, agent.id)) letGo(agent.body);
