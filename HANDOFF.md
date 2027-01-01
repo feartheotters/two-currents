@@ -374,7 +374,11 @@ Skin and eyes (`src/view/bodyLook.ts`)
 
 - Light soaks a little way past the edge of a shadow, red furthest. `SOFT_LIGHT` holds how far. More than about 0.2 of red looks like sunburn.
 - Pores and patches of redder or oilier skin come from one small picture made in code (`src/view/skinDetail.ts`).
-- Eyes turn by sliding their picture over the eyeball, so it costs no bones and no draws. `EYES` says where the packer puts them.
+- Eyes are worked out for each dot in `EYE` (`bodyLook.ts`): a white with veins, a cornea that bends what is behind it, an iris from a picture made in code (`src/view/iris.ts`), a tear line, and the shade of the upper lid wherever it has come to. The eye picture in the sheet is no longer used. No extra draws.
+- `src/view/eyelids.ts` rebuilds the blink when a body is made ready: the upper lid rolls over the eyeball and lands on the lower one. The model's own blink stood well clear of the eye. `blinkHalf` bends the way there, because a shape alone goes in a straight line. A shut lid takes its skin from under the eye (`CLEAN`); its own strip of the picture is five dots wide.
+- `src/view/lashes.ts` puts single lashes where the model has cards: about 250 to a person, 1.3k triangles for the cards' 0.4k. Up close only.
+- `src/view/pupil.ts`: pupils answer to the light where the player looks, after a fifth of a second.
+- To look at an eye from close by: `npm run dev`, open `/scripts/eyes.html`, and call `look({ who: 'yara', lens: 4, eye: 0.03, face: { blink: 0.5 } })` in the console.
 - `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
 - A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today Yara and Kauê do. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points (`PEOPLE` there), and must be of someone who does not exist or has agreed.
 - Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid.
@@ -390,7 +394,7 @@ Faces
 Moving faces (`src/view/faceMotion.ts`)
 
 - Four more shapes: `blink`, `open`, `round`, `smile`. Teeth sit behind the lips, and the inside of the mouth is painted dark.
-- Blinks come about every four seconds, irregular and different for each person, and carry on during scenes.
+- Blinks come about seventeen times a minute, irregular and different for each person, and carry on during scenes. Shut in 80 ms, held 50, open softly in about 250. Some stop a little short. A wide jump of the eyes brings one too. Lids follow the eyes up and down (`lidsWith`).
 - Mouths follow the words in the speech bubble, letter by letter: open on a, round on o and u, shut on m, b and p, resting at commas and full stops. A long line is sped up to fit its bubble.
 - Two residents chatting with nothing on screen take turns.
 - A line's `mood` sets how much of a smile goes with it. Sleeping people, and a resting player, close their eyes.

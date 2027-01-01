@@ -26,9 +26,10 @@ import { poseClimber } from './climbPose';
 import { ON_ROCK } from '../sim/climb';
 import { RockPose } from './rockPose';
 import { createCharacter, setFineHair, type Character } from './character';
-import { FaceMotion } from './faceMotion';
+import { FaceMotion, lidsWith } from './faceMotion';
 import { OUT_OF_WATER, poseHaul } from './haulPose';
 import { GazeMotion, turnTo, watched } from './gaze';
+import { Pupils } from './pupil';
 import { FootingPose } from './footing';
 import { Fighting } from './fighting';
 import type { Boat } from './canoe';
@@ -59,6 +60,7 @@ interface Avatar {
   face: FaceMotion;
   /** Made the first time they are seen up close. */
   gaze?: GazeMotion;
+  pupils?: Pupils;
   footing?: FootingPose;
   astride?: Astride;
   trailing?: Trailing;
@@ -121,6 +123,8 @@ export class CharacterLayer {
 
   private readonly metrics = new Map<Variant, BodyMetrics>();
   private fullDetail = true;
+  /** How light it is where the player looks, from 0 to 1. Pupils answer to it. */
+  light = 1;
   /** People are drawn in full detail within this distance, the nearest few only. The rest are the crowd version. */
   private close = QUALITY.low.people;
 
@@ -390,12 +394,16 @@ export class CharacterLayer {
         const other = watched(agent, state);
         const theirs = other ? this.partAt(other, 'face') : null;
         avatar.gaze ??= new GazeMotion(agent.id);
-        character.gaze(avatar.gaze.update(theirs && turnTo(character.faceAnchor.matrixWorld, theirs), dt));
-        const resting = avatar.face.update(agent, state, dt);
+        const gaze = avatar.gaze.update(theirs && turnTo(character.faceAnchor.matrixWorld, theirs), dt);
+        const resting = avatar.face.update(agent, state, dt, avatar.gaze.jumped);
         const moved = staged ? resting : avatar.reacting.express(resting);
         const chewed = { ...moved, open: Math.max(moved.open, avatar.handling?.mouth ?? 0) };
         const face = character.stroke === null ? chewed : { ...moved, open: Math.max(moved.open, breathAt(character.stroke)) };
-        character.express(hold ? { ...face, blink: Math.max(face.blink, hold.eyes ?? 0), smile: Math.max(face.smile, hold.smile ?? 0) } : face);
+        const shown = hold ? { ...face, blink: Math.max(face.blink, hold.eyes ?? 0), smile: Math.max(face.smile, hold.smile ?? 0) } : face;
+        const shut = Math.max(0, shown.blink);
+        // A shutting eye dips a little, down and toward the nose.
+        character.gaze({ side: gaze.side, up: gaze.up - 0.05 * shut, inward: gaze.inward + 0.03 * shut }, (avatar.pupils ??= new Pupils()).update(this.light, shut, dt));
+        character.express({ ...shown, blink: lidsWith(gaze.up, shown.blink) });
       }
       if (visible) this.visibleCount += 1;
     }

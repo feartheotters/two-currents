@@ -15,7 +15,9 @@ import { resolveAppearance } from '../sim/appearance';
 import type { AnimKey, AppearanceRecord, LayerId, Variant } from '../sim/types';
 import type { Assets, BodyAsset } from './assets';
 import { Build, stretchOf } from './build';
+import { withLashes } from './lashes';
 import { createBodyLook } from './bodyLook';
+import { halfWay, type LidLines, rollLids } from './eyelids';
 import { hangSkirt, headbandGeometry, type Corner } from './drape';
 import { Fabrics } from './fabric';
 import { FLOAT_LINE } from './breaststroke';
@@ -48,6 +50,8 @@ export interface BodyTemplate {
   crowd: THREE.BufferGeometry;
   /** Each hairstyle with the brows and lashes, up close and from a distance. */
   hair: Map<HairStyle, { near: THREE.BufferGeometry; far: THREE.BufferGeometry }>;
+  /** The edges of the open lids, for the shade they throw on the eye. */
+  lids: LidLines;
 }
 
 export type HairStyle = AppearanceRecord['hairStyle'];
@@ -99,14 +103,18 @@ export function buildTemplate(root: THREE.Object3D, metrics: BodyMetrics, eyeLin
     const [near, far] = [named(`full_hair_${style}`), named(`crowd_hair_${style}`)];
     return near && far ? [{ style, near, far }] : [];
   });
-  const { geometry, alongside, joints, heightRatio } = reshapeBody(full, readJoints(all[0].skeleton.bones), metrics, [crowd, ...styles.flatMap(({ near, far }) => [near, far])]);
+  const reshaped = reshapeBody(full, readJoints(all[0].skeleton.bones), metrics, [crowd, ...styles.flatMap(({ near, far }) => [near, far])]);
+  const { joints, heightRatio } = reshaped;
+  // A body that keeps its own proportions comes back as it went in, and that one belongs to the model.
+  const [geometry, ...alongside] = [reshaped.geometry, ...reshaped.alongside].map((part) => (reshaped.geometry === full ? part.clone() : part));
   [geometry, ...alongside].forEach((part) => (part.boundingSphere = bodySphere(metrics)));
   const [crowdBody, ...hairParts] = alongside;
-  const hair = new Map(styles.map(({ style }, i) => [style, { near: hairParts[i * 2], far: hairParts[i * 2 + 1] }]));
+  const hair = new Map(styles.map(({ style }, i) => [style, { near: withLashes(hairParts[i * 2]), far: hairParts[i * 2 + 1] }]));
+  const lids = rollLids(geometry, crowdBody, [...hair.values()].map(({ near }) => near));
   const headJoint = jointNamed(joints, 'Head').position;
   const eyeY = THREE.MathUtils.lerp(headJoint.y, metrics.height, eyeLine);
   const face = new THREE.Vector3(0, eyeY, sliceAt(geometry, eyeY)?.maxZ ?? headJoint.z);
-  return { geometry, metrics, joints, heightRatio, head: headBounds(geometry, metrics, eyeY), face, shared: new Map(), crowd: crowdBody, hair };
+  return { geometry, metrics, joints, heightRatio, head: headBounds(geometry, metrics, eyeY), face, shared: new Map(), crowd: crowdBody, hair, lids };
 }
 
 /** The hair a body has for a style. A style nobody has modelled for it falls back to the closest cut. */
@@ -812,16 +820,22 @@ class Person {
 
   /** Moves the lids and mouth. Both meshes, because the lashes are with the hair. The crowd version has no moving face. */
   express(expression: Expression): void {
+    this.look.setLids(expression.blink);
     for (const mesh of [this.body.near, this.hair?.near]) {
       mesh?.geometry.morphAttributes.position?.forEach((face, i) => {
-        const amount = expression[face.name as keyof Expression];
+        const amount = face.name === 'blinkHalf' ? halfWay(expression.blink) : expression[face.name as keyof Expression];
         if (mesh.morphTargetInfluences && amount !== undefined) mesh.morphTargetInfluences[i] = amount;
       });
     }
   }
 
-  gaze(gaze: Gaze): void {
-    this.look.setGaze(gaze);
+  gaze(gaze: Gaze, pupil?: number): void {
+    this.look.setGaze(gaze, pupil);
+  }
+
+  /** `anchor` is the place of the face in the world. */
+  setFace(anchor: THREE.Matrix4): void {
+    this.look.setFace(anchor, this.template.lids);
   }
 
   /** Lets long hair swing and settle. */
@@ -896,8 +910,8 @@ export interface Character {
   setNear(near: boolean): void;
   /** Moves the eyelids and mouth. Shows only in full detail. */
   express(expression: Expression): void;
-  /** Turns the eyes. */
-  gaze(gaze: Gaze): void;
+  /** Turns the eyes. `pupil` is the share of the iris it takes up. */
+  gaze(gaze: Gaze, pupil?: number): void;
   /** Moves long hair on by this many seconds, once the body has its pose. `water` is how high the river stands, and `floor` what they stand or lie on. */
   flowHair(dt: number, water: number, floor?: number): void;
   /** Draws a skirt in round the thighs of someone who sits astride, or lets it hang again. */
@@ -936,6 +950,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
   const find = (name: string) => skeleton.bones.find((bone) => bone.name === name);
   const head = find('Head') ?? rig;
   const faceAnchor = addFaceAnchor(head, template);
+  person.setFace(faceAnchor.matrixWorld);
   const garments = new Map<LayerId, THREE.Object3D[]>();
 
   const dress = (appearance: AppearanceRecord): void => {
@@ -1003,7 +1018,7 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     applyAppearance,
     setNear: (near) => person.setNear(near),
     express: (expression) => person.express(expression),
-    gaze: (gaze) => person.gaze(gaze),
+    gaze: (gaze, pupil) => person.gaze(gaze, pupil),
     flowHair: (dt, water, floor) => person.flowHair(dt, water, floor),
     gather(astride) {
       for (const piece of garments.get('legs') ?? []) {
