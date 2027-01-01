@@ -247,7 +247,9 @@ The world is a square, 2,200 m a side, whose edges are joined: walk east long en
 
 **To make the world bigger:** set `WORLD_SIZE` in `planet.ts` to a larger multiple of 1100, and give the new land some places. Today's places stay where they are, except that the far side of a trail or river that crossed the seam moves out with it: look at the trails in `regions/` whose numbers go past 1100. Cost while playing does not grow, because only what is near is drawn. Loading takes about half a second longer for each doubling of the area, for the trees.
 
-**How it is drawn.** `src/view/roll.ts` keeps what is near the camera in patches of 50 m and makes new ones a little at a time, all within 1.5 ms of a frame. The ground (`terrainMesh.ts`), the forest (`forest.ts`, `planting.ts`) and the two pictures of the land that shaders read (`landWindow.ts`) all use it. `src/view/curve.ts` bends everything: three.js materials by themselves, and any shader written by hand has to include `BEND`. A shader that works out where a dot is in the world from the camera has to add `dropOf` back. `seam.ts` puts people and canoes across the seam where they look to be. `zones.ts` keeps houses and posts of one place out of the frame of another. `CURVE_RADIUS` is how strongly the world curves; the sky and haze need no change with it.
+**How it is drawn.** `src/view/roll.ts` keeps what is near the camera in patches of 50 m and makes new ones a little at a time, all within 1.5 ms of a frame. The ground (`terrainMesh.ts`), the forest (`forest.ts`, `planting.ts`) and the two pictures of the land that shaders read (`landWindow.ts`) all use it. `src/view/curve.ts` bends everything: three.js materials by themselves, and any shader written by hand has to include `BEND`. A shader that works out where a dot is in the world from the camera has to add `dropOf` back. `seam.ts` puts people and canoes across the seam where they look to be. `zones.ts` keeps houses and posts of one place out of the frame of another, and draws them across the seam when they are seen from there. `CURVE_RADIUS` is how strongly the world curves. At 5,200 m the horizon is about 690 m off from an eagle at its highest. Change it together with `farTrees` in `QUALITY`, or the land will end before the trees do.
+
+**The view from up high.** Three things end together, and have to: the forest (`farTrees`), the ground (`COARSEST` in `terrainMesh.ts`) and what the haze lets through (`hazeAt` in `air.ts`). On the ground the haze is as thick as it always was; 38 m above it, it has thinned until the last trees are just gone.
 
 Nobody lives beyond the valley yet.
 
@@ -610,6 +612,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Dots per CSS pixel | up to 1.5 | 1.5 to 2, at most 9 million in all |
 | Sun shadows | 1024, to 46 m | 4096, to 80 m |
 | Full trees, then lighter ones | to 37 m, 112 m | to 88 m, 202 m |
+| Farthest trees, as pictures | to 500 m | to 650 m |
 | Leaf shadows | near trees | lighter trees and small plants too |
 | Small plants | to 30 m, half as thick again as at first | to 60 m, twice as thick as at first |
 | Shade under trees, haze and morning mist | yes | the same |
@@ -667,7 +670,8 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 
 - `src/view/trees.ts`: the shape of each kind of tree. `TREES` lists the kinds, with how far away each level of detail reaches. Leaves are flat cards that show cells of one leaf sheet (`LEAF`).
 - `src/view/leafMaterial.ts`: how leaves take light, glow with the sun behind them and move in the wind. Leaves between the camera and the player dissolve.
-- `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/impostors.ts` takes the far pictures once, at start-up.
+- `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/impostors.ts` takes the far pictures once, at start-up: each kind from the side and from above, and a card leans back and shows the second as the camera rises over it.
+- `src/view/horizon.ts`: the forest more than five patches off, all of it pictures in one draw, all round the camera. Its list is made again only when the camera comes into another patch. Wooded ground beyond 90 m takes the green of the tree tops (`TOPS` and `woodsAt` in `terrainMesh.ts`), so gaps between far trees do not show bare earth.
 - `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses. Beyond their reach the ground itself turns green where they would stand (`THICK`, in `terrainMesh.ts`).
 - `src/view/litter.ts`: fallen leaves, twigs and pebbles near the camera, as small shapes laid flat on the ground as it is drawn. Leaves under the trees, pebbles along paths, banks and rocks, only chips, husks and potsherds in the swept towns. `litterAt` decides. It shares its grid with the small plants (`src/view/scatter.ts`).
 - `src/sim/trodden.ts`: how the people of the hill town use its ground, as `use` in `groundBlend`: paths worn pale from every front door to the fire and out of the gates, weeds where nobody walks, and low spots. Its puddles are drawn in the ground's shader and fill with `puddled` (`wet.ts`) when it rains. Low spots share an attribute with pale sand: below 0 is low. Work places in the open (`WORKED`) stay dry and clear, so add a new one there as well as in `decor.ts`.

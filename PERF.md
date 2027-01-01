@@ -411,6 +411,22 @@ Time for one frame at 640 x 360 in a software renderer, which does the graphics 
 
 Each dot of sky costs more than it did. To pay for it, the sky is now drawn after everything solid, and so only where it shows. High was timed once before and twice now, so read it as no clear difference.
 
+## The long view from up high, against the build before: 1 January 2027
+
+Software renderer, 640 x 360, all far forest planted. Only the difference between the columns means anything. No real device has run it. "Up high" is 46 m up, as from an eagle. Two runs each on Low, one on High.
+
+| | Low before | Low now | High before | High now |
+|---|---|---|---|---|
+| Frame, up high | 429 to 449 ms | 549 to 774 ms | 3740 ms | 4983 ms |
+| Frame, forest trail | 604 to 818 ms | 604 to 691 ms | not timed | not timed |
+| Draw calls, up high | 107 | 114 | 205 | 216 |
+| Triangles, up high | 0.56 million | 0.63 million | 2.51 million | 2.64 million |
+| Our own code, flying at 22 m/s, p50 / p95 | 1.1 to 1.4 / 3.3 to 4.0 ms | 1.2 to 1.7 / 3.7 to 4.7 ms | | |
+| Our own code, running, p50 / p95 | 0.5 / 2.2 ms | 0.5 to 0.7 / 2.5 to 3.0 ms | | |
+| The forest alone, flying, p50 / p95 | | | 0.1 / 2.0 ms | 0.2 / 2.2 ms |
+
+From up high a frame costs at least a quarter more on Low and about a third more on High, because land now stands where there was pale haze. On the ground it costs the same within the noise. Look at the High frame time in flight first when it is next captured on the laptop.
+
 ## Texture memory on Low
 
 Added up on 28 December 2026 from what the game gives the graphics chip in the test browser, with every smaller copy, not read from a device. Shadow maps and the canvas are not counted.
