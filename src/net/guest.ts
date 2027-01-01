@@ -447,7 +447,10 @@ const apart = (a: { x: number; y: number; z: number }, b: { x: number; y: number
 function climbBetween(a: Pose, b: Pose, share: number): Body['climb'] {
   if (!b.climb) return null;
   if (!a.climb || a.climb.tree !== b.climb.tree) return b.climb;
-  return { ...b.climb, angle: a.climb.angle + angleDelta(a.climb.angle, b.climb.angle) * share, height: a.climb.height + (b.climb.height - a.climb.height) * share, ...(b.climb.lean === undefined ? {} : { lean: lerp(a.climb.lean ?? 0, b.climb.lean, share) }) };
+  const [was, is] = [a.climb.perch, b.climb.perch];
+  // Within one stage on one bough they go evenly from the one to the other.
+  const perch = was && is && was.stage === is.stage && was.bough === is.bough ? { ...is, t: lerp(was.t, is.t, share), along: lerp(was.along, is.along, share), turn: lerp(was.turn, is.turn, share) } : is;
+  return { ...b.climb, ...(perch ? { perch } : {}), angle: a.climb.angle + angleDelta(a.climb.angle, b.climb.angle) * share, height: a.climb.height + (b.climb.height - a.climb.height) * share, ...(b.climb.lean === undefined ? {} : { lean: lerp(a.climb.lean ?? 0, b.climb.lean, share) }) };
 }
 
 /** A swing part of the way from one snapshot to the next. */
@@ -486,5 +489,5 @@ function boatBetween(a: Pose, b: Pose, share: number): Body['boat'] {
 
 function bodyFrom(pose: Pose, old: Body): Body {
   const { x, y, z, vx, vy, vz, yaw, mode, grounded, climb, boat, haul, ride, dive, swing } = pose;
-  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, haul: haul && { ...haul }, ride: ride && { ...ride }, dive: dive && { ...dive }, swing: swing && { ...swing }, airTime: 0, jumpBuffer: 0 };
+  return { ...old, x, y, z, vx, vy, vz, yaw, mode, grounded, climb: climb && { ...climb, ...(climb.perch ? { perch: { ...climb.perch } } : {}) }, boat: boat && { ...boat, step: boat.step && { ...boat.step } }, haul: haul && { ...haul }, ride: ride && { ...ride }, dive: dive && { ...dive }, swing: swing && { ...swing }, airTime: 0, jumpBuffer: 0 };
 }

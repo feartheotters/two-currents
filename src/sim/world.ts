@@ -46,6 +46,7 @@ import { bumpStat, flagKey } from './stats';
 import { wearOff } from './meals';
 import { buildingAt } from './layout';
 import { holdRock } from './rockClimb';
+import { isPerched, leavePerch } from './perching';
 import { createEnv } from './env';
 import { dropOff, hangsOn, jumpForVine, vineAhead, vineFromTree } from './swing';
 import { idleTask, playerAgent, standingHeight } from './state';
@@ -508,8 +509,14 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
   tireOnRock(world, player, cmd, dt);
   tireOnVine(world, player, cmd, dt);
   for (const stat of wearOff(world.state, charId)) emit(world, { type: 'stat', proseId: `toast_wore_off_${stat}` });
-  const sprinting = cmd.sprint && player.body.mode !== 'ride' && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5;
+  const winded = flagKey(charId, 'winded');
+  const sprinting = cmd.sprint && player.body.mode !== 'ride' && !world.state.flags[winded] && horizontalSpeed(player.body) > MOTOR.runSpeed + 0.5;
   if (sprinting) bumpStat(world.state, charId, 'endurance', -dt / RULES.sprintEnduranceSec);
+  if (sprinting && record.stats.endurance <= SPENT) {
+    world.state.flags[winded] = 1;
+    emit(world, { type: 'toast', proseId: 'toast_winded' });
+  } else if (world.state.flags[winded] && record.stats.endurance >= RULES.windBack) world.state.flags[winded] = 0;
+  if (onWild(player) && record.stats.endurance > RULES.holdOnLeaves) bumpStat(world.state, charId, 'endurance', -dt / RULES.holdOnEnduranceSec);
   if ((world.state.flags[flagKey(charId, 'resting')] ?? 0) > 0) {
     if (world.state.world.waterLevel - player.body.y > SOAKED && !padUnder(player.body, world.state.world.waterLevel)) {
       stopResting(world, player);
@@ -528,9 +535,13 @@ function stepEndurance(world: World, player: AgentState, cmd: MoveCommand, dt: n
   if (record.stats.endurance <= SPENT) sweepBack(world, player);
 }
 
-/** Whether something is wearing at them, so that no strength comes back by itself: water, rock, a vine, or rain with no roof. */
-function isStraining(state: GameState, { body }: AgentState): boolean {
-  if (body.mode === 'swim' || body.mode === 'swing' || (body.mode === 'climb' && body.climb?.tree === ON_ROCK)) return true;
+/** On an animal that is still fighting them. Once it is tame, riding takes nothing. */
+const onWild = ({ body }: AgentState): boolean => body.mode === 'ride' && (body.ride?.trust ?? 1) < 1;
+
+/** Whether something is wearing at them, so that no strength comes back by itself: an animal that is not tame, water, rock, a vine, or rain with no roof. */
+function isStraining(state: GameState, player: AgentState): boolean {
+  const { body } = player;
+  if (onWild(player) || body.mode === 'swim' || body.mode === 'swing' || (body.mode === 'climb' && body.climb?.tree === ON_ROCK)) return true;
   return isRaining(state) && !buildingAt(body.x, body.z);
 }
 
@@ -608,7 +619,7 @@ function locomotionAnim(agent: AgentState): AnimKey | null {
   const speed = horizontalSpeed(body);
   if (body.haul || body.dive) return 'idle';
   if (body.mode === 'canoe') return body.boat?.step ? 'idle' : 'paddle';
-  if (body.mode === 'climb') return 'climb';
+  if (body.mode === 'climb') return body.climb?.perch && body.climb.perch.stage !== 'reach' ? 'idle' : 'climb';
   if (body.mode === 'swing') return 'idle';
   if (body.mode === 'ride') return mountKind(body.ride?.mount ?? '') === 'boto' ? 'swimIdle' : 'sit';
   if (body.mode === 'swim') return speed > 0.35 ? 'swim' : 'swimIdle';
@@ -689,7 +700,8 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>, cine
     } else {
       cmd = fightCommand(world, agent, dt) ?? reactionCommand(world, agent, dt) ?? updateResident(world, agent, dt);
     }
-    // Nobody but a player climbs. Anyone who finds themselves on the side of a rock comes down.
+    // Nobody but a player climbs. Anyone who finds themselves on the side of a rock, or on a bough, comes down.
+    if (!played && isPerched(agent.body)) leavePerch(agent.body, 'down');
     if (!played && agent.body.mode === 'climb') cmd = { ...NO_MOVE, climb: { up: -1, around: 0, leap: false, yaw: 0 } };
     if (agent.body.mode === 'canoe' && crewStepping(state, agent.id, agent.body)) cmd = NO_MOVE;
     if (agent.body.mode === 'climb' && isDown(state, agent.id)) letGo(agent.body);

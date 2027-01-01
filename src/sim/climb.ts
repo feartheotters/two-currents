@@ -130,7 +130,7 @@ export function barkAt(trunk: Trunk, angle: number, height: number): { x: number
 }
 
 /** Where a climber's body is when it holds the trunk with its feet this high. */
-function bodyAt(trunk: Trunk, angle: number, height: number): { x: number; z: number } {
+export function bodyAt(trunk: Trunk, angle: number, height: number): { x: number; z: number } {
   const hips = barkAt(trunk, angle, height + 0.9);
   const shins = barkAt(trunk, angle, height + 0.25);
   const [nx, nz] = [Math.cos(angle), Math.sin(angle)];
@@ -219,7 +219,7 @@ export function letGo(body: Body, grounded = false): void {
 /** The player's stick and keys, as a climber takes them. On a trunk forward is up whichever way the camera looks. On rock, forward is where it looks: up a face in front of it, and down one behind it. */
 export function climbCommand(body: Body, intent: InputIntent): MoveCommand['climb'] {
   // Seen from the far side of the trunk, the climber's right is the player's left.
-  const mirrored = Math.cos(angleDelta(intent.look.yaw, body.yaw)) < 0 ? -1 : 1;
+  const mirrored = !body.climb?.perch && Math.cos(angleDelta(intent.look.yaw, body.yaw)) < 0 ? -1 : 1;
   return { up: intent.move.y * (body.climb?.tree === ON_ROCK ? mirrored : 1), around: intent.move.x * mirrored, leap: intent.jump, yaw: intent.look.yaw };
 }
 
@@ -249,7 +249,8 @@ export function stepClimb(body: Body, command: MoveCommand['climb'], waterLevel:
   const foot = Math.max(0, waterLevel - trunk.y > MOTOR.wadeDepth ? waterLevel - MOTOR.swimSubmerge - trunk.y : 0);
   const before = climb.height;
   // Someone who swims up to a trunk starts lower than that, and is not lifted by it.
-  climb.height = clamp(climb.height + speed * dt, Math.min(foot, before), trunk.top);
+  // So does someone who comes off a bough, above where the bare trunk ends.
+  climb.height = clamp(climb.height + speed * dt, Math.min(foot, before), Math.max(trunk.top, before));
   if (Math.abs(around) > 0.15) {
     const reach = Math.max(0.3, barkAt(trunk, climb.angle, climb.height + 0.9).reach + CLIMB.standoff);
     climb.angle = clearSide(trunk, climb.angle - (around * CLIMB.around * dt) / reach);

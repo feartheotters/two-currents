@@ -23,6 +23,7 @@ import { DIVE_SPLASH } from './splash';
 import { Astride } from './steedPose';
 import { mountKind } from '../sim/bonds';
 import { poseClimber } from './climbPose';
+import { posePerched, seated } from './perchPose';
 import { ON_ROCK } from '../sim/climb';
 import { RockPose } from './rockPose';
 import { createCharacter, setFineHair, type Character } from './character';
@@ -350,6 +351,12 @@ export class CharacterLayer {
           avatar.footing ??= new FootingPose(agent.id, character.root, character.poser);
           avatar.footing.update(agent, character.stride, (avatar.fighting?.braced ?? false) || agent.id in state.combat.moves, avatar.sinceUpdate, body.haul != null || body.dive != null || padUnder(body, state.world.waterLevel) !== null);
         } else avatar.footing?.drop();
+        // Sat down first: a bow is drawn from the seat.
+        const sits = staged ? 0 : seated(body);
+        if (sits > 0) {
+          if (sits < 1) poseClimber(character.poser, body, agent.appearance.scale, 1);
+          posePerched(character.root, character.poser, body, agent.appearance.scale, state.clock.seconds, avatar.fighting?.hand ?? null);
+        }
         if (staged) character.root.updateMatrixWorld(true);
         else avatar.fighting?.update(state, agent, avatar.sinceUpdate);
         if (!staged) avatar.repose.update(state, agent, distance, visible, avatar.sinceUpdate);
@@ -361,8 +368,8 @@ export class CharacterLayer {
           avatar.fighting?.tuck(avatar.handling?.busy ?? false);
         }
         if (!staged && visible && !avatar.repose.lying) avatar.reacting.update(state, agent, distance, avatar.sinceUpdate);
-        const climbing = body.mode === 'climb' && !staged;
-        avatar.holding = climbing ? Math.min(1, avatar.holding + avatar.sinceUpdate / 0.25) : 0;
+        const climbing = body.mode === 'climb' && !staged && sits === 0;
+        avatar.holding = sits > 0 ? 1 : climbing ? Math.min(1, avatar.holding + avatar.sinceUpdate / 0.25) : 0;
         if (climbing) {
           const rock = body.climb?.tree === ON_ROCK;
           if (rock) this.tip(avatar, body.climb?.lean ?? 0, 8);
@@ -373,7 +380,7 @@ export class CharacterLayer {
           avatar.onRock?.drop();
           if (avatar.lean !== 0) this.tip(avatar, body.mode === 'foot' && !staged ? 0 : null, 11);
         }
-        character.gather(Boolean(body.ride) && !staged && !onDolphin(body));
+        character.gather((Boolean(body.ride) && !onDolphin(body) || sits > 0.5) && !staged);
         const mount = body.ride && !staged && visible ? mountOf(body, state.world.waterLevel) : null;
         if (avatar.diving.active && !staged && visible) avatar.diving.update(body, state.world.waterLevel, agent.appearance.scale, avatar.sinceUpdate);
         else if (avatar.swinging.active && !staged && visible) avatar.swinging.update(body, agent.appearance.scale, avatar.sinceUpdate);
