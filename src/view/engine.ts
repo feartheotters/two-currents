@@ -32,6 +32,8 @@ import { createFish, type Fish } from './fish';
 import { createWonders } from './wonders';
 import { adjust, exposureFor } from './eye';
 import { MirroredWorld } from './mirror';
+import { SeeThrough } from './seeThrough';
+import { WaveField } from './waveField';
 import { newFrame } from './roll';
 import { seenFrom } from './seam';
 import { wetLevel } from './wet';
@@ -93,12 +95,16 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const canopy = createCanopy();
   let contact: ContactShadows | null = null;
   let mirrored: MirroredWorld | null = null;
+  let seeThrough: SeeThrough | null = null;
   const water = createWater(sky);
+  const waves = new WaveField(renderer, water.land.map, water.land.span);
+  water.setWaves(waves.uniforms);
   const terrain = createTerrain(assets);
   scene.add(...terrain.meshes, water.mesh);
   const settlements = createSettlements(scene, assets);
   const flora = createFlora(scene, assets, renderer);
   const fauna = createFauna(scene, assets, flora.forest);
+  fauna.ripples.waves = waves;
   const fish = createFish(scene, sky, fauna.ripples, (x, y, z) => {
     if (fauna.calls.length < 32) fauna.calls.push({ voice: 'boto_dive', x, y, z });
   });
@@ -110,7 +116,14 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const splashes = new Splashes(scene);
   const characters = new CharacterLayer(scene, (moment, x, z) => {
     fauna.ripples.add(x, z, now, { surface: 0.8, kick: 1.3, dip: 0.7, lift: 0.5, plunge: 1.9, dive: 1.6 }[moment], { surface: 2.2, kick: 2.2, dip: 1.7, lift: 1.7, plunge: 3.2, dive: 3 }[moment]);
-    if (moment === 'plunge' || moment === 'dive') splashes.add(x, level, z, now, moment === 'dive' ? 0.85 : 1.2);
+    if (moment === 'plunge' || moment === 'dive') {
+      splashes.add(x, level, z, now, moment === 'dive' ? 0.85 : 1.2);
+      // What was thrown up comes down again, each drop with a small ring of its own.
+      for (let i = 0; i < 14; i += 1) {
+        const [turn, out] = [Math.random() * Math.PI * 2, 0.35 + Math.random() * 1.1];
+        waves.drop(x + Math.sin(turn) * out, z + Math.cos(turn) * out, 0.25 + Math.random() * 0.4, 0.35 + Math.random() * 0.6);
+      }
+    }
     if ((moment === 'kick' || moment === 'dip') && fauna.calls.length < 32) fauna.calls.push({ voice: 'paddle', x, y: level, z });
   }, settlements.materials, settlements.pieces, settlements.boat, fauna.steed);
   const shots = new Shots(scene);
@@ -138,12 +151,15 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       quality = QUALITY[level];
       setAnisotropy(assets, anisotropy());
       setStoneQuality(quality);
-      for (const part of [sky, skyLight, canopy, water, settlements, flora, fauna, characters]) part.setQuality(quality);
+      for (const part of [sky, skyLight, canopy, water, waves, settlements, flora, fauna, characters]) part.setQuality(quality);
       contact?.dispose();
       contact = quality.contact && new ContactShadows(renderer, quality.contact, quality.shafts);
       mirrored?.dispose();
       mirrored = quality.mirrored && new MirroredWorld(renderer, quality.mirrored.size);
       if (!mirrored) water.mirrorWorld(null);
+      seeThrough?.dispose();
+      seeThrough = quality.seeThrough ? new SeeThrough(renderer, water) : null;
+      if (!seeThrough) water.seeThrough(null);
       view.resize();
     },
     render(whole, dt, time) {
@@ -182,9 +198,11 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       shots.update(state);
       skyLight.update(state.clock.hours, time, dt, settlements.indoors);
       roomLight.update(rig.camera.position, sky, settlements.firelight);
+      waves.update(state, state.world.waterLevel, sky.sunDir, rig.focus, dt);
       mirrored?.render(scene, rig.camera, water, state.world.waterLevel, cut ? 1 : dt);
       if (contact) contact.render(scene, rig.camera, state.world.waterLevel, sky, forest);
       else renderer.render(scene, rig.camera);
+      renderer.info.render.calls += waves.calls;
       if (mirrored) {
         renderer.info.render.calls += mirrored.drawn.calls;
         renderer.info.render.triangles += mirrored.drawn.triangles;
@@ -202,6 +220,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       contact?.setSize(renderer.domElement.width, renderer.domElement.height);
       mirrored?.setSize(renderer.domElement.width, renderer.domElement.height);
+      seeThrough?.setSize(renderer.domElement.width, renderer.domElement.height);
       rig.resize(window.innerWidth / window.innerHeight);
     },
     setSharpness(share) {

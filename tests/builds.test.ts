@@ -137,15 +137,16 @@ describe('hair', () => {
   const hanging = (character: Character) => {
     let lag: Float32Array | null = null;
     let held: THREE.Vector4[] = [];
+    let nature = new THREE.Vector2();
     let guides: { rest: Float32Array } | null = null;
     for (const { material, geometry } of skinnedMeshes(character.root)) {
       if (!geometry.userData.guides) continue;
       const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
       (material as THREE.Material).onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
-      [lag, held, guides] = [shader.uniforms.lag.value, shader.uniforms.held.value, geometry.userData.guides];
+      [lag, held, guides, nature] = [shader.uniforms.lag.value, shader.uniforms.held.value, geometry.userData.guides, shader.uniforms.nature.value];
     }
     if (!lag || !guides) throw new Error('no long hair');
-    return { lag, held, guides };
+    return { lag, held, guides, nature };
   };
   const tip = (lag: Float32Array, guide: number) => new THREE.Vector3().fromArray(lag, (guide * (LINKS + 1) + LINKS) * 3);
   const BACK = (GUIDES - 1) / 2;
@@ -213,6 +214,23 @@ describe('hair', () => {
     const before = tip(lag, BACK).y;
     for (let i = 0; i < 180; i += 1) yara.flowHair(STEP, 10);
     expect(tip(lag, BACK).y).toBeGreaterThan(before + 0.05);
+  });
+
+  it('gets wet in water, and dries slowly once out of it', () => {
+    const yara = standing();
+    const { nature } = hanging(yara);
+    expect(nature.y).toBe(0);
+    yara.flowHair(STEP, 10);
+    expect(nature.y).toBe(1);
+    for (let i = 0; i < 300; i += 1) yara.flowHair(STEP, -10);
+    expect(nature.y).toBeGreaterThan(0.8);
+    for (let i = 0; i < 180 / STEP; i += 1) yara.flowHair(STEP, -10);
+    expect(nature.y).toBeLessThan(0.05);
+  });
+
+  it('waves more on some people than on others', () => {
+    const waves = ['yara', 'kaya', 'potira', 'ubirata'].map((id) => hanging(made(id)).nature.x);
+    expect(new Set(waves).size).toBe(4);
   });
 
   it('has fine strands that Low leaves out', () => {

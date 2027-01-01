@@ -326,6 +326,13 @@ export class Holder {
     this.bone('ball_r').updateWorldMatrix(true, false);
   }
 
+  /** The same for one arm, from the root to the fingertips. */
+  freshArm(side: Side): void {
+    const shoulder = this.bone(`upperarm_${side}`);
+    shoulder.updateWorldMatrix(true, false);
+    shoulder.updateMatrixWorld(true);
+  }
+
   leg(side: Side): Leg {
     const [hip, knee, ankle, ball] = [`thigh_${side}`, `calf_${side}`, `foot_${side}`, `ball_${side}`].map((name) => place(this.bone(name)));
     return { hip, ankle, ball, turn: turnOf(this.bone(`foot_${side}`)), length: hip.distanceTo(knee) + knee.distanceTo(ankle) };
@@ -375,6 +382,23 @@ export class Holder {
       arm.parent?.updateWorldMatrix(true, false);
       this.rotate(arm, new THREE.Quaternion().setFromAxisAngle(front, side === 'l' ? -angle : angle), false);
     }
+  }
+
+  /**
+   * Turns bones about the body's own axes without touching the ones below them, which are brought up to date when they are
+   * drawn or next asked for. Each has to be the child of the one before.
+   */
+  ease(turns: ReadonlyArray<readonly [bone: string, roll: number, yaw: number, pitch: number]>): void {
+    const axes = [this.own(0, 0, 1), this.own(0, 1, 0), this.own(1, 0, 0)];
+    const [by, one] = [new THREE.Quaternion(), new THREE.Quaternion()];
+    turns.forEach(([name, ...angles], n) => {
+      const bone = this.bone(name);
+      bone.updateWorldMatrix(n === 0, false);
+      by.identity();
+      angles.forEach((angle, i) => by.premultiply(one.setFromAxisAngle(axes[i], angle)));
+      this.rotate(bone, by, false);
+      bone.updateWorldMatrix(false, false);
+    });
   }
 
   /** Closes the fingers of one hand where it is. */
@@ -487,16 +511,19 @@ export class Holder {
   }
 
   private curl(side: Side, curl: THREE.Vector3, grip: number, share: number): void {
+    const close = new THREE.Quaternion().setFromAxisAngle(curl, grip * share);
     for (const finger of FINGERS) {
       // A closed fist keeps the thumb where the animation has it, folded in.
       if (finger === 'thumb' && grip > 1) continue;
       for (const joint of [1, 2, 3]) {
         const name = `${finger}_0${joint}_${side}`;
         const bone = this.bone(name);
-        this.rotate(bone, new THREE.Quaternion());
+        if (!this.animated.has(bone)) this.animated.set(bone, bone.quaternion.clone());
         bone.quaternion.slerp(this.open.get(name) ?? bone.quaternion, share);
-        bone.updateMatrixWorld(true);
-        if (finger !== 'thumb') this.rotate(bone, new THREE.Quaternion().setFromAxisAngle(curl, grip * share));
+        if (finger !== 'thumb') this.rotate(bone, close, false);
+        // From the knuckle out, so each needs only its own matrix. The last takes the fingertip along.
+        if (joint === 3) bone.updateMatrixWorld(true);
+        else bone.updateWorldMatrix(false, false);
       }
     }
   }
