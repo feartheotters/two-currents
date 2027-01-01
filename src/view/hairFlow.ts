@@ -115,9 +115,9 @@ export function capsulesOf(body: THREE.BufferGeometry, jointAt: (name: string) =
     const slope = [mirrored(0.035, neck.y - 0.045, neck.z + 0.004), mirrored(arm.x * 0.9, arm.y - 0.006, arm.z)] as const;
     add(...slope, ['spine_03', `clavicle_${name}`], measured(mirrored(0.05, neck.y - 0.045, neck.z + 0.004), slope[1], 0.085 * size));
     const upper = [mirrored(arm.x, arm.y, arm.z), mirrored(elbow.x, elbow.y, elbow.z)] as const;
-    add(...upper, [`upperarm_${name}`, `upperarm_${name}`], measured(...upper, 0.085 * size));
+    add(...upper, [`upperarm_${name}`, `upperarm_${name}`], measured(...upper, 0.085 * size) + 0.006);
     const fore = [mirrored(elbow.x, elbow.y, elbow.z), mirrored(wrist.x, wrist.y, wrist.z)] as const;
-    add(...fore, [`lowerarm_${name}`, `lowerarm_${name}`], measured(...fore, 0.07 * size));
+    add(...fore, [`lowerarm_${name}`, `lowerarm_${name}`], measured(...fore, 0.07 * size) + 0.006);
   }
   const tall = neck.y - chest.y;
   for (const [down, wide, bone] of [[0.3, 0.55, 'spine_03'], [0.55, 0.45, 'spine_03'], [0.8, 0.4, 'spine_03'], [1.05, 0.35, 'spine_02'], [1.3, 0.4, 'spine_01'], [1.55, 0.5, 'pelvis']] as const) {
@@ -147,7 +147,7 @@ export const flowing = (): Flowing => ({
 
 const GRAVITY = 9.8;
 /** How fast hair takes on the speed of the air, and of water, each second. */
-const DRAG = { air: 1.9, water: 7 };
+const DRAG = { air: 2.3, water: 7 };
 /** How firmly each link keeps the way it was combed, link by link from the head. */
 const STIFF = [0, 420, 120, 36, 14, 8, 5, 4, 4];
 /** Hair on the body lies this far off it, and how much of its speed the body takes, each second. */
@@ -160,7 +160,7 @@ const ALONG = [1, 0.5];
 /** How much guides side by side move as one, each second. */
 const TOGETHER = 7;
 /** How firmly the guides down the back keep beside each other. The ones at the sides part round the shoulders as they like. */
-const SHEET = { guides: 5, firm: 130 };
+const SHEET = { guides: 4, firm: 130 };
 /** How far back a link gives way to the one under it. With none of this, tips whip about. */
 const GIVE = 0.85;
 /** Metres a second it may move past what the head does. */
@@ -289,11 +289,13 @@ export class HairFlow {
         let vy = speed[i + 1] * drag + (wet ? 1.2 : -GRAVITY) * dt;
         let vz = speed[i + 2] * drag + wind * 0.6;
         if (g > 0 && Math.abs(g - 0.5 - (GUIDES - 1) / 2) < SHEET.guides) {
-          const j = i - NODES * 3;
-          const firm = SHEET.firm * dt;
-          vx += (at[j] - rest[j] - x + rest[i]) * firm;
-          vy += (at[j + 1] - rest[j + 1] - y + rest[i + 1]) * firm;
-          vz += (at[j + 2] - rest[j + 2] - z + rest[i + 2]) * firm;
+          // The one before it has moved in this step, and the one after has not yet.
+          const [j, k] = [i - NODES * 3, i + NODES * 3];
+          const firm = (SHEET.firm * dt) / 2;
+          const beside = (axis: number) => at[j + axis] - rest[j + axis] + at[k + axis] + (rest[k + axis] - before[k + axis]) * along - rest[k + axis] + 2 * rest[i + axis];
+          vx += (beside(0) - 2 * x) * firm;
+          vy += (beside(1) - 2 * y) * firm;
+          vz += (beside(2) - 2 * z) * firm;
         }
         // Back toward the way it was combed, seen from the link above.
         vx += (px + rest[i] - rest[i - 3] - x) * stiff;
