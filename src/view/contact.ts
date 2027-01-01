@@ -220,7 +220,7 @@ export class ContactShadows {
     this.look.uniforms.toSun.value.multiplyMatrices(shadow.matrix, camera.matrixWorld);
     this.look.uniforms.sunSide.value.copy(sky.sunDir).transformDirection(camera.matrixWorldInverse);
     // In the open there is nothing to break the light into shafts, and it would only be more haze. A low sun shows more of them.
-    const strength = sky.daylight * (0.12 + 0.88 * forest) * (1.5 - 0.7 * sky.sunDir.y);
+    const strength = sky.daylight * sky.clear * (0.12 + 0.88 * forest) * (1.5 - 0.7 * sky.sunDir.y);
     sky.film(shaftColor.copy(sky.sunColor), 0.9);
     this.lay.uniforms.shaft.value.set(shaftColor.r, shaftColor.g, shaftColor.b).multiplyScalar(strength * SHAFTS);
     this.lay.uniforms.tick.value = (this.lay.uniforms.tick.value + 5.588238) % 64;

@@ -58,9 +58,11 @@ const among = new THREE.Color();
 
 /** Once a frame, after the sky. */
 export function updateAir(sky: Sky, hours: number, level: number, exposure: number): void {
-  const { sunDir, sunColor, daylight } = sky;
+  const { sunAt, sunColor, daylight } = sky;
+  const overcast = sky.uniforms.overcast.value as number;
+  const dusk = sky.uniforms.dusk.value as number;
   const horizon = sky.uniforms.horizon.value as THREE.Color;
-  sky.film(glow.copy(horizon).lerp(sunColor, 0.45).multiplyScalar(1.25), exposure);
+  sky.film(glow.copy(horizon).lerp(sunColor, 0.45 + 0.25 * dusk).multiplyScalar(1.25), exposure);
   sky.film(among.setRGB(horizon.r * 0.3, horizon.g * 0.37, horizon.b * 0.29), exposure);
-  air.value.set([sunDir.x, sunDir.y, sunDir.z, daylight, glow.r, glow.g, glow.b, mistAt(hours % 24, daylight), among.r, among.g, among.b, level + MIST.over]);
+  air.value.set([sunAt.x, sunAt.y, sunAt.z, daylight * (1 - overcast), glow.r, glow.g, glow.b, mistAt(hours % 24, daylight), among.r, among.g, among.b, level + MIST.over]);
 }

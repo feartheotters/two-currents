@@ -198,7 +198,7 @@ const FRAGMENT = /* glsl */ `
         float bank = clamp((met.r - at.y) / 0.4, 0.0, 1.0);
         float inside = max(smoothstep(-graze, 2.5 + graze, top - at.y), bank);
         vec3 stuff = mix(vec3(0.052, 0.078, 0.026), vec3(0.19, 0.13, 0.075), max(met.b, bank * 0.7)) * (0.35 + 0.65 * clamp((at.y - met.r) / 12.0, 0.0, 1.0));
-        vec3 lit = stuff * (horizon * 1.1 + sunColor * 1.5 * (1.0 - night));
+        vec3 lit = stuff * (horizon * 1.1 + sunColor * 1.5 * (1.0 - night) * shine);
         vec3 fromFire = at - fireAt;
         lit += stuff * FIRELIGHT * fireGlow * 16.0 / (1.0 + dot(fromFire, fromFire));
         // What is nearer hides what is behind it.
@@ -279,7 +279,7 @@ const FRAGMENT = /* glsl */ `
     vec2 entryAt = (entry - waveCorner) / waveSpan;
     float gathered = entryAt.x < 0.0 || entryAt.y < 0.0 || entryAt.x > 1.0 || entryAt.y > 1.0 ? 1.0 : mix(1.0, texture2D(waveLight, entryAt).r, clamp(sunk / 0.6, 0.0, 1.6));
     // Too shallow, and light has no room to gather. Too deep, and the silt scatters it.
-    float sharp = smoothstep(0.02, 0.35, sunk) * (1.0 - night) * smoothstep(0.0, 0.25, sunDir.y) * exp(-sunk * 0.5);
+    float sharp = smoothstep(0.02, 0.35, sunk) * (1.0 - night) * shine * smoothstep(0.0, 0.25, sunDir.y) * exp(-sunk * 0.5);
     float caustic = (1.0 + (net - 1.0) * 0.75 * sharp) * mix(1.0, gathered, sharp);
 
     vec3 left = exp(-takes * through_);
@@ -296,7 +296,7 @@ const FRAGMENT = /* glsl */ `
     float rough = mix(900.0, 110.0, 1.0 - flatter * exp(-away * 0.006));
     float spark = pow(max(dot(normal, glint), 0.0), rough) * (rough + 8.0) * 0.05 * (0.03 + 0.97 * pow(1.0 - max(dot(view, glint), 0.0), 5.0)) * 3.0;
     spark = min(spark, 14.0) + pow(max(dot(normal, glint), 0.0), 60.0) * 0.12;
-    vec3 color = mix(deep, mirrored, fresnel) + sunColor * spark * (1.0 - night) * (1.0 - 0.95 * blocked) * smoothstep(0.0, 0.1, depth);
+    vec3 color = mix(deep, mirrored, fresnel) + sunColor * spark * (1.0 - night) * shine * (1.0 - 0.95 * blocked) * smoothstep(0.0, 0.1, depth);
 
     // A camp fire on the bank: a broken streak toward the eye, and a faint warmth around it.
     vec3 toFire = fireAt - vWorld;

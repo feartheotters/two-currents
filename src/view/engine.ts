@@ -14,6 +14,7 @@ import { initCharacterFactory } from './character';
 import { CharacterLayer } from './characters';
 import { Splashes } from './splash';
 import { dotsPerPixel, QUALITY, type Quality, type QualityLevel } from './quality';
+import { isRaining } from '../sim/surprises';
 import { createSky, type Sky } from './sky';
 import { setStoneQuality } from './stone';
 import { createTerrain, skyTone } from './terrainMesh';
@@ -130,6 +131,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
   const shots = new Shots(scene);
 
   let jump = false;
+  let overcast = 0;
   let sharpness = 1;
   const ahead = new THREE.Vector3();
   let fire: { spot: THREE.Vector3; power: number } | null = null;
@@ -169,7 +171,10 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       terrain.update(rig.camera.position);
       canopy.follow(rig.camera.position);
       const hour = state.clock.hours % 24;
-      sky.update(state.clock.hours, rig.focus, renderer.toneMappingExposure);
+      const raining = isRaining(state) ? 1 : 0;
+      // The sky closes in some seconds and takes longer to open.
+      overcast = jump ? raining : overcast + (raining - overcast) * (1 - Math.exp(-dt / (raining ? 3 : 9)));
+      sky.update(state.clock.hours, rig.focus, renderer.toneMappingExposure, overcast);
       updateAir(sky, state.clock.hours, state.world.waterLevel, renderer.toneMappingExposure);
       canopy.update(sky.daylight);
       water.update(state.world.waterLevel, time, rig.camera.position);
@@ -183,7 +188,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       const forest = canopy.thickness(rig.focus);
       const open = roomLight.openness(rig.focus, ahead);
       characters.light = open * sky.daylight * (1 - 0.35 * forest);
-      const exposure = exposureFor({ open, forest, daylight: sky.daylight, towardSun: ahead.dot(sky.sunDir) });
+      const exposure = exposureFor({ open, forest, daylight: sky.daylight, towardSun: ahead.dot(sky.sunAt) * (1 - overcast) });
       const cut = jump;
       renderer.toneMappingExposure = jump ? exposure : adjust(renderer.toneMappingExposure, exposure, dt);
       jump = false;

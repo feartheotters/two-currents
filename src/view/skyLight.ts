@@ -82,7 +82,7 @@ const RAYS = Array.from({ length: DIRECTIONS }, (_, i) => {
  * Works out the light from all round. The upward side comes out exactly as bright as the plain light of Low (`plain`),
  * so the hours keep the brightness they were tuned to. What changes is colour and side.
  */
-export function gatherSky(into: THREE.SphericalHarmonics3, { uniforms, sunDir, sunColor }: Pick<Sky, 'uniforms' | 'sunDir' | 'sunColor'>, plain: THREE.HemisphereLight): void {
+export function gatherSky(into: THREE.SphericalHarmonics3, { uniforms, sunAt, sunColor }: Pick<Sky, 'uniforms' | 'sunAt' | 'sunColor'>, plain: THREE.HemisphereLight): void {
   const night = uniforms.night.value as number;
   const day = 1 - night;
   // Some of the plain light's own colour stays, more by night, when a sky that is all blue turns red earth purple.
@@ -92,7 +92,7 @@ export function gatherSky(into: THREE.SphericalHarmonics3, { uniforms, sunDir, s
   const seen = RAYS.map(({ dir }) => {
     if (dir.y <= 0) return null;
     colour.copy(uniforms.horizon.value as THREE.Color).lerp(uniforms.zenith.value as THREE.Color, 1 - Math.pow(1 - dir.y, 3.2)).lerp(cloud, 0.4);
-    const glow = Math.pow(Math.max(0, dir.dot(sunDir)), 3) * 0.5 * day;
+    const glow = Math.pow(Math.max(0, dir.dot(sunAt)), 3) * 0.5 * day * (1 - (uniforms.overcast.value as number));
     return [colour.r + sunColor.r * glow, colour.g + sunColor.g * glow, colour.b + sunColor.b * glow] as const;
   });
   const each = (4 * Math.PI) / DIRECTIONS;
