@@ -14,6 +14,7 @@ import type { GroundLook, Region } from '../data/regions/types';
 import { blackwaterAt, clearwaterAt, halfWidth, WEST_HOLLOW } from '../data/rivers';
 import { boulderTop } from './boulders';
 import { clamp, distance, fbm, lerp, polylineDistance, roundFbm, smoothstep, type Vec2 } from './math';
+import { troddenAt, type Trodden } from './trodden';
 
 const RIVER_BED = -3.6;
 
@@ -286,12 +287,15 @@ export interface GroundBlend {
   pale: number;
   /** Bare stone. Counts as earth too. */
   rock: number;
+  /** How the town's people use it (trodden.ts). All 0 outside the hill town. */
+  use: Trodden;
 }
 
 /** Texture weights for the ground at a point. The remainder is forest floor. `height` saves working it out again. */
 export function groundBlend(x: number, z: number, height = groundHeight(x, z)): GroundBlend {
   const path = 1 - smoothstep(1.4, 3.6, trailDistance(x, z, 4));
-  const town = discMask(x, z, BLUFF.x, BLUFF.z, BLUFF.palisadeRadius - 6, BLUFF.palisadeRadius + 2);
+  const use = troddenAt(x, z);
+  const town = discMask(x, z, BLUFF.x, BLUFF.z, BLUFF.palisadeRadius - 6, BLUFF.palisadeRadius + 2) * (1 - use.weeds * 0.8);
   const landing = discMask(x, z, PORT.x, PORT.z, 16, 28);
   let bare = 0;
   let pale = 0;
@@ -304,7 +308,7 @@ export function groundBlend(x: number, z: number, height = groundHeight(x, z)): 
   }
   const earth = Math.max(path, town, landing * 0.85, bare, pale, rock);
   const low = 1 - smoothstep(0.9, 2.4, height);
-  return { earth, mud: clamp(low * (1 - earth), 0, 1), pale, rock: rock * (1 - path * 0.6) };
+  return { earth, mud: clamp(low * (1 - earth), 0, 1), pale, rock: rock * (1 - path * 0.6), use };
 }
 
 /** How much of the usual forest grows at a point, 0 to 1. */

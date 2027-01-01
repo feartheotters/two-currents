@@ -12,6 +12,15 @@ import { swap } from './shaderEdit';
 /** The river's height, shared by everything that can be wet. */
 export const wetLevel = { value: -100 };
 
+/** How full the puddles are: 0 is dry earth, 1 is pouring rain. They never dry out quite: it rained last night, and will again. */
+export const puddled = { value: 0.4 };
+const LEAST = 0.4;
+
+/** Rain fills the puddles in half a minute. They take some minutes to go down. */
+export function rainOn(raining: boolean, dt: number): void {
+  puddled.value = Math.min(1, Math.max(LEAST, puddled.value + (raining ? dt / 40 : -dt / 300)));
+}
+
 /** Goes after `roughnessFactor` and `diffuseColor` are known. `reach` is how many metres up the water soaks, `grain` a rough edge for it. */
 export const soak = (reach: number, grain: string): string => /* glsl */ `
   vec3 wetAt = ( ( vec4( - vViewPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz;

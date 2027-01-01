@@ -97,16 +97,18 @@ export class Undergrowth {
     const seed = i * 57.3 + j * 131.7;
     const x = (i + chance(seed)) * SQUARE;
     const z = (j + chance(seed + 1)) * SQUARE;
-    const { earth, mud } = groundBlend(x, z);
+    const { earth, mud, use } = groundBlend(x, z);
     // As in THICK.
     const thick = 0.5 + 0.5 * Math.sin(x * AX + Math.sin(z * AZ) * 2) * Math.cos(z * BZ - x * BX);
-    const room = (0.2 + 0.6 * thick) * (1 - earth * 1.6);
+    const room = use.weeds > 0.05 ? use.weeds * 0.95 : (0.2 + 0.6 * thick) * (1 - earth * 1.6);
     const grows = room > 0 && deckAt(x, z) === null && getLayout().colliders.clearance(x, z) > 0.05;
     if (!grows) return null;
     const roll = chance(seed + 3);
-    const plant = mud > 0.5 ? (roll < 0.6 ? 2 : roll < 0.85 ? 1 : 0) : roll < 0.36 ? 0 : roll < 0.58 ? 1 : roll < 0.7 ? 2 : 3;
+    // Only weeds come up where people sweep and tread.
+    const inTown = use.weeds > 0.05;
+    const plant = inTown ? 2 : mud > 0.5 ? (roll < 0.6 ? 2 : roll < 0.85 ? 1 : 0) : roll < 0.36 ? 0 : roll < 0.58 ? 1 : roll < 0.7 ? 2 : 3;
     const y = groundHeight(x, z);
-    this.matrix.compose(this.place.set(x, y - 0.03, z), this.spin.setFromAxisAngle(this.up, chance(seed + 5) * 6.28), this.size.setScalar(0.65 + chance(seed + 4) * 0.8));
+    this.matrix.compose(this.place.set(x, y - 0.03, z), this.spin.setFromAxisAngle(this.up, chance(seed + 5) * 6.28), this.size.setScalar((0.65 + chance(seed + 4) * 0.8) * (inTown ? 0.55 : 1)));
     return { kind: plant, y, matrix: new Float32Array(this.matrix.elements), rank: chance(seed + 2) / room };
   }
 

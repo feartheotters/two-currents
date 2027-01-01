@@ -23,6 +23,8 @@ import { greetingOf, temperamentOf, voiceOf } from './temperament';
 import { hourOfDay, say, type World } from './world';
 import { CHAR_IDS, type AgentState, type AnimKey, type MoveCommand, type Task, type WorldObject } from './types';
 
+/** Hours before they change to other work. */
+const HOURS_A_CHORE = 2.5;
 const WORK_ANIM: Record<string, AnimKey> = { work: 'work', harvest: 'harvest', sit: 'sit', foldArms: 'foldArms' };
 const AMBIENT_LINES = ['ambient_1', 'ambient_2', 'ambient_3', 'ambient_4', 'ambient_5', 'ambient_6'];
 
@@ -107,8 +109,15 @@ function eatTask(world: World, agent: AgentState): Task {
   return task('eat', world, at, 'eat', 16 + draw(world.state.meta) * 8, hearth?.id ?? null);
 }
 
+/** Where they work at this hour. Who works away from town is back in the plaza for part of the day. */
+function workplace(world: World, agent: AgentState): string {
+  const person = findPerson(agent.id);
+  const places = [agent.workId, ...(person?.chores ?? [])];
+  return places[Math.floor(world.state.clock.hours / HOURS_A_CHORE + (person?.shift ?? 0)) % places.length];
+}
+
 function workTask(world: World, agent: AgentState): Task {
-  const spot = findObject(agent.workId);
+  const spot = findObject(workplace(world, agent));
   if (!spot || !dry(world, spot.standX, spot.standZ)) return wanderTask(world, agent);
   // Close enough to a seat to sit on it.
   const jitter = spot.tag === 'harvest' ? 3.5 : spot.tag === 'sit' ? 0.3 : 0.5;

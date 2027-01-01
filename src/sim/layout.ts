@@ -199,6 +199,9 @@ function addBluffTown(layout: Layout): void {
     makeObject({ ...town, id: 'work_herbs', type: 'workspot', label: 'Herb racks', at: at(14, -17), stand: at(14, -15.8), tag: 'work' }),
     makeObject({ ...town, id: 'work_garden', type: 'workspot', label: 'Manioc garden', at: at(30, 66), stand: at(30, 66), tag: 'harvest' }),
     makeObject({ ...town, id: 'work_orchard', type: 'workspot', label: 'Peach-palm orchard', at: at(72, 14), stand: at(72, 14), tag: 'harvest' }),
+    makeObject({ ...town, id: 'work_roots', type: 'workspot', label: 'Manioc mortar', at: at(-16, 0.6), stand: at(-15.1, 0.9), tag: 'work' }),
+    makeObject({ ...town, id: 'work_fruit', type: 'workspot', label: 'Fruit-drying mats', at: at(0, -17.6), stand: at(0, -16), tag: 'harvest' }),
+    makeObject({ ...town, id: 'work_carving', type: 'workspot', label: 'Bow-carving mat', at: at(12.4, 12.2), stand: at(11.7, 11.4), tag: 'sit' }),
     makeObject({ ...town, id: 'work_gate', type: 'workspot', label: 'South gate watch', at: at(-3.5, BLUFF.palisadeRadius + 3), stand: at(-3.5, BLUFF.palisadeRadius + 3), tag: 'foldArms' }),
   );
   layout.colliders.add({ kind: 'circle', x: BLUFF.x, z: BLUFF.z, r: 0.9 });

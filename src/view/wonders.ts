@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { isRaining } from '../sim/surprises';
+import { rainOn } from './wet';
 import { standingHeight } from '../sim/state';
 import type { GameState } from '../sim/types';
 import { allRoofs, createRainCover } from './rainCover';
@@ -127,6 +128,7 @@ export function createWonders(scene: THREE.Scene): Wonders {
       }
 
       wet += ((isRaining(state) ? 1 : 0) - wet) * Math.min(1, dt * 0.8);
+      rainOn(isRaining(state), dt);
       rain.visible = wet > 0.02;
       if (rain.visible) cover.update(state);
       rainMaterial.uniforms.time.value = time;

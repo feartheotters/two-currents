@@ -17,6 +17,8 @@ export interface PersonDef {
   homeId: string;
   /** Workspot object id. */
   workId: string;
+  /** Other workspots, taken in turn with the first through the day. */
+  chores?: readonly string[];
   /** Hours added to the shared schedule, so the town does not move as one. */
   shift: number;
   look: AppearanceRecord;
@@ -66,9 +68,9 @@ export const RESIDENTS: readonly PersonDef[] = [
   { id: 'moacir', name: 'Moacir', variant: 'masc', settlement: 'ita_mirim', role: 'Council elder', homeId: 'maloca_1_hammock_a', workId: 'work_council_b', shift: 0.3, look: look(3, 'cropped', 0.92, { head: 'feather_circlet', legs: 'cotton_kilt', adornment: 'genipap_paint' }) },
   { id: 'jaci', name: 'Jaci', variant: 'fem', settlement: 'ita_mirim', role: 'Master potter', homeId: 'maloca_2_hammock_a', workId: 'work_kiln', shift: -0.4, look: look(4, 'bun', 0.9, { torso: 'cotton_wrap', legs: 'cotton_kilt', adornment: 'urucum_paint' }) },
   { id: 'ubirajara', name: 'Ubirajara', variant: 'masc', settlement: 'ita_mirim', role: 'Healer', homeId: 'maloca_3_hammock_a', workId: 'work_herbs', shift: 0.5, look: look(0, 'long', 0.94, { head: 'palm_fibre_band', torso: 'fibre_cape', legs: 'cotton_kilt', adornment: 'seed_armbands' }) },
-  { id: 'iracema', name: 'Iracema', variant: 'fem', settlement: 'ita_mirim', role: 'Archer of the gate watch', homeId: 'maloca_4_hammock_a', workId: 'work_gate', shift: -0.6, look: look(1, 'cropped', 0.925, { torso: 'bark_cloth_sash', legs: 'tanga', adornment: 'genipap_paint' }) },
-  { id: 'raoni', name: 'Raoni', variant: 'masc', settlement: 'ita_mirim', role: 'Manioc gardener', homeId: 'maloca_5_hammock_a', workId: 'work_garden', shift: 0.2, look: look(2, 'short', 0.93, { legs: 'cotton_kilt', feet: 'fibre_sandals' }) },
-  { id: 'potira', name: 'Potira', variant: 'fem', settlement: 'ita_mirim', role: 'Orchard keeper', homeId: 'maloca_6_hammock_a', workId: 'work_orchard', shift: -0.2, look: look(3, 'long', 0.895, { head: 'palm_fibre_band', torso: 'cotton_wrap', legs: 'fibre_skirt' }) },
+  { id: 'iracema', name: 'Iracema', variant: 'fem', settlement: 'ita_mirim', role: 'Archer of the gate watch', homeId: 'maloca_4_hammock_a', workId: 'work_gate', chores: ['work_carving'], shift: -0.6, look: look(1, 'cropped', 0.925, { torso: 'bark_cloth_sash', legs: 'tanga', adornment: 'genipap_paint' }) },
+  { id: 'raoni', name: 'Raoni', variant: 'masc', settlement: 'ita_mirim', role: 'Manioc gardener', homeId: 'maloca_5_hammock_a', workId: 'work_garden', chores: ['work_roots'], shift: 0.2, look: look(2, 'short', 0.93, { legs: 'cotton_kilt', feet: 'fibre_sandals' }) },
+  { id: 'potira', name: 'Potira', variant: 'fem', settlement: 'ita_mirim', role: 'Orchard keeper', homeId: 'maloca_6_hammock_a', workId: 'work_orchard', chores: ['work_fruit'], shift: -0.2, look: look(3, 'long', 0.895, { head: 'palm_fibre_band', torso: 'cotton_wrap', legs: 'fibre_skirt' }) },
   { id: 'caua', name: 'Cauã', variant: 'masc', settlement: 'ita_mirim', role: 'Weaver', homeId: 'maloca_7_hammock_a', workId: 'work_weave', shift: 0.6, look: look(4, 'bun', 0.915, { torso: 'bark_cloth_sash', legs: 'cotton_kilt', adornment: 'urucum_paint' }) },
 
   { id: 'jurema', name: 'Jurema', variant: 'fem', settlement: 'igapo_acu', role: 'Canoe-master', homeId: 'stilt_1_hammock', workId: 'work_hull', shift: -0.5, look: look(1, 'bun', 0.92, { torso: 'bark_cloth_sash', legs: 'cotton_kilt', adornment: 'seed_armbands' }) },

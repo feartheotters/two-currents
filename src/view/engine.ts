@@ -15,7 +15,7 @@ import { Splashes } from './splash';
 import { dotsPerPixel, QUALITY, type Quality, type QualityLevel } from './quality';
 import { createSky, type Sky } from './sky';
 import { setStoneQuality } from './stone';
-import { createTerrain } from './terrainMesh';
+import { createTerrain, skyTone } from './terrainMesh';
 import { ContactShadows } from './contact';
 import { createRoomLight } from './roomLight';
 import { createCanopy } from './canopy';
@@ -157,6 +157,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       canopy.update(sky.daylight);
       water.update(state.world.waterLevel, time, rig.camera.position);
       wetLevel.value = state.world.waterLevel;
+      skyTone.value.copy(sky.uniforms.horizon.value as THREE.Color);
       water.mirrorFire(fire?.spot ?? null, (fire?.power ?? 0) * (1 - sky.daylight));
       settlements.update(state, rig.camera, sky.daylight, time);
       finds.update(state, time);

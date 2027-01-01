@@ -184,6 +184,19 @@ export function buildDecor(buildings: readonly BuildingDef[]): DecorDef[] {
   put('dock', 'jar_trio', PORT.pierX - 10.8, PORT.pierEndZ + 1.6);
   put('watch', 'weapon_rack', bx + 7.5, bz + 17, -0.5);
   put('landing', 'weapon_rack', PORT.x + 5.5, PORT.z - 6, -0.4);
+  // Work in the open, between the paths of the plaza (trodden.ts).
+  put('roots', 'mortar', bx - 16, bz + 0.6);
+  put('roots', 'drying_mat', bx - 17.8, bz - 1.6, 0.3);
+  put('roots', 'drying_mat', bx - 15.2, bz - 2.2, 0.15);
+  put('roots', 'basket_roots', bx - 17.4, bz + 1.5);
+  put('roots', 'jar_trio', bx - 19, bz + 0.6);
+  put('fruit', 'drying_mat', bx - 1.3, bz - 17.4, 1.5);
+  put('fruit', 'drying_mat', bx + 1.2, bz - 17.9, 1.65);
+  put('fruit', 'basket_fruit', bx + 2.6, bz - 16.2);
+  put('carving', 'floor_mat', bx + 12.4, bz + 12.2, 0.7);
+  put('carving', 'stool', bx + 13.9, bz + 12.9, 0.2);
+  put('carving', 'bow', bx + 12.5, bz + 12.3, 0.7);
+  put('hearth', 'firewood', bx - 4.6, bz - 5.2, 0.8);
   return decor;
 }
 
