@@ -97,6 +97,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   { id: 'paddle', name: 'Carved paddle', use: 'A canoe goes a quarter faster.' },
   { id: 'gourd', name: 'Water gourd', use: 'Two drinks to carry. Fill it at any water jar.' },
   { id: 'sleeping_mat', name: 'Sleeping mat', use: 'Rest anywhere dry.' },
+  { id: 'torch', name: 'Resin torch', use: 'Burns from dusk to dawn. Lights your way, keeps jaguars off, and sets small fires in the forest. Firewood makes it new.' },
 ];
 
 export function findTool(id: string): ToolDefinition | undefined {
@@ -112,3 +113,6 @@ export const STARTING_ITEMS: Record<'yara' | 'kaue', string[]> = {
   yara: ['dried_pirarucu'],
   kaue: ['copaiba_oil'],
 };
+
+/** Everyone has a torch, whatever else they carry. It is not in the save, so old saves have one too. */
+export const toolsCarried = (tools: readonly string[]): string[] => [...tools, 'torch'];

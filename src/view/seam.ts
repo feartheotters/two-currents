@@ -27,6 +27,7 @@ export function seenFrom(state: GameState, { x, z }: { x: number; z: number }): 
       return body === agent.body ? agent : { ...agent, body };
     }),
     canoes: each(state.canoes, (canoe) => moved(canoe, x, z)),
+    blazes: each(state.blazes, (blaze) => moved(blaze, x, z)),
     dropped: each(state.dropped, (pile) => moved(pile, x, z)),
     combat: { ...state.combat, animals: each(state.combat.animals, (animal) => moved(animal, x, z)), shots: state.combat.shots.map((shot) => moved(shot, x, z)) },
   };

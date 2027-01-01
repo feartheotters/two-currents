@@ -165,7 +165,9 @@ function feedFire(context: InteractionContext): void {
   if (!carries(context, 'firewood')) return need(context, nameOf('firewood'));
   const burning = isLit(context.state, context.target);
   spend(context, 'firewood');
-  context.state.flags[`fed_${context.target.id}`] = context.state.clock.hours + USES.fedFireHours;
+  const blaze = context.state.blazes[context.target.id];
+  if (blaze) blaze.until = Math.max(blaze.until, context.state.clock.hours) + USES.fedFireHours;
+  else context.state.flags[`fed_${context.target.id}`] = context.state.clock.hours + USES.fedFireHours;
   doing(context, 'drop', 'firewood');
   say(context, burning ? 'toast_fire_fed' : 'toast_fire_lit');
 }

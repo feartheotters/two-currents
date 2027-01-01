@@ -40,10 +40,10 @@ const LOD_FAR = 95;
 export interface Settlements {
   /** True while the camera is under a roof. */
   readonly indoors: boolean;
-  update(state: GameState, camera: THREE.Camera, daylight: number, time: number): void;
+  update(state: GameState, camera: THREE.Camera, time: number): void;
   /** A camp fire for a staged scene. */
   camp: Fires['camp'];
-  firelight: Fires['light'];
+  fires: Fires;
   /** One canoe as it is drawn, for whoever sits in it. */
   boat: Canoes['get'];
   /** The materials everything here is made of, for other things that stand in the world. */
@@ -360,7 +360,7 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
   buildHammocks(scene, m);
   const pieces = new Pieces();
   buildDecor(scene, m, pieces, floats);
-  const fires = buildFires(scene, m, floats);
+  const fires = buildFires(scene, m, floats, assets.flames);
   const canoes = buildCanoes(scene, m);
   const clues = new ClueLayer(scene);
   /** Everything that loses detail with distance, and the distances for Low. */
@@ -374,14 +374,14 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
       return indoors;
     },
     camp: fires.camp,
-    firelight: fires.light,
+    fires,
     boat: canoes.get,
     materials: m,
     pieces,
     setQuality({ houses: further }) {
       for (const { lod, distances } of fading) lod.levels.forEach((level, i) => (level.distance = distances[i] * further));
     },
-    update(state, camera, daylight, time) {
+    update(state, camera, time) {
       const player = state.playerChar ? state.agents[state.playerChar] : null;
       const inside = player ? buildingAt(player.body.x, player.body.z) : null;
       // The camera normally stays under the roof with the player. If it cannot, the roof turns see-through.
@@ -395,7 +395,6 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
         for (const skin of house.skins) skin.material = ghost ? m.thatchGhost : m.thatch;
         for (const leaves of house.leaves) leaves.visible = !ghost;
       }
-      fires.update(state, camera, daylight, time, inside !== null);
       floats.update(state, eye, time);
       canoes.update(state, time);
       clues.update(state, time);

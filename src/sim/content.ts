@@ -16,6 +16,7 @@ import { registerDolphins } from './dolphins';
 import { registerHerd } from './herd';
 import { registerWildlife } from './wildlife';
 import { registerDrops } from './drops';
+import { registerTorches } from './torches';
 
 let registered = false;
 
@@ -29,6 +30,7 @@ export function registerContent(): void {
   registerStory();
   registerCombat();
   registerDrops();
+  registerTorches();
   registerDolphins();
   registerHerd();
   registerWildlife();
