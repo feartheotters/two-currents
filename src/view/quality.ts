@@ -44,6 +44,8 @@ export interface Quality {
   skyLight: boolean;
   /** Soft shade where things meet (contact.ts): looks per dot, how many metres they go, and how dark it gets, 0 to 1. */
   contact: { samples: number; reach: number; strength: number } | null;
+  /** Shafts of sun in the air (contact.ts): looks along each line of sight, and how many metres they go. */
+  shafts: { steps: number; reach: number };
 }
 
 export const QUALITY: Record<QualityLevel, Quality> = {
@@ -65,6 +67,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     mirrored: null,
     skyLight: false,
     contact: null,
+    shafts: { steps: 0, reach: 0 },
   },
   high: {
     level: 'high',
@@ -83,6 +86,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     mirrored: { size: 0.5 },
     skyLight: true,
     contact: { samples: 16, reach: 0.9, strength: 0.9 },
+    shafts: { steps: 22, reach: 60 },
   },
 };
 
