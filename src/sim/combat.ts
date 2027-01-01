@@ -13,7 +13,9 @@ import { registerInteraction, type InteractionContext } from './affordances';
 import { NO_MOVE } from './controller';
 import { carriesPeople } from './bonds';
 import { betray, stepDolphins } from './dolphins';
+import { fly, glideSpeed, onward } from './flight';
 import { stepHerd } from './herd';
+import { stepTalons, withTalons } from './talons';
 import { canBeFought, isDown, isPoisoned, weaponOf } from './fighters';
 import { handle } from './handling';
 import { getLayout } from './layout';
@@ -25,6 +27,7 @@ import { asPlayer, isPlayer, nearestPlayer, players } from './players';
 import { letGoOfMount } from './riding';
 import { idleTask, playerAgent, shallowsHeight, standingHeight } from './state';
 import { bumpStat, setStat } from './stats';
+import { WINGS } from '../data/flight';
 import { JAGUAR } from '../data/wildlife';
 import { stepWildlife } from './wildlife';
 import { emit, say, stopResting, type World } from './world';
@@ -522,7 +525,8 @@ export function hampered(state: GameState, agent: AgentState, cmd: MoveCommand):
   const move = state.combat.moves[agent.id];
   const striking = move?.kind === 'strike' && move.until > state.clock.seconds;
   const pace = (striking ? FIGHT.strikingPace : 1) * (isPoisoned(state, agent.id) ? FIGHT.poisonedPace : 1);
-  return pace === 1 ? cmd : { ...cmd, speed: cmd.speed * pace, sprint: false, jump: striking ? false : cmd.jump };
+  const given = pace === 1 ? cmd : { ...cmd, speed: cmd.speed * pace, sprint: false, jump: striking ? false : cmd.jump };
+  return agent.body.mode === 'ride' ? withTalons(state, agent, given) : given;
 }
 
 /* ------------------------------- Animals --------------------------- */
@@ -560,7 +564,7 @@ export function turnTail(world: World, animal: AnimalRecord): void {
 
 export const CRY: Record<Quarry, VoiceId> = { jaguar: 'jaguar_growl', caiman: 'caiman_hiss', otter: 'otter_snort', boto: 'boto_blow', howler: 'howl_high', macaw: 'macaw_2', tapir: 'tapir_whistle', eagle: 'eagle_scream' };
 
-function hurtAnimal(world: World, id: string, animal: AnimalRecord, amount: number, by: AgentState | null): void {
+export function hurtAnimal(world: World, id: string, animal: AnimalRecord, amount: number, by: AgentState | null): void {
   const { state } = world;
   const species = animal.species as Quarry;
   const def = QUARRY[species];
@@ -590,7 +594,7 @@ function hurtAnimal(world: World, id: string, animal: AnimalRecord, amount: numb
 }
 
 /** Moves an animal over the ground or through the water it is fit for. False when something is in the way. */
-function prowl(world: World, animal: AnimalRecord, yaw: number, speed: number, dt: number): boolean {
+export function prowl(world: World, animal: AnimalRecord, yaw: number, speed: number, dt: number): boolean {
   const def = QUARRY[animal.species as Quarry];
   const swims = def.temper === 'dive' || animal.species === 'caiman';
   const spot = getLayout().colliders.resolve(animal.x + Math.sin(yaw) * speed * dt, animal.z + Math.cos(yaw) * speed * dt, 0.35);
@@ -634,9 +638,15 @@ function stepFlee(world: World, animal: AnimalRecord, dt: number): void {
   const fled = now(world) - animal.since;
   const speed = Math.max(def.speed, 2) * (animal.poison ? FIGHT.poisonedPace : 1);
   if (def.temper === 'fly') {
-    animal.x += Math.sin(animal.yaw) * speed * dt;
-    animal.z += Math.cos(animal.yaw) * speed * dt;
-    animal.y += 2.6 * dt;
+    // Off its feet with a leap, and then up as fast as its wings can take it without losing way.
+    const wings = animal.species === 'eagle' ? WINGS.eagle : WINGS.macaw;
+    const air = (animal.air ??= { speed: wings.lands + 2, vy: wings.lands, turn: 0, flown: 0 });
+    air.flown += dt;
+    fly(air, wings, { turn: 0.25 * Math.sin(fled * 1.3), climb: 9, speed: glideSpeed(wings) * (animal.poison ? 0.85 : 1), perches: air.flown < 1 }, 1, dt);
+    animal.yaw += air.turn * dt;
+    animal.x += Math.sin(animal.yaw) * onward(air) * dt;
+    animal.z += Math.cos(animal.yaw) * onward(air) * dt;
+    animal.y += air.vy * dt;
   } else {
     if (!prowl(world, animal, animal.yaw, speed, dt)) animal.yaw += 1.7 * dt * 4;
     // Dolphins and otters go under.
@@ -705,6 +715,7 @@ export function stepCombat(world: World, dt: number, cinematic: boolean): void {
   stepAnimals(world, dt);
   stepDolphins(world, dt);
   stepHerd(world, dt);
+  stepTalons(world, dt);
   for (const { id } of players(state)) asPlayer(world, id, () => stepOwnWounds(world, dt));
   stepWounds(world, dt);
   stepFallen(world);

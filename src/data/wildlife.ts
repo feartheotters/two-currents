@@ -108,7 +108,8 @@ export const MORPHO = {
 
 export const MACAW = {
   asks: 18,
-  speed: 8,
+  /** How it flies to a shoulder and home to its roof: see sim/perching.ts. */
+  flies: { cruise: 11, high: 7, slope: 0.3, dips: 0.8, near: 0.45, wide: false },
   /** Seconds it stays on a shoulder: half a day. */
   stays: 300,
   /** It sees a hunter from this far off, and screams of each one once. */

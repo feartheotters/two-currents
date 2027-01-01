@@ -7,11 +7,13 @@
 
 import { gap } from '../data/planet';
 import { MOTOR } from '../data/rules';
+import { TALONS, WINGS, type Wings } from '../data/flight';
 import { EAGLE, findSteed, TAPIR } from '../data/steeds';
 import { mountKind } from './bonds';
 import type { MotorEnv } from './controller';
+import { bankOf, fly, onward, slowest, turnLimit, turnToward } from './flight';
 import { buildingAt, getLayout, TRUNK_RADIUS, type Species } from './layout';
-import { angleDelta, approach, clamp, distance, lerp, yawOf } from './math';
+import { angleDelta, approach, clamp, distance, lerp, smoothstep, yawOf } from './math';
 import { fitShare, newRide, sayOf, stepTemper, wantedTurn } from './temper';
 import { groundHeight, surfaceHeight } from './terrain';
 import type { Body, MoveCommand, Riding } from './types';
@@ -31,6 +33,13 @@ export interface Mount {
 type Spot = { x: number; z: number };
 
 const seatOf = (ride: Riding): number => (mountKind(ride.mount) === 'eagle' ? EAGLE.seat : TAPIR.seat);
+
+/** Nose down is positive. Along the way it goes, and the slower it is the more it has to lean back on the air. */
+export function liesAt(wings: Wings, speed: number, vy: number): number {
+  const slow = slowest(wings);
+  const back = 0.05 + 0.22 * smoothstep(slow * 1.35, slow * 0.95, speed) + 0.5 * smoothstep(slow * 0.9, wings.lands + 0.5, speed);
+  return clamp(-Math.atan2(vy, Math.max(4, speed)) - back, -0.95, 0.85);
+}
 
 /** Gets onto an animal that is at `at`. The rider is drawn in to their seat over the first moments. */
 export function takeSeat(body: Body, mount: string, trust: number, at: { x: number; y: number; z: number; yaw: number }): void {
@@ -55,7 +64,7 @@ export function steedUnder(body: Body, ride: Riding): Mount {
   const at = { x: body.x - ride.offX, y: body.y - seatOf(ride) + ride.deep, z: body.z - ride.offZ, yaw: body.yaw };
   if (mountKind(ride.mount) === 'eagle') {
     if (body.grounded) return { ...at, pitch: EAGLE.stoops, roll: 0 };
-    return { ...at, pitch: clamp(-Math.atan2(body.vy + rise, Math.max(7, ride.speed)), -0.8, 0.8), roll: clamp(-ride.turn * 0.42, -0.75, 0.75) };
+    return { ...at, pitch: liesAt(WINGS.eagle, ride.speed, body.vy + rise), roll: -bankOf(ride.speed, ride.turn) };
   }
   // It kicks up behind on the way down.
   const buck = ride.fit === 'leap' ? Math.sin(fitShare(ride) * Math.PI * 4) * 0.32 : 0;
@@ -150,10 +159,10 @@ function roundTrees(x: number, z: number, y: number): Spot {
   for (const index of treesNear(x, z, 4)) {
     const tree = getLayout().trees[index];
     const stem = STEMS[tree.species];
-    if (!stem || y > groundHeight(tree.x, tree.z) + stem * tree.scale) continue;
+    if (!stem) continue;
     const room = TRUNK_RADIUS[tree.species] * tree.scale + 0.8;
     const away = distance(at.x, at.z, tree.x, tree.z);
-    if (away >= room || away < 1e-4) continue;
+    if (away >= room || away < 1e-4 || y > groundHeight(tree.x, tree.z) + stem * tree.scale) continue;
     at.x = tree.x + (gap(at.x - tree.x) / away) * room;
     at.z = tree.z + (gap(at.z - tree.z) / away) * room;
   }
@@ -182,6 +191,51 @@ export function flyTo(from: Spot, to: Spot, y: number, env: Pick<MotorEnv, 'reso
   return over < EAGLE.walls ? env.resolve(clear.x, clear.z, 0.7, y - EAGLE.stands) : clear;
 }
 
+/** The highest thing it would have to be over in the next few seconds. */
+function highestAhead(at: Spot, yaw: number, speed: number, y: number, env: MotorEnv): number {
+  let top = -Infinity;
+  for (const seconds of [0.5, 1, 1.6, 2.3]) top = Math.max(top, floorAt(at.x + Math.sin(yaw) * speed * seconds, at.z + Math.cos(yaw) * speed * seconds, y, env).y);
+  return top;
+}
+
+/** Whether there is dry, open ground for it to run out on. */
+function canLand(at: Spot, yaw: number, speed: number, env: MotorEnv): boolean {
+  return [0, speed * 0.5, speed].every((ahead) => floorAt(at.x + Math.sin(yaw) * ahead, at.z + Math.cos(yaw) * ahead, 99, env).dry);
+}
+
+/** A place as metres ahead of something and metres to its left. */
+export function inFront(at: Spot, yaw: number, to: Spot): [ahead: number, aside: number] {
+  const [dx, dz] = [gap(to.x - at.x), gap(to.z - at.z)];
+  return [dx * Math.sin(yaw) + dz * Math.cos(yaw), dx * Math.cos(yaw) - dz * Math.sin(yaw)];
+}
+
+const WAYS = [0.35, -0.35, 0.75, -0.75, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3];
+
+/** Which way to bank to miss what is in front: 1 left, -1 right, 0 when the way is open. It keeps to the side it is turning to already. */
+export function openWay(at: Spot, yaw: number, turning: number, speed: number, y: number, env: Pick<MotorEnv, 'resolve' | 'ground'>): number {
+  const open = (off: number): boolean => [0.35, 0.7, 1.1].every((seconds) => {
+    const to = { x: at.x + Math.sin(yaw + off) * speed * seconds, z: at.z + Math.cos(yaw + off) * speed * seconds };
+    const got = flyTo(at, to, y, env);
+    return Math.hypot(gap(got.x - to.x), gap(got.z - to.z)) < 0.25;
+  });
+  if (open(0)) return 0;
+  const side = turning < 0 ? -1 : 1;
+  return Math.sign((WAYS.find((off) => open(off * side)) ?? 1) * side);
+}
+
+/** One step forward. Brushing past something, it is turned along it and keeps its speed: a bird does not stop in the air. */
+export function press(at: Spot, bird: { yaw: number }, go: number, y: number, env: Pick<MotorEnv, 'resolve' | 'ground'>): Spot & { stuck: boolean } {
+  for (const off of [0, 0.25, -0.25, 0.55, -0.55, 0.95, -0.95, 1.4, -1.4, 2, -2, 2.7, -2.7]) {
+    const yaw = bird.yaw + off;
+    const to = flyTo(at, { x: at.x + Math.sin(yaw) * go, z: at.z + Math.cos(yaw) * go }, y, env);
+    const went = gap(to.x - at.x) * Math.sin(yaw) + gap(to.z - at.z) * Math.cos(yaw);
+    if (went < go * 0.8) continue;
+    bird.yaw += off * 0.35;
+    return { ...to, stuck: false };
+  }
+  return { ...at, stuck: true };
+}
+
 export function stepEagle(body: Body, ride: Riding, cmd: MoveCommand, env: MotorEnv, dt: number): void {
   let y = body.y - EAGLE.seat + ride.deep - fling(ride);
   ride.deep = approach(ride.deep, 0, 2.4 * dt);
@@ -206,52 +260,95 @@ export function stepEagle(body: Body, ride: Riding, cmd: MoveCommand, env: Motor
     const goes = there.dry && Math.abs(there.y - y) < 0.5;
     carry(body, ride, goes ? to : at, dt);
     y = approach(y, goes ? there.y : floorAt(at.x, at.z, y + 0.5, env).y, 4 * dt);
-    if (up || downed || (say < 0.6 && ride.t > EAGLE.startled)) Object.assign(body, { grounded: false, vy: 4 });
+    if (up || downed || (say < 0.6 && ride.t > EAGLE.startled)) {
+      // A leap off its legs, already going forward.
+      Object.assign(body, { grounded: false, vy: EAGLE.leaps });
+      ride.speed = Math.max(ride.speed, WINGS.eagle.lands);
+    }
     else body.vy = 0;
     // Nobody is hurt by sliding off one that stands.
     if (downed) return getOffSteed(body, ride);
   } else {
+    const stoop = downed ? null : cmd.stoop ?? null;
+    const load = downed ? 1 : cmd.load ?? 1;
+    const wings = WINGS.eagle;
+    const flight = { speed: ride.speed, vy: body.vy, turn: ride.turn };
     const home = findSteed(ride.mount) ?? at;
     const astray = distance(at.x, at.z, home.x, home.z) > EAGLE.roams;
     const own = astray ? clamp(angleDelta(body.yaw, Math.atan2(gap(home.x - at.x), gap(home.z - at.z))), -0.9, 0.9) : 0.28 + 0.45 * Math.sin(ride.t * 0.6 + ride.count);
-    ride.turn = approach(ride.turn, wantedTurn(ride, turn, own, EAGLE.lurch), 5 * dt);
-    body.yaw += ride.turn * dt;
 
     const floor = floorAt(at.x, at.z, y, env);
     // Too near the ground to dive, it rears up instead.
     if (ride.fit === 'dive' && ride.at === 0 && y - floor.y < EAGLE.dive + 0.4) ride.fit = 'leap';
-    const ahead = floorAt(at.x + Math.sin(body.yaw) * 7, at.z + Math.cos(body.yaw) * 7, y, env);
-    const clear = Math.max(floor.y, ahead.y) + EAGLE.clears;
-    const low = clamp((y - floor.y) / 5, 0, 1);
-    const asked = push > 0.1 ? push * (cmd.sprint ? EAGLE.fast : EAGLE.cruise) : 0;
-    const pace = downed ? (floor.dry || env.waterLevel > floor.y - EAGLE.overWater - 0.01 ? EAGLE.downed * low : EAGLE.downed) : lerp(EAGLE.wildSpeed, asked, say) * (cmd.sink ? lerp(1, 0.35 + 0.65 * low, say) : 1);
-    ride.speed = approach(ride.speed, pace, EAGLE.accel * dt);
+    // What hangs from its feet has to clear the ground too.
+    const clears = EAGLE.clears + (cmd.hangs ?? 0);
+    const risesTo = Math.max(floor.y, highestAhead(at, body.yaw, ride.speed, y, env)) + clears;
+    const comesDown = downed || (Boolean(cmd.sink) && ride.fit === 'none' && !up && !stoop && say > 0.5);
+    const high = y - floor.y;
+    const perches = comesDown && high < EAGLE.flares && canLand(at, body.yaw, ride.speed, env);
 
-    const steered = up ? EAGLE.rises : cmd.sink && ride.fit === 'none' ? -EAGLE.sinks : clamp((clear - y) * 2.2, 0, EAGLE.rises);
-    const wild = clamp((Math.max(floor.y, ahead.y) + EAGLE.wildHeight + 1.8 * Math.sin(ride.t * 0.7) - y) * 1.1, -4, 5.5);
-    let want = downed ? -EAGLE.sinks * 0.8 : lerp(wild, steered, say);
-    want = Math.min(want, (env.ground(at.x, at.z) + EAGLE.ceiling - y) * 1.2);
-    // It settles rather than drops onto the ground.
-    if (want < 0) want = Math.max(want, -(y - floor.y) * 1.7 - 0.7);
-    body.vy = approach(body.vy, want, (want < 0 && body.vy < want ? 3 : 1) * EAGLE.lift * dt);
+    let turns = wantedTurn(ride, turn, own, EAGLE.lurch);
+    let lined = false;
+    let speed = lerp(EAGLE.wildSpeed, push > 0.1 && cmd.sprint ? EAGLE.fast : EAGLE.cruise, say);
+    const steered = up ? 99 : comesDown ? -99 : clamp((risesTo - y) * 1.6, 0, 99);
+    const wild = clamp((risesTo - clears + EAGLE.wildHeight + 1.8 * Math.sin(ride.t * 0.7) - y) * 1.1, -4, 5.5);
+    // Left to itself a bird that waits does not stop. It goes round in a wide circle.
+    if (push <= 0.1 && !comesDown && say > 0.5 && ride.fit === 'none') turns = ride.turn < -0.05 ? -EAGLE.circles : EAGLE.circles;
+    let climb = downed ? -99 : lerp(clamp(wild, -4, 9), clamp(steered, -18, 9), say);
+    if (comesDown) {
+      // Down as steeply as it can pull out of, and then along the ground.
+      climb = Math.max(climb, -Math.sqrt(2 * 7 * Math.max(0, high)) * 0.9 - 0.5);
+      speed = high > EAGLE.flares ? EAGLE.swoops : EAGLE.cruise;
+    }
+    if (perches) {
+      speed = lerp(wings.lands, slowest(wings), clamp((high - 0.4) / (EAGLE.flares - 1), 0, 1));
+      climb = Math.max(-high * 0.95 - 0.5, -5);
+    }
+    if (stoop) {
+      const [ahead, aside] = inFront(at, body.yaw, stoop);
+      const away = Math.max(0.01, Math.hypot(ahead, aside));
+      const over = y - stoop.y;
+      turns = turnToward(ahead, aside, ride.speed, turnLimit(wings, ride.speed, load));
+      lined = Math.abs(Math.atan2(aside, ahead)) < TALONS.lined && over < away * TALONS.steep + 1.5;
+      if (lined) {
+        speed = Math.min(TALONS.stoops, Math.sqrt(TALONS.strikes ** 2 + 2 * 4.5 * away));
+        const seconds = Math.max(0.25, away / Math.max(4, onward(flight)) - 0.35);
+        climb = clamp(-over / seconds, -Math.sqrt(2 * TALONS.pulls * Math.max(0, over)) - 0.2, 5);
+      } else {
+        // Not in front of it, or too steep a way down: it goes round for another run at it.
+        speed = EAGLE.cruise;
+        climb = Math.max(clamp((stoop.y + TALONS.rounds - y) * 0.9, -6, 4), steered);
+      }
+    }
+    if (cmd.heaves && !downed) climb = Math.max(climb, 5);
+    climb = Math.min(climb, (env.ground(at.x, at.z) + EAGLE.ceiling - y) * 1.2);
 
-    const wanted = { x: at.x + Math.sin(body.yaw) * ride.speed * dt, z: at.z + Math.cos(body.yaw) * ride.speed * dt };
-    const to = flyTo(at, wanted, y, env);
-    const went = Math.hypot(gap(to.x - at.x), gap(to.z - at.z));
-    if (went < ride.speed * dt * 0.5) ride.speed = Math.max(1.2, went / dt);
-    carry(body, ride, to, dt);
-    const under = floorAt(to.x, to.z, y, env);
+    // It will not fly into a trunk or a wall, whoever asks for it.
+    const closing = stoop && lined && distance(at.x, at.z, stoop.x, stoop.z) < 9;
+    const way = closing ? 0 : openWay(at, body.yaw, turns, ride.speed, y, env);
+    if (way !== 0) turns = way * 9;
+    fly(flight, wings, { turn: turns, climb, speed, perches }, load, dt);
+    if (stoop && lined) flight.vy = approach(body.vy, clamp(climb, -flight.speed * 0.72, 6), (climb > body.vy ? TALONS.pulls : 10) * dt);
+    Object.assign(ride, { speed: flight.speed, turn: flight.turn });
+    body.vy = flight.vy;
+    body.yaw += ride.turn * dt;
+
+    const moved = press(at, body, onward(flight) * dt, y, env);
+    carry(body, ride, moved, dt);
+    Object.assign(body, { vx: Math.sin(body.yaw) * onward(flight), vz: Math.cos(body.yaw) * onward(flight) });
+    const under = floorAt(moved.x, moved.z, y, env);
     y += body.vy * dt;
+    // Hemmed in on every side, the way out is up.
+    if (moved.stuck) y += 6 * dt;
     if (y < under.y) {
       y = approach(y, under.y, 9 * dt);
       body.vy = Math.max(0, body.vy);
     }
-    const down = y <= under.y + 0.08;
     if (downed && y - under.y < 0.5) {
       Object.assign(body, { y: y + EAGLE.seat - ride.deep, grounded: under.dry });
       return getOffSteed(body, ride);
     }
-    if (down && under.dry && cmd.sink && say > 0.5) {
+    if (y <= under.y + 0.08 && under.dry && perches && say > 0.5) {
       Object.assign(body, { grounded: true, vy: 0 });
       Object.assign(ride, { fit: 'none', at: 0 });
     }

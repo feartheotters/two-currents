@@ -14,7 +14,7 @@ import { getLayout } from './layout';
 import { padUnder } from './pads';
 import { whatFits, wouldSpill } from './pack';
 import { standingHeight } from './state';
-import type { AgentState, GameState, ObjectType } from './types';
+import type { AgentState, Dropped, GameState, ObjectType } from './types';
 
 /** How far in front of someone a thing is put down, and the turns and the longer reach that are tried when something is there already. */
 const AHEAD = [0.6, 1.05];
@@ -51,10 +51,10 @@ function placeFor(state: GameState, { body }: AgentState, itemId: string): { x: 
   return spots.find((at) => piles.every((pile) => apart(pile, at) > APART)) ?? spots[0] ?? (good(here) ? here : null);
 }
 
-/** Leaves something on the ground that came from nobody's pack: fruit out of a tree. */
-export function layDown(state: GameState, item: string, count: number, at: { x: number; z: number }): string {
+/** Leaves something on the ground, or in the air, that came from nobody's pack: fruit out of a tree. */
+export function layDown(state: GameState, item: string, count: number, at: Omit<Dropped, 'item' | 'count'>): string {
   const id = nextPile(state);
-  state.dropped[id] = { item, count, x: at.x, z: at.z };
+  state.dropped[id] = { item, count, ...at };
   return id;
 }
 

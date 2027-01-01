@@ -14,6 +14,7 @@ import { findItem } from '../data/items';
 import { LANDMARKS, nearestLandmark } from '../data/places';
 import { LOVERS } from '../data/residents';
 import { CLOCK } from '../data/rules';
+import { WINGS } from '../data/flight';
 import { beastOf, CAIMAN, FEED, FLYWAYS, HOWLER, JAGUAR, JAGUAR_GROUNDS, MACAW, MORPHO, OTTER, TREATS } from '../data/wildlife';
 import { carriesPeople } from './bonds';
 import { registerInteraction, type InteractionContext } from './affordances';
@@ -28,6 +29,7 @@ import { buildingAt, getLayout } from './layout';
 import { angleDelta, approach, clamp } from './math';
 import { findPath, pathLength } from './nav';
 import { whatFits } from './pack';
+import { alightOn } from './perching';
 import { players } from './players';
 import { draw } from './rng';
 import { idleTask, shallowsHeight, standingHeight } from './state';
@@ -390,7 +392,7 @@ function stepMorpho(world: World, id: string, animal: AnimalRecord, player: Agen
   if (!player?.charId) return;
   if (went === 'lost') return tell(world, player, 'toast_morpho_gone');
   const item = animal.prize ?? 'cacao_pods';
-  layDown(state, item, MORPHO.fruit, animal);
+  layDown(state, item, MORPHO.fruit, { x: animal.x, z: animal.z });
   emit(world, { type: 'surprise', targetId: 'morpho', proseId: 'toast_morpho_fruit', vars: { item: findItem(item)?.name ?? item }, for: player.charId });
   firstTime(state, player.charId, 'morpho');
 }
@@ -415,17 +417,6 @@ function offerFruit(context: InteractionContext): void {
 /** Where a bird sits on someone. The view puts it on the shoulder itself. */
 function shoulderOf({ body, appearance }: AgentState): { x: number; y: number; z: number } {
   return { x: wrap(body.x + Math.cos(body.yaw) * 0.19), y: body.y + 1.46 * appearance.scale, z: wrap(body.z - Math.sin(body.yaw) * 0.19) };
-}
-
-/** True once it is there. */
-function flyTo(bird: AnimalRecord, to: { x: number; y: number; z: number }, dt: number): boolean {
-  const [flat, up] = [apart(bird, to), to.y - bird.y];
-  const go = Math.min(1, (MACAW.speed * dt) / Math.max(0.01, Math.hypot(flat, up)));
-  if (flat > 0.3) bird.yaw += clamp(angleDelta(bird.yaw, headingTo(bird, to)), -7 * dt, 7 * dt);
-  bird.x = wrap(bird.x + gap(to.x - bird.x) * go);
-  bird.z = wrap(bird.z + gap(to.z - bird.z) * go);
-  bird.y += up * go;
-  return go >= 1;
 }
 
 /** What it says is what it has heard said: where the other lover is. */
@@ -467,7 +458,7 @@ function stepMacaw(world: World, id: string, bird: AnimalRecord, player: AgentSt
   const { state } = world;
   const [x, y, z, yaw] = bird.way ?? [bird.homeX, bird.y, bird.homeZ, bird.yaw];
   if (bird.mode === 'leave') {
-    if (!flyTo(bird, { x, y, z }, dt)) return;
+    if (!alightOn(bird, WINGS.macaw, { x, y, z }, MACAW.flies, state.world.waterLevel, dt)) return;
     bird.yaw = yaw;
     delete state.combat.animals[id];
     return;
@@ -479,7 +470,7 @@ function stepMacaw(world: World, id: string, bird: AnimalRecord, player: AgentSt
   }
   const seat = shoulderOf(player);
   if (bird.mode === 'come') {
-    if (flyTo(bird, seat, dt)) settle(world, id, bird, player);
+    if (alightOn(bird, WINGS.macaw, seat, MACAW.flies, state.world.waterLevel, dt)) settle(world, id, bird, player);
     return;
   }
   Object.assign(bird, seat, { yaw: player.body.yaw });

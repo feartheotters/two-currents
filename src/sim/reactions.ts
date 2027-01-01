@@ -119,7 +119,7 @@ function notices(npc: AgentState, deed: Deed): boolean {
 }
 
 /** What the other lover has eyes for. They are on their way somewhere, and never leave their road for it. */
-const LOVER_SEES: readonly DeedId[] = ['tumble', 'climb', 'crash', 'leap', 'violence', 'wounded', 'beast', 'beaten'];
+const LOVER_SEES: readonly DeedId[] = ['tumble', 'climb', 'crash', 'leap', 'violence', 'wounded', 'beast', 'beaten', 'snatched'];
 
 /** 0: a glance, that anything else can take the place of. 1: ordinary. 2: grave. */
 const weightOf = (deed: DeedId): number => (DEEDS[deed].grave ? 2 : deed === 'pass' ? 0 : 1);
@@ -133,7 +133,7 @@ function engaged(world: World, npc: AgentState): boolean {
 
 function free(world: World, npc: AgentState, deed: Deed): boolean {
   const { state } = world;
-  if (npc.kind === 'player' || npc.id === deed.by || inFight(state, npc.id) || state.combat.moves[npc.id]) return false;
+  if (npc.kind === 'player' || npc.id === deed.by || npc.fall || inFight(state, npc.id) || state.combat.moves[npc.id]) return false;
   if (npc.kind === 'companion' && !LOVER_SEES.includes(deed.id)) return false;
   const weight = weightOf(deed.id);
   if (weight < 2 && engaged(world, npc)) return false;
@@ -380,7 +380,7 @@ function watchOf(world: World, id: string): Watch {
   return watch;
 }
 
-const deedBy = (id: DeedId, by: AgentState, at: { x: number; y: number; z: number } = by.body, to: string | null = null, only?: Deed['only']): Deed => ({ id, by: by.id, to, x: at.x, y: at.y, z: at.z, only });
+export const deedBy = (id: DeedId, by: AgentState, at: { x: number; y: number; z: number } = by.body, to: string | null = null, only?: Deed['only']): Deed => ({ id, by: by.id, to, x: at.x, y: at.y, z: at.z, only });
 
 /** Called when a player has done something from the wheel. `did` is whether anything came of it. */
 export function noteAct(world: World, actor: AgentState, affordanceId: string, target: Target, events: readonly WorldEvent[], did: boolean): void {

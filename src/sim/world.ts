@@ -16,6 +16,7 @@ import { driftOf } from './afloat';
 import { stepAttention } from './attention';
 import { affordancesFor, describeTarget, getAffordance, getInteraction, isCutOff, reachOf, SELF, selfTarget, type AffordanceDef, type Target } from './affordances';
 import { boardings, crewStepping, HULL, onHull } from './boating';
+import { isHeld, sendDown } from './talons';
 import { climbCommand, fallHarm, holdsTo, letGo, ON_ROCK, takeHold, trunkAhead } from './climb';
 import { fightCommand, hampered, hurtPerson, leaveAlone, playerFight, stepCombat } from './combat';
 import { updateCompanion } from './companion';
@@ -434,6 +435,7 @@ function playerCommand(world: World, player: AgentState, dt: number): MoveComman
   if (intent.agree && player.charId) world.state.flags[flagKey(player.charId, 'agrees')] = 1;
   if (intent.whistle) whistle(world, player);
   const steering = isSteering(intent);
+  if (player.body.mode === 'ride') sendDown(world, player, intent);
   const fighting = playerFight(world, player, intent, steering, dt);
   if (fighting || intent.attack) world.travel = null;
   if (fighting) return fighting;
@@ -622,6 +624,7 @@ function locomotionAnim(agent: AgentState): AnimKey | null {
 const RESTING: ReadonlySet<AnimKey> = new Set<AnimKey>(['sit', 'sitTalk', 'sitGround', 'lie']);
 
 export function chooseAnim(state: GameState, agent: AgentState): AnimKey {
+  if (agent.fall || isHeld(state, agent.id)) return 'fall';
   const moving = locomotionAnim(agent);
   if (moving) return moving;
   const holding = agent.task.arrived && (agent.task.until > state.clock.seconds || agent.task.kind === 'idle');
@@ -641,7 +644,7 @@ function separate(agents: AgentState[]): void {
     for (let j = i + 1; j < agents.length; j += 1) {
       const a = agents[i].body;
       const b = agents[j].body;
-      if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || a.mode === 'swing' || b.mode === 'swing' || a.mode === 'ride' || b.mode === 'ride' || a.haul || b.haul || a.dive || b.dive || Math.abs(a.y - b.y) > 1.5) continue;
+      if (a.mode === 'canoe' || b.mode === 'canoe' || a.mode === 'climb' || b.mode === 'climb' || a.mode === 'swing' || b.mode === 'swing' || a.mode === 'ride' || b.mode === 'ride' || a.haul || b.haul || agents[i].fall || agents[j].fall || a.dive || b.dive || Math.abs(a.y - b.y) > 1.5) continue;
       // Someone in bed is not in the place beside it.
       if ([settled[i], settled[j]].some((kind) => kind === 'bed' || kind === 'hammock')) continue;
       const dx = gap(b.x - a.x);
@@ -675,6 +678,11 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>, cine
   const { state } = world;
   const agents = Object.values(state.agents).filter((agent) => !staged?.has(agent.id));
   for (const agent of agents) {
+    // In an eagle's feet, or on the way down from them.
+    if (agent.fall || isHeld(state, agent.id)) {
+      if (agent.speech && agent.speech.until <= state.clock.seconds) agent.speech = null;
+      continue;
+    }
     const played = isPlayer(state, agent.id);
     let cmd: MoveCommand;
     if (played) {
