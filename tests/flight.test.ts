@@ -7,7 +7,7 @@ import { MACAW } from '../src/data/wildlife';
 import { noteAnimals } from '../src/sim/combat';
 import { bankOf, beatRate, climbRate, fly, glideSpeed, sinkRate, slowest, stallSpeed, turnLimit } from '../src/sim/flight';
 import { getLayout } from '../src/sim/layout';
-import { alightOn } from '../src/sim/perching';
+import { alightOn } from '../src/sim/alight';
 import { mountOf } from '../src/sim/riding';
 import { standingHeight } from '../src/sim/state';
 import { takeSeat } from '../src/sim/steeds';

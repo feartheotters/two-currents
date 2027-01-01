@@ -23,7 +23,7 @@ import { isPlayer, players } from './players';
 import { mountOf } from './riding';
 import { standingHeight } from './state';
 import { flagKey } from './stats';
-import { alightOn } from './perching';
+import { alightOn } from './alight';
 import { fallTime, getOffSteed, takeSeat } from './steeds';
 import type { AgentState, AnimalRecord, CharId, GameState } from './types';
 import { headingTo } from './waterways';

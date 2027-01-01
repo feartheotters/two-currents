@@ -4,6 +4,8 @@ import { apart, gap } from '../src/data/planet';
 import { CALLED, EAGLE, EAGLES, LEAP, STEEDS, TAPIR, TAPIRS, type Steed } from '../src/data/steeds';
 import { CLIMB } from '../src/data/trunks';
 import { affordancesFor, describeTarget } from '../src/sim/affordances';
+import { MOTOR, RULES } from '../src/data/rules';
+import { teleport } from '../src/sim/debug';
 import { isTame, nameFor, trustOf } from '../src/sim/bonds';
 import { takeHold, trunksNear } from '../src/sim/climb';
 import { noteAnimals } from '../src/sim/combat';
@@ -567,5 +569,57 @@ describe('how it looks', () => {
     }
     expect(body.mode).toBe('foot');
     expect(new THREE.Vector3(0, 1, 0).applyQuaternion(person.root.quaternion).y).toBeGreaterThan(0.99);
+  });
+});
+
+describe('what running and riding take', () => {
+  const stats = (world: World) => world.state.characters.yara.stats;
+  const round = (world: World, more: Partial<InputIntent>) => () => push(world.state.clock.seconds * 0.8, more);
+
+  it('running with Run on empties the bar, and then nobody runs until some is back', () => {
+    const world = newWorld('yara');
+    teleport(world.state, 'yara', 'bluff');
+    const { body } = world.state.agents.yara;
+    const pace = (): number => Math.hypot(body.vx, body.vz);
+    stats(world).endurance = 2;
+    play(world, 9, round(world, { sprint: true }));
+    expect(stats(world).endurance).toBeCloseTo(2 - 9 / RULES.sprintEnduranceSec, 0);
+    expect(says(play(world, 20, round(world, { sprint: true }), () => stats(world).endurance <= 0.05), 'toast_winded')).toBe(true);
+    play(world, 3, round(world, { sprint: true }));
+    expect(pace()).toBeLessThan(MOTOR.runSpeed + 0.2);
+    stats(world).endurance = RULES.windBack + 0.1;
+    play(world, 1.5, round(world, { sprint: true }));
+    expect(pace()).toBeGreaterThan(MOTOR.runSpeed + 0.5);
+  });
+
+  it('going about without Run takes nothing', () => {
+    const world = newWorld('yara');
+    teleport(world.state, 'yara', 'bluff');
+    stats(world).endurance = 4;
+    play(world, 5, round(world, {}));
+    expect(stats(world).endurance).toBeGreaterThan(4);
+  });
+
+  it('holding on to a wild one tires, and a tame one costs nothing, fast or in the rain', () => {
+    for (const steed of [TAPIR_1, EAGLE_1]) {
+      const wild = newWorld('yara');
+      beside(wild, steed);
+      getOn(wild, steed);
+      stats(wild).endurance = 6;
+      play(wild, 2);
+      expect(stats(wild).endurance, steed.id).toBeLessThan(6);
+      const world = newWorld('yara');
+      tame(world, steed);
+      beside(world, steed);
+      getOn(world, steed);
+      stats(world).endurance = 5;
+      play(world, 4, () => push(0.5, { sprint: true }));
+      expect(world.state.agents.yara.body.mode).toBe('ride');
+      const dry = stats(world).endurance;
+      expect(dry, steed.id).toBeGreaterThan(5);
+      world.state.flags.rain_until = world.state.clock.hours + 5;
+      play(world, 4, () => push(0.5, { sprint: true }));
+      expect(stats(world).endurance, steed.id).toBeGreaterThanOrEqual(dry);
+    }
   });
 });

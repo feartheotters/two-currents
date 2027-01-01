@@ -29,7 +29,7 @@ import { buildingAt, getLayout } from './layout';
 import { angleDelta, approach, clamp } from './math';
 import { findPath, pathLength } from './nav';
 import { whatFits } from './pack';
-import { alightOn } from './perching';
+import { alightOn } from './alight';
 import { players } from './players';
 import { draw } from './rng';
 import { idleTask, shallowsHeight, standingHeight } from './state';

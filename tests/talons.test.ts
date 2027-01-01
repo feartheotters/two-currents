@@ -181,3 +181,16 @@ describe('saving', () => {
     expect(deserialize(JSON.stringify(old))?.talons).toEqual({});
   });
 });
+
+describe('energy', () => {
+  it('takes none of the rider\'s to go fast, swoop and carry on a tame eagle', () => {
+    const world = flying(OPEN);
+    world.state.characters.yara.stats.endurance = 5;
+    layDown(world.state, 'manioc_root', 3, { x: OPEN.x, z: OPEN.z + 30 });
+    press(world);
+    play(world, 22, () => ({ ...IDLE_INTENT, sprint: true }), () => holds(world) !== null);
+    expect(holds(world)).not.toBeNull();
+    play(world, 6, () => ({ ...IDLE_INTENT, sprint: true }));
+    expect(world.state.characters.yara.stats.endurance).toBeGreaterThanOrEqual(5);
+  });
+});

@@ -371,6 +371,21 @@ Software renderer, 640 x 360, one run each. No real device has run it.
 | Across the plaza | 1905 ms | 1966 ms | 237 ms | 237 ms | 99, 115 |
 | Behind the houses, among the weeds | 2080 ms | 2470 ms | 236 ms | 245 ms | 111, 121 |
 
+## Denser forest, against the build before: 1 January 2027
+
+Software renderer, 640 by 360, trail in the thickest forest, all far forest planted. No real device has run it.
+
+| | Low before | Low now | High before | High now |
+|---|---|---|---|---|
+| Frame, trail | 436 to 456 ms | 481 to 504 ms | 5135 to 5363 ms | 5192 to 5407 ms |
+| Frame, noon | 504 to 562 ms | 421 to 483 ms | 4568 to 4818 ms | 4982 to 5033 ms |
+| Triangles | 0.54 million | 0.54 million | 2.00 million | 2.24 million |
+| Draw calls | 90 | 90 | 122 | 130 |
+| Far pictures | 448 | 893 | 306 | 912 |
+| Sorting the trees, when the camera has moved | 0.2 ms | 0.3 to 0.5 ms | 0.2 ms | 0.5 ms |
+
+The two Low rows disagree by more than the change could cost, so read Low as no clear difference. Take pictures of the far forest only once `forest.ready` is true: before that it is still being planted, and the gaps are not real.
+
 ## Texture memory on Low
 
 Added up on 28 December 2026 from what the game gives the graphics chip in the test browser, with every smaller copy, not read from a device. Shadow maps and the canvas are not counted.

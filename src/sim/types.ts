@@ -134,6 +134,26 @@ export interface Climb {
   sliding: boolean;
   /** On rock only: how far the body tips forward to lie along it, in radians. */
   lean?: number;
+  /** On a bough of this tree, or on the way there or back. */
+  perch?: Perch | null;
+}
+
+/** Sitting on a bough. What happens in each stage is in sim/perching.ts. */
+export interface Perch {
+  /** Which bough of the tree (sim/boughs.ts). */
+  bough: number;
+  /** Climbing on up to it, swinging over onto it, sitting, or getting back to the trunk. */
+  stage: 'reach' | 'mount' | 'sit' | 'off';
+  /** Seconds in this stage. While they sit: how long they have steered toward the trunk. */
+  t: number;
+  /** Metres from the middle of the trunk, along the bough. */
+  along: number;
+  /** Which side the legs are to hang: 1 to the left of someone who looks out along the bough, -1 to the right, 0 astride. */
+  side: 1 | 0 | -1;
+  /** How far they have turned to that side. It runs after `side`. */
+  turn: number;
+  /** What they do once they are off it: another bough, all the way down, or nothing more. */
+  then: number | 'down' | null;
 }
 
 /** Swinging on a vine, or in the air on the way to one. Where the hands are is worked out from the feet and the lean. */
