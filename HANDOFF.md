@@ -1135,7 +1135,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Budgets, as measured
 
-- Web build, shipped: 20.67 MB in 132 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- One player's download: 17.98 MB on Low, 14.49 MB on High, limit 25 MB (2 January 2027). It counts all that a player can load, also later in play. The whole web build is 23.98 MB, because it holds most surface pictures twice, and a visit loads one set (`scripts/playerDownload.mjs`). Any one file may have at most 25 MiB (Cloudflare's rule). Over either, `npm run check` fails. If the packed pictures download and then fail to open, a player loads both sets, which the limit does not count.
 - Single file, not shipped: 15.50 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
