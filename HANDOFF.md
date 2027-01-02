@@ -413,8 +413,8 @@ Skin and eyes (`src/view/bodyLook.ts`)
 - To look at an eye from close by: `npm run dev`, open `/scripts/eyes.html`, and call `look({ who: 'yara', lens: 4, eye: 0.03, face: { blink: 0.5 } })` in the console.
 - `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
 - `src/view/standing.ts` is how someone stands with nothing to do: weight on one leg, that hip up, the shoulders the other way, a look about, and after five seconds perhaps a hand on the hip or both in front. `footing.ts` runs it for people in full detail, and puts the slack foot where it says. Hands that hold, use or react to something are left alone.
-- A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today Yara and Kauê do. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points (`PEOPLE` there), and must be of someone who does not exist or has agreed.
-- Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid.
+- A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today Yara, Kauê and Yacy do. For someone with the old skin, give `skin` in `PEOPLE` too, so the face matches that sheet. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points (`PEOPLE` there), and must be of someone who does not exist or has agreed.
+- Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid. The brows of a grey person are paler and softer than black ones, not white (`grey` in `bodyLook.ts`).
 
 Faces
 
@@ -592,7 +592,7 @@ Everything here is built in code at start-up and skinned with photographed or dr
 - `src/view/houses.ts`: malocas and stilt houses in three levels of detail. Full frame up to 24 m, leaves and walls to 95 m, then a plain shape. Each kind of house is built once and shared.
 - `src/view/decks.ts`: piers, board by board. One plain slab per deck throws the shadow.
 - `src/view/props.ts`: household things. `src/view/canoe.ts`: canoes and their paddles. `src/view/paddling.ts`: the body of whoever is in one. `src/view/fires.ts`: hearths, flames and smoke.
-- `src/sim/decor.ts`: what stands where. It is in the sim because the bigger things have colliders. `src/view/furnish.ts` draws it.
+- `src/sim/decor.ts`: what stands where. It is in the sim because the bigger things have colliders. `src/view/furnish.ts` draws it. Seen from more than some 20 metres, all the solid things of a site are one mesh in the average colours of their materials (`Batch.distant`); it shares its buffer with the near version, so what floats off or is picked up is gone from both. If a material's picture or tint changes, measure `TONES` again.
 
 To add a thing: add its name to `DecorKind`, a builder to `BUILD` in `props.ts`, a collider to `SOLID` if people should not walk through it, and a place for it in `decor.ts`. Decor has its own random stream and is placed last, so it never moves a tree.
 
@@ -711,7 +711,7 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - Light on the bed (caustics) has two parts. The small ripples' net is worked out once, at start-up, by sending rays through a tile of round waves (`lightUnder`), and lies in `A` of the wave picture. The light of wakes and rings is worked out each frame from the waves themselves, by the two-pass method of Yuksel and Keyser (2009), and lies in `waveLight`. Both fade at night and with depth and silt, so they show best over pale sand.
 - `src/view/seeThrough.ts`: on High, a copy of everything solid is taken inside the graphics chip just before the river is drawn, and the river draws its bed from that. `takes` in `waterMesh.ts` is how much of each colour a metre of water swallows. Ripples bend what is deep more than what is near the surface (`BEND_UNDER_GLSL`), or a swimmer's arms show twice. Low cannot do this, so there the net of light is added over the bed.
 - Rain makes rings all over the river (`rings` in `waterMesh.ts`, `fallingRain` in `wet.ts`), but not under houses and decks, which the map of the land knows.
-- `src/view/mirror.ts`: on High, the world drawn once more from under the river at half size, and only when there is river within 55 metres in front of the camera. It costs some 30 to 70 draw calls. To turn it down, lower `mirrored.size` in `QUALITY` or set it to null. Things in or on the water, and small things, are marked with `leaveOut`; mark new ones too. Houses use their plainest version in it.
+- `src/view/mirror.ts`: on High, the world drawn once more from under the river at half size, and only when there is river within 55 metres in front of the camera. It costs some 30 to 70 draw calls. To turn it down, lower `mirrored.size` in `QUALITY` or set it to null. Things in or on the water, and small things, are marked with `leaveOut`; mark new ones too. Houses use their plainest version in it. It counts as the same frame as the view that follows, so bones and places go to the graphics card once: move nothing between the two (`engine.ts`).
 - `src/view/wet.ts`: earth and wood near the river's level are dark and shiny. It goes by height alone and follows the flood.
 - `tools/draw_foliage.py`: makes the leaf sheet and the cloud map from the CC0 photographs in CREDITS.md.
 

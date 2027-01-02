@@ -206,23 +206,63 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 - The limit for graphics time is 13 ms, so the ridge trail leaves about 4 ms for new effects.
 - Draw calls peak at 382 of the 400 allowed. New things on High must share meshes, not add them.
 
-### High, full screen, with everything up to the new sky: measured 1 January 2027
+### High after the sky and the denser forest, full screen: measured 1 January 2027
 
-- The same laptop, browser and window as above: 1699 x 935 at 1.5x
-- Capture version 7: 100 seconds, High. The result does not say which build, so it may or may not hold the long view from up high.
+- The same laptop, browser and window as above (1699 x 935 at 1.5x)
+- Capture version 7: 100 seconds, High. The result does not say which build. It was run about half an hour after the longer view was merged.
 
-| Scene | Frame p50 / p95 ms | Graphics p50 / p95 ms | Our code p95 ms | Draw calls, max | Triangles, max |
-|---|---|---|---|---|---|
-| Walk the plaza of Itá-Mirim | 6.1 / 12.2 | 5.9 / 6.9 | 4.9 | 379 | 2,370k |
-| Sprint the same loop | 6.1 / 12.1 | 6.3 / 7.1 | 5.1 | 297 | 1,740k |
-| Enter a longhouse and look around | 6.1 / 12.2 | 6.7 / 7.3 | 5.2 | 343 | 1,950k |
-| Turn on the spot in the middle of the pier | 6.2 / 12.2 | 7.9 / 8.8 | 6.5 | 420 | 2,070k |
-| Run the ridge trail through the forest | 12 / 12.3 | 9.1 / 9.5 | 5.7 | 381 | 2,990k |
+| Scene | Frame p50 / p95 ms | Graphics p50 / p95 ms | Our code p50 / p95 ms | Draw calls, median (max) | Triangles, median (max) | People simulated (most in view) |
+|---|---|---|---|---|---|---|
+| Walk the plaza of Itá-Mirim | 6.1 / 12.2 | 5.9 / 6.9 | 3.4 / 4.9 | 271 (379) | 1,686k (2,373k) | 17 (4) |
+| Sprint the same loop | 6.1 / 12.1 | 6.3 / 7.1 | 3.3 / 5.1 | 232 (297) | 1,599k (1,738k) | 17 (5) |
+| Enter a longhouse and look around | 6.1 / 12.2 | 6.7 / 7.3 | 3.4 / 5.2 | 232 (343) | 1,589k (1,950k) | 17 (9) |
+| Turn on the spot in the middle of the pier | 6.2 / 12.2 | 7.9 / 8.8 | 4.6 / 6.5 | 345 (420) | 1,939k (2,072k) | 17 (7) |
+| Run the ridge trail through the forest | 12 / 12.3 | 9.1 / 9.5 | 3.7 / 5.7 | 157 (381) | 2,225k (2,991k) | 17 (9) |
+| Whole capture | 6.1 / 12.2 | 6.8 / 9.2 | 3.5 / 5.6 | 245 (420) | 1,698k (2,991k) | 17 (9) |
 
-- 12,712 frames in 100 seconds, about 127 fps. Sharpness never dropped.
-- The ridge trail leaves about 3.5 ms of the 13 ms limit for graphics time.
-- The pier went to 420 draw calls, over the 400 allowed, and its code time was 6.5 ms. Both need bringing down before more is put there.
+- 12,712 frames in 100 seconds, about 127 fps, against 149 four days before. The slowest scene, the ridge trail, ran at about 98. Sharpness never dropped.
+- Graphics time is up by 0.5 to 1.9 ms and is still 3.5 ms under its limit of 13.
+- The pier is over two limits: our code took 6.5 ms of the 6 allowed, and draw calls reached 420 of 400.
 - Nobody flies in this version, so the view from the air was not measured. Version 8 adds a flight.
+
+"Find the graphics limit", 14 minutes later:
+
+| Dots | Pier: frame p50 / p95, graphics, our code p95 (ms) | Ridge trail: the same |
+|---|---|---|
+| 1 | 6.2 / 12.3, 8.2, 6.5 | 12 / 12.3, 8.7, 5.7 |
+| 1.5 | 12.1 / 12.3, 10.7, 7.4 | 12.1 / 12.3, 11, 5.6 |
+| 2 | 12.2 / 18.3, 13.4, 9.9 | 12.2 / 18.3, 13.3, 5.7 |
+| 2.5 | 18.2 / 18.4, 16, 10.9 | 18.1 / 18.3, 15.5, 6.1 |
+| 3 | 18.2 / 24.3, 18.4, 11.4 | 18.2 / 18.5, 17.6, 5.9 |
+
+- Twice the dots is the most that keeps 60. The result said 2.5 and 3 held, but those frames came at 55 a second: a 165 Hz screen shows them in steps of 6 ms, and 18.2 passed the test. The test now also asks for an average of 60.
+- Each screenful of dots costs about 5 ms at the pier and 4.5 on the trail. What does not depend on dots (triangles, shadows) costs about 3 and 4 ms.
+
+### What the capture led to: the pier, 2 January 2027
+
+Checked on a machine without a graphics card, at the capture's own place on the pier, in 16 directions on High:
+
+- Draw calls went from 292 to 353 down to 281 to 333, 25 fewer on average. The capture saw more, up to 420, with more people about.
+- Our code takes about 5% less time. Both versions ran by turns in one browser, with the drawing itself left out.
+- So the capture's 6.5 ms should come to about 6.2, still a little over 6. Only a new capture can tell.
+- It looks the same, side by side. The settlements test allows 5,000 triangles more on Low, and 20 draws less: a site that is one mesh is drawn whole when any of it is in view.
+
+What changed: the grain of pots and baskets goes at 22 m (18 on Low), and a whole site becomes one draw. Things inside houses go at 25 m instead of 38. Animals in the water throw no shadow beyond 30 m. The river leaves out necklaces and the like on people more than 8 m off. Places and bones are worked out once for the river's picture and the view together.
+
+### The newer engine (WebGPURenderer), tried on 2 January 2027
+
+three.js has a second renderer built on WebGPU. The trial drew what the game itself draws at three places, with plain materials, in both renderers, and timed our side of each frame. Software rendering, 320 x 180, High, the same draw calls in both.
+
+| Place | Draw calls | WebGLRenderer p50 / p95 ms | WebGPURenderer p50 / p95 ms |
+|---|---|---|---|
+| Under the stilt houses | 256 | 4.2 / 5.9 | 6.3 / 9.1 |
+| Plaza | 221 | 3.4 / 4.5 | 5.6 / 11.1 |
+| Ridge trail | 135 | 3.1 / 4.1 | 4.8 / 7.9 |
+
+- It needs half to two thirds more of our time, and time in our code is what High is short of. Others report the same (three.js issue 30560).
+- It does not run ShaderMaterial or onBeforeCompile. The river, sky, leaves, skin, hair, fires, haze, shade and bounced light, 26 files, would have to be written again.
+- Graphics time could not be measured without a graphics card. Its own shortcut for things that never move (BundleGroup) stopped with an error when shadows were on, so that is not measured.
+- So the game stays on WebGLRenderer. Look again when that issue is closed, or if an effect is wanted that only WebGPU can do.
 
 ### High before it was measured
 
@@ -250,6 +290,7 @@ To see what the close-up bodies cost, turn off "Full detail up close" in the Bod
 
 The capture cannot say how much power a phone has left, because its screen stops at 60. "Find the graphics limit", beside the capture button, can. It stands still at the end of the pier and on the forest trail, and draws 1, 1.25, 1.5 and up to 5 times as many dots until 60 frames a second no longer holds. It takes 72 seconds at most. On a big screen it stops earlier, at 14 million dots, to spare graphics memory.
 
+- A load held if 95 frames in 100 came within 18.5 ms and the average was within 17. Before 2 January 2027 only the first was asked, which is too easy on a screen faster than 60 Hz.
 - `most` is the highest multiple that held. At 2, the graphics chip could do about twice the work at that place.
 - `most: 0` means even the normal picture did not hold 60. On an iPhone, check that Low Power Mode is off.
 - It measures work done for each dot, such as richer materials. It does not measure more objects or triangles.

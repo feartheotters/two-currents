@@ -264,7 +264,7 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     picture('clouds', false),
     picture('flames', false),
   ]);
-  const [animals, steeds, masc, fem, mascSkins, femSkins, hair, yara, kaue, ...surfaces] = await Promise.all([
+  const [animals, steeds, masc, fem, mascSkins, femSkins, hair, yara, kaue, yacy, ...surfaces] = await Promise.all([
     Promise.all([counted(loadGlb(gltf, animalsUrl)), flat('animals_albedo', true), flat('animals_data', false)]),
     Promise.all([counted(loadGlb(gltf, steedsUrl)), flat('steeds_albedo', true), flat('steeds_data', false)]),
     counted(loadGlb(gltf, mascUrl)).then(unpackBody),
@@ -274,6 +274,7 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     flat('hair', true),
     flat('yara_face', true),
     flat('kaue_face', true),
+    flat('yacy_face', true),
     ...names.map((name) => counted(loadSurface(load, name))),
   ]);
   const asset = (body: UnpackedBody, { young, old }: Awaited<ReturnType<typeof skins>>): BodyAsset => ({
@@ -298,7 +299,7 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
   return {
     bodies: { masc: asset(masc, mascSkins), fem: asset(fem, femSkins) },
     hair,
-    faces: { yara, kaue },
+    faces: { yara, kaue, yacy },
     surfaces: bySurface,
     plain: Object.fromEntries(plain) as Record<PlainName, PlainSurface>,
     fringeAlpha,

@@ -17,8 +17,21 @@ import { PROP_USES } from '../data/uses';
 
 /** Beyond this, things in the open are too small to miss. Indoors, walls hide them sooner. */
 const SEEN = { open: 48, indoors: 20 } as const;
+/** Beyond this, things in the open are drawn without their grain, all in one go. */
+const PLAIN = 18;
 /** Only things with some bulk throw a shadow worth drawing. */
 const BULKY: readonly Stuff[] = ['timber', 'pottery', 'weave', 'bark', 'clay'];
+/** These are drawn with them from far off. */
+const SLIGHT: readonly Stuff[] = ['rope', 'leaf'];
+/** The average colour of each material's picture, times its tint. Measured from the pictures. */
+const TONES: Partial<Record<Stuff, THREE.Color>> = {
+  timber: new THREE.Color(0.96, 0.78, 0.61),
+  pottery: new THREE.Color(0.36, 0.2, 0.1),
+  weave: new THREE.Color(0.5, 0.27, 0.125),
+  bark: new THREE.Color(0.44, 0.33, 0.18),
+  clay: new THREE.Color(0.49, 0.46, 0.43),
+  rope: new THREE.Color(0.155, 0.081, 0.022),
+};
 
 function floorOf(item: DecorDef): number {
   return findBuilding(item.site)?.floorY ?? standingHeight(item.x, item.z);
@@ -26,6 +39,7 @@ function floorOf(item: DecorDef): number {
 
 export function buildDecor(scene: THREE.Scene, materials: Materials, pieces: Pieces, floats: Floats): void {
   const layout = getLayout();
+  const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
   const sites = new Map<string, DecorDef[]>();
   // The world object each thing is used through, named as in sim/useObjects.ts.
   const owners = new Map(layout.decor.map((item, index) => [item, `${PROP_USES[item.kind].type}_${index}`]));
@@ -36,8 +50,11 @@ export function buildDecor(scene: THREE.Scene, materials: Materials, pieces: Pie
   const drop = (batch: Batch<Stuff>, x: number, y: number, z: number, indoors: boolean) => {
     const lod = new THREE.LOD();
     // No sun reaches indoors, so nothing in there needs a shadow.
-    lod.addLevel(batch.build(materials, (stuff) => !indoors && BULKY.includes(stuff)), 0);
+    const casts = (stuff: Stuff): boolean => !indoors && BULKY.includes(stuff);
+    lod.addLevel(batch.build(materials, casts, indoors ? [] : SLIGHT), 0);
+    if (!indoors) lod.addLevel(batch.distant(materials, casts, SLIGHT, TONES, plain), PLAIN);
     lod.addLevel(new THREE.Object3D(), indoors ? SEEN.indoors : SEEN.open);
+    lod.userData.indoors = indoors;
     lod.position.set(x, y, z);
     scene.add(settle(lod));
     pieces.register(lod);
