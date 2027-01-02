@@ -445,7 +445,7 @@ function HearthList({ state, from, chosen, onChoose }: { state: GameState; from:
     return hearth && here ? [{ hearth, away: apart(hearth, here), open: isOpen(state, hearth), ...titleOf(hearth) }] : [];
   });
   return (
-    <ul className="mt-2 min-h-[6rem] flex-1 space-y-1 overflow-y-auto">
+    <ul className="mt-2 min-h-[3rem] flex-1 space-y-1 overflow-y-auto">
       {known.sort((a, b) => a.away - b.away).map(({ hearth, away, open, name, place }) => (
         <li key={hearth.id}>
           <button disabled={!open} aria-pressed={chosen === hearth.id} onClick={() => onChoose(hearth.id)} className={`${GHOST} flex min-h-[44px] w-full items-center gap-2 text-left ${chosen === hearth.id ? '!border-terracotta-light !bg-terracotta/60' : ''}`}>
@@ -471,7 +471,8 @@ export function MapPanel({ state, travelling = false }: { state: GameState; trav
   const [held, setHeld] = useState<{ x: number; z: number } | null>(null);
   const [legend, setLegend] = useState(false);
   const drag = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
-  const side = Math.round(Math.min(window.innerWidth - 24, window.innerHeight * (travelling ? 0.4 : 0.62), 560));
+  // Choosing a hearth, the map leaves room for the list and the button below it.
+  const side = Math.round(Math.min(window.innerWidth - 24, window.innerHeight * (travelling ? 0.4 : 0.62), travelling ? window.innerHeight - 230 : 560));
   const span = SPANS[zoom];
   const win: MapWindow = { cx: held?.x ?? hud?.x ?? 0, cz: held?.z ?? hud?.z ?? 0, span };
 
@@ -524,7 +525,7 @@ export function MapPanel({ state, travelling = false }: { state: GameState; trav
 
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/45 p-2" data-revision={revision}>
-      <div className={`${PANEL} flex max-h-full flex-col p-3`} style={{ width: (travelling ? Math.max(side, Math.min(window.innerWidth - 24, 380)) : side) + 26 }}>
+      <div className={`${PANEL} flex max-h-full flex-col overflow-y-auto p-3`} style={{ width: (travelling ? Math.max(side, Math.min(window.innerWidth - 24, 380)) : side) + 26 }}>
         <div className="flex items-center justify-between pb-2">
           <h2 className={HEADING}>{travelling ? UI.toHearth : UI.map}</h2>
           <button onClick={() => actions.openPanel(null)} className="font-ui text-sm text-parchment-dark underline">{UI.close}</button>
@@ -536,7 +537,8 @@ export function MapPanel({ state, travelling = false }: { state: GameState; trav
           <button disabled={!held} onClick={() => setHeld(null)} className={GHOST}>{UI.findMe}</button>
           {hud.objective?.place && <button onClick={() => setHeld(hud.objective?.place ?? null)} className={GHOST}><PinIcon /> {UI.findGoal}</button>}
           <button onClick={() => setLegend(!legend)} aria-pressed={legend} className={GHOST}>{UI.mapKey}</button>
-          <span className="ml-auto font-ui text-[11px] text-parchment-dark">{hud.objective?.place && <><PinIcon /> {hud.objective.place.name} {Math.round(hud.objective.place.distance)} m · </>}{hud.pin ? `⚑ ${Math.round(hud.pin.distance)} m · ` : ''}{UI.walked} {Math.round(seenShare(state.map) * 100)}%</span>
+          {/* Left out while choosing a hearth: on a phone held sideways the row would push the button to go off the screen. */}
+          {!travelling && <span className="ml-auto font-ui text-[11px] text-parchment-dark">{hud.objective?.place && <><PinIcon /> {hud.objective.place.name} {Math.round(hud.objective.place.distance)} m · </>}{hud.pin ? `⚑ ${Math.round(hud.pin.distance)} m · ` : ''}{UI.walked} {Math.round(seenShare(state.map) * 100)}%</span>}
         </div>
         {travelling && <HearthList state={state} from={start} chosen={chosen} onChoose={choose} />}
         {travelling && <button disabled={!chosen} onClick={() => chosen && actions.journey(chosen)} className={`${BUTTON} mt-2 shrink-0`}>{UI.goHere}</button>}
