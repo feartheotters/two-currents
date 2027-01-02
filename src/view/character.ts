@@ -866,7 +866,7 @@ class Person {
       this.style = appearance.hairStyle;
       this.setNear(this.near);
     }
-    this.look.setColours({ skin: appearance.skin, hair: new THREE.Color(appearance.hair).lerp(GREY_HAIR, this.features.grey), brief, band });
+    this.look.setColours({ skin: appearance.skin, hair: new THREE.Color(appearance.hair).lerp(GREY_HAIR, this.features.grey), grey: this.features.grey, brief, band });
   }
 
   setNear(near: boolean): void {

@@ -398,8 +398,8 @@ Skin and eyes (`src/view/bodyLook.ts`)
 - To look at an eye from close by: `npm run dev`, open `/scripts/eyes.html`, and call `look({ who: 'yara', lens: 4, eye: 0.03, face: { blink: 0.5 } })` in the console.
 - `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
 - `src/view/standing.ts` is how someone stands with nothing to do: weight on one leg, that hip up, the shoulders the other way, a look about, and after five seconds perhaps a hand on the hip or both in front. `footing.ts` runs it for people in full detail, and puts the slack foot where it says. Hands that hold, use or react to something are left alone.
-- A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today Yara and Kauê do. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points (`PEOPLE` there), and must be of someone who does not exist or has agreed.
-- Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid.
+- A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today Yara, Kauê and Yacy do. For someone with the old skin, give `skin` in `PEOPLE` too, so the face matches that sheet. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points (`PEOPLE` there), and must be of someone who does not exist or has agreed.
+- Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid. The brows of a grey person are paler and softer than black ones, not white (`grey` in `bodyLook.ts`).
 
 Faces
 
