@@ -81,6 +81,12 @@ function waterBelow(x: number, z: number, reach: number, bed = ALWAYS_WET): { x:
   return null;
 }
 
+/** The driest place to stand beside a pen. */
+function upBank(layout: Layout, { x, z }: { x: number; z: number }): { x: number; z: number } {
+  const places = Array.from({ length: 12 }, (_, i) => ({ x: x + Math.cos(i * 0.5236) * 1.35, z: z + Math.sin(i * 0.5236) * 1.35 })).filter((spot) => layout.colliders.clearance(spot.x, spot.z) > 0.4);
+  return places.sort((a, b) => groundHeight(b.x, b.z) - groundHeight(a.x, a.z))[0] ?? { x, z };
+}
+
 /** Where the line goes in: the water a fishing stake looks out on. */
 export function waterOf(stake: Pick<WorldObject, 'x' | 'z' | 'tag'>): { x: number; z: number } {
   const [x, z] = stake.tag.split(',').map(Number);
@@ -129,7 +135,7 @@ export function addUseObjects(layout: Layout): void {
   const place = (type: ObjectType, label: string, near: { x: number; z: number }, height: number, lift: number): void => {
     const spot = shoreNear(layout, near.x, near.z, height, [...beds, ...stakes]);
     if (!spot) return;
-    add(object(`${type}_${beds.length}`, type, label, spot, spot, lift));
+    add(object(`${type}_${beds.length}`, type, label, spot, type === 'shell_pen' ? upBank(layout, spot) : spot, lift));
     beds.push(spot);
   };
   const waters = [{ x: PORT.bayX + 30, z: PORT.bayZ - 34 }, { x: ISLAND.x, z: ISLAND.z }, { x: 20, z: 150 }, { x: -150, z: 20 }];
@@ -154,7 +160,7 @@ export function addUseObjects(layout: Layout): void {
   for (let r = 14; r < 40; r += 0.25) {
     const spot = isle(Math.sin(0.35) * r, Math.cos(0.35) * r);
     if (groundHeight(spot.x, spot.z) > PEAK - 0.5) continue;
-    add(object('shell_pen_island', 'shell_pen', 'Mussel pen', spot, isle(Math.sin(0.35) * (r - 0.9), Math.cos(0.35) * (r - 0.9)), 0.5));
+    add(object('shell_pen_island', 'shell_pen', 'Mussel pen', spot, isle(Math.sin(0.35) * (r - 1.35), Math.cos(0.35) * (r - 1.35)), 0.5));
     break;
   }
   const bar = shoreNear(layout, 146, 134, WEIR_BAR, [...beds, ...stakes], (spot) => waterBelow(spot.x, spot.z, 12, WEIR_BAR - 1.1) !== null);

@@ -40,6 +40,8 @@ export interface Trunk {
   climb: ClimbForm;
   /** Radius of the collider. */
   girth: number;
+  /** How near its middle someone on the ground gets: outside its roots, where it has them. */
+  foot: number;
   /** How high the climber's feet can go, in metres above the ground. */
   top: number;
 }
@@ -68,7 +70,8 @@ function allTrunks(): Map<number, Trunk> {
     const size = [sx * tree.scale, sy * tree.scale, sz * tree.scale] as const;
     const climb = CLIMB_FORMS[kind];
     const form = TRUNKS[kind];
-    const trunk: Trunk = { index, x: tree.x, z: tree.z, y: groundHeight(tree.x, tree.z) - 0.05, size, yaw: tree.yaw, form, climb, girth: TRUNK_RADIUS[tree.species] * tree.scale, top: climb.crown * form.height * size[1] - climb.below };
+    const trunk: Trunk = { index, x: tree.x, z: tree.z, y: groundHeight(tree.x, tree.z) - 0.05, size, yaw: tree.yaw, form, climb, girth: TRUNK_RADIUS[tree.species] * tree.scale, foot: 0, top: climb.crown * form.height * size[1] - climb.below };
+    trunk.foot = Math.max(trunk.girth, footOf(trunk));
     trunks.set(index, trunk);
     const key = cellOf(tree.x, tree.z);
     cells.set(key, [...(cells.get(key) ?? []), trunk]);
@@ -95,7 +98,7 @@ export function trunksNear(x: number, z: number, range: number): Trunk[] {
 
 /** Metres from a point to the bark, as the feet feel it. */
 export function gapTo(trunk: Trunk, x: number, z: number): number {
-  return distance(x, z, trunk.x, trunk.z) - trunk.girth;
+  return distance(x, z, trunk.x, trunk.z) - trunk.foot;
 }
 
 /* ------------------------------- Bark ------------------------------ */
@@ -129,6 +132,12 @@ export function barkAt(trunk: Trunk, angle: number, height: number): { x: number
   return { x: trunk.x + mx * cos + mz * sin + Math.cos(angle) * reach, y: trunk.y + height, z: trunk.z + mz * cos - mx * sin + Math.sin(angle) * reach, reach };
 }
 
+/** How far its roots stand out at the height of a shin, taken all round. The legs of an igapó tree are thinner than the gaps between them, so a shin gets in a little way. */
+function footOf(trunk: Trunk): number {
+  const sides = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => barkAt(trunk, i * 0.785, 0.3).reach);
+  return (sides.reduce((sum, reach) => sum + reach, 0) / sides.length) * (trunk.climb.stilts ? 0.85 : 1);
+}
+
 /** Where a climber's body is when it holds the trunk with its feet this high. */
 export function bodyAt(trunk: Trunk, angle: number, height: number): { x: number; z: number } {
   const hips = barkAt(trunk, angle, height + 0.9);
@@ -138,7 +147,7 @@ export function bodyAt(trunk: Trunk, angle: number, height: number): { x: number
   const further = Math.max(0, (shins.x - hips.x) * nx + (shins.z - hips.z) * nz - 0.15);
   const held = { x: hips.x + nx * (CLIMB.standoff + further), z: hips.z + nz * (CLIMB.standoff + further) };
   // Near the ground it eases out to where a standing body fits beside the trunk.
-  const stood = trunk.girth + MOTOR.radius + 0.02;
+  const stood = trunk.foot + MOTOR.radius + 0.02;
   const share = clamp(1 - height / 0.6, 0, 1);
   const out = distance(held.x, held.z, trunk.x, trunk.z);
   return out >= stood ? held : { x: lerp(held.x, trunk.x + nx * stood, share), z: lerp(held.z, trunk.z + nz * stood, share) };
@@ -161,7 +170,7 @@ export function treeObject(id: string): WorldObject | null {
   const trunk = trunkOf(Number(TREE_ID.exec(id)?.[1] ?? -1));
   if (!trunk) return null;
   const angle = clearSide(trunk, trunk.climb.sides ? -trunk.yaw : 0);
-  const out = trunk.girth + MOTOR.radius + 0.15;
+  const out = trunk.foot + MOTOR.radius + 0.15;
   return { id, type: 'tree', x: trunk.x, z: trunk.z, lift: 1.3, yaw: 0, standX: trunk.x + Math.cos(angle) * out, standZ: trunk.z + Math.sin(angle) * out, label: 'Tree', settlement: null, tag: '' };
 }
 

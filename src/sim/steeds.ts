@@ -15,6 +15,7 @@ import { bankOf, fly, onward, slowest, turnLimit, turnToward } from './flight';
 import { buildingAt, getLayout, TRUNK_RADIUS, type Species } from './layout';
 import { angleDelta, approach, clamp, distance, lerp, smoothstep, yawOf } from './math';
 import { fitShare, newRide, sayOf, stepTemper, wantedTurn } from './temper';
+import { keepOut } from './solids';
 import { groundHeight, surfaceHeight } from './terrain';
 import type { Body, MoveCommand, Riding } from './types';
 import { treesNear } from './woods';
@@ -133,6 +134,8 @@ export function stepTapir(body: Body, ride: Riding, cmd: MoveCommand, env: Motor
     const [nx, nz] = [(mx / length) * 0.6, (mz / length) * 0.6];
     if (footing(at.x + nx, at.z + nz) - y > TAPIR.slope * 0.6) continue;
     to = env.resolve(at.x + mx, at.z + mz, 0.45, y);
+    const solids = env.solids?.(body);
+    if (solids?.length) to = keepOut(solids, at, to, 0.45, y, dt);
     break;
   }
   const went = Math.hypot(gap(to.x - at.x), gap(to.z - at.z));
