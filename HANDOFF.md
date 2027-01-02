@@ -272,6 +272,16 @@ Nobody lives beyond the valley yet.
   - The shore end of the ramp, where no head would fit, is closed from below (`low`). `tests/under.test.ts` holds all this.
 - Nothing is offered through a floor. Someone under the pier or a stilt house gets nothing that is on the boards, and someone on the boards gets nothing under them. `floorBetween` in `src/sim/floors.ts` decides, and `affordancesFor` asks it, so it holds for the Act key, taps, the wheel and a guest alike. Someone beside a deck can still talk to a person on it once the river has risen near the boards.
 
+## Going from hearth to hearth
+
+- Standing at a hearth makes it known for good: within 5 m, on its own floor, with no wall between. Flying over it or swimming under it is not enough. `state.map.hearths` holds the ids, so in a room each player has their own (`src/sim/hearths.ts`, numbers in `src/data/hearths.ts`).
+- At any hearth, once another is known, the wheel has Travel (`journey`). It opens the map with a list of known hearths, nearest first. Someone without the map has only the list. The second pick goes along as the affordance's `arg`, so a guest needs nothing of its own.
+- Only the world's hearths count, not fires set in the forest (`blaze`). A hearth need not burn. One under water can be neither left nor reached.
+- They have to be on foot, with nobody fighting and nothing hunting them. What they carry comes along; animals and canoes stay. It takes no game time. After the lovers have met, the other one catches up by `followPartner`.
+- They reach for the fire first: `task.journey` says where to and when. Any steering calls it off. `stepJourney` does the move, and clears `world.laps`, so that it does not count as walking round the world. `src/app/veil.ts` keeps the screen black over it.
+- Saves from before this have no list. Each fire on ground they had already seen then counts as known.
+- A new hearth in a region file is included by itself. Give its `label` a name of its own.
+
 ## Using things
 
 Every prop in the world can be used. `tests/uses.test.ts` checks that no object is without something to do.

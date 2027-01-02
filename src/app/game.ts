@@ -83,6 +83,7 @@ import { nearestFocus, pickAt, placeAt } from './picking';
 import { onSet, Stage } from './stage';
 import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type RideView, type SceneView } from './store';
 import { TalkCamera } from './talkCamera';
+import { Veil } from './veil';
 
 const STEP = 1 / 60;
 const FAST_STEP = 1 / 30;
@@ -111,6 +112,7 @@ let coop: Coop | null = null;
 /** What the player picked in the scene that is on. A host works the scene out again from these. */
 let picked: string[] = [];
 const talkCamera = new TalkCamera();
+const veil = new Veil();
 const stage = new Stage();
 const perf = new PerfWindow();
 const slowWatch = new SlowWatch();
@@ -292,6 +294,7 @@ function adoptWorld(next: GameState, world: World = createWorld(next)): void {
   cinema?.stop();
   talkCamera.stop();
   menuShot = -1;
+  veil.drop();
   // A game saved at its ending is taken up again from there.
   if (next.phase === 'ended' && !coop?.order({ do: 'goOn' })) beginStory(next);
   const player = playerAgent(next);
@@ -587,6 +590,10 @@ export const actions = {
       useUi.setState({ wheel: { ...wheel, deal: affordanceId } });
       return;
     }
+    if (definition.ask === 'hearth') {
+      useUi.setState({ wheel: null, panel: 'hearths', hearth: wheel.targetId });
+      return;
+    }
     if (definition.ask) {
       const title = definition.ask === 'meaning' ? UI.whatMeaning : UI.whichItem;
       useUi.setState({ wheel: { ...wheel, ask: { affordanceId, title, choices: askChoices(current, affordanceId, definition.ask) } } });
@@ -601,6 +608,14 @@ export const actions = {
     sound.cue('ui');
     game.input.chooseAffordance(wheel.targetId, wheel.ask.affordanceId, choiceId);
     useUi.setState({ wheel: null });
+  },
+  /** Sets out from the hearth the panel was opened at for another. */
+  journey(to: string): void {
+    const { hearth } = useUi.getState();
+    if (!hearth || !game || runner) return;
+    sound.cue('ui');
+    game.input.chooseAffordance(hearth, 'journey', to);
+    useUi.setState({ panel: null, hearth: null });
   },
   /** Strikes the bargain put together on the trade sheet. */
   strikeDeal(deal: Deal): void {
@@ -1131,6 +1146,10 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     if (!seen) return;
     // Both players see the river and its animals at the same moment.
     const worldTime = (coop?.guest?.hostTime(now) ?? now) / 1000;
+    veil.update(playerAgent(current), now, ({ body }) => {
+      view.cut();
+      input.yaw = body.yaw;
+    });
     placeCamera(live, current, frameDt, now / 1000);
     mark.update(runner ? null : live.world.travel, current.world.waterLevel, now / 1000);
     // Set just before drawing: changing the size empties the canvas.
