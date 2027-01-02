@@ -3,7 +3,7 @@ import { PORT } from '../src/data/places';
 import { createInitialState, startGame } from '../src/sim/state';
 import type { Body, GameState } from '../src/sim/types';
 import { QUALITY } from '../src/view/quality';
-import { createWaveMap, lightUnder } from '../src/view/waterMesh';
+import { BEND_UNDER_GLSL, createWaveMap, lightUnder } from '../src/view/waterMesh';
 import { cornerFor, LIGHT_DEPTH, Movers, partsIn, slantOf, WAVES } from '../src/view/waveField';
 import * as THREE from 'three';
 
@@ -92,5 +92,41 @@ describe('sunlight on the bed', () => {
     expect(low.x).toBeLessThan(0);
     expect(low.length()).toBeLessThan(1.14);
     expect(LIGHT_DEPTH).toBeGreaterThan(0);
+  });
+});
+
+describe('what is seen through the surface', () => {
+  const settling = (behindAt: (behind: number) => number) => new Function('behindAt', 'min', 'smoothstep', `${BEND_UNDER_GLSL.replace(/float (\w+)\(float (\w+)\)/g, 'function $1($2)').replace(/\bfloat /g, 'let ')} return { bendAt, settled };`)(
+    behindAt, Math.min, (a: number, b: number, v: number) => THREE.MathUtils.smoothstep(v, a, b),
+  ) as { bendAt(behind: number): number; settled(straight: number): number };
+
+  /** Looks across a strip of water with something in it, and lists where that is seen. `pull` is how far ripples move things for each metre of bend. */
+  function seenAt(width: number, thing: (x: number) => number, pull: number): number[] {
+    const places: number[] = [];
+    for (let n = -200; n <= 200; n += 1) {
+      const x = n / 100;
+      const under = (at: number) => (at >= 0 && at <= width ? thing(at) : 3);
+      const { bendAt, settled } = settling((behind) => under(x + pull * bendAt(behind)));
+      if (under(x + pull * bendAt(settled(under(x)))) < 3) places.push(x);
+    }
+    return places;
+  }
+
+  it('shows an arm near the surface once, where it is, and not again beside itself', () => {
+    for (const pull of [-0.2, -0.1, 0.1, 0.2]) {
+      // Flat in the water, sloping down from the shoulder, and half out of it.
+      for (const arm of [() => 0.1, (x: number) => 0.02 + x, (x: number) => x - 0.05]) {
+        const places = seenAt(0.12, arm, pull);
+        expect(places.length).toBeGreaterThan(8);
+        expect(Math.min(...places)).toBeGreaterThan(-0.05);
+        expect(Math.max(...places)).toBeLessThan(0.17);
+      }
+    }
+  });
+
+  it('still bends what lies deep', () => {
+    const places = seenAt(0.5, () => 2, 0.1);
+    expect(Math.min(...places)).toBeCloseTo(-0.2, 1);
+    expect(settling(() => 3).settled(3)).toBe(3);
   });
 });
