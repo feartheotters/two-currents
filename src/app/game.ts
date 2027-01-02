@@ -54,11 +54,13 @@ import { companionAgent, createInitialState, playerAgent, standingHeight, startG
 import { ingredientsFor, RAISED_STATS } from '../sim/meals';
 import { flagKey, partnerOf } from '../sim/stats';
 import { peakWaterLevel, routeStatus, waterLevelAt } from '../sim/water';
+import { apart } from '../data/planet';
 import { nearestPassable, readyGround } from '../sim/nav';
 import { padIndex, padUnder } from '../sim/pads';
 import { approachPoint, createWorld, dayNumber, hourOfDay, stepWorld, submitIntent, type World } from '../sim/world';
 import type { BodyMetrics } from '../data/bodies';
 import type { AgentState, CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
+import { isLandNew } from '../view/roll';
 import { createView, type View } from '../view/engine';
 import { lookOut } from '../view/leafMaterial';
 import { TravelMark } from '../view/travelMark';
@@ -100,6 +102,8 @@ let runner: SceneRunner | null = null;
 let beatClock = 0;
 let focus: Target | null = null;
 let menuShot = -1;
+/** On the way from one hearth to another: where from, when it was over, and when they got there. */
+let trip: { x: number; z: number; over: number | null; there: number | null } | null = null;
 const sceneQueue: Array<{ id: string; replay: boolean }> = [];
 const storage = browserStorage();
 const sound = new SoundScape();
@@ -289,11 +293,12 @@ function adoptWorld(next: GameState, world: World = createWorld(next)): void {
   cinema?.stop();
   talkCamera.stop();
   menuShot = -1;
+  trip = null;
   // A game saved at its ending is taken up again from there.
   if (next.phase === 'ended' && !coop?.order({ do: 'goOn' })) beginStory(next);
   const player = playerAgent(next);
   if (player) game.input.yaw = player.body.yaw;
-  useUi.setState({ phase: next.phase, playerChar: next.playerChar, heat: next.config.content.heat, scene: null, wheel: null, panel: null, focus: null, ending: null });
+  useUi.setState({ phase: next.phase, playerChar: next.playerChar, heat: next.config.content.heat, scene: null, wheel: null, panel: null, veil: false, focus: null, ending: null });
   bumpRevision();
 }
 
@@ -583,6 +588,10 @@ export const actions = {
       useUi.setState({ wheel: { ...wheel, deal: affordanceId } });
       return;
     }
+    if (definition.ask === 'hearth') {
+      useUi.setState({ wheel: null, panel: 'hearths', hearth: wheel.targetId });
+      return;
+    }
     if (definition.ask) {
       const title = definition.ask === 'meaning' ? UI.whatMeaning : UI.whichItem;
       useUi.setState({ wheel: { ...wheel, ask: { affordanceId, title, choices: askChoices(current, affordanceId, definition.ask) } } });
@@ -597,6 +606,14 @@ export const actions = {
     sound.cue('ui');
     game.input.chooseAffordance(wheel.targetId, wheel.ask.affordanceId, choiceId);
     useUi.setState({ wheel: null });
+  },
+  /** Sets out from the hearth the panel was opened at for another. */
+  journey(to: string): void {
+    const { hearth } = useUi.getState();
+    if (!hearth || !game || runner) return;
+    sound.cue('ui');
+    game.input.chooseAffordance(hearth, 'journey', to);
+    useUi.setState({ panel: null, hearth: null });
   },
   /** Strikes the bargain put together on the trade sheet. */
   strikeDeal(deal: Deal): void {
@@ -971,6 +988,30 @@ function stepTogether(live: Game, frameDt: number, carry: { time: number }): voi
   for (carry.time += frameDt; carry.time >= STEP; carry.time -= STEP) step(STEP);
 }
 
+/** Milliseconds: how long a guest waits for word of where they are, the least time the screen stays black, and the most. */
+const VEIL = { word: 500, least: 450, most: 1500 };
+
+/** Keeps the screen black from when they leave one hearth until the land round the other is there to be seen. Its horizon may still be filling in. */
+function watchJourney(live: Game, current: GameState, now: number): void {
+  const player = playerAgent(current);
+  if (player?.task.journey) {
+    trip ??= { x: player.body.x, z: player.body.z, over: null, there: null };
+    if (!useUi.getState().veil) useUi.setState({ veil: true });
+    return;
+  }
+  if (!trip) return;
+  trip.over ??= now;
+  if (player && trip.there === null && apart(player.body, trip) > 3) {
+    trip.there = now;
+    live.view.cut();
+    live.input.yaw = player.body.yaw;
+  }
+  const done = trip.there === null ? now - trip.over > VEIL.word : now - trip.there > VEIL.least && (!isLandNew() || now - trip.there > VEIL.most);
+  if (!done) return;
+  trip = null;
+  useUi.setState({ veil: false });
+}
+
 function placeCamera(live: Game, current: GameState, frameDt: number, seconds: number): void {
   if (!cinema) return;
   if (current.phase === 'menu') {
@@ -1113,6 +1154,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     if (!seen) return;
     // Both players see the river and its animals at the same moment.
     const worldTime = (coop?.guest?.hostTime(now) ?? now) / 1000;
+    watchJourney(live, current, now);
     placeCamera(live, current, frameDt, now / 1000);
     mark.update(runner ? null : live.world.travel, current.world.waterLevel, now / 1000);
     // Set just before drawing: changing the size empties the canvas.

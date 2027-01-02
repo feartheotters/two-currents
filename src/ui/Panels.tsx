@@ -252,7 +252,8 @@ export function Panels() {
   if (panel === 'pack') return <Pack state={state} />;
   if (panel === 'dev') return <Dev state={state} />;
   if (panel === 'goals') return <Sheet title={UI.goals}><Goals state={state} /></Sheet>;
-  if (panel === 'map') return <MapPanel state={state} />;
+  if (panel === 'map') return <MapPanel key="map" state={state} />;
+  if (panel === 'hearths') return <MapPanel key="hearths" state={state} travelling />;
   if (panel === 'pause') return <Pause />;
   return <MeterPanel id={panel} />;
 }

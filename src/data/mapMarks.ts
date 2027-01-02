@@ -50,6 +50,7 @@ export const MAP_LEGEND: ReadonlyArray<{ glyph: string; label: string }> = [
   { glyph: '?', label: 'Where they were last seen' },
   { glyph: '◯', label: 'Where the story asks you to go next' },
   ...MAP_MARKS.map(({ glyph, label }) => ({ glyph, label })),
+  { glyph: '◎', label: 'A hearth you have stood at. Choose Travel at any fire to go there' },
   { glyph: '╌', label: 'Trail. Orange is wading, red is cut by water' },
   { glyph: '▒', label: 'Ground the flood will still take' },
 ];
