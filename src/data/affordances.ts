@@ -75,6 +75,7 @@ export const AFFORDANCE_TABLE: readonly AffordanceDef[] = [
   { id: 'cook', label: 'Cook', glyph: '♨', targets: ['hearth', 'cook_set', 'blaze'], rule: { lit: true }, interaction: 'cook', ask: 'item', close: true },
   { id: 'feed_fire', label: 'Feed the fire', glyph: '✹', targets: ['hearth', 'blaze'], rule: { hasItem: 'firewood', lit: true }, interaction: 'feed_fire', close: true },
   { id: 'light_fire', label: 'Light the fire', glyph: '✹', targets: ['hearth'], rule: { hasItem: 'firewood', lit: false, dry: true }, interaction: 'light_fire', close: true },
+  { id: 'journey', label: 'Travel', glyph: '⇝', targets: ['hearth'], rule: { dry: true, otherHearth: true }, interaction: 'journey', ask: 'hearth', close: true },
   { id: 'look_drowned_fire', label: 'Look', glyph: '◌', targets: ['hearth'], rule: { lit: false }, interaction: 'look' },
   { id: 'look_flooded', label: 'Look', glyph: '◌', targets: ['trade_mat', 'hull', 'seat'], rule: { dry: false }, interaction: 'look' },
   { id: 'drink', label: 'Drink', glyph: '◡', targets: ['jar'], interaction: 'drink', close: true },

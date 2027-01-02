@@ -5,6 +5,7 @@
 
 import type { Dish } from '../data/dishes';
 import { findItem, type ItemDefinition, type Lift } from '../data/items';
+import { whatFits } from './pack';
 import { bumpStat, maxOf, readStat, setStat } from './stats';
 import type { CharId, GameState, RaisedStat } from './types';
 
@@ -24,10 +25,15 @@ export function wouldHelp(state: GameState, charId: CharId, item: ItemDefinition
   return item.lifts !== undefined && (takesHold(state, charId, item.lifts) || !isFull(state, charId, item.lifts.stat));
 }
 
-/** What eating does. Returns the line that tells of it. */
+/** What eating does, once the food is out of the pack. Returns the line that tells of it. */
 export function nourish(state: GameState, charId: CharId, item: ItemDefinition): { proseId: string; vars: Record<string, string> } {
   const { lifts } = item;
   bumpStat(state, charId, 'endurance', item.food);
+  if (item.leaves) {
+    const kept = whatFits(state, charId, [item.leaves]);
+    state.characters[charId].inventory.push(...kept);
+    return { proseId: `toast_ate_${item.id}${kept.length > 0 ? '' : '_full'}`, vars: {} };
+  }
   if (!lifts) return { proseId: 'toast_ate', vars: { item: item.name } };
   const holds = takesHold(state, charId, lifts);
   if (holds) state.characters[charId].raised[lifts.stat] = { by: lifts.by, until: state.clock.seconds + lifts.minutes * 60 };

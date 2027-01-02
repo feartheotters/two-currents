@@ -10,7 +10,7 @@ import { REGIONS } from '../data/regions';
 import { WORLD_SEED } from '../data/rules';
 import { makeBoulder, registerBoulder } from './boulders';
 import { addDecorColliders, furnishHouses } from './decor';
-import { addMaloca, addTrailPosts, makeObject, plant, type Layout } from './layout';
+import { addMaloca, addTrailPosts, makeObject, plant, type Layout, type TreeDef } from './layout';
 import { roundFbm, smoothstep } from './math';
 import { createRng } from './rng';
 import { farTrailDistance, forestAt, groundHeight, riverMask } from './terrain';
@@ -52,6 +52,37 @@ function addForest(layout: Layout): void {
   }
 }
 
+/** Metres between wild cacao trees in the forest, more or less. Goes evenly into the world. */
+const CACAO_CELL = 50;
+
+/** Cacao under the tall trees, on dry ground. They are real trees, the same on Low and on High, so two players find the same ones. */
+function addWildCacao(layout: Layout): void {
+  const random = createRng(WORLD_SEED + 1200);
+  for (let gx = -WORLD_HALF; gx < WORLD_HALF; gx += CACAO_CELL) {
+    for (let gz = -WORLD_HALF; gz < WORLD_HALF; gz += CACAO_CELL) {
+      // Every square takes the same draws, as in addForest.
+      const [x, z, roll, size, yaw] = [gx + random() * CACAO_CELL, gz + random() * CACAO_CELL, random(), random(), random() * Math.PI * 2];
+      if (Math.max(Math.abs(x), Math.abs(z)) < VALLEY_HALF - 6) continue;
+      if (roll > 0.45 * forestAt(x, z) || groundHeight(x, z) < 2.6 || riverMask(x, z) > 0.25) continue;
+      if (farTrailDistance(x, z, VERGE) < VERGE || layout.colliders.clearance(x, z) < 1.4) continue;
+      plant(layout, 'cacao', x, z, 0.9 + size * 0.5, yaw);
+    }
+  }
+}
+
+/** Where to stand to pick from a tree: on the side its turn gives, or the nearest side with room. */
+function besideTree(layout: Layout, { x, z, yaw }: TreeDef): { x: number; z: number } {
+  const spots = [0, 1, -1, 2, -2, 3].map((step) => ({ x: x + Math.sin(yaw + step) * 1.1, z: z + Math.cos(yaw + step) * 1.1 }));
+  return spots.find((spot) => layout.colliders.clearance(spot.x, spot.z) > 0.5) ?? spots[0];
+}
+
+/** Every cacao tree shows its pods (view/pods.ts), so every one can be picked. */
+function addCacaoTargets(layout: Layout): void {
+  layout.trees.filter(({ species }) => species === 'cacao').forEach((tree, n) => {
+    layout.objects.push(makeObject({ id: `cacao_${n}`, type: 'cacao', label: 'Wild cacao', at: { x: tree.x, z: tree.z }, stand: besideTree(layout, tree), lift: 1.3, tag: 'cacao_pods' }));
+  });
+}
+
 function addPlaces(layout: Layout): void {
   for (const region of REGIONS) {
     const at = ([dx, dz]: readonly [number, number]) => ({ x: region.x + dx, z: region.z + dz });
@@ -90,4 +121,6 @@ export function addWilds(layout: Layout): void {
   addDecorColliders(furniture, layout.colliders);
   addPropObjects(layout, props);
   addForest(layout);
+  addWildCacao(layout);
+  addCacaoTargets(layout);
 }

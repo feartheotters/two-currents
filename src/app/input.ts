@@ -36,6 +36,8 @@ export interface StickView {
 
 export class Input {
   yaw = 0;
+  /** How far the camera has gone round from there to see someone among branches. */
+  turned = 0;
   pitch: number = CAMERA.pitch;
   distance: number = CAMERA.distance;
   /** Last pointer position over the canvas, for hover picking. Null on touch. */
@@ -72,6 +74,11 @@ export class Input {
   private sinking = false;
   /** When the player last turned the view themselves (performance.now). */
   lookedAt = -Infinity;
+
+  /** The way the picture faces: what is ahead of the player, and where they aim. */
+  get facing(): number {
+    return this.yaw + this.turned;
+  }
 
   constructor(private readonly element: HTMLElement) {
     element.addEventListener('pointerdown', this.onDown);
@@ -251,7 +258,7 @@ export class Input {
     const held = this.keys.has('Space') || this.rising || performance.now() < this.jumpHoldUntil;
     const intent: InputIntent = {
       move: this.enabled ? { x, y } : { x: 0, y: 0 },
-      look: { yaw: this.yaw, pitch: this.pitch },
+      look: { yaw: this.facing, pitch: this.pitch },
       jump: this.enabled && (this.jumpQueued || held),
       sprint: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.sprintLatch,
       interact: this.pendingInteract,

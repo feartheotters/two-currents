@@ -153,6 +153,8 @@ export interface AffordanceRule {
   riding?: boolean;
   /** There is, or is not, a tapir under them that they could leap onto. While there is, one press does it. */
   leap?: boolean;
+  /** The actor knows a hearth other than this one. */
+  otherHearth?: boolean;
 }
 
 export interface AffordanceDef {
@@ -164,8 +166,8 @@ export interface AffordanceDef {
   rule?: AffordanceRule;
   /** Id of the interaction handler to run on arrival. */
   interaction: string;
-  /** Asks the wheel for a second pick: 'item' lists the pack, 'meaning' lists sign meanings, 'deal' opens the trade sheet. */
-  ask?: 'item' | 'meaning' | 'deal';
+  /** Asks the wheel for a second pick: 'item' lists the pack, 'meaning' lists sign meanings, 'deal' opens the trade sheet, 'hearth' the map with the hearths they know. */
+  ask?: 'item' | 'meaning' | 'deal' | 'hearth';
   /** How close the actor must stand. Defaults to the global interact range. */
   range?: number;
   /** It is done with the hands, so the actor walks right up to it first. */
@@ -268,6 +270,7 @@ function rulePasses(state: GameState, actor: AgentState, charId: CharId, target:
   if (rule.onPad !== undefined && (actor.body.mode === 'canoe' || Boolean(actor.body.haul) || (padUnder(actor.body, state.world.waterLevel)?.index === padIndex(target.id)) !== rule.onPad)) return false;
   if (rule.riding !== undefined && !(rule.riding ? holdsOn(actor, target.id) : canHold(state, actor, target.id))) return false;
   if (rule.leap !== undefined && rule.leap !== (tapirBelow(state, actor) !== null)) return false;
+  if (rule.otherHearth && !state.map.hearths.some((id) => id !== target.id)) return false;
   if (rule.fishingHere !== undefined && (state.fishing?.charId === charId && state.fishing.spotId === target.id) !== rule.fishingHere) return false;
   return true;
 }

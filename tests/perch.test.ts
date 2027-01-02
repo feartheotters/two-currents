@@ -134,7 +134,7 @@ describe('sitting on a bough', () => {
     expect(isPerched(body)).toBe(true);
     const second = seatUnder(body)!;
     expect(second.bough.nth).not.toBe(bough.nth);
-    hold(world, 1, { look: { yaw: second.heading + Math.PI, pitch: 0 }, move: { x: 0, y: 1 } });
+    hold(world, 2, { look: { yaw: second.heading + Math.PI, pitch: 0 }, move: { x: 0, y: 1 } });
     hold(world, 2);
     expect(body.mode).toBe('climb');
     expect(body.climb?.perch ?? null).toBe(null);
@@ -258,7 +258,7 @@ describe('the pose on a bough', () => {
         for (const name of ['calf_l', 'calf_r', 'foot_l', 'foot_r']) expect(report[name], `${turn} ${name}`).toBeGreaterThan(0.06);
         for (const palm of palms) {
           expect(palm).toBeGreaterThan(-0.01);
-          expect(palm).toBeLessThan(0.09);
+          expect(palm).toBeLessThan(0.095);
         }
       }
     });

@@ -345,6 +345,8 @@ export interface Task {
   tall?: boolean;
   /** What their hands are doing, for as long as this task lasts. */
   using?: Handling;
+  /** Off to another hearth: which, and at what clock seconds they are gone. */
+  journey?: { to: string; at: number };
 }
 
 export interface Speech {
@@ -442,6 +444,8 @@ export interface MapRecord {
   pin: { x: number; z: number } | null;
   /** Where someone last said they saw the other lover. */
   rumour: { x: number; z: number; hours: number } | null;
+  /** The hearths they have stood at, by id. They can go from any one to any other. */
+  hearths: string[];
 }
 
 export interface Fishing {
@@ -759,7 +763,7 @@ export interface InputIntent {
 }
 
 export interface WorldEvent {
-  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'climb' | 'landing' | 'plunge' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'goal' | 'fight' | 'hurt' | 'react' | 'ride';
+  type: 'toast' | 'speech' | 'clue_placed' | 'clue_found' | 'clue_read' | 'stat' | 'journal' | 'scene' | 'ending' | 'flood' | 'canoe' | 'arrive' | 'forage' | 'social' | 'swept' | 'climb' | 'landing' | 'plunge' | 'rest' | 'tool' | 'bite' | 'catch' | 'drum' | 'surprise' | 'story' | 'goal' | 'fight' | 'hurt' | 'react' | 'ride' | 'hearth';
   agentId?: string;
   /** Who did it, when that is someone other than `agentId`. */
   byId?: string;
