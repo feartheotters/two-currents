@@ -172,7 +172,7 @@ export class Litter {
 
   setQuality({ litter }: Quality): void {
     this.spread = litter;
-    this.fade.value.set(litter.reach * 0.65, litter.reach - 1);
+    this.fade.value.set(litter.reach * 0.65, litter.reach - 2.5);
     this.scatter.again();
   }
 

@@ -18,7 +18,7 @@ import { dotsPerPixel, QUALITY, type Quality, type QualityLevel } from './qualit
 import { isRaining } from '../sim/surprises';
 import { createSky, type Sky } from './sky';
 import { setStoneQuality } from './stone';
-import { createTerrain, skyTone } from './terrainMesh';
+import { createTerrain, skyTone, type Terrain } from './terrainMesh';
 import { ContactShadows } from './contact';
 import { createRoomLight } from './roomLight';
 import { createCanopy } from './canopy';
@@ -29,6 +29,7 @@ import { createSettlements, type Settlements } from './buildings';
 import { createFlora, type Flora } from './flora';
 import { createFauna, type Fauna } from './fauna';
 import { createFinds } from './finds';
+import { CacaoPods } from './pods';
 import { Drops } from './drops';
 import { Shots } from './shots';
 import { createFish, type Fish } from './fish';
@@ -48,6 +49,7 @@ export interface View {
   rig: CameraRig;
   sky: Sky;
   water: Water;
+  terrain: Terrain;
   characters: CharacterLayer;
   settlements: Settlements;
   flora: Flora;
@@ -112,6 +114,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     if (fauna.calls.length < 32) fauna.calls.push({ voice: 'boto_dive', x, y, z });
   });
   const finds = createFinds(scene, settlements.materials, settlements.pieces);
+  const pods = new CacaoPods(scene);
   const drops = new Drops(scene, settlements.materials);
   const wonders = createWonders(scene);
   /** The water and the time as this frame draws them, for the rings a swimmer leaves. */
@@ -142,6 +145,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     rig,
     sky,
     water,
+    terrain,
     characters,
     settlements,
     flora,
@@ -185,6 +189,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       skyTone.value.copy(sky.uniforms.horizon.value as THREE.Color);
       settlements.update(state, rig.camera, time);
       finds.update(state, time);
+      pods.update(state, rig.camera.position);
       drops.update(state, rig.camera.position);
       wonders.update(state, time, rig.camera);
       rig.camera.getWorldDirection(ahead);

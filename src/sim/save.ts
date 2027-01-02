@@ -6,6 +6,7 @@
 /* ================================================================== */
 
 import { adoptOldStory } from './goals';
+import { recallHearths } from './hearths';
 import { refit } from './mapping';
 import { RULES } from '../data/rules';
 import { MOMENTARY, statKey, STATS, type StatDefinition } from '../data/stats';
@@ -131,6 +132,7 @@ function hydrate(raw: unknown): GameState | null {
   // Whatever the file says, a "right now" stat does not outlive the moment.
   for (const stat of momentary()) for (const bag of bagsOf(state, stat)) bag[statKey(stat.path)] = stat.initial;
   for (const map of [state.map, state.other?.map]) if (map) map.seen = refit(map.seen);
+  recallOldHearths(state, raw);
   hydrateClothes(state, raw);
   // The carrying basket used to be a tool. Now it is a thing like any other, that can be traded or put down.
   for (const { tools, inventory } of CHAR_IDS.map((id) => state.characters[id])) {
@@ -146,6 +148,12 @@ function hydrate(raw: unknown): GameState | null {
   if (!isRecord(raw.goals)) adoptOldStory(state);
   state.meta.version = SAVE_VERSION;
   return state;
+}
+
+/** Saves from before hearths were remembered: whoever has seen the ground a fire stands on is taken to have been there. */
+function recallOldHearths(state: GameState, raw: Json): void {
+  const other = isRecord(raw.other) ? raw.other.map : null;
+  for (const [map, was] of [[state.map, raw.map], [state.other?.map, other]] as const) if (map && !(isRecord(was) && Array.isArray(was.hearths))) map.hearths = recallHearths(map);
 }
 
 /**

@@ -223,6 +223,7 @@ The same limit applies as before: the screen caps the game at 60, so this shows 
 - 12,712 frames in 100 seconds, about 127 fps, against 149 four days before. The slowest scene, the ridge trail, ran at about 98. Sharpness never dropped.
 - Graphics time is up by 0.5 to 1.9 ms and is still 3.5 ms under its limit of 13.
 - The pier is over two limits: our code took 6.5 ms of the 6 allowed, and draw calls reached 420 of 400.
+- Nobody flies in this version, so the view from the air was not measured. Version 8 adds a flight.
 
 "Find the graphics limit", 14 minutes later:
 
@@ -274,13 +275,13 @@ What it asks for is known from software rendering, at 1280 x 720 (Low) and the s
 | Forest trail | 132 / 134 | 615k / 1,062k |
 | River | 102 / 113 | 517k / 672k |
 
-From capture version 6 on, the result says which setting was on (`graphics`). From version 7 on, it also gives the time the graphics chip took (`gpuP50`, `gpuP95`, null in Safari) and the lowest sharpness used (`sharpnessMin`). Below 1, the picture was softened to keep up, so the frame times are not those of the full picture.
+Capture version 8 takes 120 seconds. It adds a sixth scene, 20 seconds on an eagle over the forest at about the height where it will climb no further. The first five scenes are the same as before. From capture version 6 on, the result says which setting was on (`graphics`). From version 7 on, it also gives the time the graphics chip took (`gpuP50`, `gpuP95`, null in Safari) and the lowest sharpness used (`sharpnessMin`). Below 1, the picture was softened to keep up, so the frame times are not those of the full picture.
 
 ### How to run the capture
 
 1. Open the game and start a journey.
 2. Menu, then Dev, then the Performance tab.
-3. Press "Run 100-second capture". It plays by itself for 100 seconds, then puts you back. Your save is not touched.
+3. Press "Run 2-minute capture". It plays by itself for 2 minutes, then puts you back. Your save is not touched.
 4. Press Copy. The text has every number above, plus the browser, the graphics chip, and whether full detail was on.
 
 To see what the close-up bodies cost, turn off "Full detail up close" in the Body tab and run it again.
@@ -484,6 +485,39 @@ Software renderer, 640 x 360, all far forest planted. Only the difference betwee
 | The forest alone, flying, p50 / p95 | | | 0.1 / 2.0 ms | 0.2 / 2.2 ms |
 
 From up high a frame costs at least a quarter more on Low and about a third more on High, because land now stands where there was pale haze. On the ground it costs the same within the noise. Look at the High frame time in flight first when it is next captured on the laptop.
+
+## Smooth changes of detail, against the build before: 2 January 2027
+
+The test flight moves a camera along the same path every time and compares pictures of the same spot before and after the lists of what to draw are made again. A pop is a block of 8 x 8 dots whose mean brightness jumps by more than 5 of 255. Flicker is what comes and goes between three looks 2 cm apart.
+
+Popped blocks for each 1.25 m, mean (steps in brackets, before and now):
+
+| | Before | Now |
+|---|---|---|
+| Trees, from the eagle, Low (16, 12) | 21.4 | 0 |
+| Trees, low flight, Low (16, 12) | 26.1 | 0 |
+| Trees, walking, Low (16, 12) | 19.6 | 0 |
+| Vines, walking, Low (16, 12) | 0.75 | 0 |
+| Trees, from the eagle, High (2, 2) | 3.5 | 0 |
+
+Far trees are also as high and as wide as the same trees up close now. Before, a tree could grow or shrink by as much as a seventh as you came near.
+
+Flicker: 0.40 before and 0.39 now from the eagle, 2.7 and 2.1 walking. Left as they are, because they are small: houses change detail at about half a block a step in town, and the shoreline at 0.13.
+
+What it costs, by software renderer, so only the difference means anything. No real device has run it.
+
+| | Before | Now |
+|---|---|---|
+| Capture on Low, 320 x 180, frame p50 / p95 | 283 / 467 ms | 267 / 400 ms |
+| Capture on Low, our own code p50 / p95 | 16.6 / 30.4 ms | 13.4 / 28.2 ms |
+| Capture on Low, triangles, median (max) | 707k (839k) | 718k (913k) |
+| Capture on High, triangles, median (max) | 1,637k (2,531k) | 1,765k (2,721k) |
+| From the eagle on Low, frame, median | 1436 ms | 1480 ms |
+| From the eagle on High, frame, median | 7431 ms | 8167 ms |
+
+On Low no cost shows over the noise: full trees now end at 35 m instead of 37, which pays for drawing some trees twice. On High a frame from the eagle costs about a tenth more.
+
+To run it: `npm run dev`, then open `/scripts/flight.html?path=eagle&level=low&steps=24` in a small window and wait for the title to say `ready`. The paths are `eagle`, `low`, `walk`, `town` and `river`. The numbers are in `window.report`. Anything above 0 under `trees`, `plants` or `land` is new, and should be looked at in `window.worst`.
 
 ## Texture memory on Low
 

@@ -12,13 +12,14 @@ import { findItem, findTool } from '../data/items';
 import { ANIMALS } from '../data/species';
 import { CARRIED, isWeapon, QUARRY, type Quarry } from '../data/weapons';
 import { nearestLandmark } from '../data/places';
+import { apart } from '../data/planet';
 import { getProse } from '../data/prose';
 import { LOVERS } from '../data/residents';
 import { CAMERA, CLOCK, MOTOR, RULES } from '../data/rules';
 import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
 import { JAGUAR } from '../data/wildlife';
-import { hunterOf } from '../sim/wildlife';
+import { compass, hunterOf } from '../sim/wildlife';
 import { ASK_FILTER } from '../data/uses';
 import { stacksOf } from '../sim/pack';
 import { writeDeal, type Deal } from '../sim/trading';
@@ -30,7 +31,7 @@ import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
 import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
 import { foesOf, markFromPerch, noteAnimals } from '../sim/combat';
-import { spawnNpc, teleport } from '../sim/debug';
+import { spawnNpc, setFlying, teleport } from '../sim/debug';
 import { nameOf as heldName, preyAt, preyFor } from '../sim/talons';
 import { findMount, mountKind, stageOf, tameOnes } from '../sim/bonds';
 import { tapirBelow } from '../sim/herd';
@@ -38,8 +39,9 @@ import { isPerched, seatUnder } from '../sim/perching';
 import { leapAhead } from '../sim/swing';
 import { angleDelta, clamp } from '../sim/math';
 import { pushFor } from '../sim/riding';
-import { healthShare } from '../sim/fighters';
+import { healthShare, weaponOf } from '../sim/fighters';
 import { unlockScene } from '../sim/gallery';
+import { findObject } from '../sim/layout';
 import { hasMap, MAP_TOOL, setPin, toPin } from '../sim/mapping';
 import { randomSeed } from '../sim/rng';
 import { AFTER } from '../data/chapters';
@@ -60,6 +62,7 @@ import { approachPoint, createWorld, dayNumber, hourOfDay, stepWorld, submitInte
 import type { BodyMetrics } from '../data/bodies';
 import type { AgentState, CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
 import { createView, type View } from '../view/engine';
+import { ClearView } from '../view/clearView';
 import { lookOut } from '../view/leafMaterial';
 import { TravelMark } from '../view/travelMark';
 import { gpuName } from '../view/gpu';
@@ -80,6 +83,7 @@ import { nearestFocus, pickAt, placeAt } from './picking';
 import { onSet, Stage } from './stage';
 import { bumpRevision, pushToast, useUi, type HudSnapshot, type Panel, type RideView, type SceneView } from './store';
 import { TalkCamera } from './talkCamera';
+import { Veil } from './veil';
 
 const STEP = 1 / 60;
 const FAST_STEP = 1 / 30;
@@ -108,6 +112,7 @@ let coop: Coop | null = null;
 /** What the player picked in the scene that is on. A host works the scene out again from these. */
 let picked: string[] = [];
 const talkCamera = new TalkCamera();
+const veil = new Veil();
 const stage = new Stage();
 const perf = new PerfWindow();
 const slowWatch = new SlowWatch();
@@ -289,9 +294,11 @@ function adoptWorld(next: GameState, world: World = createWorld(next)): void {
   cinema?.stop();
   talkCamera.stop();
   menuShot = -1;
+  veil.drop();
   // A game saved at its ending is taken up again from there.
   if (next.phase === 'ended' && !coop?.order({ do: 'goOn' })) beginStory(next);
   const player = playerAgent(next);
+  clearView.reset();
   if (player) game.input.yaw = player.body.yaw;
   useUi.setState({ phase: next.phase, playerChar: next.playerChar, heat: next.config.content.heat, scene: null, wheel: null, panel: null, focus: null, ending: null });
   bumpRevision();
@@ -583,6 +590,10 @@ export const actions = {
       useUi.setState({ wheel: { ...wheel, deal: affordanceId } });
       return;
     }
+    if (definition.ask === 'hearth') {
+      useUi.setState({ wheel: null, panel: 'hearths', hearth: wheel.targetId });
+      return;
+    }
     if (definition.ask) {
       const title = definition.ask === 'meaning' ? UI.whatMeaning : UI.whichItem;
       useUi.setState({ wheel: { ...wheel, ask: { affordanceId, title, choices: askChoices(current, affordanceId, definition.ask) } } });
@@ -597,6 +608,14 @@ export const actions = {
     sound.cue('ui');
     game.input.chooseAffordance(wheel.targetId, wheel.ask.affordanceId, choiceId);
     useUi.setState({ wheel: null });
+  },
+  /** Sets out from the hearth the panel was opened at for another. */
+  journey(to: string): void {
+    const { hearth } = useUi.getState();
+    if (!hearth || !game || runner) return;
+    sound.cue('ui');
+    game.input.chooseAffordance(hearth, 'journey', to);
+    useUi.setState({ panel: null, hearth: null });
   },
   /** Strikes the bargain put together on the trade sheet. */
   strikeDeal(deal: Deal): void {
@@ -776,9 +795,16 @@ export const actions = {
 
 /* ------------------------------- HUD ------------------------------- */
 
-function objectiveText(current: GameState): HudSnapshot['objective'] {
+function objectiveNow(current: GameState, { body }: AgentState): HudSnapshot['objective'] {
   const asked = askedNow(current);
-  return asked && { title: tell(current, asked.titleId), text: tell(current, asked.textId), progress: asked.progress };
+  const place = asked?.marks[0];
+  return asked && { title: tell(current, asked.titleId), text: tell(current, asked.textId), progress: asked.progress, routeId: asked.routeId, place: place ? { ...place, distance: apart(place, body) } : null };
+}
+
+/** The way to the map, for someone without one: nothing else can show them where their goal is. */
+function mapAt(current: GameState, { body, charId }: AgentState): HudSnapshot['mapAt'] {
+  const roll = charId && !hasMap(current, charId) && findObject(`map_roll_${charId}`);
+  return roll ? { distance: apart(roll, body), way: compass(body, roll) } : null;
 }
 
 function weaponName(id: string | undefined): string | null {
@@ -877,12 +903,13 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     people: live.view.characters.visibleCount,
     x: player.body.x,
     z: player.body.z,
-    yaw: player.body.mode === 'canoe' || player.body.mode === 'ride' ? player.body.yaw : live.input.yaw,
+    yaw: player.body.mode === 'canoe' || player.body.mode === 'ride' ? player.body.yaw : live.input.facing,
     hasMap: hasMap(current, current.playerChar),
     pin: toPin(current.map, player.body.x, player.body.z),
     knots: { tied: knotsTied(current), needed: KNOTS.needed, total: GOALS.length },
     before: current.story === null,
-    objective: objectiveText(current),
+    objective: objectiveNow(current, player),
+    mapAt: mapAt(current, player),
   };
 }
 
@@ -894,7 +921,7 @@ function updateFocus(current: GameState, live: Game): void {
   const busy = runner !== null || current.phase === 'menu' || !player;
   const hovered = !busy && live.input.hover ? pickAt(current, player, live.view.rig.camera, live.input.hover.x, live.input.hover.y) : null;
   // Trees are everywhere, so one under the pointer gives way to anything else close to hand.
-  focus = busy ? null : hovered && hovered.type !== 'tree' ? hovered : nearestFocus(current, player, live.input.yaw) ?? hovered;
+  focus = busy ? null : hovered && hovered.type !== 'tree' ? hovered : nearestFocus(current, player, live.input.facing) ?? hovered;
   const waiting = attended();
   if (waiting && player && !stillWith(current, player, current.agents[waiting])) actions.closeWheel();
   const previous = useUi.getState().focus;
@@ -971,6 +998,8 @@ function stepTogether(live: Game, frameDt: number, carry: { time: number }): voi
   for (carry.time += frameDt; carry.time >= STEP; carry.time -= STEP) step(STEP);
 }
 
+const clearView = new ClearView();
+
 function placeCamera(live: Game, current: GameState, frameDt: number, seconds: number): void {
   if (!cinema) return;
   if (current.phase === 'menu') {
@@ -996,12 +1025,15 @@ function placeCamera(live: Game, current: GameState, frameDt: number, seconds: n
   const { dive } = player.body;
   const follow = new THREE.Vector3(x, dive ? Math.max(y, current.world.waterLevel - MOTOR.swimSubmerge) : y, z);
   const { rig, characters } = live.view;
-  lookOut(seatUnder(player.body) !== null, frameDt);
+  const carries = weaponOf(current, player.id).shot !== undefined;
+  lookOut(isPerched(player.body) && carries, frameDt);
   // Nine metres of wings need room in the picture.
   const away = live.input.distance + (mountKind(player.body.ride?.mount ?? '') === 'eagle' && player.body.mode === 'ride' ? CAMERA.wings : player.body.mode === 'swing' ? CAMERA.vine : seatUnder(player.body) ? CAMERA.perch.away : 0);
   if (isPerched(player.body)) follow.y += CAMERA.perch.above;
-  rig.update(frameDt, follow, live.input.yaw, live.input.pitch, away, current.world.waterLevel, dive ? (dive.stage === 'under' ? 'under' : 'air') : player.body.mode === 'swing' ? 'swing' : null);
-  talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.yaw, live.input.pitch, frameDt, attended());
+  const { yaw, pitch, share } = clearView.update(frameDt, player.body, live.input.yaw, live.input.pitch, away);
+  live.input.turned = yaw;
+  rig.update(frameDt, follow, live.input.facing, live.input.pitch + pitch, away * share, current.world.waterLevel, dive ? (dive.stage === 'under' ? 'under' : 'air') : player.body.mode === 'swing' ? 'swing' : null);
+  talkCamera.update(current, rig.camera, (id) => characters.get(id)?.face ?? null, live.input.facing, live.input.pitch, frameDt, attended());
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -1072,7 +1104,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     let intent = input.buildIntent(focus?.id ?? null, frameDt);
     if (capture) {
       const jump = capture.run.jump(now);
-      if (jump) teleport(live.world.state, 'kaue', jump);
+      if (jump?.flying) setFlying(live.world.state, 'kaue', { ...jump, ...jump.flying });
+      else if (jump) teleport(live.world.state, 'kaue', jump);
       intent = capture.run.intent(live.world.state, now, frameDt);
       input.yaw = intent.look.yaw;
       input.pitch = intent.look.pitch;
@@ -1113,6 +1146,10 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     if (!seen) return;
     // Both players see the river and its animals at the same moment.
     const worldTime = (coop?.guest?.hostTime(now) ?? now) / 1000;
+    veil.update(playerAgent(current), now, ({ body }) => {
+      view.cut();
+      input.yaw = body.yaw;
+    });
     placeCamera(live, current, frameDt, now / 1000);
     mark.update(runner ? null : live.world.travel, current.world.waterLevel, now / 1000);
     // Set just before drawing: changing the size empties the canvas.
@@ -1130,7 +1167,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     // The vine or the tree that a leap would take them to.
     const next = ui.panel || ui.ending || runner ? null : leapTo;
     const sitter = ui.wheel || ui.panel || ui.ending || runner ? null : playerAgent(current);
-    const shot = sitter ? current.combat.animals[markFromPerch(current, sitter, input.yaw) ?? ''] : undefined;
+    const shot = sitter ? current.combat.animals[markFromPerch(current, sitter, input.facing) ?? ''] : undefined;
     const quarry = shot && { x: shot.x, y: shot.y + 1.1, z: shot.z, text: `${ui.touch ? '' : `${UI.attackKey} · `}${UI.inRange}` };
     const ahead = next && { x: next.x, y: next.y, z: next.z, text: next.set ? UI.leapSet : `${ui.touch ? '' : `${UI.leapKey} · `}${UI.leapTo[next.to]}` };
     const diver = ui.panel || ui.ending || runner ? null : playerAgent(current);
@@ -1157,7 +1194,7 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
       if (riding || ui.ride) useUi.setState({ ride: riding });
       const me = playerAgent(current);
       const tapir = !runner && me !== null && tapirBelow(current, me) !== null;
-      leapTo = !runner && me && !tapir ? leapAhead(me.body, live.input.yaw, live.world.env) : null;
+      leapTo = !runner && me && !tapir ? leapAhead(me.body, live.input.facing, live.world.env) : null;
       const [leap, hangs] = [tapir || (leapTo !== null && !leapTo.set), me?.body.mode === 'swing'];
       if (leap !== ui.leap || hangs !== ui.hangs) useUi.setState({ leap, hangs });
     }

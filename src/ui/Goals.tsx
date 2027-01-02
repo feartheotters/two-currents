@@ -6,6 +6,8 @@ import { GOALS, KNOTS } from '../data/goals';
 import { UI } from '../data/ui';
 import { LOVERS } from '../data/residents';
 import { goalsView, knotsTied, type GoalView, type RouteView } from '../sim/goals';
+import { useUi } from '../app/store';
+import { PinIcon } from './MapView';
 import { narrate } from '../sim/config';
 import { AFTER } from '../data/chapters';
 import { partnerOf } from '../sim/stats';
@@ -36,6 +38,9 @@ const MARK = { done: '✓', now: '◆', ahead: '○' } as const;
 const TONE = { done: 'text-parchment-dark/60', now: 'text-parchment', ahead: 'text-parchment-dark/70' } as const;
 
 function Road({ road, done, tell }: { road: RouteView; done: boolean; tell(id: string): string }) {
+  const objective = useUi((ui) => ui.hud?.objective);
+  const hasMap = useUi((ui) => ui.hud?.hasMap);
+  const here = objective?.routeId === road.id ? objective : null;
   const steps = road.season === 'open' && !done;
   const why = road.season === 'past' ? 'season_past' : road.id === 'weir' ? 'season_crested' : 'season_fever';
   return (
@@ -58,6 +63,12 @@ function Road({ road, done, tell }: { road: RouteView; done: boolean; tell(id: s
             </li>
           ))}
         </ol>
+      )}
+      {steps && here && (
+        <div className="mt-1.5 flex items-center justify-between gap-2 font-ui text-xs text-parchment-dark">
+          <span>{here.place ? <><PinIcon /> {here.place.name}, {Math.round(here.place.distance)} m</> : UI.noOnePlace}</span>
+          {here.place && hasMap && <button onClick={() => actions.openPanel('map')} className={`${GHOST} shrink-0 !px-2.5 !py-2 text-xs`}>{UI.goalOnMap}</button>}
+        </div>
       )}
     </li>
   );

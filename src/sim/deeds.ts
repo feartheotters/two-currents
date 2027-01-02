@@ -106,11 +106,13 @@ function best(state: GameState, charId: CharId, goal: Goal, since: number): [num
   return theirs[0] > mine[0] ? theirs : mine;
 }
 
+export function goalMet(state: GameState, charId: CharId, goal: Goal, since: number): boolean {
+  const [have, want] = best(state, charId, goal, since);
+  return have >= want;
+}
+
 export function stepMet(state: GameState, charId: CharId, step: Step, since: number): boolean {
-  return step.goals.every((goal) => {
-    const [have, want] = best(state, charId, goal, since);
-    return have >= want;
-  });
+  return step.goals.every((goal) => goalMet(state, charId, goal, since));
 }
 
 /** "Palm fibre 2/3 · Firewood 1/3", for the goals that count something. */
@@ -128,25 +130,30 @@ export function progressOf(state: GameState, charId: CharId, step: Step, since: 
 
 /* ------------------------------ Where to go ------------------------ */
 
-export interface Spot {
+export interface Place {
   x: number;
   z: number;
+  /** Who or what is there, for the screen. */
+  name: string;
 }
 
-function placeOf(state: GameState, id: string): Spot | null {
-  if (id === 'island') return { x: ISLAND.x, z: ISLAND.z };
+function placeOf(state: GameState, id: string): Place | null {
   const agent = state.agents[id];
-  if (agent) return { x: agent.body.x, z: agent.body.z };
-  const place = findObject(id) ?? LANDMARKS.find((mark) => mark.id === id);
-  return place ? { x: place.x, z: place.z } : null;
+  if (agent) return { x: agent.body.x, z: agent.body.z, name: agent.name };
+  const object = findObject(id);
+  if (object) return { x: object.x, z: object.z, name: object.label };
+  const place = LANDMARKS.find((mark) => mark.id === id);
+  return place ? { x: place.x, z: place.z, name: capital(place.name.replace(/^the /, '')) } : null;
 }
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The places a step names. Someone who has had everything they were to be given is no longer somewhere to go. */
-export function marksOf(state: GameState, step: Step, ids: readonly string[], since: number): Spot[] {
+export function marksOf(state: GameState, step: Step, ids: readonly string[], since: number): Place[] {
   const gifts = step.goals.flatMap((goal) => ('gave' in goal ? goal.gave.map((what) => ({ what, done: given(state, goal, what, since) })) : []));
   const waiting = (id: string): boolean => {
     const theirs = gifts.filter(({ what }) => what.endsWith(`>${id}`));
     return theirs.length === 0 || theirs.some(({ done }) => !done);
   };
-  return ids.filter(waiting).map((id) => placeOf(state, id)).filter((at): at is Spot => at !== null);
+  return ids.filter(waiting).map((id) => placeOf(state, id)).filter((at): at is Place => at !== null);
 }

@@ -15,13 +15,13 @@ import { loosened } from '../sim/boughs';
 import { getLayout } from '../sim/layout';
 import { PATCH, treesNear } from '../sim/woods';
 import type { Assets } from './assets';
+import { BAND, blended, NEVER } from './blend';
 import { Horizon } from './horizon';
 import { impostorMaterial, photograph, THICKET } from './impostors';
 import { leafMaterial, leafShadowMaterial, shapeBoughs } from './leafMaterial';
-import { growPatch, matrixOf, SMALL, standingTree, type Standing } from './planting';
+import { cardOf, growPatch, matrixOf, SMALL, standingTree, type Standing } from './planting';
 import { QUALITY, type Quality } from './quality';
 import { edgeOf, inWorld, PatchWindow, Roll, spend, type Patch } from './roll';
-import { ownShadow } from './thrift';
 import { seats, thickened, TREES, type Bark, type TreeKind, type TreeParts } from './trees';
 
 interface Level {
@@ -72,11 +72,21 @@ const ROOM = 64;
 const MOVED = 1.2;
 const TURNED = 0.9986;
 const SPARE = 5;
+/** No tree keeps its leaves beyond this. The horizon, all pictures, may start that near. */
+const LEAFY = (REACH * PATCH) / (1 + BAND) - MOVED;
 /** Small plants shrink to nothing over the last of these metres. */
 const FADE = 8;
+/** Plants lower than this do so. */
+const SHRINKS = 2;
 
 /** What thickets are pictures of. */
 export const THICKET_KINDS: readonly TreeKind[] = ['bush', 'cacao'];
+
+function grown(from: THREE.InstancedBufferAttribute, room: number): THREE.InstancedBufferAttribute {
+  const array = new Float32Array(room * from.itemSize);
+  array.set(from.array as Float32Array);
+  return new THREE.InstancedBufferAttribute(array, from.itemSize).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+}
 
 export class Forest {
   private readonly stands: Stand[] = [];
@@ -111,18 +121,19 @@ export class Forest {
       close.set(kind, parts);
       const fade = { value: new THREE.Vector2() };
       const loose = spec.tall > 5 && spec.bark === 'trunk' ? LOOSE : undefined;
-      const bark = spec.boughs ? shapeBoughs(barks[spec.bark].clone(), LOOSE) : barks[spec.bark];
-      const barkShadow = spec.boughs ? shapeBoughs(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), LOOSE) : null;
-      const leafOptions = { sway: spec.sway, tall: spec.tall, loose, boughs: spec.boughs, fade: spec.tall < 2 ? fade : undefined };
-      const leaves = leafMaterial(assets, leafOptions);
-      const leafShadow = leafShadowMaterial(assets, leafOptions);
+      const bark = blended(spec.boughs ? shapeBoughs(barks[spec.bark].clone(), LOOSE) : barks[spec.bark].clone());
+      const barkShadow = blended(spec.boughs ? shapeBoughs(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), LOOSE) : new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+      const leafOptions = { sway: spec.sway, tall: spec.tall, loose, boughs: spec.boughs, fade: spec.tall < SHRINKS ? fade : undefined };
+      const leaves = blended(leafMaterial(assets, leafOptions));
+      const leafShadow = blended(leafShadowMaterial(assets, leafOptions));
       const level = (built: TreeParts, casts: boolean): Level => ({
         count: 0,
         meshes: ([[built.wood, bark], [built.leaves, leaves]] as const).map(([geometry, material]) => {
-          const mesh = ownShadow(new THREE.InstancedMesh(geometry, material, ROOM));
+          geometry.setAttribute('shown', new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 2), 2).setUsage(THREE.DynamicDrawUsage));
+          const mesh = new THREE.InstancedMesh(geometry, material, ROOM);
           // Shadows of leaves stay with the leaves.
           if (material === leaves) mesh.customDepthMaterial = leafShadow;
-          else if (barkShadow) mesh.customDepthMaterial = barkShadow;
+          else mesh.customDepthMaterial = barkShadow;
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           mesh.frustumCulled = false;
           mesh.castShadow = casts;
@@ -143,8 +154,9 @@ export class Forest {
       ? photograph(renderer, distant.map((kind) => ({ parts: THICKET_KINDS.includes(kind) ? thickened(kind) : (close.get(kind) as TreeParts), bark: { map: assets.plain[TREES[kind].bark].map, light: barks[TREES[kind].bark].color } })), assets.foliage)
       : { texture: new THREE.Texture(), sizes: distant.map(() => [1, 1, 1] as const) };
     const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-    quad.setAttribute('picture', new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 2), 2).setUsage(THREE.DynamicDrawUsage));
-    this.far = new THREE.InstancedMesh(quad, impostorMaterial(pictures), ROOM);
+    quad.setAttribute('picture', new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    quad.setAttribute('shown', new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    this.far = new THREE.InstancedMesh(quad, blended(impostorMaterial(pictures)), ROOM);
     this.far.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.far.frustumCulled = false;
     this.far.count = 0;
@@ -200,22 +212,15 @@ export class Forest {
   }
 
   /** Makes sure there is room for this many. The numbers already there are kept. */
-  private widen(mesh: THREE.InstancedMesh, count: number): void {
-    const { instanceMatrix } = mesh;
+  private widen(mesh: THREE.InstancedMesh, count: number, others: readonly string[]): void {
+    const { instanceMatrix, geometry } = mesh;
     if (count <= instanceMatrix.count) return;
     const room = Math.ceil(count * 1.5);
-    const grown = <T extends THREE.InstancedBufferAttribute>(from: T): THREE.InstancedBufferAttribute => {
-      const array = new Float32Array(room * from.itemSize);
-      array.set(from.array as Float32Array);
-      return new THREE.InstancedBufferAttribute(array, from.itemSize).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-    };
     // Lets go of the old memory on the graphics card. The mesh itself lives on.
     mesh.dispose();
-    mesh.instanceMatrix = grown(instanceMatrix);
-    if (mesh !== this.far) return;
-    const picture = mesh.geometry.attributes.picture as THREE.InstancedBufferAttribute;
-    mesh.geometry.dispose();
-    mesh.geometry.setAttribute('picture', grown(picture));
+    geometry.dispose();
+    mesh.instanceMatrix = grown(instanceMatrix, room);
+    for (const name of others) geometry.setAttribute(name, grown(geometry.attributes[name] as THREE.InstancedBufferAttribute, room));
   }
 
   update(camera: THREE.PerspectiveCamera): void {
@@ -242,31 +247,39 @@ export class Forest {
       return this.frustum.intersectsSphere(this.ball);
     };
     let farCount = 0;
-    const place = ({ x, y, z, scale }: Standing, dx: number, dz: number, cell: number, way: number) => {
-      this.widen(this.far, farCount + 1);
+    const place = (plant: Standing, dx: number, dz: number, cell: number, way: number, from: number, until: number) => {
+      this.widen(this.far, farCount + 1, ['picture', 'shown']);
       const matrices = this.far.instanceMatrix.array as Float32Array;
       const at = farCount * 16;
+      const { x, y, z } = plant;
+      const [tall, wide] = cardOf(plant);
       matrices.fill(0, at, at + 16);
-      matrices[at] = matrices[at + 5] = matrices[at + 10] = scale;
+      matrices[at] = matrices[at + 5] = matrices[at + 10] = tall;
       matrices[at + 12] = x + dx;
       matrices[at + 13] = y;
       matrices[at + 14] = z + dz;
       matrices[at + 15] = 1;
-      (this.far.geometry.attributes.picture.array as Float32Array).set([cell, way], farCount * 2);
+      (this.far.geometry.attributes.picture.array as Float32Array).set([cell, way, wide], farCount * 3);
+      (this.far.geometry.attributes.shown.array as Float32Array).set([from, until], farCount * 2);
       farCount += 1;
     };
     for (const { near, middle } of this.stands) near.count = middle.count = 0;
-    const put = (level: Level, matrices: Float32Array, from: number, dx: number, dz: number) => {
+    const put = (level: Level, matrices: Float32Array, first: number, dx: number, dz: number, from: number, until: number) => {
       const at = level.count * 16;
       for (const mesh of level.meshes) {
-        this.widen(mesh, level.count + 1);
+        this.widen(mesh, level.count + 1, ['shown']);
         const array = mesh.instanceMatrix.array as Float32Array;
-        for (let k = 0; k < 16; k += 1) array[at + k] = matrices[from + k];
+        for (let k = 0; k < 16; k += 1) array[at + k] = matrices[first + k];
         array[at + 12] += dx;
         array[at + 14] += dz;
+        const shown = mesh.geometry.attributes.shown.array as Float32Array;
+        shown[level.count * 2] = from;
+        shown[level.count * 2 + 1] = until;
       }
       level.count += 1;
     };
+    /** Whether a tree this far off shows a level now, or may before the trees are next sorted. */
+    const shows = (away: number, from: number, until: number): boolean => away > from * (1 - BAND) - MOVED && away < until * (1 + BAND) + MOVED;
     for (const grove of this.groves) {
       if (!grove || !this.window.wants(grove.patch)) continue;
       const [gx, gz] = [grove.x + this.roll.offX, grove.z + this.roll.offZ];
@@ -280,18 +293,19 @@ export class Forest {
         const stand = this.stands[k];
         // Young ones are smaller, so less of them shows from as far. Beyond their end, the thickets stand in for them.
         const near = TREES[stand.kind].near * this.reach.near * (young ? YOUNG : 1);
-        const last = TREES[stand.kind].middle * this.reach.middle;
-        const middle = young && !stand.small ? last * YOUNG : last;
-        const end = stand.small || young ? last : Infinity;
-        if (nearest > (inView ? end : near)) return;
+        const last = Math.min(TREES[stand.kind].middle * this.reach.middle, LEAFY);
+        const end = stand.small || young ? last : NEVER;
+        // The smallest shrink away at their end. Others turn into pictures.
+        const middle = TREES[stand.kind].tall < SHRINKS ? NEVER : young && !stand.small ? last * YOUNG : last;
+        if (!shows(Math.max(0, nearest), 0, inView ? end : near)) return;
         const seat = this.seats.get(stand.kind);
         group.trees.forEach((tree, i) => {
           const away = Math.hypot(tree.x + dx - ex, tree.z + dz - ez);
-          if (away <= near) return put(stand.near, group.matrices, i * 16, dx, dz);
-          if (!inView || away > end) return;
+          if (shows(away, 0, near)) put(stand.near, group.matrices, i * 16, dx, dz, 0, near);
+          if (!inView || !shows(away, near, end)) return;
           if (!seen(tree.x + dx, tree.y + (stand.height * tree.scale) / 2, tree.z + dz, stand.reach * tree.scale + SPARE, away)) return;
-          if (away <= middle) put(stand.middle, group.matrices, i * 16, dx, dz);
-          else if (seat !== undefined) place(tree, dx, dz, seat, tree.nth % 2 ? 1 : -1);
+          if (shows(away, near, middle)) put(stand.middle, group.matrices, i * 16, dx, dz, near, middle);
+          if (seat !== undefined && !stand.small && shows(away, middle, end)) place(tree, dx, dz, seat, tree.nth % 2 ? 1 : -1, middle, end);
         });
       };
       grove.groups.forEach((group, k) => draw(group, k, false));
@@ -302,7 +316,7 @@ export class Forest {
         const seat = this.seats.get(plant.kind);
         const away = Math.hypot(plant.x + dx - ex, plant.z + dz - ez);
         if (seat === undefined || away < THICKET.gone - MOVED || !seen(plant.x + dx, plant.y + 5, plant.z + dz, 8 + SPARE, away)) return;
-        place(plant, dx, dz, seat, plant.nth % 2 ? 2 : -2);
+        place(plant, dx, dz, seat, plant.nth % 2 ? 2 : -2, 0, NEVER);
       });
     }
     for (const { near, middle } of this.stands) {
@@ -311,19 +325,18 @@ export class Forest {
       }
     }
     this.send(this.far, farCount);
-    const picture = this.far.geometry.attributes.picture as THREE.InstancedBufferAttribute;
-    picture.clearUpdateRanges();
-    picture.addUpdateRange(0, farCount * 2);
-    picture.needsUpdate = true;
   }
 
   private send(mesh: THREE.InstancedMesh, count: number): void {
     mesh.count = count;
     mesh.visible = count > 0;
     if (count === 0) return;
-    mesh.instanceMatrix.clearUpdateRanges();
-    mesh.instanceMatrix.addUpdateRange(0, count * 16);
-    mesh.instanceMatrix.needsUpdate = true;
+    for (const numbers of [mesh.instanceMatrix, mesh.geometry.attributes.picture, mesh.geometry.attributes.shown] as Array<THREE.InstancedBufferAttribute | undefined>) {
+      if (!numbers) continue;
+      numbers.clearUpdateRanges();
+      numbers.addUpdateRange(0, count * numbers.itemSize);
+      numbers.needsUpdate = true;
+    }
   }
 
   /** Seats on real boughs near a spot, one to a tree, nearest trees first. For the howlers. */

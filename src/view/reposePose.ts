@@ -24,10 +24,10 @@ const FINE_WITHIN = 40;
 const SIDES = [['l', 1], ['r', -1]] as const;
 const Y = new THREE.Vector3(0, 1, 0);
 
-/** From the middle of a joint to the skin of the back, at size 1. */
 /** Cloth gives and closes round the body, so someone in a hammock is held this much clear of its middle line. */
 const NEST = 0.13;
-const FLESH = { pelvis: 0.115, spine_03: 0.115, Head: 0.115, calf: 0.065, foot: 0.06, seat: 0.1 } as const;
+/** From the middle of a joint to what the body lies on, at size 1. The neck does not touch: it is held between the shoulders and the head. */
+const FLESH = { pelvis: 0.115, spine_03: 0.078, neck_01: 0.13, Head: 0.103, calf: 0.065, foot: 0.06, seat: 0.1 } as const;
 
 /** Half the length of a hammock's cloth, and the height of its middle line above the floor. */
 export const HAMMOCK_HALF = 1.15;
@@ -35,6 +35,9 @@ export function hammockSag(along: number): number {
   const t = clamp(along / (HAMMOCK_HALF * 2) + 0.5, 0, 1);
   return 1.16 - 0.66 * Math.pow(Math.sin(t * Math.PI), 0.85);
 }
+
+/** How far the chin is tucked from looking straight up, in radians. A hammock holds the head up. */
+const TUCK = { bed: 0.08, hammock: 0.3 } as const;
 
 const flat = (yaw: number) => new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
 const turned = (from: number, to: number, share: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * share;
@@ -50,6 +53,7 @@ export class ReposePose {
   /** Where they were drawn last: the ground under them. */
   private readonly last = new THREE.Vector3();
   private lastYaw = 0;
+  private under: number | null = null;
   /** They are on a lily pad, which is level and not where the ground is. */
   private onPad = false;
 
@@ -60,9 +64,9 @@ export class ReposePose {
     return this.share > 0 && this.place !== null && this.place.kind !== 'seat' && this.place.kind !== 'floor';
   }
 
-  /** How high the bed or the ground is that someone lies on, or null. */
+  /** How high the bed or the ground is under the shoulders of someone who lies there, or null. Their hair lies on it. */
   get bed(): number | null {
-    return this.lying && this.place ? this.place.y : null;
+    return this.lying ? this.under : null;
   }
 
   /** Call once the animation has moved on and the root is where the sim says. `seen` is false for anyone out of view. */
@@ -177,8 +181,7 @@ export class ReposePose {
     this.hipsTo(up.lerp(hips, lower));
 
     /** Turns a bone in the upright plane it lies in, until the joint at its end is as high as it should be. */
-    const rest = (bone: string, end: string, above: number, share: number): number => {
-      let bent = 0;
+    const rest = (bone: string, end: string, above: number, share: number): void => {
       for (let pass = 0; pass < 2; pass += 1) {
         const start = poser.joint(bone);
         const along = poser.joint(end).sub(start);
@@ -186,14 +189,18 @@ export class ReposePose {
         const want = Math.asin(clamp((surface(start.clone().add(along)) + above * size - start.y) / length, -0.95, 0.95));
         const now = Math.asin(clamp(along.y / length, -1, 1));
         poser.bend(bone, along.cross(Y), (want - now) * share);
-        bent += (want - now) * share;
       }
-      return bent;
     };
+    // One link at a time up to the head. People stand with the shoulders rounded and the neck forward, and a link left like
+    // that lifts the shoulders off the bed and hangs the head from them.
     rest('spine_01', 'spine_03', FLESH.spine_03 + nest, back);
+    rest('spine_03', 'neck_01', FLESH.neck_01 + nest, back);
+    rest('neck_01', 'Head', FLESH.Head + nest, back);
+    // The cloth of a hammock comes up at the sides, so what slips off the shoulders does not get down to its middle line.
+    this.under = surface(poser.joint('neck_01')) + nest;
     const across = poser.direction(1, 0, 0);
-    // The neck goes back until the head is down. The face stays up.
-    poser.bend('Head', across, 0.12 * back - Math.min(0, rest('neck_01', 'Head', FLESH.Head + nest, back)));
+    const tuck = TUCK[hammock ? 'hammock' : 'bed'];
+    poser.face(poser.direction(0, -Math.sin(tuck), Math.cos(tuck)), poser.direction(0, Math.cos(tuck), Math.sin(tuck)), back);
     if (!fine) return;
 
     const curl = Math.sin(back * Math.PI) * 0.5;
