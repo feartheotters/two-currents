@@ -1,15 +1,17 @@
 /* ================================================================== */
 /*  Checks what was built against the size limits. Run after both      */
-/*  builds. The web build is what ships: over its limit, this fails.   */
+/*  builds. The web build is what ships: if one player has to download */
+/*  more of it than the limit, this fails.                             */
 /*  The single file is not shipped: over its limit, this only warns.   */
 /* ================================================================== */
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { playerDownload } from './playerDownload.mjs';
 
 const MB = 1e6;
-/** Everything a first visit downloads. Past this, a phone on a weak signal waits too long. */
-const WEB_LIMIT = 25 * MB;
+/** The most one player downloads, on Low or High, with all that loads later in play. Past this, a phone on a weak signal waits too long. */
+const PLAYER_LIMIT = 25 * MB;
 /** Cloudflare will not host a single file above 25 MiB. */
 const FILE_LIMIT = 25 * 1024 * 1024;
 /** The single file is a convenience for the Claude app. Nobody downloads it, so its limit is advice. */
@@ -28,10 +30,12 @@ const total = sizes.reduce((sum, [, size]) => sum + size, 0);
 const [largest, largestSize] = sizes[0];
 const failures = [];
 
-const web = `Web build (shipped): ${measured(total, WEB_LIMIT)}`;
-console.log(`${total > WEB_LIMIT ? 'FAIL' : 'PASS'}  ${web}. ${files.length} files, the largest:`);
+const { low, high, most } = playerDownload(sizes.map(([file, size]) => [basename(file), size]));
+const web = `One player's download: ${measured(most, PLAYER_LIMIT)}`;
+console.log(`${most > PLAYER_LIMIT ? 'FAIL' : 'PASS'}  ${web}. Low ${show(low)}, High ${show(high)}.`);
+console.log(`      The whole web build is ${show(total)} in ${files.length} files, the largest:`);
 sizes.slice(0, 6).forEach(([file, size]) => console.log(`      ${show(size).padStart(9)}  ${file}`));
-if (total > WEB_LIMIT) failures.push(web);
+if (most > PLAYER_LIMIT) failures.push(web);
 if (largestSize > FILE_LIMIT) {
   const file = `One file is too big for the host: ${largest}, ${measured(largestSize, FILE_LIMIT)}`;
   console.log(`FAIL  ${file}`);
