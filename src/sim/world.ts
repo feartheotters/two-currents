@@ -21,7 +21,7 @@ import { isHeld, sendDown } from './talons';
 import { climbCommand, fallHarm, holdsTo, letGo, ON_ROCK, takeHold, trunkAhead } from './climb';
 import { fightCommand, hampered, hurtPerson, leaveAlone, playerFight, stepCombat } from './combat';
 import { updateCompanion } from './companion';
-import { NO_MOVE, horizontalSpeed, stepMotor, type MotorEnv } from './controller';
+import { NO_MOVE, horizontalSpeed, stepMotor } from './controller';
 import { mountKind } from './bonds';
 import { chase, noteRide, whistle } from './dolphins';
 import { diveFromBoat } from './dive';
@@ -50,7 +50,8 @@ import { wearOff } from './meals';
 import { buildingAt } from './layout';
 import { holdRock } from './rockClimb';
 import { isPerched, leavePerch } from './perching';
-import { createEnv } from './env';
+import { createEnv, type WorldEnv } from './env';
+import { giveWay } from './solids';
 import { dropOff, hangsOn, jumpForVine, vineAhead, vineFromTree } from './swing';
 import { idleTask, playerAgent, standingHeight } from './state';
 import { goAlone } from './together';
@@ -66,7 +67,7 @@ import { distance } from './math';
 export interface World {
   state: GameState;
   transport: Transport;
-  env: MotorEnv;
+  env: WorldEnv;
   /** Intents received and not yet applied, oldest first. */
   inbox: InputIntent[];
   /** The last intent applied. Held between ticks so movement continues. */
@@ -729,6 +730,7 @@ function stepAgents(world: World, dt: number, staged?: ReadonlySet<string>, cine
     // The animal waits for whoever is watching a scene.
     if (ride && (cinematic || world.absent.has(agent.id))) continue;
     const landing = stepMotor(agent.body, hampered(state, agent, cmd), world.env, dt);
+    if (played) giveWay(state, agent, cmd, world.env, (other) => !isPlayer(state, other.id) || world.absent.has(other.id), dt);
     if (ride) asPlayer(world, agent.id, () => (mountKind(ride.mount) === 'boto' ? noteRide : noteSteed)(world, agent, ride.mount, ride.trust, ride.grip));
     if (played && !agent.body.grounded && agent.body.mode === 'foot' && !agent.body.dive) asPlayer(world, agent.id, () => catchFall(world, agent, dt));
     if (played && wasAboard && agent.body.mode === 'foot') asPlayer(world, agent.id, () => emit(world, { type: 'canoe', proseId: 'toast_landed' }));

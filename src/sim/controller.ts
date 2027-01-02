@@ -18,6 +18,7 @@ import { approach, approachAngle, clamp, yawOf } from './math';
 import { padFloor, skirtPads, stepHaul } from './pads';
 import { stepRide } from './riding';
 import { catchBrow, stepRock } from './rockClimb';
+import { stopAtSolids, type Solid } from './solids';
 import { stepLeap } from './steeds';
 import { stepSwing } from './swing';
 import type { Body, Landing, MoveCommand } from './types';
@@ -35,6 +36,8 @@ export interface MotorEnv {
   boatAt?(x: number, z: number): boolean;
   /** Whether steep rock is held on to. */
   rocks?: boolean;
+  /** What else this body cannot pass through: see solids.ts. */
+  solids?(body: Body): readonly Solid[];
 }
 
 export const NO_MOVE: MoveCommand = { dirX: 0, dirZ: 0, sprint: false, jump: false, jumpHeld: false, speed: MOTOR.runSpeed };
@@ -98,9 +101,11 @@ function slide(body: Body, env: MotorEnv, dx: number, dz: number): { x: number; 
 function stepSwim(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): void {
   steer(body, cmd, MOTOR.swimSpeed, 6, 4, dt);
   face(body, cmd, 5, dt);
+  const from = { x: body.x, z: body.z };
   const next = slide(body, env, body.vx * dt, body.vz * dt);
   body.x = next.x;
   body.z = next.z;
+  stopAtSolids(body, from, cmd, env, dt);
   if (env.pads) skirtPads(body, env, dt);
   body.y = approach(body.y, env.waterLevel - MOTOR.swimSubmerge, 2.5 * dt);
   body.vy = 0;
@@ -135,9 +140,11 @@ function stepFoot(body: Body, cmd: MoveCommand, env: MotorEnv, dt: number): Land
   tryJump(body, cmd, env, dt);
   if (body.dive) return stepDive(body, cmd, env, dt);
 
+  const from = { x: body.x, z: body.z };
   const next = slide(body, env, body.vx * dt, body.vz * dt);
   body.x = next.x;
   body.z = next.z;
+  stopAtSolids(body, from, cmd, env, dt);
   if (env.pads) skirtPads(body, env, dt);
   const floor = Math.max(env.surface(body.x, body.z, body.y), (env.pads ? padFloor(body, env.waterLevel) : null) ?? -Infinity);
 

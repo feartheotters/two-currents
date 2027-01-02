@@ -68,7 +68,7 @@ describe('trunks', () => {
       const position = TREES[kind as TreeKind].build(true).wood.attributes.position as THREE.BufferAttribute;
       const point = new THREE.Vector3();
       const points = Array.from({ length: position.count }, (_, i) => point.fromBufferAttribute(position, i).clone());
-      const fake: Trunk = { index: 0, x: 0, z: 0, y: 0, size: [1, 1, 1], yaw: 0, form, climb: { crown: 1, below: 0 }, girth: 0, top: 0 };
+      const fake: Trunk = { index: 0, x: 0, z: 0, y: 0, size: [1, 1, 1], yaw: 0, form, climb: { crown: 1, below: 0 }, girth: 0, foot: 0, top: 0 };
       // Every ring of the drawn trunk has corners exactly on the climber's bark.
       const rings = kind === 'acai' ? 7 : 9;
       const y = Math.pow(4 / rings, 1.7) * form.height;

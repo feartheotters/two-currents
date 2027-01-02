@@ -10,6 +10,7 @@ import { MOTOR } from '../data/rules';
 import { UNDER_DECK } from './colliders';
 import { getLayout } from './layout';
 import { distance, type Vec2 } from './math';
+import { distanceTo, standingNear } from './solids';
 import { deckAt, groundHeight, listDecks, trailDistance } from './terrain';
 
 const CELL = 1.25;
@@ -37,6 +38,8 @@ interface NavGrid {
   /** ABOVE for someone at ground or deck height, BELOW for someone underneath the decks. */
   blocked: Uint8Array;
   trail: Uint8Array;
+  /** Something from solids.ts stands there. */
+  met: Uint8Array;
 }
 
 const ABOVE = 1;
@@ -98,7 +101,10 @@ function bakeTile(g: NavGrid, tile: number, from = 0, to = TILE_CELLS): void {
     g.surface[index] = deck !== null && deck > ground ? deck : ground;
     g.deck[index] = deck !== null && deck > ground ? 1 : 0;
     const near = (y?: number): boolean => colliders.clearance(x, z, true, y) < WALL_MARGIN - 0.25;
+    const height = g.surface[index];
+    const met = standingNear(x, z).some((solid) => solid.wide && height < solid.high && height + 1.7 > solid.low && distanceTo(solid, x, z) < MOTOR.radius);
     const above = !doors.has(index) && near();
+    g.met[index] = met ? 1 : 0;
     // Colliders out in the open are the same for both.
     const below = g.deck[index] === 1 || deckNear(x, z) ? near(-Infinity) : above;
     g.blocked[index] = (above ? ABOVE : 0) | (below ? BELOW : 0);
@@ -110,7 +116,7 @@ let made: NavGrid | null = null;
 
 function grid(): NavGrid {
   if (made) return made;
-  made = { ground: new Float32Array(COUNT), surface: new Float32Array(COUNT), deck: new Uint8Array(COUNT), blocked: new Uint8Array(COUNT), trail: new Uint8Array(COUNT) };
+  made = { ground: new Float32Array(COUNT), surface: new Float32Array(COUNT), deck: new Uint8Array(COUNT), blocked: new Uint8Array(COUNT), trail: new Uint8Array(COUNT), met: new Uint8Array(COUNT) };
   return made;
 }
 
@@ -272,13 +278,16 @@ const NEIGHBOURS: ReadonlyArray<readonly [number, number, number]> = [
 /** Swimming is slow and tiring: a walker goes a good way round to keep out of it. */
 const SWIM_COST = 6;
 
+/** Past a fire, a rack or a root there is always a way, if a narrow one, so cells with one in them are not shut. */
+const MET_COST = 7;
+
 /** Trails are cheap, wading is costly, so walkers keep to paths and dry ground. */
 function cellCost(g: NavGrid, index: number, level: number, mode: NavMode): number {
   if (mode === 'canoe') return 1;
   const depth = level - g.ground[index];
   if (deep(g, index, level, mode)) return SWIM_COST;
   const wet = !boarded(g, index, mode) && depth > 0.15 ? 1.6 + depth * 2 : 0;
-  return (g.trail[index] || boarded(g, index, mode) ? 1 : 1.45) + wet;
+  return (g.trail[index] || boarded(g, index, mode) ? 1 : 1.45) + wet + g.met[index] * MET_COST;
 }
 
 function rebuild(goal: number, start: number): number[] {
@@ -298,6 +307,7 @@ function lineClear(g: NavGrid, from: number, to: number, level: number, mode: Na
     const index = cellIndex(ax + (dx * i) / steps, az + (dz * i) / steps);
     if (index === previous) continue;
     if (!passable(g, index, level, mode) || !canStep(g, previous, index, level, mode)) return false;
+    if (g.met[index] && index !== to && (mode === 'foot' || mode === 'swim')) return false;
     if (mode !== 'foot' && mode !== 'canoe' && deep(g, index, level, mode) && !deep(g, from, level, mode) && !deep(g, to, level, mode)) return false;
     if (mode === 'foot' && !g.trail[index] !== !g.trail[from] && g.trail[to]) return false;
     previous = index;

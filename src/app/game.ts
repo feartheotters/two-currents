@@ -60,6 +60,7 @@ import { approachPoint, createWorld, dayNumber, hourOfDay, stepWorld, submitInte
 import type { BodyMetrics } from '../data/bodies';
 import type { AgentState, CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
 import { createView, type View } from '../view/engine';
+import { youngStems } from '../view/planting';
 import { lookOut } from '../view/leafMaterial';
 import { TravelMark } from '../view/travelMark';
 import { gpuName } from '../view/gpu';
@@ -1085,6 +1086,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
       else noteAnimals(live.world.state, seenNow);
       submitIntent(live.world, { ...intent, attend: attended() });
     }
+    // Young trees are only drawn on High. Two players have to agree on what is in the way, so there they are left out.
+    live.world.env.young = view.quality === 'high' && !coop?.active ? youngStems : undefined;
     stepSimulation(live, frameDt, carry);
     if (coop?.guest) {
       if (playing && !runner) coop.noteAnimals(view.fauna.sightings(live.world.state), workStart);
