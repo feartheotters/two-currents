@@ -30,7 +30,7 @@ import { clearLayer, setLayer, setUndressed } from '../sim/appearance';
 import { applyConfig, config, narrate } from '../sim/config';
 import '../sim/content';
 import { foesOf, markFromPerch, noteAnimals } from '../sim/combat';
-import { spawnNpc, teleport } from '../sim/debug';
+import { spawnNpc, setFlying, teleport } from '../sim/debug';
 import { nameOf as heldName, preyAt, preyFor } from '../sim/talons';
 import { findMount, mountKind, stageOf, tameOnes } from '../sim/bonds';
 import { tapirBelow } from '../sim/herd';
@@ -1072,7 +1072,8 @@ export async function bootGame(canvas: HTMLCanvasElement): Promise<Game> {
     let intent = input.buildIntent(focus?.id ?? null, frameDt);
     if (capture) {
       const jump = capture.run.jump(now);
-      if (jump) teleport(live.world.state, 'kaue', jump);
+      if (jump?.flying) setFlying(live.world.state, 'kaue', { ...jump, ...jump.flying });
+      else if (jump) teleport(live.world.state, 'kaue', jump);
       intent = capture.run.intent(live.world.state, now, frameDt);
       input.yaw = intent.look.yaw;
       input.pitch = intent.look.pitch;

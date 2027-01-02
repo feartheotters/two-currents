@@ -16,7 +16,7 @@ const wind = { value: 0 };
 const watched = { value: new THREE.Vector3() };
 
 /** Where the camera is. The shadow pass has a camera of its own, and leaves shrink by distance from this one. */
-const eye = { value: new THREE.Vector3() };
+export const eye = { value: new THREE.Vector3() };
 
 /** Ground that fire has gone over: where its middle is, and how far out. Small plants there are gone. */
 export const BURNT = 6;
