@@ -22,8 +22,9 @@ const OUT = 'src/assets/gpu';
 /**
  * The game loads the .webp of these everywhere. `clouds` has soft slopes, where packing shows as steps. `foliage_data`
  * holds three unrelated values in one dot. Both, and people, would need a finer packing that is far bigger to download.
+ * `gear` is halved for Low as it loads instead, which saves a second copy in the download.
  */
-const PLAIN = ['clouds', 'flames', 'foliage_data'];
+const PLAIN = ['clouds', 'flames', 'foliage_data', 'gear_albedo', 'gear_normal'];
 /** Colours, as against directions and amounts. */
 const COLOUR = /_albedo$/;
 /** Red earth fills half the screen in town, and the usual packing gives it green and pink specks. The finer one is five times the download. */

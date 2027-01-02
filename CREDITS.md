@@ -19,7 +19,7 @@ Textures (up to 1024 px: colour, normal, and for the larger ones AO/roughness/me
 - `palm_tree_bark` — palm stems
 - `bamboo_wall` — cane walls of the malocas
 - `bamboo_wall_02` — woven walls of the stilt houses
-- `bamboo_wall_03` — baskets and floor mats
+- `bamboo_wall_03` — floor mats
 - `rough_wood` — posts, beams, decks, canoes
 - `hessian_380` — hammocks and cloth
 - `patterned_clay_plaster` — kiln, and the grain of the pots
@@ -27,6 +27,12 @@ Textures (up to 1024 px: colour, normal, and for the larger ones AO/roughness/me
 - `burned_ground_01` — ash under fires
 - `rock_2` — hearth stones, boulders and cliffs
 - `fern_02` — ferns (cut out and rearranged)
+
+Scans
+
+- The stone axe: "Hacha de piedra prehispánica", a hafted axe from Copiapó, by the Museo Nacional de Historia Natural de Chile (https://sketchfab.com/3d-models/hacha-de-piedra-prehispanica-cf8f724459a54efe945e7e6ca43bacdd). CC0. Its head, cord and wood are used. The handle is made longer and the stone greener, as axes of the Amazon were.
+- Baskets: the weave of "Round Woven Basket" by Riley Brown (https://rileyb3d.com/library/roundwovenbasket). CC0. Its handles are left off, and its colour is changed from varnished willow to dry vine.
+- Both were downloaded from horrd.com and are packed by `tools/pack_gear.py`.
 
 Sky photograph from Poly Haven. CC0.
 

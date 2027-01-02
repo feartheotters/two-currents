@@ -9,6 +9,7 @@ import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUti
 import type { DecorKind } from '../sim/decor';
 import { hullGeometry, paddle } from './canoe';
 import { Batch, Surface3, chance, loose, lashing, log, rgb, tint, tube, turned, v3, type Rgb } from './geo';
+import { basketShape } from './gear';
 import { WOOD } from './houses';
 import type { Stuff } from './materials';
 import { weaponRack } from './weaponModels';
@@ -121,19 +122,12 @@ export function stone(seed: number, radius: number): THREE.BufferGeometry {
 
 /* ------------------------------ Weaving ---------------------------- */
 
-/** A basket: flared wall, coiled rim, and a dark weave inside. */
+/** A basket of woven vine, from a scan. */
 export function basket(kit: Kit, radius: number, height: number, seed: number, color = '#ffffff', y = 0, x = 0, z = 0, thing?: string): void {
-  const wall = turned([[0.001, 0.004], [radius * 0.74, 0], [radius * 0.86, height * 0.25], [radius * 0.96, height * 0.6], [radius, height]], 20);
-  const uv = wall.attributes.uv as THREE.BufferAttribute;
-  const position = wall.attributes.position as THREE.BufferAttribute;
-  const around = Math.max(2, Math.round((radius * 6.28) / 0.55));
-  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * around, position.getY(i) / 0.155 + (position.getY(i) < 0.01 ? Math.hypot(position.getX(i), position.getZ(i)) * 3 : 0));
-  tint(wall, color, 0.6).translate(x, y, z);
-  const ring = (r: number, h: number, thick: number) => tube(Array.from({ length: 19 }, (_, i) => v3(x + Math.cos((i / 18) * Math.PI * 2) * r, y + h, z + Math.sin((i / 18) * Math.PI * 2) * r)), thick, { sides: 5, tile: 0.22, seed, color: '#c9a878' });
-  const rings = [ring(radius, height, 0.013), ring(radius * 0.78, 0.012, 0.012)];
-  if (thing) loose(thing, [wall, ...rings]);
-  kit.add('weave', wall);
-  kit.add('rope', ...rings);
+  // Turned, so that no two of them show the same side.
+  const shape = basketShape(radius, height, color).rotateY(chance(seed + 0.3) * 6.28).translate(x, y, z);
+  if (thing) loose(thing, [shape]);
+  kit.add('gear', shape);
 }
 
 /** A heap of round things. `sizes` are radii; the heap is about `spread` wide. */

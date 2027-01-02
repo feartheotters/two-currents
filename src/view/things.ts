@@ -279,7 +279,7 @@ export function hasModel(thing: string): boolean {
 
 /** One to hold. Copies share their shapes. Null for something nobody has made a model of. */
 export function thingModel(thing: string, materials: Materials): THREE.Group | null {
-  if (isWeapon(thing) && thing !== 'fists') return weaponKit(thing).build(materials, (stuff) => stuff === 'timber');
+  if (isWeapon(thing) && thing !== 'fists') return weaponKit(thing).build(materials, (stuff) => stuff === 'timber' || stuff === 'gear');
   let kit = kits.get(thing);
   if (!kit) {
     kit = new Batch<Stuff>();

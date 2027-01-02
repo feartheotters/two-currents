@@ -574,6 +574,7 @@ Everything here is built in code at start-up and skinned with photographed or dr
 - `src/view/roofShape.ts`: roof shapes as plain maths. The house builder and the camera both read it.
 - `src/view/houses.ts`: malocas and stilt houses in three levels of detail. Full frame up to 24 m, leaves and walls to 95 m, then a plain shape. Each kind of house is built once and shared.
 - `src/view/decks.ts`: piers, board by board. One plain slab per deck throws the shadow.
+- `src/view/gear.ts`: baskets and the stone axe, from scans on one small sheet (the material `gear`). `basketShape` wraps the scanned weave round a basket of any size. The axe has two levels: `near` in a hand, `far` on a rack. `tools/pack_gear.py` makes the sheet and the axe's head (tools/README.md).
 - `src/view/props.ts`: household things. `src/view/canoe.ts`: canoes and their paddles. `src/view/paddling.ts`: the body of whoever is in one. `src/view/fires.ts`: hearths, flames and smoke.
 - `src/sim/decor.ts`: what stands where. It is in the sim because the bigger things have colliders. `src/view/furnish.ts` draws it.
 
@@ -622,6 +623,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | People in full detail | 5 within 15 m | 12 within 30 m |
 | River reflections | 10 steps | 22 steps |
 | Surface pictures | packed (`src/assets/gpu`) | originals (`src/assets/tex`) |
+| The sheet of scanned baskets and axes | halved as it loads | as it is |
 | Light from the sky and ground | one colour above, one below | from every side, following the hour |
 | Sky mirrored on smooth things | | skin, wood, pots |
 | The bed seen through the river | covered by the water's colour | bent by every ripple, and tinted for the way the light takes |

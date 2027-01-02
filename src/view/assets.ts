@@ -73,6 +73,8 @@ export interface Assets {
   netAlpha: THREE.Texture;
   /** Painted skins for pots, one per row, rim at the top. */
   pottery: THREE.Texture;
+  /** From scans: a basket's wall, and a stone axe (tools/pack_gear.py). */
+  gear: PlainSurface;
   /** Leaves, fronds and plants in 4 x 4 cells. `data` is R = normal x, G = cut-out, B = normal y. */
   foliage: { map: THREE.Texture; data: THREE.Texture };
   /** One skinned model for each kind of animal, by name, and the two pictures they share. */
@@ -206,6 +208,17 @@ export function clipsFor(body: UnpackedBody, owner: UnpackedBody): Map<string, T
   return body.fit ? fitClips(owner.clips, body.fit, body.scene) : body.clips;
 }
 
+/** A picture at half its size: a quarter of the graphics memory. */
+function halved(texture: THREE.Texture): THREE.Texture {
+  const image = texture.image as HTMLImageElement;
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [image.width / 2, image.height / 2];
+  canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+  texture.image = canvas;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /* ------------------------------- Load ------------------------------ */
 
 /** How sharp every picture stays at a slant. A picture already on the graphics card is sent to it again. */
@@ -259,6 +272,7 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     picture('fringe_alpha', false),
     picture('net_alpha', false),
     picture('pottery_albedo', true),
+    Promise.all([picture('gear_albedo', true), picture('gear_normal', false)]),
     picture('foliage_albedo', true),
     picture('foliage_data', false),
     picture('clouds', false),
@@ -283,7 +297,7 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     old: { ...old, tone: body.oldTone },
   });
   const bySurface = Object.fromEntries(names.map((name, index) => [name, surfaces[index]])) as Record<SurfaceName, Surface>;
-  const [plain, fringeAlpha, netAlpha, pottery, leaves, leafData, clouds, flames] = await small;
+  const [plain, fringeAlpha, netAlpha, pottery, gear, leaves, leafData, clouds, flames] = await small;
   // Smaller copies would run one frame into the next.
   flames.generateMipmaps = false;
   flames.minFilter = THREE.LinearFilter;
@@ -304,6 +318,7 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     fringeAlpha,
     netAlpha,
     pottery,
+    gear: { map: packed ? halved(gear[0]) : gear[0], normalMap: gear[1] },
     foliage: { map: leaves, data: leafData },
     animals: { models: animals[0].scene, map: animals[1], data: animals[2] },
     steeds: { models: steeds[0].scene, map: steeds[1], data: steeds[2] },

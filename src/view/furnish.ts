@@ -18,7 +18,7 @@ import { PROP_USES } from '../data/uses';
 /** Beyond this, things in the open are too small to miss. Indoors, walls hide them sooner. */
 const SEEN = { open: 48, indoors: 20 } as const;
 /** Only things with some bulk throw a shadow worth drawing. */
-const BULKY: readonly Stuff[] = ['timber', 'pottery', 'weave', 'bark', 'clay'];
+const BULKY: readonly Stuff[] = ['timber', 'pottery', 'weave', 'gear', 'bark', 'clay'];
 
 function floorOf(item: DecorDef): number {
   return findBuilding(item.site)?.floorY ?? standingHeight(item.x, item.z);
