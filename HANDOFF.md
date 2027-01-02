@@ -276,7 +276,7 @@ Nobody lives beyond the valley yet.
 - At any hearth, once another is known, the wheel has Travel (`journey`). It opens the map with a list of known hearths, nearest first. Someone without the map has only the list. The second pick goes along as the affordance's `arg`, so a guest needs nothing of its own.
 - Only the world's hearths count, not fires set in the forest (`blaze`). A hearth need not burn. One under water can be neither left nor reached.
 - They have to be on foot, with nobody fighting and nothing hunting them. What they carry comes along; animals and canoes stay. It takes no game time. After the lovers have met, the other one catches up by `followPartner`.
-- They reach for the fire first: `task.journey` says where to and when. Any steering calls it off. `stepJourney` does the move, and clears `world.laps`, so that it does not count as walking round the world. `watchJourney` in `app/game.ts` keeps the screen black over it.
+- They reach for the fire first: `task.journey` says where to and when. Any steering calls it off. `stepJourney` does the move, and clears `world.laps`, so that it does not count as walking round the world. `src/app/veil.ts` keeps the screen black over it.
 - Saves from before this have no list. Each fire on ground they had already seen then counts as known.
 - A new hearth in a region file is included by itself. Give its `label` a name of its own.
 
