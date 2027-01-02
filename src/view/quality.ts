@@ -75,7 +75,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     understory: false,
     farTrees: 500,
     undergrowth: { reach: 30, density: 1.5 },
-    scans: { reach: 20, near: 0, density: 0.55, fineWood: false },
+    scans: { reach: 19, near: 0, density: 0.48, fineWood: false },
     litter: { reach: 12, density: 0.7 },
     houses: 1,
     people: { near: 15, most: 5 },
