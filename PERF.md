@@ -529,18 +529,22 @@ Added up on 28 December 2026 from what the game gives the graphics chip in the t
 | Packed, with the formats an iPhone uses | about 115 MB |
 | Packed, with the formats a PC uses | about 140 MB |
 
-The plan's limit for phones is 120 MB. High is unchanged at about 304 MB. A first visit on Low downloads about 13.6 MB, against 10.5 MB on High.
+The plan's limit for phones is 120 MB. High is unchanged at about 304 MB. A first visit on Low downloaded about 13.6 MB then, against 10.5 MB on High (see Build size for today).
 
 ## Build size
 
-Measured 28 December 2026 with `npm run check`. 1 MB is 1,000,000 bytes.
+Measured with `npm run check`: the download on 2 January 2027, the single file on 28 December 2026. 1 MB is 1,000,000 bytes.
 
 | Build | Limit | Measured | Headroom | Over the limit |
 |---|---|---|---|---|
-| Web build, shipped | 25 MB | 20.26 MB in 126 files | 4.74 MB | Fails. `npm run check` exits with an error |
+| One player's download | 25 MB | 17.98 MB on Low, 14.49 MB on High | 7.02 MB | Fails. `npm run check` exits with an error |
 | Single file, not shipped | 15 MB | 15.00 MB | none | Warns only. `npm run check` still passes |
 
-- The web build hard-fails. The single file does not.
+- The player's download hard-fails. The single file does not.
+- Until 2 January 2027 the limit counted the whole web build, which holds most surface pictures twice: a `.ktx2` for Low and a `.webp` for High. Now it counts the larger of what Low and High load (`scripts/playerDownload.mjs`). The whole web build was 23.98 MB that day.
+- Checked against real visits in a browser, from opening the page to walking about: 17.63 MB on Low, 13.93 MB on High, and 14.22 MB on Low with a graphics chip that cannot keep pictures packed. The count is a little higher because it includes the pictures of the island and the endings, and the code for two players.
+- Not counted: if the packed pictures download but then cannot be opened, the game loads the plain ones too, 23.11 MB in all.
+- Sizes are before the host compresses code and models on the way, so the real download is smaller.
 - Any one file in the web build over 25 MiB fails too. That is Cloudflare's own limit. The biggest today is 1.71 MB.
 - Tested on 27 December 2026 by setting the web limit to 11 MB for one run: the check failed and said the build was over by 0.14 MB.
 - The single file is bigger than the web build because everything in it is stored as text, which takes a third more room.
