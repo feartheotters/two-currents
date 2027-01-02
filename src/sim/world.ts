@@ -51,7 +51,7 @@ import { buildingAt } from './layout';
 import { holdRock } from './rockClimb';
 import { isPerched, leavePerch } from './perching';
 import { createEnv, type WorldEnv } from './env';
-import { giveWay } from './solids';
+import { giveWay, keptOff } from './solids';
 import { dropOff, hangsOn, jumpForVine, vineAhead, vineFromTree } from './swing';
 import { idleTask, playerAgent, standingHeight } from './state';
 import { stepHearths, stepJourney } from './hearths';
@@ -296,7 +296,7 @@ function performPending(world: World, actor: AgentState): void {
     return;
   }
   const cutOff = isCutOff(world.state, actor, target);
-  const near = !cutOff && (atHand(actor, target, affordance) || distanceTo(actor, target.agent ? target.x : target.standX, target.agent ? target.z : target.standZ) <= reachOf(affordance) + (target.agent ? 0.4 : 0));
+  const near = !cutOff && (atHand(actor, target, affordance) || distanceTo(actor, target.agent ? target.x : target.standX, target.agent ? target.z : target.standZ) <= reachOf(affordance) + (target.agent ? 0.4 : keptOff(target.standX, target.standZ)));
   if ((affordance.id === 'board' || affordance.id === 'climb_pad') && hasPath(actor)) return;
   if (!near && affordance.id === 'hold_fin') return chase(world, actor, target);
   if (!near && affordance.interaction === 'mount') return chaseSteed(world, actor, target);

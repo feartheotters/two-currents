@@ -109,7 +109,7 @@ function addThings(layout: Layout, add: (solid: Solid) => void): void {
   for (const rack of layout.racks) {
     const at = placed(rack, rack.yaw);
     add(line(at(-1.6, 0), at(1.6, 0), 0.14, rack.y, rack.y + 2.2, true));
-    for (const end of [-1.6, 1.6]) add(line(at(end, -0.5), at(end, 0.5), 0.07, rack.y, rack.y + 2.2, true));
+    for (const end of [-1.6, 1.6]) for (const leg of [-0.5, 0.5]) add(line(at(end, leg), at(end, leg), 0.07, rack.y, rack.y + 2.2, true));
   }
   for (const object of layout.objects) {
     const { x, z, tag } = object;
@@ -173,6 +173,9 @@ export const standingNear = (x: number, z: number): readonly Solid[] => standing
 export function distanceTo(solid: Solid, x: number, z: number): number {
   return segmentDistance(x, z, solid.ax, solid.az, solid.bx, solid.bz).d - solid.r;
 }
+
+/** How much further off than usual someone may be from a place to stand, because something solid keeps them from it. */
+export const keptOff = (x: number, z: number): number => (standingNear(x, z).some((solid) => !solid.jamb && distanceTo(solid, x, z) < MOTOR.radius) ? 0.3 : 0);
 
 /* ---------------------------- What moves --------------------------- */
 

@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { act, newWorld, run } from './helpers';
+import { ARMS_REACH } from '../src/data/handling';
 import { MOTOR } from '../src/data/rules';
 import { boardings } from '../src/sim/boating';
 import { targetIdOf, trunkOf } from '../src/sim/climb';
@@ -9,7 +10,8 @@ import { noteAnimals } from '../src/sim/combat';
 import { stepMotor } from '../src/sim/controller';
 import { teleport } from '../src/sim/debug';
 import { getLayout, toWorld } from '../src/sim/layout';
-import { distanceTo, solidsNear, standingNear } from '../src/sim/solids';
+import { hasPath, steerAlongPath, walkTo } from '../src/sim/mover';
+import { distanceTo, keptOff, solidsNear, standingNear } from '../src/sim/solids';
 import { groundHeight } from '../src/sim/terrain';
 import type { AnimalRecord, Body, MoveCommand } from '../src/sim/types';
 import { IDLE_INTENT, submitIntent, type World } from '../src/sim/world';
@@ -181,9 +183,30 @@ describe('nobody is shut in', () => {
   });
 
   it('keeps every place to stand clear enough to use what is there', () => {
+    // Someone kept out of a solid is then half a metre from the place at most, and can reach what it is there for.
     for (const { id, standX, standZ } of getLayout().objects) {
-      for (const solid of standingNear(standX, standZ)) if (!solid.jamb) expect(distanceTo(solid, standX, standZ), id).toBeGreaterThan(-0.05 + (solid.r <= 0.15 ? -0.1 : 0));
+      for (const solid of standingNear(standX, standZ)) if (!solid.jamb) expect(MOTOR.radius - distanceTo(solid, standX, standZ), id).toBeLessThan(0.5);
     }
+  });
+
+  it('brings whoever walks up to a thing near enough to use it, from every side', () => {
+    const world = alone();
+    world.state.world.waterLevel = -1;
+    const agent = world.state.agents.yara;
+    const short: string[] = [];
+    for (const { id, type, x, z, standX, standZ } of getLayout().objects) {
+      if (type === 'workspot' || !standingNear(standX, standZ).some((solid) => !solid.jamb && distanceTo(solid, standX, standZ) < 0.45)) continue;
+      for (let i = 0; i < 4; i += 1) {
+        const from = { x: standX + Math.cos(i * 1.57 + 0.4) * 2.5, z: standZ + Math.sin(i * 1.57 + 0.4) * 2.5 };
+        if (getLayout().colliders.clearance(from.x, from.z) < 0.4 || Math.abs(groundHeight(from.x, from.z) - groundHeight(standX, standZ)) > 0.6) continue;
+        teleport(world.state, 'yara', from);
+        walkTo(agent, standX, standZ, -1, 'foot');
+        for (let t = 0; t < 8 && hasPath(agent); t += 1 / 30) stepMotor(agent.body, steerAlongPath(agent, MOTOR.runSpeed, 1 / 30), world.env, 1 / 30);
+        const near = Math.hypot(agent.body.x - standX, agent.body.z - standZ) <= ARMS_REACH + keptOff(standX, standZ) || Math.hypot(agent.body.x - x, agent.body.z - z) < 0.95;
+        if (!near) short.push(`${id} from ${i}: ${Math.hypot(agent.body.x - standX, agent.body.z - standZ).toFixed(2)}`);
+      }
+    }
+    expect(short).toEqual([]);
   });
 
   it('still has canoes boarded, trees with roots climbed and people talked to', () => {
