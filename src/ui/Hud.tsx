@@ -6,7 +6,7 @@ import { RULES } from '../data/rules';
 import { UI } from '../data/ui';
 import { RoomChips } from './Coop';
 import { IconBar } from './IconBar';
-import { MiniMap } from './MapView';
+import { MiniMap, PinIcon } from './MapView';
 import { Meter, MeterButton } from './Meters';
 import { CHIP, ROUND } from './styles';
 import { ThumbButton } from './ThumbButton';
@@ -61,6 +61,20 @@ function DangerCard({ danger, touch }: { danger: NonNullable<HudSnapshot['danger
         </div>
       )}
     </div>
+  );
+}
+
+/** Under the small map, as wide as it is: what the pin on it stands for and how far off that is. */
+function GoalChip({ hud }: { hud: HudSnapshot }) {
+  const place = hud.objective?.place;
+  const box = 'w-24 rounded-xl border border-earth-line/70 bg-earth/80 px-1.5 py-1 text-center font-ui text-[11px] leading-tight text-parchment backdrop-blur-sm';
+  // Without the map there is no pin to see, so the way to the map comes first.
+  if (!hud.hasMap) return hud.mapAt && <div className={box}>{UI.takeMap.replace('{far}', String(Math.round(hud.mapAt.distance))).replace('{way}', hud.mapAt.way)}</div>;
+  if (!hud.objective) return null;
+  return (
+    <button onClick={() => actions.openPanel('map')} className={`${box} transition hover:border-terracotta-light active:scale-95`}>
+      {place ? <><span className="block truncate">{place.name}</span><PinIcon /> <span className="font-semibold">{Math.round(place.distance)} m</span></> : UI.noOnePlace}
+    </button>
   );
 }
 
@@ -135,6 +149,7 @@ export function Hud() {
           <button aria-label={UI.menu} onClick={() => actions.openPanel('pause')} className={`${ROUND} h-10 w-10 text-base`}>☰</button>
         </div>
         {hud.hasMap && !covered && <MiniMap hud={hud} />}
+        {!covered && <GoalChip hud={hud} />}
         {hud.hasMap && hud.pin && !covered && <div className={CHIP}>⚑ {Math.round(hud.pin.distance)} m</div>}
       </div>
 

@@ -98,7 +98,7 @@ export class Holder {
   private readonly forward: THREE.Vector3;
 
   /** Call while the body stands in its bind pose at the origin, facing +z. */
-  constructor(private readonly root: THREE.Object3D, bones: readonly THREE.Bone[], private readonly face: THREE.Object3D) {
+  constructor(private readonly root: THREE.Object3D, bones: readonly THREE.Bone[], private readonly visage: THREE.Object3D) {
     bones.forEach((bone) => this.bones.set(bone.name, bone));
     this.headSpace = turnOf(this.bone('Head')).invert();
     this.forward = new THREE.Vector3(0, 0, 1).applyQuaternion(this.headSpace);
@@ -199,7 +199,7 @@ export class Holder {
 
   /** Where a part of the body is in the world right now. */
   partAt(part: BodyPart): THREE.Vector3 {
-    if (part === 'face') return place(this.face);
+    if (part === 'face') return place(this.visage);
     if (part === 'chest') return place(this.bone('spine_03'));
     const side = part === 'hand_l' ? 'l' : 'r';
     return place(this.bone(part)).lerp(place(this.bone(`middle_01_${side}`)), PALM);
@@ -273,6 +273,14 @@ export class Holder {
   /** Turns a bone about one of the body's own axes, on top of the animation. */
   bend(name: string, axis: THREE.Vector3, angle: number): void {
     if (angle !== 0) this.rotate(this.bone(name), new THREE.Quaternion().setFromAxisAngle(axis.clone().normalize(), angle));
+  }
+
+  /** Turns the head until the face looks along `front` with its crown toward `crown`, square to it. `share` is how far it goes. */
+  face(front: THREE.Vector3, crown: THREE.Vector3, share: number): void {
+    const head = this.bone('Head');
+    const wanted = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(crown.clone().cross(front), crown, front));
+    const by = wanted.multiply(this.headSpace.clone().premultiply(turnOf(head)).invert());
+    this.rotate(head, new THREE.Quaternion().slerp(by, share));
   }
 
   /** Puts a thing in the fist: its +y runs out past the thumb and its +z the way the fingers point. It stays there whatever the arm does. */

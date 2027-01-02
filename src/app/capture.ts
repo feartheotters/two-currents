@@ -3,8 +3,9 @@
 /*  the same InputIntents a player sends: walk the plaza, sprint it,   */
 /*  enter a longhouse, turn on the spot in the middle of the pier, the */
 /*  heaviest view in the world, then run a trail through the thick of  */
-/*  the forest. Same seed, hour and route every time. New legs go on   */
-/*  the end, so results can be compared with older phone captures.     */
+/*  the forest, and fly an eagle over it. Same seed, hour and route    */
+/*  every time. New legs go on the end, so results can be compared     */
+/*  with older phone captures.                                         */
 /* ================================================================== */
 
 import { BLUFF, PORT, ROUTES } from '../data/places';
@@ -24,7 +25,7 @@ const DOOR = 'maloca_2_door';
 /** Stick held about a third of the way: a stroll rather than a run. */
 const WALK_STICK = 0.42;
 
-export type SegmentId = 'walk' | 'sprint' | 'enter' | 'pier' | 'forest';
+export type SegmentId = 'walk' | 'sprint' | 'enter' | 'pier' | 'forest' | 'flight';
 
 export const SEGMENTS: ReadonlyArray<{ id: SegmentId; name: string; seconds: number }> = [
   { id: 'walk', name: 'Walk the plaza of Itá-Mirim', seconds: 20 },
@@ -32,6 +33,7 @@ export const SEGMENTS: ReadonlyArray<{ id: SegmentId; name: string; seconds: num
   { id: 'enter', name: 'Enter a longhouse and look around', seconds: 20 },
   { id: 'pier', name: 'Turn on the spot in the middle of the pier', seconds: 20 },
   { id: 'forest', name: 'Run the ridge trail through the forest', seconds: 20 },
+  { id: 'flight', name: 'Fly an eagle high over the forest', seconds: 20 },
 ];
 
 export const CAPTURE_SECONDS = SEGMENTS.reduce((sum, segment) => sum + segment.seconds, 0);
@@ -39,13 +41,23 @@ export const CAPTURE_SECONDS = SEGMENTS.reduce((sum, segment) => sum + segment.s
 /** The forest leg follows this trail from its western end. */
 const TRAIL = ROUTES.ridge;
 
+export interface Jump {
+  x: number;
+  z: number;
+  /** On an eagle, so many metres up and facing this way. */
+  flying?: { up: number; yaw: number };
+}
+
+/** The flight goes from the hill town over the forest to the river, as high as an eagle will. */
+const FLIGHT = { from: { x: BLUFF.x, z: BLUFF.z }, yaw: 0.75, up: 42 };
+
 /** Jumps the autopilot makes between legs. */
-const JUMPS: Partial<Record<SegmentId, { x: number; z: number }>> = { pier: { x: PORT.pierX, z: 187 }, forest: TRAIL[0] };
+const JUMPS: Partial<Record<SegmentId, Jump>> = { pier: { x: PORT.pierX, z: 187 }, forest: TRAIL[0], flight: { ...FLIGHT.from, flying: FLIGHT } };
 
 export interface CaptureResult {
   kind: 'two-currents-perf-capture';
-  /** 1: mannequins, three legs. 2: realistic Kauê, pier leg added. 3: everyone realistic. 4: faces blink and talk. 5: forest leg added. 6: says which graphics setting was on. 7: time on the graphics chip, and automatic sharpness. */
-  version: 7;
+  /** 1: mannequins, three legs. 2: realistic Kauê, pier leg added. 3: everyone realistic. 4: faces blink and talk. 5: forest leg added. 6: says which graphics setting was on. 7: time on the graphics chip, and automatic sharpness. 8: flight leg added. */
+  version: 8;
   graphics: QualityLevel;
   /** False if the crowd version was used for everyone, even up close. */
   fullDetail: boolean;
@@ -63,7 +75,7 @@ export const CAPTURE_START = { x: BLUFF.x + LOOP_RADIUS, z: BLUFF.z };
 export interface Autopilot {
   /** What it is doing, or null once it has finished. */
   segmentAt(now: number): { name: string } | null;
-  jump(now: number): { x: number; z: number } | null;
+  jump(now: number): Jump | null;
   intent(state: GameState, now: number, dt: number): InputIntent;
   record(sample: FrameSample): void;
   /** The sharpness it wants. Without one, sharpness looks after itself, as in play. */
@@ -78,6 +90,7 @@ export class Capture implements Autopilot {
   private nextTrail = 1;
   private yaw = 0;
   private doorAsked = false;
+  private aloft = false;
   private leg: SegmentId | null = null;
 
   /** Seconds since the first frame. */
@@ -96,7 +109,7 @@ export class Capture implements Autopilot {
   }
 
   /** Where to put the player as a new leg begins, if that leg starts somewhere else. Answers once per leg. */
-  jump(now: number): { x: number; z: number } | null {
+  jump(now: number): Jump | null {
     const next = this.segmentAt(now)?.id ?? null;
     if (next === this.leg) return null;
     this.leg = next;
@@ -122,6 +135,13 @@ export class Capture implements Autopilot {
       this.doorAsked = true;
       return { ...IDLE_INTENT, look: look(), affordance: { targetId: DOOR, affordanceId: 'enter' } };
     }
+    if (segment.id === 'flight') {
+      this.yaw = FLIGHT.yaw;
+      // Up is asked for anew, not held from before, or the bird does not listen.
+      const jump = this.aloft;
+      this.aloft = true;
+      return { ...IDLE_INTENT, look: look(), move: { x: 0, y: 1 }, sprint: true, jump };
+    }
     this.refill(state, player.body.x, player.body.z, segment.id === 'forest');
     const next = this.waypoints[0];
     if (!next) return { ...IDLE_INTENT, look: look() };
@@ -144,6 +164,6 @@ export class Capture implements Autopilot {
   result(device: DeviceInfo, heap: number | null, graphics: QualityLevel, fullDetail: boolean): CaptureResult {
     const segments = SEGMENTS.map((segment) => summarise(segment.name, this.samples.get(segment.id) ?? []));
     const all = SEGMENTS.flatMap((segment) => this.samples.get(segment.id) ?? []);
-    return { kind: 'two-currents-perf-capture', version: 7, graphics, fullDetail, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
+    return { kind: 'two-currents-perf-capture', version: 8, graphics, fullDetail, seed: CAPTURE_SEED, device, heapMb: heap, segments, total: summarise('Whole capture', all) };
   }
 }

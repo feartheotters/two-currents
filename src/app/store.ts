@@ -81,7 +81,9 @@ export interface HudSnapshot {
   /** The lovers have yet to reach the solstice. */
   before: boolean;
   /** What is asked of the player now: by the story, or by the road to a goal that they follow. */
-  objective: { title: string; text: string; progress: string } | null;
+  objective: { title: string; text: string; progress: string; /** The road to a goal it belongs to. Null while the story asks. */ routeId: string | null; /** The nearest place to do it. Null if it has no one place. */ place: { name: string; x: number; z: number; distance: number } | null } | null;
+  /** Where their map hangs, for someone who has yet to take it. */
+  mapAt: { distance: number; way: string } | null;
 }
 
 export interface WheelOption {
@@ -138,7 +140,7 @@ export interface CoopView {
   iWait: boolean;
 }
 
-export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | 'map' | 'goals' | MeterId | null;
+export type Panel = 'journal' | 'pack' | 'dev' | 'pause' | 'map' | 'hearths' | 'goals' | MeterId | null;
 
 export interface UiState {
   ready: boolean;
@@ -171,6 +173,10 @@ export interface UiState {
   scene: SceneView | null;
   toasts: Array<{ id: number; text: string }>;
   panel: Panel;
+  /** The hearth they would set out from, while the panel to choose another is open. */
+  hearth: string | null;
+  /** The screen is black, while they go from one hearth to another. */
+  veil: boolean;
   /** The card shown when an ending is reached, and again when the story after it has been told (`id` 'joining'). */
   ending: { id: EndingId | 'joining'; title: string; summary: string; knots: number } | null;
   /** When the screen last flashed white (performance.now), for a shock. */
@@ -208,6 +214,8 @@ export const useUi = create<UiState>(() => ({
   scene: null,
   toasts: [],
   panel: null,
+  hearth: null,
+  veil: false,
   ending: null,
   flash: 0,
   hurt: 0,

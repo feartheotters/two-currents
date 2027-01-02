@@ -10,6 +10,14 @@ const entries: ProseEntry[] = [
   note('journal_map_found', 'I took the bark-cloth map from the stake. The paint is old, but the rivers are where they should be. I will mark it as I go.'),
   note('toast_pin_set', 'Marked on the map.'),
   note('toast_pin_cleared', 'Mark taken off the map.'),
+  note('hint_hearth_first', 'You will know this hearth again. Once you have stood at another, you can travel between them in a moment.'),
+  note('hint_hearth_second', '{hearth}. You now know two hearths. Choose Travel at either fire to be at the other.'),
+  note('toast_hearth_known', 'You can now travel here from any hearth: {hearth}.'),
+  note('toast_hearth_arrived', '{hearth}.'),
+  note('toast_hearth_unknown', 'You have yet to stand at that hearth.'),
+  note('toast_hearth_feet', 'You have to be on your feet beside the fire.'),
+  note('toast_hearth_danger', 'Not with danger this close.'),
+  note('toast_hearth_flooded', 'The river is over that hearth. Wait for it to fall.'),
 ];
 
 export default entries;

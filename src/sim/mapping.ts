@@ -21,7 +21,7 @@ export const MAP_TOOL = 'bark_map';
 const SIGHT = { near: 34, perMetreUp: 4.5, far: 110 };
 
 export function emptyMap(): MapRecord {
-  return { seen: new Array<number>(MAP_CELLS * WORDS).fill(0), pin: null, rumour: null };
+  return { seen: new Array<number>(MAP_CELLS * WORDS).fill(0), pin: null, rumour: null, hearths: [] };
 }
 
 export function hasMap(state: GameState, charId: CharId): boolean {

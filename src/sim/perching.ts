@@ -80,12 +80,12 @@ function holdBeside(trunk: Trunk, { bough, from }: Room, side: 1 | -1): { angle:
 /* ------------------------------ Starting --------------------------- */
 
 /** Sets a climber off to a bough. */
-export function goToPerch(body: Body, { bough, from }: Room): void {
+export function goToPerch(body: Body, { bough, from, to }: Room): void {
   const { climb } = body;
   if (body.mode !== 'climb' || !climb) return;
   // Over the side of it that they are on.
   const side = angleDelta(QUARTER - headingOf(bough), climb.angle) < 0 ? 1 : -1;
-  climb.perch = { bough: bough.nth, stage: 'reach', t: 0, along: from, side, turn: side, then: null };
+  climb.perch = { bough: bough.nth, stage: 'reach', t: 0, along: Math.min(to, from + PERCH.settles), side, turn: side, then: null };
   climb.sliding = false;
 }
 
@@ -159,9 +159,10 @@ export function stepPerch(body: Body, command: MoveCommand['climb'], dt: number)
     if (!on) {
       // They get off where they got on, on the side their legs hang.
       if (perch.side === 0) perch.side = 1;
-      perch.along = approach(perch.along, room.from, PERCH.shuffle * 2 * dt);
+      if (perch.t <= dt) perch.along = approach(perch.along, room.from, PERCH.shuffle * 2 * dt);
       perch.turn = approach(perch.turn, perch.side, PERCH.turns * dt);
-      if (Math.abs(perch.along - room.from) > 0.01 || Math.abs(perch.turn - perch.side) > 0.01) perch.t = Math.min(perch.t, dt);
+      // Back along the bough first, unless they turned round before they had sat down.
+      if (perch.t <= dt && (Math.abs(perch.along - room.from) > 0.01 || Math.abs(perch.turn - perch.side) > 0.01)) perch.t = 0;
     }
     const side = perch.side === -1 ? -1 : 1;
     Object.assign(climb, holdBeside(trunk, room, side));

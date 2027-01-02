@@ -216,6 +216,8 @@ export const RULES = {
   /** Seconds for one point to come back by itself, while nothing is wearing it down. Rest is twice as fast. */
   recoverEnduranceSec: 32,
   forageEndurance: 1,
+  /** Hours until a plant that was picked has more on it, and until a cacao tree has new pods. */
+  forage: { hours: 3, podsHours: 24 },
   greetRange: 4.5,
   greetCooldownSec: 40,
   /** A person this near is greeted when tapped. They stop waiting once the player is this far off. */

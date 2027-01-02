@@ -53,6 +53,7 @@ import { isPerched, leavePerch } from './perching';
 import { createEnv } from './env';
 import { dropOff, hangsOn, jumpForVine, vineAhead, vineFromTree } from './swing';
 import { idleTask, playerAgent, standingHeight } from './state';
+import { stepHearths, stepJourney } from './hearths';
 import { goAlone } from './together';
 import { groundHeight } from './terrain';
 import { travelCommand, travelTo, type Travel } from './travel';
@@ -780,6 +781,8 @@ function stepOwn(world: World, cinematic: boolean): void {
   if (state.meta.tick % 30 === 10) stepHearsay(state, tell);
   if (state.fishing) stepFishing(state, tell);
   if (player && state.phase === 'playing') stepTorch(state, player, tell);
+  if (player && state.phase === 'playing') stepJourney(world, player, tell);
+  if (state.meta.tick % 20 === 5 && player && state.phase === 'playing') stepHearths(state, player, tell);
 }
 
 /** Metres more of the map for each metre up in the air. */

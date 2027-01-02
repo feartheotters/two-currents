@@ -174,6 +174,7 @@ function shells(kit: Kit, open: boolean): void {
 const BUILD: Record<string, (kit: Kit) => void> = {
   acai_berries: (kit) => kit.add('leaf', ...fruit(34, 0.055, 0.011, ['#2c1a33', '#3a2240', '#241628'])),
   cacao_pods: (kit) => kit.add('leaf', tint(new THREE.SphereGeometry(0.043, 10, 8).scale(1.9, 1, 1), '#c98a28', 0.6)),
+  cacao_seeds: (kit) => kit.add('leaf', ...Array.from({ length: 16 }, (_, i) => tint(new THREE.SphereGeometry(0.0125, 7, 5).scale(1.5, 0.75, 0.95).rotateY(i * 1.9).translate(Math.cos(i * 2.4) * 0.011 * Math.sqrt(i), 0.018 - 0.0012 * i, Math.sin(i * 2.4) * 0.011 * Math.sqrt(i)), ['#6e3f2a', '#7d4c34', '#5c3322'][i % 3], 0.7))),
   peach_palm_fruit: (kit) => kit.add('leaf', ...fruit(9, 0.05, 0.024, ['#d4662a', '#c24a22', '#dd8a34'], 1.2)),
   manioc_root: (kit) => kit.add('bark', log(v3(-0.15, 0, 0), v3(0.15, 0.01, 0), 0.036, { sides: 7, taper: 0.45, bend: 0.02, color: '#8a6a52', ends: '#d8cbb4', tile: 0.5 })),
   dried_pirarucu: (kit) => split(kit, 1.1, 1.5, '#b5583a'),
