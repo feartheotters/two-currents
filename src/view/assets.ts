@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import animalsUrl from '../assets/models/animals.glb?url';
+import scansUrl from '../assets/models/scans.glb?url';
 import steedsUrl from '../assets/models/steeds.glb?url';
 import femUrl from '../assets/models/fem.glb?url';
 import mascUrl from '../assets/models/masc.glb?url';
@@ -75,6 +76,8 @@ export interface Assets {
   pottery: THREE.Texture;
   /** Leaves, fronds and plants in 4 x 4 cells. `data` is R = normal x, G = cut-out, B = normal y. */
   foliage: { map: THREE.Texture; data: THREE.Texture };
+  /** Scanned plants and dead wood for the forest floor, by name, and their sheet. `data` is as for `foliage`. */
+  scans: { shapes: Map<string, THREE.BufferGeometry>; map: THREE.Texture; data: THREE.Texture };
   /** One skinned model for each kind of animal, by name, and the two pictures they share. */
   animals: AnimalPack;
   /** The tapir and the giant eagle, on a sheet of their own. */
@@ -206,6 +209,33 @@ export function clipsFor(body: UnpackedBody, owner: UnpackedBody): Map<string, T
   return body.fit ? fitClips(owner.clips, body.fit, body.scene) : body.clips;
 }
 
+/** The scans, in metres, by the names scripts/packScans.mjs gave them. */
+export function unpackScans(gltf: GLTF): Map<string, THREE.BufferGeometry> {
+  const shapes = new Map<string, THREE.BufferGeometry>();
+  gltf.scene.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const { position, normal, uv } = mesh.geometry.attributes;
+    const shape = new THREE.BufferGeometry().setIndex(mesh.geometry.index).setAttribute('normal', normal).setAttribute('uv', uv);
+    shape.setAttribute('position', inMetres(position as THREE.BufferAttribute, mesh.scale.x));
+    // The leaf material multiplies by these.
+    shape.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(position.count * 3).fill(255), 3, true));
+    shapes.set(mesh.name, shape);
+  });
+  return shapes;
+}
+
+/** A picture at half its size: a quarter of the graphics memory. */
+function halved(texture: THREE.Texture): THREE.Texture {
+  const image = texture.image as HTMLImageElement;
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [image.width / 2, image.height / 2];
+  canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+  texture.image = canvas;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /* ------------------------------- Load ------------------------------ */
 
 /** How sharp every picture stays at a slant. A picture already on the graphics card is sent to it again. */
@@ -264,7 +294,8 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     picture('clouds', false),
     picture('flames', false),
   ]);
-  const [animals, steeds, masc, fem, mascSkins, femSkins, hair, yara, kaue, ...surfaces] = await Promise.all([
+  const [scans, animals, steeds, masc, fem, mascSkins, femSkins, hair, yara, kaue, ...surfaces] = await Promise.all([
+    Promise.all([counted(loadGlb(gltf, scansUrl)), flat('scans_albedo', true), flat('scans_data', false)]),
     Promise.all([counted(loadGlb(gltf, animalsUrl)), flat('animals_albedo', true), flat('animals_data', false)]),
     Promise.all([counted(loadGlb(gltf, steedsUrl)), flat('steeds_albedo', true), flat('steeds_data', false)]),
     counted(loadGlb(gltf, mascUrl)).then(unpackBody),
@@ -305,6 +336,7 @@ export async function loadAssets(anisotropy: number, packed: PackedPictures | nu
     netAlpha,
     pottery,
     foliage: { map: leaves, data: leafData },
+    scans: { shapes: unpackScans(scans[0]), map: packed ? halved(scans[1]) : scans[1], data: scans[2] },
     animals: { models: animals[0].scene, map: animals[1], data: animals[2] },
     steeds: { models: steeds[0].scene, map: steeds[1], data: steeds[2] },
     clouds,

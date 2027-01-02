@@ -76,6 +76,15 @@ The tapir and the giant eagle have a sheet of their own, made the same way: `pyt
 
 To add an animal: write a function that returns a `Body` and a `paint` function, and give it a place on the sheet in `KINDS`. Then add its name to `AnimalModel` in `src/view/animals.ts` and a behaviour to `src/view/fauna.ts`.
 
+## Scanned plants and dead wood
+
+`src/assets/models/scans.glb` and the pictures `scans_albedo` and `scans_data` are packed from six Poly Haven models (CC0), named in CREDITS.md.
+
+1. For each, download the glTF at 2k from polyhaven.com into `RAW/<id>/`, so that `RAW/<id>/<id>.gltf` has its `.bin` and `textures/` beside it. For the three plants, also download the `_alpha_2k.jpg` picture into `textures/`. `https://api.polyhaven.com/files/<id>` lists every file.
+2. `node scripts/packScans.mjs RAW` writes all three files.
+
+To add one: give it a place on the sheet in `CELLS`, and say in `THINGS` which parts to take and how many triangles each level may have.
+
 ## Footsteps
 
 `src/assets/sounds/` is mixed from Kenney's Impact Sounds (CC0): `footstep_carpet`, `footstep_grass` and `footstep_wood`, five takes of each. They were taken from the npm package `game-sound-effects` 0.2.6 (SHA-256 92ac6b3f6a5920d030edf433f6a0f6b46afc01260b56679ff591ac66a5e46020), which carries Kenney's sounds trimmed and as MP3.

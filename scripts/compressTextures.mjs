@@ -24,6 +24,8 @@ const OUT = 'src/assets/gpu';
  * holds three unrelated values in one dot. Both, and people, would need a finer packing that is far bigger to download.
  */
 const PLAIN = ['clouds', 'flames', 'foliage_data'];
+/** `scans` are loaded as they are on High and at half size on Low, which saves a second copy in the download. */
+const LATER = /^scans_/;
 /** Colours, as against directions and amounts. */
 const COLOUR = /_albedo$/;
 /** Red earth fills half the screen in town, and the usual packing gives it green and pink specks. The finer one is five times the download. */
@@ -33,7 +35,7 @@ const FROM_TOP = /^(animals|steeds)_/;
 
 const pictures = readdirSync('src/assets/tex')
   .map((file) => basename(file, '.webp'))
-  .filter((name) => !PLAIN.includes(name) && (ONLY.length === 0 || ONLY.includes(name)));
+  .filter((name) => !PLAIN.includes(name) && !LATER.test(name) && (ONLY.length === 0 || ONLY.includes(name)));
 
 const scratch = mkdtempSync(join(tmpdir(), 'textures-'));
 

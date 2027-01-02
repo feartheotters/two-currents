@@ -617,6 +617,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Small plants | to 30 m, half as thick again as at first | to 60 m, twice as thick as at first |
 | Shade under trees, haze and morning mist | yes | the same |
 | Fallen leaves and pebbles | to 12 m, seven in ten | to 20 m |
+| Scanned plants, in one part of the forest | to 20 m, about half of them, light version only | to 48 m, in full within 14 m |
 | Stone at a slant | softer | sharp |
 | Houses and household things | | keep their detail 1.9 times as far |
 | People in full detail | 5 within 15 m | 12 within 30 m |
@@ -674,6 +675,10 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/horizon.ts`: the forest more than five patches off, all of it pictures in one draw, all round the camera. Its list is made again only when the camera comes into another patch. Wooded ground beyond 90 m takes the green of the tree tops (`TOPS` and `woodsAt` in `terrainMesh.ts`), so gaps between far trees do not show bare earth.
 - `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses. Beyond their reach the ground itself turns green where they would stand (`THICK`, in `terrainMesh.ts`).
 - `src/view/litter.ts`: fallen leaves, twigs and pebbles near the camera, as small shapes laid flat on the ground as it is drawn. Leaves under the trees, pebbles along paths, banks and rocks, only chips, husks and potsherds in the swept towns. `litterAt` decides. It shares its grid with the small plants (`src/view/scatter.ts`).
+- `src/view/scans.ts`: plants and dead wood from scans, a trial in one piece of forest: 25 m round a point on the ridge trail, a short walk east of Itá-Mirim (`SCANNED` in `src/sim/deadwood.ts`). Fallen trunks, stumps and roots are solid, so the sim places them (`PLACES`); the plants are view only.
+  - The shapes and their sheet come from `scripts/packScans.mjs`, which takes downloads from polyhaven.org. tools/README.md says how.
+  - The sheet has no packed copy for Low: Low halves the picture as it loads, which saves about 0.5 MB in the build.
+  - To spread it, add places to `deadwood.ts`. The forest is within a few thousand triangles of its limit on Low (`tests/nature.test.ts`), so older small plants would have to make room there.
 - `src/sim/trodden.ts`: how the people of the hill town use its ground, as `use` in `groundBlend`: paths worn pale from every front door to the fire and out of the gates, weeds where nobody walks, and low spots. Its puddles are drawn in the ground's shader and fill with `puddled` (`wet.ts`) when it rains. Low spots share an attribute with pale sand: below 0 is low. Work places in the open (`WORKED`) stay dry and clear, so add a new one there as well as in `decor.ts`.
 - Residents with `chores` (`data/residents.ts`) change workplace every 2.5 hours, so those who garden or watch the gate are in the plaza for part of the day. The plaza is within 2,000 triangles of its limit on Low.
 - `src/view/stone.ts`: bare stone, for boulders and cliffs. The picture is thrown at a stone from the sides instead of wrapped round it, so no face is streaked. `terrainMesh.ts` adds stains and broken ledges, and shows stone wherever the ground is too steep to hold earth.
