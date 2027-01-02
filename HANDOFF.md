@@ -598,6 +598,7 @@ Rooms are lit by what gets in, on Low and High (`src/view/roomLight.ts`).
 - **Sit** takes the log or stool someone is at. With no seat within reach, `chooseAnim` turns `sit` into `sitGround`, cross-legged. Ask for `sit` in new code and this is settled for you. Every seat is in `getSeats()`, which also draws the logs.
 - One person to a bed. A resident whose hammock is taken sleeps on the platform in the same house, then on the floor.
 - `src/view/reposePose.ts` lays hips, back, head, knees and heels on whatever surface is under them. A hammock's sag is `hammockSag`, used by the cloth and the body alike.
+- The standing clip has rounded shoulders and a neck that leans forward. Laid on its back as it is, that lifts the shoulders and hangs the head backward from them, so `lie` lays every link of the spine, then turns the face up (`Holder.face`). Long hair lies on `bed`, the height under the shoulders, and not on the floor under a hammock.
 - `tests/repose.test.ts` measures both bodies on each kind of bed and seat.
 
 Tests in `tests/settlement.test.ts` hold these: no shape is inside out, every hearth and hammock can be reached, the camera stays indoors, and the settlements leave room in the draw-call limit.
