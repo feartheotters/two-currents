@@ -229,6 +229,8 @@ Staged scenes
 - `state.map` holds the ground walked (`seen`, in cells of 20 m, 110 a side), the player's `pin`, and the last `rumour` of the other lover. `src/sim/mapping.ts` is the whole of the logic. High ground shows more.
 - The picture is drawn in `src/ui/MapView.tsx` from the terrain, in sheets of 110 m, each painted when someone first needs it. It goes round like the world. The first valley shows pale until walked; beyond it the map is blank until walked, and a place's name is written once it has been found: land, forest, the river at today's height, the ground the flood will still take, houses, trails in the colour of how they stand today, signs, fires, canoes.
 - The big map: M, or tap the small round map on the HUD. Tap to put a mark down, tap it to lift it. Zoom, drag, key, share of the world walked.
+- **The goal pin.** The step being asked for (`askedNow(state).marks`, the nearest first) has a pin on both maps and a dotted line from the player to it, the shortest way round the world. Past the edge of a map it is an arrow on the rim (`onRim`). Other places that would do have smaller pins. Under the small map, `GoalChip` says who or what it is and how far off; without the map it says where the map hangs.
+  - Where a step can be done is `placesFor` in `src/sim/whereTo.ts`: the step's own `marks` if it has any, or else worked out from what it still lacks (people not yet won over, the nearest herbs that are not picked clean, a mortar once there is something to pound). A new kind of `Goal` needs a case in `placesOf` there. Steps with no one place (dawn, wonders) are listed in `tests/whereTo.test.ts`, which fails for any other step without a pin.
 - To draw another kind of object on the map, add a row to `MAP_MARKS` in `src/data/mapMarks.ts`.
 - Older saves get a blank map and no tools. Saves stay at version 2. A map from a smaller world is fitted into the middle of this one (`refit`).
 - A quick tap where the touch stick lives now picks what is there. Before, things on the lower left of a phone could not be tapped.
@@ -970,7 +972,7 @@ Each of the three endings leads on. The ending card's first button is "Go on wit
 - The other lover: once `state.story` is set, `followPartner` replaces `updateCompanion`. On foot they keep a few steps behind; in a canoe they climb into the bow seat once the paddler is in, and get out after them; left 44 m behind they catch up. On the C path `story.apart` keeps them away until the reunion.
 - The river: `waterLevelAt` now stands 12 hours at the crest, then falls 0.04 m an hour to 1.2 m (`WATER` in `src/data/rules.ts`). Riderless canoes follow the water down (`floatCanoes`).
 - New places (`src/sim/useObjects.ts`): `island_driftwood`, `island_shelter`, `island_feast`, `shell_pen_island`, `ford_weir`. Drawn in stages by `BUILT` in `src/view/finds.ts`, from `story.roof`, `story.weir`, `story.feast`.
-- On screen: the chapter and step sit under the clock (`hud.objective`); a ring on the map shows where to go (`askedNow(state).marks`).
+- On screen: the chapter and step sit under the clock (`hud.objective`); a pin on the map shows where to go (see The map).
 - To add a chapter: a row in `CHAPTERS`, its lines, and any scene it opens or closes with. `FINISH` in `story.ts` holds what finishing it changes.
 
 ## The bars at the top

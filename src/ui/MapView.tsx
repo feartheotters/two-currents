@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { actions, getGame } from '../app/game';
 import { useUi, type HudSnapshot } from '../app/store';
-import { MAP_LABELS, MAP_LEGEND, MAP_MARKS } from '../data/mapMarks';
+import { GOAL_PIN, MAP_LABELS, MAP_LEGEND, MAP_MARKS } from '../data/mapMarks';
 import { ROUTES } from '../data/places';
 import { apart, gap, nearTo, VALLEY_HALF, WORLD_HALF, WORLD_SIZE, wrap } from '../data/planet';
 import { LOVERS } from '../data/residents';
@@ -287,29 +287,43 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
     write('↑', size - 14 * unit, 23 * unit, 11);
   }
 
-  // Where the story is asking you to go: a ring, on the rim of the small map if it is off the edge.
-  for (const mark of askedNow(state)?.marks ?? []) {
-    const [dx, dz] = [gap(mark.x - win.cx), gap(mark.z - win.cz)];
-    const out = Math.max(Math.abs(dx), Math.abs(dz)) / (win.span / 2 - 6 / k);
-    const [mx, mz] = out > 1 ? [win.cx + dx / out, win.cz + dz / out] : [mark.x, mark.z];
-    if (!mini && !onMap(mx, mz)) continue;
-    ctx.beginPath();
-    ctx.arc(sx(mx), sy(mz), (mini ? 4.5 : 6) * unit, 0, Math.PI * 2);
-    ctx.lineWidth = 2.2 * unit;
-    ctx.strokeStyle = '#f3e9d2';
-    ctx.stroke();
-    ctx.lineWidth = 1.2 * unit;
-    ctx.strokeStyle = '#c2571f';
-    ctx.stroke();
+  // Something past the edge is shown on the rim, in its direction. The small map is round, and the big one square.
+  const rim = size / 2 - (mini ? 8 : 11) * unit;
+  const onRim = (x: number, z: number): { x: number; y: number; out: boolean; turn: number } => {
+    const [dx, dy] = [gap(x - win.cx) * k, gap(z - win.cz) * k];
+    const out = (mini ? Math.hypot(dx, dy) : Math.max(Math.abs(dx), Math.abs(dy))) / rim;
+    return { x: size / 2 + dx / Math.max(1, out), y: size / 2 + dy / Math.max(1, out), out: out > 1, turn: Math.atan2(dx, -dy) };
+  };
+
+  // Where your goal is: a pin, and a dotted line that leads from you to it the shortest way round. Other places that would do as well get a smaller pin.
+  const [goal, ...others] = askedNow(state)?.marks ?? [];
+  for (const { x, z } of others) if (onMap(x, z)) drawPin(ctx, sx(x), sy(z), (mini ? 5 : 8) * unit);
+  if (goal) {
+    const [dx, dy] = [gap(goal.x - me.x) * k, gap(goal.z - me.z) * k];
+    const at = onRim(goal.x, goal.z);
+    ctx.setLineDash([0.1, (mini ? 4.5 : 6) * unit]);
+    for (const [width, colour] of [[mini ? 3.4 : 4.4, PIN.edge], [mini ? 2 : 2.8, PIN.fill]] as const) {
+      ctx.lineWidth = width * unit;
+      ctx.strokeStyle = colour;
+      ctx.beginPath();
+      ctx.moveTo(sx(me.x), sy(me.z));
+      ctx.lineTo(sx(me.x) + dx, sy(me.z) + dy);
+      // On a view of the whole world the line can leave by one edge and come in by the other.
+      if (Math.hypot(sx(goal.x) - sx(me.x) - dx, sy(goal.z) - sy(me.z) - dy) > 1) {
+        ctx.moveTo(sx(goal.x), sy(goal.z));
+        ctx.lineTo(sx(goal.x) - dx, sy(goal.z) - dy);
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    if (at.out) drawArrow(ctx, at.x, at.y, at.turn, (mini ? 7.5 : 10) * unit);
+    else drawPin(ctx, at.x, at.y, (mini ? 8 : 13) * unit);
   }
 
   const { pin } = state.map;
   if (pin) {
-    // Off the edge of the small map, the mark sits on the rim in its direction.
-    const [dx, dz] = [gap(pin.x - win.cx), gap(pin.z - win.cz)];
-    const out = Math.max(Math.abs(dx), Math.abs(dz)) / (win.span / 2 - 6 / k);
-    const [px, pz] = out > 1 ? [win.cx + dx / out, win.cz + dz / out] : [pin.x, pin.z];
-    write('⚑', sx(px), sy(pz), mini ? 12 : 14, '#a8301a');
+    const at = onRim(pin.x, pin.z);
+    write('⚑', at.x, at.y, mini ? 12 : 14, '#a8301a');
   }
 
   // You: a dart pointing the way you face.
@@ -330,6 +344,59 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
   ctx.stroke();
   ctx.restore();
   return whole;
+}
+
+/** Shared by the map, its key and the screen, so that they are plainly the same pin. Its point is at 0,0 and its head one unit up. */
+const PIN = { fill: '#e2571c', edge: '#fff4dc', path: 'M0 0 C-0.18 -0.42 -0.56 -0.66 -0.56 -1.06 A0.56 0.56 0 1 1 0.56 -1.06 C0.56 -0.66 0.18 -0.42 0 0 Z' };
+let pinShape: Path2D | null = null;
+
+/** A pin with its point on the place. */
+function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, tall: number): void {
+  pinShape ??= new Path2D(PIN.path);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(tall, tall);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 0.34;
+  ctx.strokeStyle = PIN.edge;
+  ctx.stroke(pinShape);
+  ctx.fillStyle = PIN.fill;
+  ctx.fill(pinShape);
+  ctx.beginPath();
+  ctx.arc(0, -1.06, 0.2, 0, Math.PI * 2);
+  ctx.fillStyle = PIN.edge;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** An arrow on the rim, for a goal that lies past it. `turn` is clockwise from north. */
+function drawArrow(ctx: CanvasRenderingContext2D, x: number, y: number, turn: number, long: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(turn);
+  ctx.beginPath();
+  ctx.moveTo(0, -long * 0.8);
+  ctx.lineTo(long * 0.72, long * 0.6);
+  ctx.lineTo(0, long * 0.28);
+  ctx.lineTo(-long * 0.72, long * 0.6);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = long * 0.36;
+  ctx.strokeStyle = PIN.edge;
+  ctx.stroke();
+  ctx.fillStyle = PIN.fill;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** The same pin among words. */
+export function PinIcon() {
+  return (
+    <svg viewBox="-0.8 -1.85 1.6 2" className="inline-block h-3.5 w-3 shrink-0 align-[-2px]" aria-hidden>
+      <path d={PIN.path} fill={PIN.fill} stroke={PIN.edge} strokeWidth="0.16" />
+      <circle cy="-1.06" r="0.2" fill={PIN.edge} />
+    </svg>
+  );
 }
 
 const pixels = (css: number) => Math.round(css * Math.min(2, window.devicePixelRatio || 1));
@@ -414,13 +481,14 @@ export function MapPanel({ state }: { state: GameState }) {
           <button aria-label={UI.zoomOut} disabled={zoom === 0} onClick={() => step(-1)} className={GHOST}>−</button>
           <button aria-label={UI.zoomIn} disabled={zoom === SPANS.length - 1} onClick={() => step(1)} className={GHOST}>+</button>
           <button disabled={!held} onClick={() => setHeld(null)} className={GHOST}>{UI.findMe}</button>
+          {hud.objective?.place && <button onClick={() => setHeld(hud.objective?.place ?? null)} className={GHOST}><PinIcon /> {UI.findGoal}</button>}
           <button onClick={() => setLegend(!legend)} aria-pressed={legend} className={GHOST}>{UI.mapKey}</button>
-          <span className="ml-auto font-ui text-[11px] text-parchment-dark">{hud.pin ? `⚑ ${Math.round(hud.pin.distance)} m · ` : ''}{UI.walked} {Math.round(seenShare(state.map) * 100)}%</span>
+          <span className="ml-auto font-ui text-[11px] text-parchment-dark">{hud.objective?.place && <><PinIcon /> {hud.objective.place.name} {Math.round(hud.objective.place.distance)} m · </>}{hud.pin ? `⚑ ${Math.round(hud.pin.distance)} m · ` : ''}{UI.walked} {Math.round(seenShare(state.map) * 100)}%</span>
         </div>
         {legend && (
           <ul className="mt-2 grid grid-cols-1 gap-x-3 overflow-y-auto font-ui text-[11px] leading-relaxed text-parchment-dark sm:grid-cols-2">
             {MAP_LEGEND.map((row) => (
-              <li key={row.label}><span className="inline-block w-5 text-center text-parchment">{row.glyph}</span>{row.label}</li>
+              <li key={row.label}><span className="inline-block w-5 text-center text-parchment">{row.glyph === GOAL_PIN ? <PinIcon /> : row.glyph}</span>{row.label}</li>
             ))}
           </ul>
         )}

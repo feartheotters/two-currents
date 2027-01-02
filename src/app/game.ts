@@ -12,13 +12,14 @@ import { findItem, findTool } from '../data/items';
 import { ANIMALS } from '../data/species';
 import { CARRIED, isWeapon, QUARRY, type Quarry } from '../data/weapons';
 import { nearestLandmark } from '../data/places';
+import { apart } from '../data/planet';
 import { getProse } from '../data/prose';
 import { LOVERS } from '../data/residents';
 import { CAMERA, CLOCK, MOTOR, RULES } from '../data/rules';
 import type { VoiceId } from '../data/sounds';
 import { UI } from '../data/ui';
 import { JAGUAR } from '../data/wildlife';
-import { hunterOf } from '../sim/wildlife';
+import { compass, hunterOf } from '../sim/wildlife';
 import { ASK_FILTER } from '../data/uses';
 import { stacksOf } from '../sim/pack';
 import { writeDeal, type Deal } from '../sim/trading';
@@ -40,6 +41,7 @@ import { angleDelta, clamp } from '../sim/math';
 import { pushFor } from '../sim/riding';
 import { healthShare, weaponOf } from '../sim/fighters';
 import { unlockScene } from '../sim/gallery';
+import { findObject } from '../sim/layout';
 import { hasMap, MAP_TOOL, setPin, toPin } from '../sim/mapping';
 import { randomSeed } from '../sim/rng';
 import { AFTER } from '../data/chapters';
@@ -778,9 +780,16 @@ export const actions = {
 
 /* ------------------------------- HUD ------------------------------- */
 
-function objectiveText(current: GameState): HudSnapshot['objective'] {
+function objectiveNow(current: GameState, { body }: AgentState): HudSnapshot['objective'] {
   const asked = askedNow(current);
-  return asked && { title: tell(current, asked.titleId), text: tell(current, asked.textId), progress: asked.progress };
+  const place = asked?.marks[0];
+  return asked && { title: tell(current, asked.titleId), text: tell(current, asked.textId), progress: asked.progress, routeId: asked.routeId, place: place ? { ...place, distance: apart(place, body) } : null };
+}
+
+/** The way to the map, for someone without one: nothing else can show them where their goal is. */
+function mapAt(current: GameState, { body, charId }: AgentState): HudSnapshot['mapAt'] {
+  const roll = charId && !hasMap(current, charId) && findObject(`map_roll_${charId}`);
+  return roll ? { distance: apart(roll, body), way: compass(body, roll) } : null;
 }
 
 function weaponName(id: string | undefined): string | null {
@@ -884,7 +893,8 @@ function hudSnapshot(current: GameState, live: Game): HudSnapshot | null {
     pin: toPin(current.map, player.body.x, player.body.z),
     knots: { tied: knotsTied(current), needed: KNOTS.needed, total: GOALS.length },
     before: current.story === null,
-    objective: objectiveText(current),
+    objective: objectiveNow(current, player),
+    mapAt: mapAt(current, player),
   };
 }
 

@@ -30,6 +30,7 @@ export interface Season {
   until?: 'crest';
 }
 
+/** `marks` on a step are its places, for the pin on the map. Without them sim/whereTo.ts works them out from the goals. */
 export interface RouteStep extends Step {
   /** Places to go that depend on who is walking. */
   marksFor?: Record<CharId, readonly string[]>;
@@ -51,7 +52,7 @@ export interface GoalDef {
 
 /** On-screen words for these feelings are in REGARD (data/temperaments.ts). */
 const FRIENDLY = 35;
-const TRUSTS = 65;
+export const TRUSTS = 65;
 
 export const GOALS: readonly GoalDef[] = [
   {
@@ -77,7 +78,7 @@ export const GOALS: readonly GoalDef[] = [
         id: 'call',
         steps: [
           { id: 'reach_island', goals: [{ at: 'island' }], marks: ['island'] },
-          { id: 'feed_beacon', goals: [{ fed: 'island_fire' }], marks: ['island_fire', 'island_driftwood'] },
+          { id: 'feed_beacon', goals: [{ fed: 'island_fire' }] },
           { id: 'drum_call', goals: [{ stamp: 'drum' }], marks: ['drum_root'] },
         ],
       },
@@ -89,8 +90,8 @@ export const GOALS: readonly GoalDef[] = [
       {
         id: 'bluff_friends',
         steps: [
-          { id: 'bluff_three', goals: [{ friends: 'ita_mirim', feeling: FRIENDLY, count: 3 }], marks: ['bluff'] },
-          { id: 'bluff_trust', goals: [{ friends: 'ita_mirim', feeling: TRUSTS, count: 1 }], marks: ['bluff'] },
+          { id: 'bluff_three', goals: [{ friends: 'ita_mirim', feeling: FRIENDLY, count: 3 }] },
+          { id: 'bluff_trust', goals: [{ friends: 'ita_mirim', feeling: TRUSTS, count: 1 }] },
           { id: 'bluff_elder', goals: [{ feels: 'taina', min: FRIENDLY }], marks: ['taina'] },
         ],
       },
@@ -119,8 +120,8 @@ export const GOALS: readonly GoalDef[] = [
       {
         id: 'port_friends',
         steps: [
-          { id: 'port_three', goals: [{ friends: 'igapo_acu', feeling: FRIENDLY, count: 3 }], marks: ['port'] },
-          { id: 'port_trust', goals: [{ friends: 'igapo_acu', feeling: TRUSTS, count: 1 }], marks: ['port'] },
+          { id: 'port_three', goals: [{ friends: 'igapo_acu', feeling: FRIENDLY, count: 3 }] },
+          { id: 'port_trust', goals: [{ friends: 'igapo_acu', feeling: TRUSTS, count: 1 }] },
           { id: 'port_elder', goals: [{ feels: 'yacy', min: FRIENDLY }], marks: ['yacy'] },
         ],
       },
@@ -135,8 +136,8 @@ export const GOALS: readonly GoalDef[] = [
       {
         id: 'port_catch',
         steps: [
-          { id: 'catch_three', goals: [{ caught: 3 }], marks: ['fishing_spot_0'] },
-          { id: 'catch_dry', goals: [{ did: ['hang_fish'], count: 1 }], marks: ['port'] },
+          { id: 'catch_three', goals: [{ caught: 3 }] },
+          { id: 'catch_dry', goals: [{ did: ['hang_fish'], count: 1 }] },
           { id: 'catch_give', goals: [{ gave: ['dried>yacy', 'dried>aritana'] }], marks: ['yacy', 'aritana'] },
         ],
       },
@@ -151,14 +152,14 @@ export const GOALS: readonly GoalDef[] = [
         steps: [
           { id: 'table_gather', goals: [{ carry: ['farinha'], count: 1 }, { carry: ['dried_fish', 'dried_pirarucu'], count: 1, label: 'Dried fish' }] },
           { id: 'table_share', goals: [{ gave: ['farinha>yacy', 'dried>taina'] }], marks: ['yacy', 'taina'], settles: true },
-          { id: 'table_talk', goals: [{ talked: ['yacy', 'taina'], fresh: true }], marks: ['yacy', 'taina'] },
+          { id: 'table_talk', goals: [{ talked: ['yacy', 'taina'], fresh: true }] },
         ],
       },
       {
         id: 'trade',
         steps: [
-          { id: 'trade_port', goals: [{ traded: 'igapo_acu', count: 2 }], marks: ['port'] },
-          { id: 'trade_bluff', goals: [{ traded: 'ita_mirim', count: 2 }], marks: ['bluff'] },
+          { id: 'trade_port', goals: [{ traded: 'igapo_acu', count: 2 }] },
+          { id: 'trade_bluff', goals: [{ traded: 'ita_mirim', count: 2 }] },
           { id: 'trade_gifts', goals: [{ gave: ['craft>anahi', 'craft>caua'] }], marks: ['anahi', 'caua'] },
         ],
       },
@@ -218,7 +219,7 @@ export const GOALS: readonly GoalDef[] = [
         id: 'roof',
         closes: 'roof_done',
         steps: [
-          { id: 'gather_roof', goals: [{ carry: ['palm_fibre'], count: 3 }, { carry: ['firewood'], count: 3 }], marks: ['island_driftwood'] },
+          { id: 'gather_roof', goals: [{ carry: ['palm_fibre'], count: 3 }, { carry: ['firewood'], count: 3 }] },
           { id: 'raise_roof', goals: [{ flag: 'story.roof', min: BUILD_STAGES }], marks: ['island_shelter'], settles: true },
           { id: 'seed_pen', goals: [{ flag: 'pen_shell_pen_island', min: 1 }], marks: ['shell_pen_island'] },
           { id: 'first_meal', goals: [{ stamp: 'cook' }], marks: ['island_fire'] },
@@ -249,8 +250,8 @@ export const GOALS: readonly GoalDef[] = [
       {
         id: 'carvings',
         steps: [
-          { id: 'carving_first', goals: [{ carvings: 1 }], marks: ['bluff'] },
-          { id: 'carving_all', goals: [{ carvings: 4 }], marks: ['bluff'] },
+          { id: 'carving_first', goals: [{ carvings: 1 }] },
+          { id: 'carving_all', goals: [{ carvings: 4 }] },
           { id: 'carving_drum', goals: [{ stamp: 'drum' }], marks: ['drum_root'] },
         ],
       },
@@ -265,7 +266,7 @@ export const GOALS: readonly GoalDef[] = [
         id: 'giant',
         steps: [
           { id: 'giant_tackle', goals: [{ anyTool: ['bow', 'hand_line'] }] },
-          { id: 'giant_land', goals: [{ flag: 'wonder_giant_fish', min: 1 }], marks: ['fishing_spot_0'], settles: true },
+          { id: 'giant_land', goals: [{ flag: 'wonder_giant_fish', min: 1 }], settles: true },
           { id: 'giant_share', goals: [{ gave: ['giant>anyone'], fresh: true }] },
         ],
       },

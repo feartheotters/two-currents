@@ -111,6 +111,13 @@ export const ASK_FILTER: Record<string, (item: ItemDefinition) => boolean> = {
 /** What is cut into the house posts. Each post tells one of these. */
 export const CARVINGS: readonly string[] = ['carving_frog', 'carving_flood', 'carving_boto', 'carving_samauma'];
 
+/** Which of them this post tells. */
+export function carvingOf(postId: string): string {
+  let sum = 0;
+  for (const ch of postId) sum += ch.charCodeAt(0);
+  return CARVINGS[sum % CARVINGS.length];
+}
+
 /* ------------------------------ Fishing ---------------------------- */
 
 export type FishingMethod = 'bow' | 'cast_net' | 'hand_line';

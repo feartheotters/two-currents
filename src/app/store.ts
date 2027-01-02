@@ -81,7 +81,9 @@ export interface HudSnapshot {
   /** The lovers have yet to reach the solstice. */
   before: boolean;
   /** What is asked of the player now: by the story, or by the road to a goal that they follow. */
-  objective: { title: string; text: string; progress: string } | null;
+  objective: { title: string; text: string; progress: string; /** The road to a goal it belongs to. Null while the story asks. */ routeId: string | null; /** The nearest place to do it. Null if it has no one place. */ place: { name: string; x: number; z: number; distance: number } | null } | null;
+  /** Where their map hangs, for someone who has yet to take it. */
+  mapAt: { distance: number; way: string } | null;
 }
 
 export interface WheelOption {
