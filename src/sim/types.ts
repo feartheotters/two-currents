@@ -278,6 +278,8 @@ export interface MoveCommand {
   boost?: number;
   /** Top ground speed for this body at full stick. */
   speed: number;
+  /** Following a path: slips round what it walks into, since nobody steers. */
+  rounds?: boolean;
   /** Keeps facing this way whichever way it moves: a step back, or to the side. */
   facing?: number;
   /** The way a body on a vine looks, for a leap without steering. */

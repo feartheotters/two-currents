@@ -9,12 +9,13 @@ import { horizontalSpeed, NO_MOVE } from './controller';
 import { isUnder } from './floors';
 import { findPath, type NavMode } from './nav';
 import { deckAt, listDecks } from './terrain';
-import type { AgentState, MoveCommand } from './types';
+import type { AgentState, Body, MoveCommand } from './types';
 import { distance } from './math';
 
 const WAYPOINT_REACH = 0.5;
 const FINAL_REACH = 0.3;
 const STUCK_AFTER = 1.4;
+const IDLE_AFTER = 4;
 /** A canoe takes this long to get going or to come round before it counts as stuck. */
 const AGROUND_AFTER = 5;
 
@@ -76,9 +77,9 @@ export function steerAlongPath(agent: AgentState, speed: number, dt: number): Mo
     const dz = gap(agent.path[agent.pathIndex + 1] - agent.body.z);
     const away = Math.hypot(dx, dz);
     if (away > (last ? FINAL_REACH : WAYPOINT_REACH)) {
-      trackStuck(agent, dt);
+      trackStuck(agent, away, dt);
       const ease = last ? Math.min(1, Math.max(0.35, away / 1.2)) : 1;
-      return { dirX: (dx / away) * ease, dirZ: (dz / away) * ease, sprint: false, jump: false, jumpHeld: false, speed };
+      return { dirX: (dx / away) * ease, dirZ: (dz / away) * ease, sprint: false, jump: false, jumpHeld: false, speed, rounds: away > 1.1 };
     }
     agent.pathIndex += 2;
   }
@@ -110,10 +111,23 @@ function paddleAlongPath(agent: AgentState, speed: number, dt: number): MoveComm
   return NO_MOVE;
 }
 
+/** For each walker, the waypoint they make for, how near they have been to it, and for how long they have come no nearer. */
+const headway = new WeakMap<Body, { x: number; z: number; best: number; idle: number }>();
+
 /** If a walker makes no headway, skip the waypoint it is snagged on. */
-function trackStuck(agent: AgentState, dt: number): void {
-  agent.stuckFor = horizontalSpeed(agent.body) < 0.15 ? agent.stuckFor + dt : 0;
+function trackStuck(agent: AgentState, away: number, dt: number): void {
+  const { body, path, pathIndex } = agent;
+  agent.stuckFor = horizontalSpeed(body) < 0.15 ? agent.stuckFor + dt : 0;
+  const [x, z] = [path[pathIndex], path[pathIndex + 1]];
+  const known = headway.get(body);
+  if (known && known.x === x && known.z === z) {
+    known.idle = away < known.best - 0.05 ? 0 : known.idle + dt;
+    if (known.idle === 0) known.best = away;
+    // Back and forth in front of something is no headway either.
+    if (known.idle > IDLE_AFTER) agent.stuckFor = STUCK_AFTER;
+  } else headway.set(body, { x, z, best: away, idle: 0 });
   if (agent.stuckFor < STUCK_AFTER) return;
+  headway.delete(body);
   agent.stuckFor = 0;
   agent.pathIndex += 2;
 }
