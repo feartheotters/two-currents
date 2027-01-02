@@ -25,7 +25,7 @@ export const DISHES: readonly Dish[] = [
   { id: 'fish_broth', needs: [{ anyOf: ['piaba', 'tucunare', 'surubim', 'pirarucu'], count: 1, name: 'Any fresh fish' }, { anyOf: ['herbs'], count: 1 }] },
   { id: 'hunters_stew', needs: [{ anyOf: ['game_meat'], count: 1 }, { anyOf: ['manioc_root'], count: 1 }, { anyOf: ['herbs'], count: 1 }] },
   { id: 'peach_palm_mash', needs: [{ anyOf: ['peach_palm_fruit'], count: 2 }] },
-  { id: 'cacao_porridge', needs: [{ anyOf: ['cacao_pods'], count: 1 }, { anyOf: ['farinha'], count: 1 }] },
+  { id: 'cacao_porridge', needs: [{ anyOf: ['cacao_seeds', 'cacao_pods'], count: 1, name: 'Cacao seeds, or a pod' }, { anyOf: ['farinha'], count: 1 }] },
 ];
 
 export const findDish = (id: string): Dish | undefined => DISHES.find((dish) => dish.id === id);

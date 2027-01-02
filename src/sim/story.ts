@@ -13,7 +13,7 @@ import { LOVERS } from '../data/residents';
 import { RULES } from '../data/rules';
 import { registerInteraction, type InteractionContext } from './affordances';
 import { NO_MOVE } from './controller';
-import { marksOf, onIsland, progressOf, stamp, stepMet, type Spot } from './deeds';
+import { marksOf, onIsland, progressOf, stamp, stepMet, type Place } from './deeds';
 import { handAt, handle } from './handling';
 import { addJournal } from './interactions';
 import { findObject } from './layout';
@@ -58,7 +58,7 @@ export interface Objective {
   stepId: string;
   /** How far along, for steps that count. Empty otherwise. */
   progress: string;
-  marks: Spot[];
+  marks: Place[];
 }
 
 /** What the story is asking for right now, for the screen and the map. */

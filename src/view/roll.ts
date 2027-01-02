@@ -128,6 +128,9 @@ const BUDGET = { usual: 1.5, rush: 10 };
 const AT_ONCE = { usual: 1, leap: 2 };
 let [spent, busy, rush] = [0, false, true];
 
+/** Whether the land round the camera is still being made after a leap to somewhere else. */
+export const isLandNew = (): boolean => rush;
+
 /** Call at the start of each frame. */
 export function newFrame(): void {
   if (!busy) rush = false;

@@ -12,6 +12,7 @@ import { DOLPHINS } from '../src/data/dolphins';
 import { mountOf } from '../src/sim/riding';
 import { placeClue } from '../src/sim/clues';
 import { teleport } from '../src/sim/debug';
+import { findObject } from '../src/sim/layout';
 import { asPlayer, fromOtherSide, IDLE_INTENT, players } from '../src/sim/players';
 import { deserialize, serialize } from '../src/sim/save';
 import { createInitialState } from '../src/sim/state';
@@ -558,5 +559,28 @@ describe('two players and the dolphins', () => {
     expect(room.world.state.agents.kaue.body.mode).not.toBe('ride');
     expect(room.guest!.world!.state.agents.kaue.body.mode).not.toBe('ride');
     expect(room.guest!.world!.state.bonds[dolphin.id].kaue).toBeGreaterThan(0);
+  });
+
+  it('shows a guest the hearth they have gone to, and where they have gone from there', () => {
+    const room = table();
+    room.guest = room.call();
+    room.run(2);
+    const { state } = room.world;
+    teleport(state, 'kaue', 'cove_fire');
+    room.run(1);
+    teleport(state, 'kaue', 'landing_hearth');
+    room.run(1);
+    const seen = () => room.guest!.world!.state;
+    expect(seen().map.hearths).toEqual(expect.arrayContaining(['cove_fire', 'landing_hearth']));
+    let went = false;
+    room.run(0.1, { theirs: { ...IDLE_INTENT, affordance: { targetId: 'landing_hearth', affordanceId: 'journey', arg: 'cove_fire' } } });
+    room.run(3, { each: () => void (went ||= Boolean(seen().agents.kaue.task.journey)) });
+    // The screen of a guest goes dark by this.
+    expect(went).toBe(true);
+    expect(seen().agents.kaue.task.journey).toBeUndefined();
+    expect(gap(state.agents.kaue.body, findObject('cove_fire')!)).toBeLessThan(4);
+    expect(gap(seen().agents.kaue.body, state.agents.kaue.body)).toBeLessThan(0.3);
+    room.run(1, { theirs: north });
+    expect(gap(seen().agents.kaue.body, state.agents.kaue.body)).toBeLessThan(1.5);
   });
 });

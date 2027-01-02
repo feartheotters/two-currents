@@ -6,14 +6,15 @@
 /* ================================================================== */
 
 import { AFTER, FEVER_SWIFT_HOURS } from '../data/chapters';
-import { FEVER_AFTER_HOURS, GOALS, KNOTS, type GoalDef, type Route, type RouteStep } from '../data/goals';
+import { FEVER_AFTER_HOURS, GOALS, KNOTS, type GoalDef, type Route } from '../data/goals';
 import { RULES } from '../data/rules';
 import { narrate } from './config';
-import { marksOf, progressOf, stepMet, type Spot } from './deeds';
+import { progressOf, stepMet, type Place } from './deeds';
 import { addJournal } from './interactions';
 import { bumpStat, flagKey } from './stats';
 import { storyObjective } from './story';
 import { floodPeakHours } from './water';
+import { placesFor } from './whereTo';
 import { CHAR_IDS, type CharId, type GameState, type WorldEvent } from './types';
 
 type Emit = (event: WorldEvent) => void;
@@ -61,15 +62,16 @@ export function follow(state: GameState, charId: CharId, routeId: string): void 
   if (routeOf(routeId)) state.goals.follow[charId] = routeId;
 }
 
-const placesOf = (state: GameState, charId: CharId, step: RouteStep, since: number): Spot[] => marksOf(state, step, step.marksFor?.[charId] ?? step.marks ?? [], since);
-
 export interface Asked {
   /** Prose ids for the heading and the line under it. */
   titleId: string;
   textId: string;
   /** How far along, for steps that count. Empty otherwise. */
   progress: string;
-  marks: Spot[];
+  /** Where it can be got on with, the nearest first. Empty for what has no one place, such as waiting for dawn. */
+  marks: Place[];
+  /** The road it belongs to, if it is not the story that asks. */
+  routeId: string | null;
 }
 
 /** What is asked of the player right now, for the screen and the map: the story if it has something to ask, or else the road they follow. */
@@ -78,12 +80,12 @@ export function askedNow(state: GameState): Asked | null {
   if (!charId) return null;
   const chapter = storyObjective(state);
   const free = !story || story.chapter === 'cord' || story.chapter === AFTER;
-  if (chapter && !free) return { titleId: `chapter_${chapter.chapterId}_title`, textId: `step_${chapter.stepId}`, progress: chapter.progress, marks: chapter.marks };
+  if (chapter && !free) return { titleId: `chapter_${chapter.chapterId}_title`, textId: `step_${chapter.stepId}`, progress: chapter.progress, marks: chapter.marks, routeId: null };
   const on = followed(state, charId);
   const step = on?.route.steps[stepIndex(state, on.route)];
   if (!on || !step) return null;
   const since = sinceOf(state, on.route);
-  return { titleId: `goal_${on.goal.id}_title`, textId: `step_${step.id}`, progress: progressOf(state, charId, step, since), marks: placesOf(state, charId, step, since) };
+  return { titleId: `goal_${on.goal.id}_title`, textId: `step_${step.id}`, progress: progressOf(state, charId, step, since), marks: placesFor(state, charId, step, since), routeId: on.route.id };
 }
 
 export interface RouteView {

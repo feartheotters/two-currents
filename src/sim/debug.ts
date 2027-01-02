@@ -5,8 +5,11 @@
 
 import { LANDMARKS } from '../data/places';
 import { fallbackLook, type PersonDef } from '../data/residents';
+import { EAGLE, EAGLES } from '../data/steeds';
 import { findObject } from './layout';
+import { noteAnimals } from './combat';
 import { clearPath } from './mover';
+import { takeSeat } from './steeds';
 import { createAgent, idleTask, standingHeight } from './state';
 import type { AgentState, GameState, Settlement, Variant } from './types';
 
@@ -29,6 +32,22 @@ export function teleport(state: GameState, agentId: string, to: string | { x: nu
   clearPath(agent);
   Object.assign(agent.body, { x: spot.x, z: spot.z, y: standingHeight(spot.x, spot.z), vx: 0, vy: 0, vz: 0, mode: 'foot', canoeId: null, ride: null, grounded: true });
   agent.task = idleTask(spot.x, spot.z);
+  return true;
+}
+
+/** Puts an agent on a tame eagle in the air, `up` metres above the ground, already flying. */
+export function setFlying(state: GameState, agentId: string, { x, z, up, yaw }: { x: number; z: number; up: number; yaw: number }): boolean {
+  if (!teleport(state, agentId, { x, z })) return false;
+  const { body } = state.agents[agentId];
+  const { id } = EAGLES[0];
+  const y = standingHeight(x, z) + up;
+  state.bonds[id] = { ...state.bonds[id], [agentId]: 1 };
+  noteAnimals(state, [{ id, species: 'eagle', x, y, z, yaw }]);
+  const bird = state.combat.animals[id];
+  Object.assign(bird, { mode: 'carry', with: agentId, x, y, z, yaw });
+  takeSeat(body, id, 1, bird);
+  Object.assign(body, { grounded: false, y: y + EAGLE.seat, yaw });
+  if (body.ride) body.ride.speed = EAGLE.cruise;
   return true;
 }
 

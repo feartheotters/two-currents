@@ -130,6 +130,8 @@ export const PERCH = {
   /** From the bark of the trunk to the middle of whoever sits nearest it, and how far out from there anyone goes. */
   fromTrunk: 0.34,
   longest: 1.5,
+  /** How much further out than that they first sit down, where there is room. Right against the trunk it fills half the view. */
+  settles: 0.55,
   /** The thinnest wood anyone trusts, as a radius, and the steepest bough: metres up for each metre along. */
   thinnest: 0.055,
   steepest: 0.5,

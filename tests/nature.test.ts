@@ -5,6 +5,7 @@ import { polylineDistance } from '../src/sim/math';
 import { getLayout } from '../src/sim/layout';
 import { deckAt, groundHeight } from '../src/sim/terrain';
 import type { Assets } from '../src/view/assets';
+import { BAND } from '../src/view/blend';
 import { createFlora, type Flora } from '../src/view/flora';
 import { createSky } from '../src/view/sky';
 import { drawnGround, litterAt } from '../src/view/litter';
@@ -76,6 +77,47 @@ describe('forest', () => {
         for (const tree of close) expect(drawn.has(`${tree.x.toFixed(1)},${tree.z.toFixed(1)}`), `${tree.species} at ${tree.x},${tree.z}`).toBe(true);
       }
     }
+  });
+
+  it('shows each tree once in all, also half way from one level of detail to the next, and before the trees are sorted again', () => {
+    const [matrix, spot, size] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3()];
+    let halfway = 0;
+    for (const [x, z] of SPOTS) {
+      look(camera, x, z, 0.5);
+      lookAtForest(flora, camera);
+      camera.translateZ(-1.1);
+      camera.updateMatrixWorld();
+      // As in the shader (blend.ts).
+      const share = (at: number, away: number) => THREE.MathUtils.smoothstep(away, at * (1 - BAND), at * (1 + BAND) + 0.001);
+      const sums = new Map<string, number[]>();
+      const heights = new Map<string, number[]>();
+      for (const mesh of instanced()) {
+        const { shown } = mesh.geometry.attributes;
+        if (!shown || mesh.name) continue;
+        for (let i = 0; i < mesh.count; i += 1) {
+          mesh.getMatrixAt(i, matrix);
+          spot.setFromMatrixPosition(matrix);
+          const away = Math.hypot(spot.x - camera.position.x, spot.z - camera.position.z);
+          const key = `${spot.x.toFixed(1)},${spot.z.toFixed(1)}`;
+          heights.set(key, [...(heights.get(key) ?? []), size.setFromMatrixColumn(matrix, 1).length()]);
+          // Leaves and wood are two meshes, and a picture is one.
+          const parts = mesh.geometry.attributes.picture ? 1 : 0.5;
+          sums.set(key, [...(sums.get(key) ?? []), parts * (share(shown.getX(i), away) - share(shown.getY(i), away))]);
+        }
+      }
+      for (const tree of getLayout().trees) {
+        spot.set(tree.x, groundHeight(tree.x, tree.z) + 5, tree.z);
+        const away = spot.distanceTo(camera.position);
+        spot.project(camera);
+        if (['great_samauma', 'cacao'].includes(tree.species) || away > 200 || spot.z > 1 || Math.abs(spot.x) > 0.8 || Math.abs(spot.y) > 0.8) continue;
+        const talls = heights.get(`${tree.x.toFixed(1)},${tree.z.toFixed(1)}`) ?? [];
+        expect(Math.max(...talls) - Math.min(...talls), `${tree.species} is as high at every level`).toBeLessThan(0.001);
+        const levels = sums.get(`${tree.x.toFixed(1)},${tree.z.toFixed(1)}`) ?? [];
+        if (levels.filter((level) => level > 0.01 && level < 0.49).length > 1) halfway += 1;
+        expect(levels.reduce((sum, level) => sum + level, 0), `${tree.species} at ${tree.x},${tree.z}, ${away} m off`).toBeCloseTo(1, 3);
+      }
+    }
+    expect(halfway).toBeGreaterThan(5);
   });
 
   it('strews leaves and pebbles flat on the ground as it is drawn, and none on decks or in houses', () => {
