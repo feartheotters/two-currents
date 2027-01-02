@@ -24,6 +24,7 @@ import { isLit } from '../sim/fires';
 import { peakWaterLevel, routeStatus } from '../sim/water';
 import type { GameState, MapRecord } from '../sim/types';
 import { treesNear } from '../sim/woods';
+import { MAP_FRAME, MAP_MARGIN, mapSide } from './mapSize';
 import { BUTTON, GHOST, HEADING, PANEL } from './styles';
 
 const INK = '#2a1d12';
@@ -471,8 +472,7 @@ export function MapPanel({ state, travelling = false }: { state: GameState; trav
   const [held, setHeld] = useState<{ x: number; z: number } | null>(null);
   const [legend, setLegend] = useState(false);
   const drag = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
-  // Choosing a hearth, the map leaves room for the list and the button below it.
-  const side = Math.round(Math.min(window.innerWidth - 24, window.innerHeight * (travelling ? 0.4 : 0.62), travelling ? window.innerHeight - 230 : 560));
+  const side = mapSide(window.innerWidth, window.innerHeight, travelling);
   const span = SPANS[zoom];
   const win: MapWindow = { cx: held?.x ?? hud?.x ?? 0, cz: held?.z ?? hud?.z ?? 0, span };
 
@@ -525,7 +525,7 @@ export function MapPanel({ state, travelling = false }: { state: GameState; trav
 
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/45 p-2" data-revision={revision}>
-      <div className={`${PANEL} flex max-h-full flex-col overflow-y-auto p-3`} style={{ width: (travelling ? Math.max(side, Math.min(window.innerWidth - 24, 380)) : side) + 26 }}>
+      <div className={`${PANEL} flex max-h-full flex-col overflow-y-auto p-3`} style={{ width: (travelling ? Math.max(side, Math.min(window.innerWidth - MAP_FRAME - MAP_MARGIN, 380)) : side) + MAP_FRAME }}>
         <div className="flex items-center justify-between pb-2">
           <h2 className={HEADING}>{travelling ? UI.toHearth : UI.map}</h2>
           <button onClick={() => actions.openPanel(null)} className="font-ui text-sm text-parchment-dark underline">{UI.close}</button>
