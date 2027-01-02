@@ -8,12 +8,13 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { actions, getGame } from '../app/game';
 import { useUi, type HudSnapshot } from '../app/store';
-import { MAP_LABELS, MAP_LEGEND, MAP_MARKS } from '../data/mapMarks';
+import { GOAL_PIN, MAP_LABELS, MAP_LEGEND, MAP_MARKS } from '../data/mapMarks';
 import { ROUTES } from '../data/places';
 import { apart, gap, nearTo, VALLEY_HALF, WORLD_HALF, WORLD_SIZE, wrap } from '../data/planet';
 import { LOVERS } from '../data/residents';
 import { UI } from '../data/ui';
 import { JAGUAR_GROUNDS } from '../data/wildlife';
+import { isOpen, titleOf } from '../sim/hearths';
 import { findObject, getLayout } from '../sim/layout';
 import { isSeen, isSeenCell, MAP_CELL, MAP_CELLS, seenShare } from '../sim/mapping';
 import { askedNow } from '../sim/goals';
@@ -23,7 +24,7 @@ import { isLit } from '../sim/fires';
 import { peakWaterLevel, routeStatus } from '../sim/water';
 import type { GameState, MapRecord } from '../sim/types';
 import { treesNear } from '../sim/woods';
-import { GHOST, HEADING, PANEL } from './styles';
+import { BUTTON, GHOST, HEADING, PANEL } from './styles';
 
 const INK = '#2a1d12';
 const CLOTH = '#cfae7c';
@@ -160,7 +161,7 @@ export interface MapWindow {
 type Where = Pick<HudSnapshot, 'x' | 'z' | 'yaw' | 'waterLevel'>;
 
 /** Draws the map into a canvas. `mini` leaves out names and keeps only what helps you steer. False if there is more to paint: draw it again soon. */
-export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameState, me: Where, mini: boolean): boolean {
+export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameState, me: Where, mini: boolean, chosen: string | null = null): boolean {
   const ctx = canvas.getContext('2d');
   if (!ctx) return true;
   const whole = paintSheets(win, state.map, sheets.size === 0 ? SPARE.first : mini ? SPARE.small : SPARE.big);
@@ -255,6 +256,22 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
       }
     }
   }
+  /** The hearths they have stood at, burning or not. The one they have chosen to go to stands out. */
+  const drawHearths = (): void => {
+    for (const id of state.map.hearths) {
+      const hearth = findObject(id);
+      if (!hearth || !onMap(hearth.x, hearth.z)) continue;
+      ctx.beginPath();
+      ctx.arc(sx(hearth.x), sy(hearth.z), (id === chosen ? 9 : 6.5) * unit, 0, Math.PI * 2);
+      ctx.fillStyle = id === chosen ? '#f3d9a0' : 'rgba(226, 204, 164, 0.9)';
+      ctx.fill();
+      ctx.lineWidth = (id === chosen ? 2.4 : 1.2) * unit;
+      ctx.strokeStyle = '#b3401f';
+      ctx.stroke();
+      write('♨', sx(hearth.x), sy(hearth.z), id === chosen ? 12 : 9, isLit(state, hearth) ? '#b3401f' : '#6b5a48');
+    }
+  };
+  if (!mini) drawHearths();
   for (const clue of state.clues) {
     const anchor = findObject(clue.anchorId);
     const mine = clue.author === state.playerChar;
@@ -287,29 +304,43 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
     write('↑', size - 14 * unit, 23 * unit, 11);
   }
 
-  // Where the story is asking you to go: a ring, on the rim of the small map if it is off the edge.
-  for (const mark of askedNow(state)?.marks ?? []) {
-    const [dx, dz] = [gap(mark.x - win.cx), gap(mark.z - win.cz)];
-    const out = Math.max(Math.abs(dx), Math.abs(dz)) / (win.span / 2 - 6 / k);
-    const [mx, mz] = out > 1 ? [win.cx + dx / out, win.cz + dz / out] : [mark.x, mark.z];
-    if (!mini && !onMap(mx, mz)) continue;
-    ctx.beginPath();
-    ctx.arc(sx(mx), sy(mz), (mini ? 4.5 : 6) * unit, 0, Math.PI * 2);
-    ctx.lineWidth = 2.2 * unit;
-    ctx.strokeStyle = '#f3e9d2';
-    ctx.stroke();
-    ctx.lineWidth = 1.2 * unit;
-    ctx.strokeStyle = '#c2571f';
-    ctx.stroke();
+  // Something past the edge is shown on the rim, in its direction. The small map is round, and the big one square.
+  const rim = size / 2 - (mini ? 8 : 11) * unit;
+  const onRim = (x: number, z: number): { x: number; y: number; out: boolean; turn: number } => {
+    const [dx, dy] = [gap(x - win.cx) * k, gap(z - win.cz) * k];
+    const out = (mini ? Math.hypot(dx, dy) : Math.max(Math.abs(dx), Math.abs(dy))) / rim;
+    return { x: size / 2 + dx / Math.max(1, out), y: size / 2 + dy / Math.max(1, out), out: out > 1, turn: Math.atan2(dx, -dy) };
+  };
+
+  // Where your goal is: a pin, and a dotted line that leads from you to it the shortest way round. Other places that would do as well get a smaller pin.
+  const [goal, ...others] = askedNow(state)?.marks ?? [];
+  for (const { x, z } of others) if (onMap(x, z)) drawPin(ctx, sx(x), sy(z), (mini ? 5 : 8) * unit);
+  if (goal) {
+    const [dx, dy] = [gap(goal.x - me.x) * k, gap(goal.z - me.z) * k];
+    const at = onRim(goal.x, goal.z);
+    ctx.setLineDash([0.1, (mini ? 4.5 : 6) * unit]);
+    for (const [width, colour] of [[mini ? 3.4 : 4.4, PIN.edge], [mini ? 2 : 2.8, PIN.fill]] as const) {
+      ctx.lineWidth = width * unit;
+      ctx.strokeStyle = colour;
+      ctx.beginPath();
+      ctx.moveTo(sx(me.x), sy(me.z));
+      ctx.lineTo(sx(me.x) + dx, sy(me.z) + dy);
+      // On a view of the whole world the line can leave by one edge and come in by the other.
+      if (Math.hypot(sx(goal.x) - sx(me.x) - dx, sy(goal.z) - sy(me.z) - dy) > 1) {
+        ctx.moveTo(sx(goal.x), sy(goal.z));
+        ctx.lineTo(sx(goal.x) - dx, sy(goal.z) - dy);
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    if (at.out) drawArrow(ctx, at.x, at.y, at.turn, (mini ? 7.5 : 10) * unit);
+    else drawPin(ctx, at.x, at.y, (mini ? 8 : 13) * unit);
   }
 
   const { pin } = state.map;
   if (pin) {
-    // Off the edge of the small map, the mark sits on the rim in its direction.
-    const [dx, dz] = [gap(pin.x - win.cx), gap(pin.z - win.cz)];
-    const out = Math.max(Math.abs(dx), Math.abs(dz)) / (win.span / 2 - 6 / k);
-    const [px, pz] = out > 1 ? [win.cx + dx / out, win.cz + dz / out] : [pin.x, pin.z];
-    write('⚑', sx(px), sy(pz), mini ? 12 : 14, '#a8301a');
+    const at = onRim(pin.x, pin.z);
+    write('⚑', at.x, at.y, mini ? 12 : 14, '#a8301a');
   }
 
   // You: a dart pointing the way you face.
@@ -330,6 +361,59 @@ export function drawMap(canvas: HTMLCanvasElement, win: MapWindow, state: GameSt
   ctx.stroke();
   ctx.restore();
   return whole;
+}
+
+/** Shared by the map, its key and the screen, so that they are plainly the same pin. Its point is at 0,0 and its head one unit up. */
+const PIN = { fill: '#e2571c', edge: '#fff4dc', path: 'M0 0 C-0.18 -0.42 -0.56 -0.66 -0.56 -1.06 A0.56 0.56 0 1 1 0.56 -1.06 C0.56 -0.66 0.18 -0.42 0 0 Z' };
+let pinShape: Path2D | null = null;
+
+/** A pin with its point on the place. */
+function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, tall: number): void {
+  pinShape ??= new Path2D(PIN.path);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(tall, tall);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 0.34;
+  ctx.strokeStyle = PIN.edge;
+  ctx.stroke(pinShape);
+  ctx.fillStyle = PIN.fill;
+  ctx.fill(pinShape);
+  ctx.beginPath();
+  ctx.arc(0, -1.06, 0.2, 0, Math.PI * 2);
+  ctx.fillStyle = PIN.edge;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** An arrow on the rim, for a goal that lies past it. `turn` is clockwise from north. */
+function drawArrow(ctx: CanvasRenderingContext2D, x: number, y: number, turn: number, long: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(turn);
+  ctx.beginPath();
+  ctx.moveTo(0, -long * 0.8);
+  ctx.lineTo(long * 0.72, long * 0.6);
+  ctx.lineTo(0, long * 0.28);
+  ctx.lineTo(-long * 0.72, long * 0.6);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = long * 0.36;
+  ctx.strokeStyle = PIN.edge;
+  ctx.stroke();
+  ctx.fillStyle = PIN.fill;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** The same pin among words. */
+export function PinIcon() {
+  return (
+    <svg viewBox="-0.8 -1.85 1.6 2" className="inline-block h-3.5 w-3 shrink-0 align-[-2px]" aria-hidden>
+      <path d={PIN.path} fill={PIN.fill} stroke={PIN.edge} strokeWidth="0.16" />
+      <circle cy="-1.06" r="0.2" fill={PIN.edge} />
+    </svg>
+  );
 }
 
 const pixels = (css: number) => Math.round(css * Math.min(2, window.devicePixelRatio || 1));
@@ -353,29 +437,56 @@ export function MiniMap({ hud }: { hud: HudSnapshot }) {
 const SPANS = [WORLD_SIZE, WORLD_SIZE / 2, 550, 275, 140];
 const USUAL = 2;
 
-export function MapPanel({ state }: { state: GameState }) {
+/** The hearths to choose from, nearest first, for someone at `from`. */
+function HearthList({ state, from, chosen, onChoose }: { state: GameState; from: string | null; chosen: string | null; onChoose: (id: string) => void }) {
+  const here = findObject(from ?? '');
+  const known = state.map.hearths.flatMap((id) => {
+    const hearth = id === from ? undefined : findObject(id);
+    return hearth && here ? [{ hearth, away: apart(hearth, here), open: isOpen(state, hearth), ...titleOf(hearth) }] : [];
+  });
+  return (
+    <ul className="mt-2 min-h-[3rem] flex-1 space-y-1 overflow-y-auto">
+      {known.sort((a, b) => a.away - b.away).map(({ hearth, away, open, name, place }) => (
+        <li key={hearth.id}>
+          <button disabled={!open} aria-pressed={chosen === hearth.id} onClick={() => onChoose(hearth.id)} className={`${GHOST} flex min-h-[44px] w-full items-center gap-2 text-left ${chosen === hearth.id ? '!border-terracotta-light !bg-terracotta/60' : ''}`}>
+            <span aria-hidden>♨</span>
+            <span className="min-w-0 flex-1 leading-tight">{name}<span className="block text-[11px] text-parchment-dark">{place}</span></span>
+            <span className="shrink-0 text-[11px] text-parchment-dark">{open ? `${Math.round(away)} m` : UI.hearthClosed}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** `travelling`: opened at a fire, to choose another to go to. Someone without the map has only the list. */
+export function MapPanel({ state, travelling = false }: { state: GameState; travelling?: boolean }) {
   const hud = useUi((ui) => ui.hud);
   const revision = useUi((ui) => ui.revision);
+  const start = useUi((ui) => ui.hearth);
+  const [chosen, setChosen] = useState<string | null>(null);
   const ref = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(USUAL);
   /** Where the view was dragged to. Null follows the player. */
   const [held, setHeld] = useState<{ x: number; z: number } | null>(null);
   const [legend, setLegend] = useState(false);
   const drag = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
-  const side = Math.round(Math.min(window.innerWidth - 24, window.innerHeight * 0.62, 560));
+  // Choosing a hearth, the map leaves room for the list and the button below it.
+  const side = Math.round(Math.min(window.innerWidth - 24, window.innerHeight * (travelling ? 0.4 : 0.62), travelling ? window.innerHeight - 230 : 560));
   const span = SPANS[zoom];
   const win: MapWindow = { cx: held?.x ?? hud?.x ?? 0, cz: held?.z ?? hud?.z ?? 0, span };
 
   useEffect(() => {
     let next = 0;
     const draw = () => {
-      if (ref.current && hud && !drawMap(ref.current, win, state, hud, false)) next = requestAnimationFrame(draw);
+      if (ref.current && hud && !drawMap(ref.current, win, state, hud, false, chosen)) next = requestAnimationFrame(draw);
     };
     draw();
     return () => cancelAnimationFrame(next);
   });
 
   if (!hud) return null;
+  const mapless = travelling && !hud.hasMap ? 'hidden' : '';
   const toWorld = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     return { x: win.cx + ((event.clientX - box.left) / box.width - 0.5) * span, z: win.cz + ((event.clientY - box.top) / box.height - 0.5) * span };
@@ -396,31 +507,45 @@ export function MapPanel({ state }: { state: GameState }) {
     drag.current = null;
     if (!from || from.moved) return;
     const at = toWorld(event);
+    if (travelling) {
+      const near = state.map.hearths.flatMap((id) => (id === start ? [] : findObject(id) ?? [])).filter((hearth) => isOpen(state, hearth) && apart(hearth, at) < span * 0.06).sort((a, b) => apart(a, at) - apart(b, at))[0];
+      if (near) setChosen(near.id);
+      return;
+    }
     const { pin } = state.map;
     // A tap on the mark lifts it. A tap anywhere else moves it there.
     actions.setPin(pin && apart(pin, at) < span * 0.045 ? null : at);
+  };
+  const choose = (id: string) => {
+    const hearth = findObject(id);
+    setChosen(id);
+    if (hearth) setHeld({ x: hearth.x, z: hearth.z });
   };
   const step = (by: number) => setZoom(Math.min(SPANS.length - 1, Math.max(0, zoom + by)));
 
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/45 p-2" data-revision={revision}>
-      <div className={`${PANEL} flex max-h-full flex-col p-3`} style={{ width: side + 26 }}>
+      <div className={`${PANEL} flex max-h-full flex-col overflow-y-auto p-3`} style={{ width: (travelling ? Math.max(side, Math.min(window.innerWidth - 24, 380)) : side) + 26 }}>
         <div className="flex items-center justify-between pb-2">
-          <h2 className={HEADING}>{UI.map}</h2>
+          <h2 className={HEADING}>{travelling ? UI.toHearth : UI.map}</h2>
           <button onClick={() => actions.openPanel(null)} className="font-ui text-sm text-parchment-dark underline">{UI.close}</button>
         </div>
-        <canvas ref={ref} width={pixels(side)} height={pixels(side)} style={{ width: side, height: side, touchAction: 'none' }} className="rounded-lg border border-earth-line" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (drag.current = null)} />
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <canvas ref={ref} width={pixels(side)} height={pixels(side)} style={{ width: side, height: side, touchAction: 'none' }} className={`mx-auto shrink-0 rounded-lg border border-earth-line ${mapless}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (drag.current = null)} />
+        <div className={`mt-2 flex flex-wrap items-center gap-1.5 ${mapless}`}>
           <button aria-label={UI.zoomOut} disabled={zoom === 0} onClick={() => step(-1)} className={GHOST}>−</button>
           <button aria-label={UI.zoomIn} disabled={zoom === SPANS.length - 1} onClick={() => step(1)} className={GHOST}>+</button>
           <button disabled={!held} onClick={() => setHeld(null)} className={GHOST}>{UI.findMe}</button>
+          {hud.objective?.place && <button onClick={() => setHeld(hud.objective?.place ?? null)} className={GHOST}><PinIcon /> {UI.findGoal}</button>}
           <button onClick={() => setLegend(!legend)} aria-pressed={legend} className={GHOST}>{UI.mapKey}</button>
-          <span className="ml-auto font-ui text-[11px] text-parchment-dark">{hud.pin ? `⚑ ${Math.round(hud.pin.distance)} m · ` : ''}{UI.walked} {Math.round(seenShare(state.map) * 100)}%</span>
+          {/* Left out while choosing a hearth: on a phone held sideways the row would push the button to go off the screen. */}
+          {!travelling && <span className="ml-auto font-ui text-[11px] text-parchment-dark">{hud.objective?.place && <><PinIcon /> {hud.objective.place.name} {Math.round(hud.objective.place.distance)} m · </>}{hud.pin ? `⚑ ${Math.round(hud.pin.distance)} m · ` : ''}{UI.walked} {Math.round(seenShare(state.map) * 100)}%</span>}
         </div>
+        {travelling && <HearthList state={state} from={start} chosen={chosen} onChoose={choose} />}
+        {travelling && <button disabled={!chosen} onClick={() => chosen && actions.journey(chosen)} className={`${BUTTON} mt-2 shrink-0`}>{UI.goHere}</button>}
         {legend && (
           <ul className="mt-2 grid grid-cols-1 gap-x-3 overflow-y-auto font-ui text-[11px] leading-relaxed text-parchment-dark sm:grid-cols-2">
             {MAP_LEGEND.map((row) => (
-              <li key={row.label}><span className="inline-block w-5 text-center text-parchment">{row.glyph}</span>{row.label}</li>
+              <li key={row.label}><span className="inline-block w-5 text-center text-parchment">{row.glyph === GOAL_PIN ? <PinIcon /> : row.glyph}</span>{row.label}</li>
             ))}
           </ul>
         )}

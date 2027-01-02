@@ -29,13 +29,15 @@ export interface ItemDefinition {
   poundsTo?: string;
   /** How many more kinds of thing fit in the pack for each one carried. See sim/pack.ts. */
   room?: number;
+  /** What is left in the hand once it is eaten, kept if the pack has room. Eating it is told by the line `toast_ate_<id>`. */
+  leaves?: string;
   /** Made from several things over a fire: see data/dishes.ts. */
   lifts?: Lift;
 }
 
 export const ITEMS: readonly ItemDefinition[] = [
   { id: 'acai_berries', name: 'Açaí berries', kind: 'food', food: 2, gift: 6, value: 4 },
-  { id: 'cacao_pods', name: 'Wild cacao pods', kind: 'food', food: 1, gift: 10, value: 8 },
+  { id: 'cacao_pods', name: 'Wild cacao pods', kind: 'food', food: 2, gift: 10, value: 8, leaves: 'cacao_seeds' },
   { id: 'peach_palm_fruit', name: 'Peach-palm fruit', kind: 'food', food: 3, gift: 7, value: 5 },
   { id: 'manioc_root', name: 'Manioc root', kind: 'food', food: 2, gift: 5, value: 4, poundsTo: 'farinha' },
   { id: 'dried_pirarucu', name: 'Dried pirarucu', kind: 'food', food: 3, gift: 9, value: 12 },
@@ -74,6 +76,7 @@ export const ITEMS: readonly ItemDefinition[] = [
   { id: 'hunters_stew', name: 'Hunter’s stew', kind: 'food', food: 4, gift: 16, value: 20, lifts: { stat: 'health', by: 50, minutes: 8 } },
   { id: 'peach_palm_mash', name: 'Boiled peach-palm mash', kind: 'food', food: 4, gift: 11, value: 12, lifts: { stat: 'endurance', by: 3, minutes: 5 } },
   { id: 'cacao_porridge', name: 'Cacao and manioc porridge', kind: 'food', food: 4, gift: 15, value: 18, lifts: { stat: 'endurance', by: 5, minutes: 8 } },
+  { id: 'cacao_seeds', name: 'Cacao seeds', kind: 'material', food: 0, gift: 7, value: 6 },
 ];
 
 /** Things kept for good. They take no room in the pack. */

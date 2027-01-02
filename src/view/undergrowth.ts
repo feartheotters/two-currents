@@ -84,7 +84,8 @@ export class Undergrowth {
   setQuality({ undergrowth, leafShadows }: Quality): void {
     this.spread = undergrowth;
     plantsReach.value = undergrowth.reach;
-    this.fade.value.set(undergrowth.reach - 8, undergrowth.reach - 1);
+    // The ground is strewn anew only every two metres (scatter.ts). By then they have to be gone.
+    this.fade.value.set(undergrowth.reach - 10, undergrowth.reach - 2.5);
     for (const mesh of this.meshes) {
       mesh.castShadow = leafShadows;
       mesh.customDepthMaterial = leafShadows ? this.shadow : undefined;

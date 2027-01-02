@@ -63,6 +63,22 @@ const BRIGHTEST = 5.2;
 /** A wave that goes this many times into WORLD_STEP metres. */
 const around = (times: number): string => ((times * 2 * Math.PI) / WORLD_STEP).toFixed(8);
 
+/**
+ * How far behind the surface to take things to be, when bending the line of sight. Only plain numbers, so that a test can run it.
+ * The bed far down is bent a lot and an arm just under the surface hardly at all. Bent as the bed is, the line of sight would find
+ * the arm a second time beside itself. So whatever is found nearer than the bed is looked for again, bent only as much as it should
+ * be. If that finds something nearer still, or what stands out of the water, nothing is bent.
+ */
+export const BEND_UNDER_GLSL = /* glsl */ `
+  float bendAt(float behind) { return min(behind, 3.0) * smoothstep(0.0, 0.25, behind); }
+  float settled(float straight) {
+    float found = behindAt(straight);
+    if (found >= straight) return straight;
+    if (found <= 0.0 || behindAt(found) < found * 0.6) return 0.0;
+    return found;
+  }
+`;
+
 const FRAGMENT = /* glsl */ `
   uniform sampler2D landMap;
   uniform sampler2D waves;
@@ -115,6 +131,20 @@ const FRAGMENT = /* glsl */ `
       found.y += dot(across, across) * ${DROP.toExponential(6)};
       return found;
     }
+    vec2 screen;
+    vec3 sight;
+    vec3 pull;
+    float bendAt(float behind);
+    /** The dot where something this far behind the surface is drawn. Nothing is known past the edge of the screen, so toward it things are bent less. */
+    vec2 dotFor(float behind) {
+      vec4 clip = toClip * vec4(vWorld - sight * behind + pull * bendAt(behind), 1.0);
+      vec2 bent = clip.xy / clip.w * 0.5 + 0.5;
+      vec2 inside = min(min(screen, 1.0 - screen), min(bent, 1.0 - bent));
+      return clamp(mix(screen, bent, smoothstep(-0.05, 0.16, min(inside.x, inside.y))), 0.001, 0.999);
+    }
+    /** How far behind the surface the thing in that dot is. Less than nothing if it stands out of the water. */
+    float behindAt(float behind) { return (vWorld.y - placeUnder(dotFor(behind)).y) / max(sight.y, 0.1); }
+    ${BEND_UNDER_GLSL}
   #endif
   #define CLOUD_BLUR 4.5
   ${SKY_GLSL}
@@ -245,22 +275,16 @@ const FRAGMENT = /* glsl */ `
     float through_ = sunk / max(0.3, -inward.y);
 
     #ifdef SEEN_THROUGH
-      vec2 screen = gl_FragCoord.xy / vec2(textureSize(underMap, 0));
+      screen = gl_FragCoord.xy / vec2(textureSize(underMap, 0));
       vec3 bed = placeUnder(screen);
       float straight = max(0.0, distance(bed, vWorld));
       // The same line of sight, bent at the surface. Ripples move it, and with it everything down there.
       // Of the bend that flat water has too only a part is kept: all of it would ask for more bed than is on the screen.
       vec3 level_ = refract(-view, vec3(0.0, 1.0, 0.0), 0.75);
-      vec3 target = bed + (inward - level_ + (level_ + view) * 0.3) * min(straight, 3.0) * smoothstep(0.0, 0.25, straight);
-      vec4 clip = toClip * vec4(target, 1.0);
-      vec2 bent = clip.xy / clip.w * 0.5 + 0.5;
-      // Nothing is known past the edge of the screen, so toward it things are bent less.
-      vec2 inside_ = min(min(screen, 1.0 - screen), min(bent, 1.0 - bent));
-      bent = clamp(mix(screen, bent, smoothstep(-0.05, 0.16, min(inside_.x, inside_.y))), 0.001, 0.999);
-      vec3 found = placeUnder(bent);
-      // What stands out of the water in front is not under it.
-      if (found.y > vWorld.y + 0.01) { bent = screen; found = bed; }
-      bed = found;
+      pull = inward - level_ + (level_ + view) * 0.3;
+      sight = view;
+      vec2 bent = dotFor(settled(straight));
+      bed = placeUnder(bent);
       vec3 under = asLight(texture2D(underMap, bent).rgb);
       // Far off, and where there is no bed to be seen, the map of the land knows better how deep it is.
       float known = bed.y > vWorld.y + 0.3 ? 0.0 : 1.0 - smoothstep(45.0, 80.0, away);

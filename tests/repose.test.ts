@@ -32,16 +32,17 @@ function use(world: World, targetId: string, affordanceId: string): AgentState {
   run(world, 0.5);
   return player;
 }
-function drawn(world: World, agent: AgentState): { character: Character; at: (bone: string) => THREE.Vector3 } {
+function drawn(world: World, agent: AgentState): { character: Character; repose: ReposePose; at: (bone: string) => THREE.Vector3 } {
   const character = createCharacter(agent.variant, { id: agent.id, appearance: agent.appearance });
   const { body } = agent;
   character.root.position.set(body.x, body.y, body.z);
   character.root.rotation.y = body.yaw;
   character.setAnim(agent.anim);
   character.update(1);
-  new ReposePose(character.root, character.poser).update(world.state, agent, 2, true, 1);
+  const repose = new ReposePose(character.root, character.poser);
+  repose.update(world.state, agent, 2, true, 1);
   character.root.updateMatrixWorld(true);
-  return { character, at: (bone) => character.poser.joint(bone) };
+  return { character, repose, at: (bone) => character.poser.joint(bone) };
 }
 
 describe('sitting', () => {
@@ -94,7 +95,7 @@ describe('resting', () => {
         expect(player.anim).toBe('lie');
         const place = reposeOf(player);
         if (!place) throw new Error('nowhere');
-        const { at } = drawn(world, player);
+        const { at, character, repose } = drawn(world, player);
         const surface = (point: THREE.Vector3) => {
           if (place.kind === 'ground') return standingHeight(point.x, point.z);
           return place.y + (place.kind === 'hammock' ? hammockSag((point.x - place.x) * Math.sin(place.yaw) + (point.z - place.z) * Math.cos(place.yaw)) : 0);
@@ -105,6 +106,18 @@ describe('resting', () => {
           expect(above, `${who} ${bone}`).toBeLessThan(0.42);
         }
         expect(Math.hypot(at('pelvis').x - place.x, at('pelvis').z - place.z)).toBeLessThan(0.1);
+        // Shoulders down, and the head on the same bed, not hung backward from the neck.
+        const nest = place.kind === 'hammock' ? 0.14 : 0;
+        expect(at('neck_01').y - surface(at('neck_01')), `${who} shoulders`).toBeLessThan(0.15 + nest);
+        expect(at('Head').y - surface(at('Head')), `${who} head`).toBeLessThan(0.13 + nest);
+        expect(at('neck_01').y - at('Head').y, `${who} neck`).toBeLessThan(0.05);
+        // The face looks up, and the crown points away from the feet.
+        const face = character.poser.partAt('face').sub(at('Head')).normalize();
+        expect(face.y, `${who} face`).toBeGreaterThan(0.6);
+        const feet = new THREE.Vector3(Math.sin(place.yaw), 0, Math.cos(place.yaw));
+        expect(at('Head').sub(at('neck_01')).normalize().dot(feet), `${who} neck along the bed`).toBeLessThan(-0.85);
+        // Hair lies on what they lie on, not on the floor of the house under a hammock.
+        expect(Math.abs((repose.bed ?? -9) - surface(at('neck_01'))), `${who} hair`).toBeLessThan(0.15);
         // Stretched out, not curled up.
         expect(at('Head').distanceTo(at('foot_l'))).toBeGreaterThan(1.2);
       }

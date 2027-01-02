@@ -16,6 +16,7 @@ import { handsOf } from '../sim/swing';
 import type { Body } from '../sim/types';
 import { vineOf, vinesNear, type Vine } from '../sim/vines';
 import type { Assets } from './assets';
+import { BAND, blended } from './blend';
 import { chance, mergeIndexed, Surface3, tube, v3 } from './geo';
 import { leafMaterial } from './leafMaterial';
 import type { Quality } from './quality';
@@ -27,6 +28,8 @@ const LONG = 8;
 const REACH = { low: 42, high: 62 };
 const BEHIND = 14;
 const ROOM = 128;
+/** Metres the camera goes before they are looked up again. */
+const SORTED = 2;
 /** Points in the chain of a vine in use, and the seconds between its steps. */
 const LINKS = 18;
 const TICK = 1 / 120;
@@ -241,6 +244,8 @@ export class Vines {
   private readonly used = new Map<number, Bent>();
   private readonly frustum = new THREE.Frustum();
   private readonly ball = new THREE.Sphere(new THREE.Vector3(), 9);
+  /** All of them go at the same distance. */
+  private readonly shown = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 2), 2);
   private near: Vine[] = [];
   private readonly sorted = new THREE.Vector3(Infinity, 0, 0);
   private reach = REACH.low;
@@ -250,9 +255,10 @@ export class Vines {
     const bark = (): THREE.Material => new THREE.MeshLambertMaterial({ map: assets.plain.trunk.map, normalMap: assets.plain.trunk.normalMap, vertexColors: true, color: new THREE.Color(1.75, 1.64, 1.5) });
     const leaves = (): THREE.Material => leafMaterial(assets, { sway: 0, tall: 10 });
     this.barks = [bark(), leaves()];
-    const many = [bark(), leaves()] as const;
+    const many = [blended(bark()), blended(leaves())] as const;
     const row = ({ wood, leaves: green }: Shape, name: string): THREE.InstancedMesh[] =>
       [wood, green].map((geometry, i) => {
+        geometry.setAttribute('shown', this.shown);
         const mesh = new THREE.InstancedMesh(geometry, many[i], ROOM);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.frustumCulled = false;
@@ -269,6 +275,9 @@ export class Vines {
 
   setQuality({ level }: Quality): void {
     this.reach = REACH[level];
+    // All gone before one is missing from the list.
+    for (let i = 0; i < ROOM; i += 1) this.shown.setXY(i, 0, (this.reach - SORTED) / (1 + BAND));
+    this.shown.needsUpdate = true;
     this.sorted.set(Infinity, 0, 0);
   }
 
@@ -276,7 +285,7 @@ export class Vines {
     const dt = clamp(time - this.last, 0, 0.1);
     this.last = time;
     const eye = camera.position;
-    if (Math.hypot(eye.x - this.sorted.x, eye.z - this.sorted.z) > 2) {
+    if (Math.hypot(eye.x - this.sorted.x, eye.z - this.sorted.z) > SORTED) {
       this.sorted.copy(eye);
       this.near = vinesNear(eye.x, eye.z, this.reach);
     }

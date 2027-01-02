@@ -80,7 +80,7 @@ src/audio/    Makes every sound from numbers, and works out how each is heard. N
 src/ui/       React overlay. Reads the zustand store. Never runs per frame.
 src/data/     Content: places, rules, residents, garments, affordances, stats, prose, scenes, images.
 tests/        Vitest suites.
-scripts/      Asset pipeline, and the page that takes stills.
+scripts/      Asset pipeline, the page that takes stills, and the test flight (flight.ts).
 tools/        Blender scripts that generate, retarget and simplify realistic bodies. See tools/README.md.
 build/bodies/ Output of those scripts, before packing. Not in git.
 ```
@@ -229,6 +229,8 @@ Staged scenes
 - `state.map` holds the ground walked (`seen`, in cells of 20 m, 110 a side), the player's `pin`, and the last `rumour` of the other lover. `src/sim/mapping.ts` is the whole of the logic. High ground shows more.
 - The picture is drawn in `src/ui/MapView.tsx` from the terrain, in sheets of 110 m, each painted when someone first needs it. It goes round like the world. The first valley shows pale until walked; beyond it the map is blank until walked, and a place's name is written once it has been found: land, forest, the river at today's height, the ground the flood will still take, houses, trails in the colour of how they stand today, signs, fires, canoes.
 - The big map: M, or tap the small round map on the HUD. Tap to put a mark down, tap it to lift it. Zoom, drag, key, share of the world walked.
+- **The goal pin.** The step being asked for (`askedNow(state).marks`, the nearest first) has a pin on both maps and a dotted line from the player to it, the shortest way round the world. Past the edge of a map it is an arrow on the rim (`onRim`). Other places that would do have smaller pins. Under the small map, `GoalChip` says who or what it is and how far off; without the map it says where the map hangs.
+  - Where a step can be done is `placesFor` in `src/sim/whereTo.ts`: the step's own `marks` if it has any, or else worked out from what it still lacks (people not yet won over, the nearest herbs that are not picked clean, a mortar once there is something to pound). A new kind of `Goal` needs a case in `placesOf` there. Steps with no one place (dawn, wonders) are listed in `tests/whereTo.test.ts`, which fails for any other step without a pin.
 - To draw another kind of object on the map, add a row to `MAP_MARKS` in `src/data/mapMarks.ts`.
 - Older saves get a blank map and no tools. Saves stay at version 2. A map from a smaller world is fitted into the middle of this one (`refit`).
 - A quick tap where the touch stick lives now picks what is there. Before, things on the lower left of a phone could not be tapped.
@@ -270,6 +272,16 @@ Nobody lives beyond the valley yet.
   - The shore end of the ramp, where no head would fit, is closed from below (`low`). `tests/under.test.ts` holds all this.
 - Nothing is offered through a floor. Someone under the pier or a stilt house gets nothing that is on the boards, and someone on the boards gets nothing under them. `floorBetween` in `src/sim/floors.ts` decides, and `affordancesFor` asks it, so it holds for the Act key, taps, the wheel and a guest alike. Someone beside a deck can still talk to a person on it once the river has risen near the boards.
 
+## Going from hearth to hearth
+
+- Standing at a hearth makes it known for good: within 5 m, on its own floor, with no wall between. Flying over it or swimming under it is not enough. `state.map.hearths` holds the ids, so in a room each player has their own (`src/sim/hearths.ts`, numbers in `src/data/hearths.ts`).
+- At any hearth, once another is known, the wheel has Travel (`journey`). It opens the map with a list of known hearths, nearest first. Someone without the map has only the list. The second pick goes along as the affordance's `arg`, so a guest needs nothing of its own.
+- Only the world's hearths count, not fires set in the forest (`blaze`). A hearth need not burn. One under water can be neither left nor reached.
+- They have to be on foot, with nobody fighting and nothing hunting them. What they carry comes along; animals and canoes stay. It takes no game time. After the lovers have met, the other one catches up by `followPartner`.
+- They reach for the fire first: `task.journey` says where to and when. Any steering calls it off. `stepJourney` does the move, and clears `world.laps`, so that it does not count as walking round the world. `src/app/veil.ts` keeps the screen black over it.
+- Saves from before this have no list. Each fire on ground they had already seen then counts as known.
+- A new hearth in a region file is included by itself. Give its `label` a name of its own.
+
 ## Using things
 
 Every prop in the world can be used. `tests/uses.test.ts` checks that no object is without something to do.
@@ -281,6 +293,8 @@ Every prop in the world can be used. `tests/uses.test.ts` checks that no object 
 - Tools (`TOOLS` in `src/data/items.ts`): map, fishing bow, cast net, hand line, paddle, water gourd, sleeping mat. Bows, nets, paddles, gourds and mats hang in the houses. The line is woven at the loom from two palm fibres.
 - Items change into others: `cooksTo` (hearth or cooking pots, one firewood), `driesTo` (drying rack or mat, four hours), `poundsTo` (mortar).
 - Strengthening dishes (`src/data/dishes.ts`) are cooked from several things and one firewood, with the same Cook action; its `arg` is then the dish. `lifts` on the item says which bar it fills and raises, by how much and for how many minutes of play. `src/sim/meals.ts` does the eating and the wearing off. What is at work is in `characters[id].raised`, and `maxOf` in `src/sim/stats.ts` gives the limit of a stat right now: use it, not 100 or 10. A weaker dish fills the bar but does not replace a stronger one.
+- Cacao: every tree with the species `cacao` can be picked, and no other plant shows pods. `addCacaoTargets` in `src/sim/wilds.ts` makes the targets, `addWildCacao` there plants the ones in the forest, and `src/view/pods.ts` draws the pods, so that they go when picked and come back after `RULES.forage.podsHours`. The trees are in the layout, not in `understory`, so Low and High, and two players in a room, have the same ones. The young cacao that High adds between the tall trees has no pods. Other plants are still picked only where `addForage` chose them.
+- `leaves` on an item is what eating it leaves in the pack: a cacao pod leaves its seeds, for the porridge or to trade.
 - New items go at the end of `ITEMS`: a drying rack saves the place of its item in that list.
 - The pack holds 8 kinds of thing, and 3 more for each basket or pot in it (`room` in `src/data/items.ts`), up to three of each (`USES.carriersInUse`). Those in use take no place themselves; a fourth is goods and does. `wouldSpill` in `src/sim/pack.ts` says whether parting with one would leave things with nothing to carry them in, and dropping, giving and trading ask it first. Each town spares one basket from its stacks. A save from when the basket was a tool turns it into an item.
 - The pack panel (`src/ui/Pack.tsx`) has a tab for each `kind` of item, and one each for tools and clothes. A new item needs a `kind`.
@@ -488,7 +502,9 @@ Sitting in trees
 - `src/sim/perching.ts` takes a climber onto a bough, along it, over to its other side, to the next one and back. The body stays in mode `climb` with `climb.perch` set. Ask `isPerched` or `seatUnder`, not the mode.
 - `src/view/perchPose.ts` is the pose. It runs before `fighting.ts`, which turns the back and arms toward the mark.
 - From a bough, weapons that carry (bow, spear-thrower, blowgun) work in every direction: `turnToAim` picks which way to sit, and the back does the rest. Other weapons reach only what is beside them. Animals come before people in `pickFoe`, and the one that would be hit has a sign over it (`markFromPerch`).
-- `lookOut` in `src/view/leafMaterial.ts` parts the leaves along the line of sight and opens the wood between the camera and the person. Without it the trunk they sit against fills the view.
+- The tree stays whole while someone sits in it. `src/view/clearView.ts` takes the camera round the trunk, limbs and twigs to the nearest place they can be seen from, and prefers ways with fewer leaves. It reads the wood from `limbsOf` in `src/view/trees.ts`, so wood added to a tree there has to be added to that list as well. While they sit, aim and steering go by `input.facing`, which is where the camera ended up, not by `input.yaw`.
+- Only leaves give way in the line of sight, as they do on the ground. `lookOut` carries that on ahead of someone who has a weapon that carries.
+- `tests/clearView.test.ts` holds the view. `SHOW=1` prints how often they would be hidden without it.
 - `tests/perch.test.ts` holds these. `SHOW=1` prints how far the limbs are from the bark.
 
 Rock
@@ -598,6 +614,7 @@ Rooms are lit by what gets in, on Low and High (`src/view/roomLight.ts`).
 - **Sit** takes the log or stool someone is at. With no seat within reach, `chooseAnim` turns `sit` into `sitGround`, cross-legged. Ask for `sit` in new code and this is settled for you. Every seat is in `getSeats()`, which also draws the logs.
 - One person to a bed. A resident whose hammock is taken sleeps on the platform in the same house, then on the floor.
 - `src/view/reposePose.ts` lays hips, back, head, knees and heels on whatever surface is under them. A hammock's sag is `hammockSag`, used by the cloth and the body alike.
+- The standing clip has rounded shoulders and a neck that leans forward. Laid on its back as it is, that lifts the shoulders and hangs the head backward from them, so `lie` lays every link of the spine, then turns the face up (`Holder.face`). Long hair lies on `bed`, the height under the shoulders, and not on the floor under a hammock.
 - `tests/repose.test.ts` measures both bodies on each kind of bed and seat.
 
 Tests in `tests/settlement.test.ts` hold these: no shape is inside out, every hearth and hammock can be reached, the camera stays indoors, and the settlements leave room in the draw-call limit.
@@ -611,7 +628,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | For | phones, and computers without a graphics card | computers with a graphics card |
 | Dots per CSS pixel | up to 1.5 | 1.5 to 2, at most 9 million in all |
 | Sun shadows | 1024, to 46 m | 4096, to 80 m |
-| Full trees, then lighter ones | to 37 m, 112 m | to 88 m, 202 m |
+| Full trees, then lighter ones | to 35 m, 112 m | to 88 m, 202 m |
 | Farthest trees, as pictures | to 500 m | to 650 m |
 | Leaf shadows | near trees | lighter trees and small plants too |
 | Small plants | to 30 m, half as thick again as at first | to 60 m, twice as thick as at first |
@@ -662,7 +679,7 @@ Both settings draw fewer dots when the graphics chip falls behind, and give them
 - Where the browser tells how long the graphics chip took (Chrome, Edge), `src/app/gpuTimer.ts` reads it, and the picture softens above 13 ms, before a frame is missed.
 - Safari does not tell, so there it goes by missed frames. If fewer dots do not help, as when a phone holds itself to 30 to save power, it goes back to full sharpness and waits a minute or more before trying again.
 - It climbs back a step at a time. A step that proves too much is tried less and less often, so the size does not keep changing.
-- A menu, a scene and the 100-second capture are under it too. The graphics-limit test is not: that sets its own sharpness.
+- A menu, a scene and the 2-minute capture are under it too. The graphics-limit test is not: that sets its own sharpness.
 - An effect that costs graphics time shows up as `gpuP50` and `gpuP95` in a capture. Keep High's `gpuP95` at 13 or less, full screen.
 
 ## Forest, river and sky
@@ -671,7 +688,7 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 
 - `src/view/trees.ts`: the shape of each kind of tree. `TREES` lists the kinds, with how far away each level of detail reaches. Leaves are flat cards that show cells of one leaf sheet (`LEAF`).
 - `src/view/leafMaterial.ts`: how leaves take light, glow with the sun behind them and move in the wind. Leaves between the camera and the player dissolve.
-- `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/impostors.ts` takes the far pictures once, at start-up: each kind from the side and from above, and a card leans back and shows the second as the camera rises over it.
+- `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/blend.ts` changes one for the next without a jump: for a few metres both are drawn, each in the dots the other leaves out. Each tree carries the two distances in the attribute `shown`, and the lists reach a little further than that (`shows`), because the camera moves on before they are made again. Keep that margin in any new list, or things pop. `src/view/impostors.ts` takes the far pictures once, at start-up: each kind from the side and from above, and a card leans back and shows the second as the camera rises over it.
 - `src/view/horizon.ts`: the forest more than five patches off, all of it pictures in one draw, all round the camera. Its list is made again only when the camera comes into another patch. Wooded ground beyond 90 m takes the green of the tree tops (`TOPS` and `woodsAt` in `terrainMesh.ts`), so gaps between far trees do not show bare earth.
 - `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses. Beyond their reach the ground itself turns green where they would stand (`THICK`, in `terrainMesh.ts`).
 - `src/view/litter.ts`: fallen leaves, twigs and pebbles near the camera, as small shapes laid flat on the ground as it is drawn. Leaves under the trees, pebbles along paths, banks and rocks, only chips, husks and potsherds in the swept towns. `litterAt` decides. It shares its grid with the small plants (`src/view/scatter.ts`).
@@ -696,7 +713,7 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 - `src/view/waterMesh.ts`: the river. It reads a map of the land from above (ground, tree tops, roofs) to know its own depth and what to mirror. `muddy` is how much silt hangs in it: most along the banks and in a high flood, half as much in the clear river, so the line between the two currents still shows. Clouds are mirrored from a soft copy of their picture (`CLOUD_BLUR`), or their edges look torn in moving water.
 - `src/view/waveField.ts`: real waves round the player, worked out on the graphics chip 60 times a second. `partsIn` lists what pushes water (swimmers, waders, canoes); `Ripples.add` drops something in, for animals, strokes and splashes. Add a new swimmer or boat to `partsIn`, and call `ripples.add` for anything that breaks the surface once. Where the grid does not reach, `ripples.ts` still draws a ring. It costs 4 to 8 tiny draws a frame and nothing once the water has been still for 12 seconds. Waves do not turn back from posts or banks, they run out there.
 - Light on the bed (caustics) has two parts. The small ripples' net is worked out once, at start-up, by sending rays through a tile of round waves (`lightUnder`), and lies in `A` of the wave picture. The light of wakes and rings is worked out each frame from the waves themselves, by the two-pass method of Yuksel and Keyser (2009), and lies in `waveLight`. Both fade at night and with depth and silt, so they show best over pale sand.
-- `src/view/seeThrough.ts`: on High, a copy of everything solid is taken inside the graphics chip just before the river is drawn, and the river draws its bed from that. `takes` in `waterMesh.ts` is how much of each colour a metre of water swallows. Low cannot do this, so there the net of light is added over the bed.
+- `src/view/seeThrough.ts`: on High, a copy of everything solid is taken inside the graphics chip just before the river is drawn, and the river draws its bed from that. `takes` in `waterMesh.ts` is how much of each colour a metre of water swallows. Ripples bend what is deep more than what is near the surface (`BEND_UNDER_GLSL`), or a swimmer's arms show twice. Low cannot do this, so there the net of light is added over the bed.
 - Rain makes rings all over the river (`rings` in `waterMesh.ts`, `fallingRain` in `wet.ts`), but not under houses and decks, which the map of the land knows.
 - `src/view/mirror.ts`: on High, the world drawn once more from under the river at half size, and only when there is river within 55 metres in front of the camera. It costs some 30 to 70 draw calls. To turn it down, lower `mirrored.size` in `QUALITY` or set it to null. Things in or on the water, and small things, are marked with `leaveOut`; mark new ones too. Houses use their plainest version in it.
 - `src/view/wet.ts`: earth and wood near the river's level are dark and shiny. It goes by height alone and follows the flood.
@@ -970,7 +987,7 @@ Each of the three endings leads on. The ending card's first button is "Go on wit
 - The other lover: once `state.story` is set, `followPartner` replaces `updateCompanion`. On foot they keep a few steps behind; in a canoe they climb into the bow seat once the paddler is in, and get out after them; left 44 m behind they catch up. On the C path `story.apart` keeps them away until the reunion.
 - The river: `waterLevelAt` now stands 12 hours at the crest, then falls 0.04 m an hour to 1.2 m (`WATER` in `src/data/rules.ts`). Riderless canoes follow the water down (`floatCanoes`).
 - New places (`src/sim/useObjects.ts`): `island_driftwood`, `island_shelter`, `island_feast`, `shell_pen_island`, `ford_weir`. Drawn in stages by `BUILT` in `src/view/finds.ts`, from `story.roof`, `story.weir`, `story.feast`.
-- On screen: the chapter and step sit under the clock (`hud.objective`); a ring on the map shows where to go (`askedNow(state).marks`).
+- On screen: the chapter and step sit under the clock (`hud.objective`); a pin on the map shows where to go (see The map).
 - To add a chapter: a row in `CHAPTERS`, its lines, and any scene it opens or closes with. `FINISH` in `story.ts` holds what finishing it changes.
 
 ## The bars at the top
@@ -1128,7 +1145,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail. Those are from before shadows were merged: the middle of the plaza on Low at 10:00 then took 260 and now takes 200.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings the new forest, river and sky, and the new animals. The new sounds came after that. High runs at about 149 fps full screen on an RTX 4060 laptop, and about 111 on the ridge trail. See PERF.md.
+- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings the new forest, river and sky, and the new animals. The new sounds came after that. High runs at about 127 fps full screen on an RTX 4060 laptop, and about 98 on the ridge trail. See PERF.md.
 
 ## What was checked, and how
 

@@ -7,9 +7,9 @@ import { BUTTON, GHOST } from './styles';
 
 const MOOD_TONE: Record<string, string> = { calm: 'border-earth-line', tense: 'border-terracotta-light', tender: 'border-jade', ominous: 'border-river-light', hopeful: 'border-jade', wistful: 'border-river-light' };
 
-/** Black over the world, for the time that passes between two moments of a scene. Falls faster than it lifts. */
+/** Black over the world, for the time that passes between two moments of a scene or on the way to another hearth. Falls faster than it lifts. */
 export function Curtain() {
-  const dark = useUi((ui) => ui.scene?.dark ?? false);
+  const dark = useUi((ui) => ui.veil || (ui.scene?.dark ?? false));
   return <div aria-hidden className={`pointer-events-none absolute inset-0 bg-black transition-opacity ease-in-out ${dark ? 'opacity-100 duration-700' : 'opacity-0 duration-[1400ms]'}`} />;
 }
 

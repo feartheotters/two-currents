@@ -21,6 +21,9 @@ const CELL = [128, 256] as const;
 /** Metres from the camera within which a far thicket is not there at all, and beyond which it stands in full. */
 export const THICKET = { gone: 40, grown: 66 };
 
+/** Metres beyond which bushes are left out: too small to see. The ground is green there (terrainMesh.ts). They shrink away before it. */
+export const BUSHES = 400;
+
 export interface Pictures {
   texture: THREE.Texture;
   /** By cell, in metres: width and height of its pictures, and the height of the tree in the middle of them. */
@@ -101,7 +104,7 @@ const EDGE = 60;
 
 /**
  * Cards that turn to the camera, lit like the rest of the forest. Each has a `picture`: its cell, and which way round, 1 or
- * -1, or 2 or -2 for a thicket. They stand where their instance matrix says, or with `spots`, where the attribute `spot`
+ * -1, or 2 or -2 for a thicket, or 3 or -3 for one of bushes alone, and how wide it is for its height. They stand where their instance matrix says, or with `spots`, where the attribute `spot`
  * does: place and size in four numbers (horizon.ts). `end` is where the last of them stand.
  */
 export function impostorMaterial(pictures: Pictures, spots?: { end: { value: number } }): THREE.MeshLambertMaterial {
@@ -112,7 +115,7 @@ export function impostorMaterial(pictures: Pictures, spots?: { end: { value: num
     Object.assign(shader.uniforms, { frames, ...(spots && { treesEnd: spots.end }) });
     shader.vertexShader = swap(
       shader.vertexShader,
-      ['#include <common>', `#include <common>\nattribute vec2 picture;\n${spots ? 'attribute vec4 spot;\nuniform float treesEnd;' : ''}\nuniform vec3 frames[${frames.value.length}];\nvarying vec3 vTint;\nvarying float vAbove;\n${LEAF_TINT}`],
+      ['#include <common>', `#include <common>\nattribute vec3 picture;\n${spots ? 'attribute vec4 spot;\nuniform float treesEnd;' : ''}\nuniform vec3 frames[${frames.value.length}];\nvarying vec3 vTint;\nvarying float vAbove;\n${LEAF_TINT}`],
       ['#include <uv_vertex>',
         /* glsl */ `vec2 seat = vec2(mod(picture.x, ${COLUMNS}.0), floor(picture.x / ${COLUMNS}.0));
         vMapUv = (seat + vec2(picture.y > 0.0 ? uv.x : 1.0 - uv.x, uv.y)) / vec2(${COLUMNS}.0, ${ROWS}.0);`],
@@ -129,13 +132,14 @@ export function impostorMaterial(pictures: Pictures, spots?: { end: { value: num
         float off = distance(cameraPosition.xz, foot.xz);
         // Thickets (forest.ts) are only for far away. They sink into the ground as you come nearer.
         if (abs(picture.y) > 1.5) big *= smoothstep(${THICKET.gone.toFixed(1)}, ${THICKET.grown.toFixed(1)}, off);
-        ${spots ? `big *= 1.0 - smoothstep(treesEnd - ${EDGE.toFixed(1)}, treesEnd, off);` : ''}
+        ${spots ? `big *= 1.0 - smoothstep(treesEnd - ${EDGE.toFixed(1)}, treesEnd, off);
+        if (abs(picture.y) > 2.5) big *= 1.0 - smoothstep(${(BUSHES - 80).toFixed(1)}, ${BUSHES.toFixed(1)}, off);` : ''}
         vec3 heart = foot + vec3(0.0, frame.z * 0.5 * big, 0.0);
         // Seen from higher up, the card leans back, and the picture from above shows through.
         float steep = clamp(atan(cameraPosition.y - heart.y, off), 0.0, ${STEEP.toFixed(4)});
         vAbove = smoothstep(0.25, 0.75, steep / ${STEEP.toFixed(4)});
         vec3 upward = vec3(-toEye.x * sin(steep), cos(steep), -toEye.y * sin(steep));
-        vec3 stand = heart + (sideways * position.x * frame.x + upward * (position.y - 0.5) * frame.y) * big;
+        vec3 stand = heart + (sideways * position.x * frame.x * picture.z + upward * (position.y - 0.5) * frame.y) * big;
         vec4 mvPosition = viewMatrix * vec4(stand, 1.0);
         ${BEND}
         gl_Position = projectionMatrix * mvPosition;`],
