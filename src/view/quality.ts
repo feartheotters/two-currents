@@ -32,6 +32,8 @@ export interface Quality {
   farTrees: number;
   /** Small plants: metres around the camera, and how thickly they grow. */
   undergrowth: { reach: number; density: number };
+  /** Scanned plants (scans.ts): metres around the camera, how many of them come in full detail, and whether dead wood does. */
+  scans: { reach: number; near: number; density: number; fineWood: boolean };
   /** Fallen leaves, twigs and pebbles: metres around the camera, and the share of them that is there. */
   litter: { reach: number; density: number };
   /** Multiplies the distances at which houses and household things lose detail. */
@@ -73,6 +75,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     understory: false,
     farTrees: 500,
     undergrowth: { reach: 30, density: 1.5 },
+    scans: { reach: 19, near: 0, density: 0.48, fineWood: false },
     litter: { reach: 12, density: 0.7 },
     houses: 1,
     people: { near: 15, most: 5 },
@@ -98,6 +101,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
     understory: true,
     farTrees: 650,
     undergrowth: { reach: 60, density: 2 },
+    scans: { reach: 48, near: 11, density: 1, fineWood: true },
     litter: { reach: 20, density: 0.95 },
     houses: 1.9,
     people: { near: 30, most: 12 },

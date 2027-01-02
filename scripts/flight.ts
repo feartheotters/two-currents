@@ -14,6 +14,7 @@ import { createView, type View } from '../src/view/engine';
 import { Forest } from '../src/view/forest';
 import { LandWindow } from '../src/view/landWindow';
 import { Litter } from '../src/view/litter';
+import { ScannedFloor } from '../src/view/scans';
 import { Undergrowth } from '../src/view/undergrowth';
 import { Vines } from '../src/view/vines';
 
@@ -36,6 +37,7 @@ const PATHS: Record<string, Path> = {
   town: { hour: 10, from: [-150, -60], heading: 0, up: 14, down: 9, speed: 16 },
   river: { hour: 16, from: [-175, 215], heading: 20, up: 14, down: 10, speed: 16 },
   walk: { hour: 10, from: [-60, -20], heading: 0, up: 1.7, down: 2, speed: 5 },
+  scans: { hour: 10, from: [-34, -149], heading: 104, up: 1.7, down: 4, speed: 5 },
 };
 
 /** Metres from one look to the next. Lists of what to draw are made anew at least this often (forest.ts). */
@@ -64,6 +66,7 @@ async function fly(path: Path, level: 'low' | 'high', steps: number, film: boole
   hold('plants', Undergrowth.prototype, 'update');
   hold('plants', Litter.prototype, 'update');
   hold('plants', Vines.prototype, 'update');
+  hold('plants', ScannedFloor.prototype, 'update');
   hold('land', LandWindow.prototype, 'update');
   hold('houses', view.settlements, 'update');
   const houses: THREE.LOD[] = [];

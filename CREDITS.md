@@ -28,6 +28,11 @@ Textures (up to 1024 px: colour, normal, and for the larger ones AO/roughness/me
 - `rock_2` — hearth stones, boulders and cliffs
 - `fern_02` — ferns (cut out and rearranged)
 
+Scanned plants and dead wood from Poly Haven, for the forest floor by the ridge trail. CC0. Cut down and put on one sheet by `scripts/packScans.mjs`.
+
+- `calathea_orbifolia_01`, `anthurium_botany_01`, `pachira_aquatica_01` — low plants and saplings
+- `dead_tree_trunk_02`, `tree_stump_01`, `root_cluster_01` — fallen trunks, stumps and torn-up roots
+
 Sky photograph from Poly Haven. CC0.
 
 - `kloofendal_48d_partly_cloudy_puresky` — the clouds. Only their shapes and shading are kept; the colours come from the game's clock.

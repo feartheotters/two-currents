@@ -16,7 +16,7 @@ import { blankSurfaces, lookAtForest } from './viewHelpers';
 
 const EYE = 1.75;
 /** Places where the most forest is in view. */
-const SPOTS: Array<readonly [number, number]> = [[-60, -20], [-20, -120], [-150, -60], [-118, -100], [-124, 40], [150, 140], [0, 60]];
+const SPOTS: Array<readonly [number, number]> = [[-60, -20], [-20, -120], [-150, -60], [-118, -100], [-124, 40], [150, 140], [0, 60], [-13, -145]];
 
 function look(camera: THREE.PerspectiveCamera, x: number, z: number, turn: number): void {
   const y = groundHeight(x, z) + EYE;

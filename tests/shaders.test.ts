@@ -8,6 +8,7 @@ import { leafMaterial, leafShadowMaterial, shapeBoughs } from '../src/view/leafM
 import { swap } from '../src/view/shaderEdit';
 import '../src/view/roomLight';
 import '../src/view/skyLight';
+import { scannedWood } from '../src/view/scans';
 import { boulderMaterial } from '../src/view/stone';
 import { groundMaterial } from '../src/view/terrainMesh';
 import { soakWood } from '../src/view/wet';
@@ -41,6 +42,7 @@ describe('changes to the shaders of three.js', () => {
       [boulderMaterial(assets.plain.rock), 'standard'],
       [soakWood(new THREE.MeshStandardMaterial()), 'standard'],
       [animalMaterial(assets.animals), 'standard'],
+      [scannedWood(assets), 'lambert'],
       [createBodyLook(skin, blank).body, 'physical'],
       [createBodyLook(skin, blank, blank).body, 'physical'],
       [leafMaterial(assets, leaf), 'lambert'],

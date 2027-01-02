@@ -123,14 +123,14 @@ function moveLeaves(shader: THREE.WebGLProgramParametersWithUniforms, { sway, ta
 const programKey = (kind: string, { sway, tall, loose, boughs = false, fade }: LeafOptions): string => `${kind}:${sway}:${tall}:${loose ?? 0}:${boughs}:${fade !== undefined}`;
 
 /** Draws leaves into the shadow picture where the wind has them. Without it a shadow stays still, at full size. */
-export function leafShadowMaterial(assets: Assets, options: LeafOptions): THREE.MeshDepthMaterial {
+export function leafShadowMaterial(assets: Pick<Assets, 'foliage'>, options: LeafOptions): THREE.MeshDepthMaterial {
   const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaMap: assets.foliage.data, alphaTest: 0.42, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => moveLeaves(shader, options);
   material.customProgramCacheKey = () => programKey('leaf-shadow', options);
   return material;
 }
 
-export function leafMaterial(assets: Assets, options: LeafOptions): THREE.MeshLambertMaterial {
+export function leafMaterial(assets: Pick<Assets, 'foliage'>, options: LeafOptions): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ map: assets.foliage.map, alphaMap: assets.foliage.data, alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, color: options.light ?? LEAF_LIGHT, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     moveLeaves(shader, options);

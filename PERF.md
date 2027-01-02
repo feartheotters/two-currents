@@ -517,7 +517,7 @@ What it costs, by software renderer, so only the difference means anything. No r
 
 On Low no cost shows over the noise: full trees now end at 35 m instead of 37, which pays for drawing some trees twice. On High a frame from the eagle costs about a tenth more.
 
-To run it: `npm run dev`, then open `/scripts/flight.html?path=eagle&level=low&steps=24` in a small window and wait for the title to say `ready`. The paths are `eagle`, `low`, `walk`, `town` and `river`. The numbers are in `window.report`. Anything above 0 under `trees`, `plants` or `land` is new, and should be looked at in `window.worst`.
+To run it: `npm run dev`, then open `/scripts/flight.html?path=eagle&level=low&steps=24` in a small window and wait for the title to say `ready`. The paths are `eagle`, `low`, `walk`, `town`, `river` and `scans` (through the scanned plants). The numbers are in `window.report`. Anything above 0 under `trees`, `plants` or `land` is new, and should be looked at in `window.worst`.
 
 ## Texture memory on Low
 

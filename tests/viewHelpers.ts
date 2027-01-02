@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Flora } from '../src/view/flora';
 import { newFrame } from '../src/view/roll';
-import { clipsFor, unpackBody, type Assets, type BodyAsset, type UnpackedBody } from '../src/view/assets';
+import { clipsFor, unpackBody, unpackScans, type Assets, type BodyAsset, type UnpackedBody } from '../src/view/assets';
 
 Object.assign(globalThis, { self: globalThis });
 
@@ -14,6 +14,9 @@ async function readBody(name: string): Promise<UnpackedBody> {
   const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
   return unpackBody(await new GLTFLoader().parseAsync(bytes, ''));
 }
+
+const scansFile = readFileSync(new URL('../src/assets/models/scans.glb', import.meta.url));
+const scans = unpackScans(await new GLTFLoader().parseAsync(scansFile.buffer.slice(scansFile.byteOffset, scansFile.byteOffset + scansFile.byteLength) as ArrayBuffer, ''));
 
 /** Every building and object material, with no picture on it. */
 export function blankSurfaces(): Omit<Assets, 'bodies' | 'hair'> {
@@ -27,6 +30,7 @@ export function blankSurfaces(): Omit<Assets, 'bodies' | 'hair'> {
     netAlpha: blank,
     pottery: blank,
     foliage: { map: blank, data: blank },
+    scans: { shapes: scans, map: blank, data: blank },
     animals: { models: new THREE.Group(), map: blank, data: blank },
     steeds: { models: new THREE.Group(), map: blank, data: blank },
     clouds: blank,

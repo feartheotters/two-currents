@@ -14,6 +14,7 @@ import { ColliderField } from './colliders';
 import { addDecorColliders, buildDecor, type DecorDef } from './decor';
 import { distance, pointAlong, polylineDistance, polylineLength, type Vec2 } from './math';
 import { createRng } from './rng';
+import { addDeadwood } from './deadwood';
 import { addUseObjects } from './useObjects';
 import { deckAt, groundHeight, registerDeck, riverMask, type Deck } from './terrain';
 import type { ObjectType, Settlement, WorldObject } from './types';
@@ -497,6 +498,7 @@ function buildLayout(): Layout {
     layout.objects.push(makeObject({ id: canoe.id, type: 'canoe', label: 'Dugout canoe', at: { x: canoe.x, z: canoe.z }, stand: { x: canoe.x, z: canoe.z }, lift: 0.5, yaw: canoe.yaw }));
   }
   addWilds(layout);
+  addDeadwood(layout.colliders);
   return layout;
 }
 
