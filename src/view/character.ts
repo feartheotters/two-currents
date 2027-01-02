@@ -972,7 +972,14 @@ export function createCharacter(variant: Variant, opts: CharacterOptions): Chara
     garments.forEach((meshes) => meshes.forEach((mesh) => mesh.removeFromParent()));
     garments.clear();
     const resolved = resolveAppearance(opts.id, { layers: appearance.layers, nudity: appearance.nudity });
-    for (const garment of resolved.pieces) garments.set(garment.layer, dressIn(garment, { template, find, hairStyle: appearance.hairStyle, addSkinned }));
+    const trinkets: THREE.Object3D[] = [];
+    for (const garment of resolved.pieces) {
+      const made = dressIn(garment, { template, find, hairStyle: appearance.hairStyle, addSkinned });
+      garments.set(garment.layer, made);
+      if (['rings', 'pendant', 'soles'].includes(garment.shape.kind)) trinkets.push(...made);
+    }
+    // The river leaves these out of its picture of people farther off (mirror.ts).
+    root.userData.trinkets = trinkets;
     swing?.dispose();
     swing = null;
     for (const piece of garments.get('legs') ?? []) {

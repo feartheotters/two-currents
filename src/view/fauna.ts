@@ -93,6 +93,9 @@ const STEEDS: ReadonlySet<AnimalModel> = new Set(['tapir', 'eagle']);
 
 /** Beyond this the haze hides them, so they are neither moved nor drawn. */
 const SEEN = 150;
+/** Those that lie in the water or along it: most of them is under it, and low as they are, their shadow is lost in the ripples beyond this many metres. */
+const SWIMMERS: ReadonlySet<AnimalModel> = new Set<AnimalModel>(['boto', 'otter', 'caiman']);
+const WET_SHADE = 30;
 /** Metres past which even the loudest are not heard. */
 const EARSHOT = 600;
 /** Close enough to the player to be shot at. */
@@ -1035,7 +1038,7 @@ export function createFauna(scene: THREE.Scene, assets: Assets, forest: Forest):
         // Dolphins that have been called come from wherever they are.
         const near = away < SEEN || root.position.lengthSq() === 0 || (escort !== null && model === 'boto');
         root.visible = (near || carries) && live(now) && near;
-        rig.shadow = root.visible && away < shaded;
+        rig.shadow = root.visible && away < (SWIMMERS.has(model) ? Math.min(shaded, WET_SHADE) : shaded);
       }
       snakes.update(state, now, eye, shaded);
       morphos.update(time, hour, eye, state.combat.animals);
