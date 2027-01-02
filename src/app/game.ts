@@ -60,10 +60,10 @@ import { approachPoint, createWorld, dayNumber, hourOfDay, stepWorld, submitInte
 import type { BodyMetrics } from '../data/bodies';
 import type { AgentState, CharId, GameState, Heat, LayerId, Variant, WorldEvent } from '../sim/types';
 import { createView, type View } from '../view/engine';
-import { youngStems } from '../view/planting';
 import { lookOut } from '../view/leafMaterial';
 import { TravelMark } from '../view/travelMark';
 import { gpuName } from '../view/gpu';
+import { youngStems } from '../view/planting';
 import { SlowWatch, type Device, type GraphicsChoice } from '../view/quality';
 import { SoundScape } from './audio';
 import { Capture, CAPTURE_HOUR, CAPTURE_SEED, CAPTURE_START, type Autopilot, type CaptureResult } from './capture';
