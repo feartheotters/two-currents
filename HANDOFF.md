@@ -413,7 +413,7 @@ Skin and eyes (`src/view/bodyLook.ts`)
 - To look at an eye from close by: `npm run dev`, open `/scripts/eyes.html`, and call `look({ who: 'yara', lens: 4, eye: 0.03, face: { blink: 0.5 } })` in the console.
 - `src/view/gaze.ts` picks who to look at: the person they are with, then the nearest one, with a glance away now and then. Only people in full detail do it. Nothing is saved.
 - `src/view/standing.ts` is how someone stands with nothing to do: weight on one leg, that hip up, the shoulders the other way, a look about, and after five seconds perhaps a hand on the hip or both in front. `footing.ts` runs it for people in full detail, and puts the slack foot where it says. Hands that hold, use or react to something are left alone.
-- A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today Yara, Kauê and Yacy do. For someone with the old skin, give `skin` in `PEOPLE` too, so the face matches that sheet. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points (`PEOPLE` there), and must be of someone who does not exist or has agreed.
+- A person can have a face picture of their own, laid over the body's skin (`faces` in `src/view/assets.ts`, `FACE` in `bodyLook.ts`). Today Yara, Kauê, Yacy and Tainá do. For someone with the old skin, give `skin` in `PEOPLE` too, so the face matches that sheet. Deep creases need points of their own in both pictures, or they show twice where the two meet. `tools/fit_face.py` makes it from a front and a 45 degree picture: it bends them onto the head by hand-set points and takes the light out. A new face needs its own points (`PEOPLE` there), and must be of someone who does not exist or has agreed.
 - Brows and lashes have no shine. The flat cards showed as a white strip on a closed lid. The brows of a grey person are paler and softer than black ones, not white (`grey` in `bodyLook.ts`).
 
 Faces
@@ -1137,7 +1137,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 
 ## Budgets, as measured
 
-- Web build, shipped: 20.67 MB in 132 files. It holds the surface pictures twice, and a visit loads one set: about 13.6 MB on Low and 10.5 MB on High. Limit 25 MB for everything a first visit downloads, and 25 MiB for any one file (Cloudflare's rule). Over either, `npm run check` fails.
+- One player's download: 17.98 MB on Low, 14.49 MB on High, limit 25 MB (2 January 2027). It counts all that a player can load, also later in play. The whole web build is 23.98 MB, because it holds most surface pictures twice, and a visit loads one set (`scripts/playerDownload.mjs`). Any one file may have at most 25 MiB (Cloudflare's rule). Over either, `npm run check` fails. If the packed pictures download and then fail to open, a player loads both sets, which the limit does not count.
 - Single file, not shipped: 15.50 MB, without the packed pictures. Limit 15 MB. Over it, `npm run check` warns and still passes.
 - Images ship in the web build and should be lazy-loaded per slot, not preloaded: bytes are cheap here and load time is not.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
