@@ -12,6 +12,8 @@ import type { Water } from './waterMesh';
 
 /** Beyond this many metres houses, people and animals are too small in the water to be worth drawing. */
 const FAR = 75;
+/** And beyond this many, what people wear round neck, arms and ankles. */
+const TRINKETS = 8;
 /** Where to look for water in front of the camera: metres ahead, and shares of the view to each side. */
 const AHEAD = [3, 7, 13, 22, 36, 55];
 const ASIDE = [-1, -0.5, 0, 0.5, 1];
@@ -93,10 +95,11 @@ export class MirroredWorld {
       if (!far && !child.userData.unmirrored) {
         // In moving water the plainest version of a house or a pot is as good as the best. The next draw picks again.
         if (child instanceof THREE.LOD) this.plain(child, false);
+        const trinkets = child.userData.trinkets as THREE.Object3D[] | undefined;
+        if (trinkets && child.position.distanceTo(camera.position) > TRINKETS) trinkets.forEach((one) => this.hide(one));
         continue;
       }
-      child.visible = false;
-      this.hidden.push(child);
+      this.hide(child);
     }
     const { renderer } = this;
     const shadows = renderer.shadowMap.autoUpdate;
@@ -109,6 +112,8 @@ export class MirroredWorld {
     renderer.setRenderTarget(this.picture);
     renderer.render(scene, under);
     this.drawn = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+    // three.js sends bones and the like to the graphics card once for each number of frame. The view that follows is the same frame, so what went out for this picture need not go again.
+    renderer.info.render.frame -= 1;
     renderer.setRenderTarget(null);
     scene.background = background;
     renderer.setClearAlpha(clear);
@@ -116,6 +121,13 @@ export class MirroredWorld {
     for (const child of scene.children) if (child instanceof THREE.LOD) this.plain(child, true);
     for (const child of this.hidden) child.visible = true;
     this.hidden.length = 0;
+  }
+
+  /** Until the picture is drawn. */
+  private hide(what: THREE.Object3D): void {
+    if (!what.visible) return;
+    what.visible = false;
+    this.hidden.push(what);
   }
 
   private plain(lod: THREE.LOD, back: boolean): void {

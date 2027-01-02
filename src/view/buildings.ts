@@ -55,6 +55,9 @@ export interface Settlements {
 
 /* ------------------------------ Houses ----------------------------- */
 
+/** At most this much further for things inside houses and for the grain of things in the open, whatever the setting says of houses. */
+const CLOSE = 1.25;
+
 interface BuiltHouse {
   def: BuildingDef;
   skins: THREE.Mesh[];
@@ -291,6 +294,7 @@ function buildHammocks(scene: THREE.Scene, m: Materials): void {
     const lod = new THREE.LOD();
     lod.addLevel(kit.build(m, () => false), 0);
     lod.addLevel(new THREE.Object3D(), 34);
+    lod.userData.indoors = true;
     lod.position.set(b.x, b.floorY, b.z);
     lod.rotation.y = -b.theta;
     scene.add(settle(lod));
@@ -379,7 +383,11 @@ export function createSettlements(scene: THREE.Scene, assets: Assets): Settlemen
     materials: m,
     pieces,
     setQuality({ houses: further }) {
-      for (const { lod, distances } of fading) lod.levels.forEach((level, i) => (level.distance = distances[i] * further));
+      for (const { lod, distances } of fading) {
+        // From outside, little shows of a room but what stands in the doorway, and the grain of a pot is soon lost. So High keeps those only a little longer.
+        const close = Math.min(further, CLOSE);
+        lod.levels.forEach((level, i) => (level.distance = distances[i] * (lod.userData.indoors || level.object.getObjectByName('distant') ? close : further)));
+      }
     },
     update(state, camera, time) {
       const player = state.playerChar ? state.agents[state.playerChar] : null;
