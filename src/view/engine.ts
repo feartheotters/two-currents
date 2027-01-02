@@ -18,7 +18,7 @@ import { dotsPerPixel, QUALITY, type Quality, type QualityLevel } from './qualit
 import { isRaining } from '../sim/surprises';
 import { createSky, type Sky } from './sky';
 import { setStoneQuality } from './stone';
-import { createTerrain, skyTone } from './terrainMesh';
+import { createTerrain, skyTone, type Terrain } from './terrainMesh';
 import { ContactShadows } from './contact';
 import { createRoomLight } from './roomLight';
 import { createCanopy } from './canopy';
@@ -49,6 +49,7 @@ export interface View {
   rig: CameraRig;
   sky: Sky;
   water: Water;
+  terrain: Terrain;
   characters: CharacterLayer;
   settlements: Settlements;
   flora: Flora;
@@ -144,6 +145,7 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
     rig,
     sky,
     water,
+    terrain,
     characters,
     settlements,
     flora,

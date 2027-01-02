@@ -180,6 +180,12 @@ export const farThickets = (): Standing[] => know().thickets.flat();
 
 const [place, turn, up, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0), new THREE.Vector3()];
 
+/** How high a plant's far picture is, next to one of size 1, and how wide for that height. The same tree up close is as high. */
+export function cardOf({ scale, nth }: Standing): readonly [tall: number, wide: number] {
+  const [sx, sy, sz] = stretchOf(nth);
+  return [scale * sy, (sx + sz) / 2 / sy];
+}
+
 /** Where a plant stands, how big, and which way round. */
 export function matrixOf({ x, y, z, yaw, scale, nth }: Standing, into: THREE.Matrix4): THREE.Matrix4 {
   return into.compose(place.set(x, y, z), turn.setFromAxisAngle(up, yaw), size.set(...stretchOf(nth)).multiplyScalar(scale));

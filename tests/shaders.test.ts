@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { animalMaterial } from '../src/view/animals';
+import { blended } from '../src/view/blend';
 import { createBodyLook } from '../src/view/bodyLook';
 import { impostorMaterial } from '../src/view/impostors';
 import { leafMaterial, leafShadowMaterial, shapeBoughs } from '../src/view/leafMaterial';
@@ -47,6 +48,11 @@ describe('changes to the shaders of three.js', () => {
       [leafMaterial(assets, { ...leaf, loose: 0.9, boughs: true }), 'lambert'],
       [shapeBoughs(new THREE.MeshLambertMaterial(), 0.9), 'lambert'],
       [shapeBoughs(new THREE.MeshDepthMaterial(), 0.9), 'depth'],
+      [blended(leafMaterial(assets, { ...leaf, loose: 0.9, boughs: true })), 'lambert'],
+      [blended(leafShadowMaterial(assets, leaf)), 'depth'],
+      [blended(shapeBoughs(new THREE.MeshLambertMaterial(), 0.9)), 'lambert'],
+      [blended(new THREE.MeshDepthMaterial()), 'depth'],
+      [blended(impostorMaterial({ texture: blank, sizes: [] })), 'lambert'],
       [createBodyLook(skin, blank).hair, 'standard'],
       [impostorMaterial({ texture: blank, sizes: [] }), 'lambert'],
       [impostorMaterial({ texture: blank, sizes: [] }, { end: { value: 500 } }), 'lambert'],

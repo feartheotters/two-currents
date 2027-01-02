@@ -80,7 +80,7 @@ src/audio/    Makes every sound from numbers, and works out how each is heard. N
 src/ui/       React overlay. Reads the zustand store. Never runs per frame.
 src/data/     Content: places, rules, residents, garments, affordances, stats, prose, scenes, images.
 tests/        Vitest suites.
-scripts/      Asset pipeline, and the page that takes stills.
+scripts/      Asset pipeline, the page that takes stills, and the test flight (flight.ts).
 tools/        Blender scripts that generate, retarget and simplify realistic bodies. See tools/README.md.
 build/bodies/ Output of those scripts, before packing. Not in git.
 ```
@@ -616,7 +616,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | For | phones, and computers without a graphics card | computers with a graphics card |
 | Dots per CSS pixel | up to 1.5 | 1.5 to 2, at most 9 million in all |
 | Sun shadows | 1024, to 46 m | 4096, to 80 m |
-| Full trees, then lighter ones | to 37 m, 112 m | to 88 m, 202 m |
+| Full trees, then lighter ones | to 35 m, 112 m | to 88 m, 202 m |
 | Farthest trees, as pictures | to 500 m | to 650 m |
 | Leaf shadows | near trees | lighter trees and small plants too |
 | Small plants | to 30 m, half as thick again as at first | to 60 m, twice as thick as at first |
@@ -666,7 +666,7 @@ Both settings draw fewer dots when the graphics chip falls behind, and give them
 - Where the browser tells how long the graphics chip took (Chrome, Edge), `src/app/gpuTimer.ts` reads it, and the picture softens above 13 ms, before a frame is missed.
 - Safari does not tell, so there it goes by missed frames. If fewer dots do not help, as when a phone holds itself to 30 to save power, it goes back to full sharpness and waits a minute or more before trying again.
 - It climbs back a step at a time. A step that proves too much is tried less and less often, so the size does not keep changing.
-- A menu, a scene and the 100-second capture are under it too. The graphics-limit test is not: that sets its own sharpness.
+- A menu, a scene and the 2-minute capture are under it too. The graphics-limit test is not: that sets its own sharpness.
 - An effect that costs graphics time shows up as `gpuP50` and `gpuP95` in a capture. Keep High's `gpuP95` at 13 or less, full screen.
 
 ## Forest, river and sky
@@ -675,7 +675,7 @@ Trees stand where the sim puts them (`layout.ts`), because their trunks have col
 
 - `src/view/trees.ts`: the shape of each kind of tree. `TREES` lists the kinds, with how far away each level of detail reaches. Leaves are flat cards that show cells of one leaf sheet (`LEAF`).
 - `src/view/leafMaterial.ts`: how leaves take light, glow with the sun behind them and move in the wind. Leaves between the camera and the player dissolve.
-- `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/impostors.ts` takes the far pictures once, at start-up: each kind from the side and from above, and a card leans back and shows the second as the camera rises over it.
+- `src/view/forest.ts`: picks full tree, lighter tree or picture for each one, and rebuilds the lists as the camera moves. `src/view/blend.ts` changes one for the next without a jump: for a few metres both are drawn, each in the dots the other leaves out. Each tree carries the two distances in the attribute `shown`, and the lists reach a little further than that (`shows`), because the camera moves on before they are made again. Keep that margin in any new list, or things pop. `src/view/impostors.ts` takes the far pictures once, at start-up: each kind from the side and from above, and a card leans back and shows the second as the camera rises over it.
 - `src/view/horizon.ts`: the forest more than five patches off, all of it pictures in one draw, all round the camera. Its list is made again only when the camera comes into another patch. Wooded ground beyond 90 m takes the green of the tree tops (`TOPS` and `woodsAt` in `terrainMesh.ts`), so gaps between far trees do not show bare earth.
 - `src/view/undergrowth.ts`: small plants within 30 m of the camera. Each square of ground always grows the same plant. None on trails, decks or in houses. Beyond their reach the ground itself turns green where they would stand (`THICK`, in `terrainMesh.ts`).
 - `src/view/litter.ts`: fallen leaves, twigs and pebbles near the camera, as small shapes laid flat on the ground as it is drawn. Leaves under the trees, pebbles along paths, banks and rocks, only chips, husks and potsherds in the swept towns. `litterAt` decides. It shares its grid with the small plants (`src/view/scatter.ts`).
@@ -1128,7 +1128,7 @@ Two players, one world: one is Yara, the other Kauê, each in their own browser.
 - People are 3.5 MB of the web build. The clips' JSON is about 0.4 MB of that and could be packed tighter.
 - Draw calls: 31 to 210 in 60 views, 76 in the middle one (limit 400). At most 628k triangles. PERF.md has the detail. Those are from before shadows were merged: the middle of the plaza on Low at 10:00 then took 260 and now takes 200.
 - 17 people in the world: 15 residents and both lovers.
-- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings the new forest, river and sky, and the new animals. The new sounds came after that. High runs at about 149 fps full screen on an RTX 4060 laptop, and about 111 on the ridge trail. See PERF.md.
+- Frame rate: 59.9 fps over the 100-second capture on an iPhone, with everyone realistic, detailed buildings the new forest, river and sky, and the new animals. The new sounds came after that. High runs at about 127 fps full screen on an RTX 4060 laptop, and about 98 on the ridge trail. See PERF.md.
 
 ## What was checked, and how
 

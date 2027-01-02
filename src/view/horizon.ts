@@ -8,9 +8,9 @@
 import * as THREE from 'three';
 import { PATCH } from '../sim/woods';
 import { WORLD_HALF } from '../data/planet';
-import { impostorMaterial, type Pictures } from './impostors';
+import { BUSHES, impostorMaterial, type Pictures } from './impostors';
 import { leaveOut } from './leaveOut';
-import { growPatch, type Standing } from './planting';
+import { cardOf, growPatch, type Standing } from './planting';
 import { MOST_TREES } from './quality';
 import { edgeOf, inWorld, PatchWindow, Roll, spend, type Patch } from './roll';
 import type { TreeKind } from './trees';
@@ -18,10 +18,8 @@ import type { TreeKind } from './trees';
 /** What grows in a patch, if someone has it at hand already. */
 export type Known = (patch: Patch) => { plants: readonly Standing[]; thickets: readonly Standing[] } | null;
 
-/** Numbers for each card: where its foot is, how big, its picture, and which way round. */
-const EACH = 6;
-/** Metres beyond which bushes are left out: too small to see. The ground is green there (terrainMesh.ts). */
-const BUSHES = 420;
+/** Numbers for each card: where its foot is, how big, its picture, which way round, and how wide for its height. */
+const EACH = 7;
 /** Frames between two lists while far patches are still being planted. */
 const WAIT = 20;
 
@@ -55,7 +53,7 @@ export class Horizon {
     this.geometry.dispose();
     this.cards = new THREE.InstancedInterleavedBuffer(new Float32Array(count * EACH), EACH).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
     this.geometry.setAttribute('spot', new THREE.InterleavedBufferAttribute(this.cards, 4, 0));
-    this.geometry.setAttribute('picture', new THREE.InterleavedBufferAttribute(this.cards, 2, 4));
+    this.geometry.setAttribute('picture', new THREE.InterleavedBufferAttribute(this.cards, 3, 4));
   }
 
   /** Metres to the last trees. */
@@ -73,11 +71,13 @@ export class Horizon {
     const [dx, dz] = [edgeOf(patch.i) - (across * PATCH - WORLD_HALF), edgeOf(patch.j) - (down * PATCH - WORLD_HALF)];
     const out: number[] = [];
     const add = (all: readonly Standing[], way: number): void => {
-      for (const { kind, x, y, z, scale, nth } of all) {
+      for (const plant of all) {
+        const { kind, x, y, z, nth } = plant;
         const seat = this.seats.get(kind);
         // Bushes near the trees are for close by. Thickets stand in for them.
         if (seat === undefined || (way === 1 && (kind === 'bush' || kind === 'cacao'))) continue;
-        out.push(x + dx, y, z + dz, scale, seat, nth % 2 ? way : -way);
+        const [tall, wide] = cardOf(plant);
+        out.push(x + dx, y, z + dz, tall, seat, (nth % 2 ? 1 : -1) * (kind === 'bush' ? 3 : way), wide);
       }
     };
     add(plants, 1);
@@ -95,7 +95,7 @@ export class Horizon {
       const off = Math.hypot(edgeOf(patch.i) + PATCH / 2 + this.roll.offX - camera.x, edgeOf(patch.j) + PATCH / 2 + this.roll.offZ - camera.z);
       // The camera may come this much nearer before the next list.
       if (off > this.end.value + PATCH * 1.5) return;
-      shown.push({ block, bushes: off < BUSHES });
+      shown.push({ block, bushes: off < BUSHES + PATCH * 1.5 });
       most += block.length / EACH;
     });
     if (most > this.cards.count) this.make(Math.ceil(most * 1.2));
