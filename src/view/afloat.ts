@@ -126,7 +126,7 @@ export class Floats {
           buffer.setUsage(THREE.DynamicDrawUsage);
         }
       }
-      mesh.geometry.computeBoundingSphere();
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
       if (mesh.geometry.boundingSphere) mesh.geometry.boundingSphere.radius += REACH;
     });
     for (const body of fresh) {

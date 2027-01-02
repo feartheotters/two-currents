@@ -22,6 +22,8 @@ const STEP_MS = 4000;
 const SETTLE_MS = 1000;
 /** 60 a second holds if 95 frames in 100 are no longer than this. Safari counts in whole milliseconds, so 16.7 reads as 17. */
 export const HELD_MS = 18.5;
+/** And only if the average frame is this short too. A 165 Hz screen shows frames in steps of 6 ms, so one that never beats 18.2 would pass the first test at 55 a second. */
+export const AVERAGE_MS = 17;
 
 const TRAIL = ROUTES.ridge;
 interface Place {
@@ -109,7 +111,7 @@ export class LoadTest implements Autopilot {
     const frames = this.samples.map(({ frameMs }) => frameMs);
     const gpu = this.samples.flatMap(({ gpuMs }) => (gpuMs === null ? [] : [gpuMs]));
     const p95 = percentile(frames, 0.95);
-    const held = p95 <= HELD_MS;
+    const held = p95 <= HELD_MS && frames.reduce((sum, ms) => sum + ms, 0) / frames.length <= AVERAGE_MS;
     this.results[this.place].steps.push({ load: this.loads[this.step], p50: round(percentile(frames, 0.5)), p95: round(p95), cpuP95: round(percentile(this.samples.map(({ cpuMs }) => cpuMs), 0.95)), gpuP50: gpu.length ? round(percentile(gpu, 0.5)) : null, held });
     return held;
   }
