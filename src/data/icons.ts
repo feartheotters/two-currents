@@ -41,6 +41,7 @@ export const ICON_IDS: readonly string[] = [
   'hunters_stew',
   'peach_palm_mash',
   'cacao_porridge',
+  'cacao_seeds',
   'bark_map',
   'bow',
   'club',

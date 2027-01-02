@@ -24,6 +24,7 @@ import { layDown } from './drops';
 import { isDown } from './fighters';
 import { isTorchLit } from './blazes';
 import { isLit } from './fires';
+import { inFruit } from './forage';
 import { handle } from './handling';
 import { addJournal } from './interactions';
 import { buildingAt, getLayout } from './layout';
@@ -361,7 +362,7 @@ function stepOtter(world: World, id: string, animal: AnimalRecord, player: Agent
 /** The nearest tree in fruit that nobody has picked, a short walk off. */
 function fruitFrom(state: GameState, from: Spot): { item: string; way: number[] } | null {
   const trees = getLayout().objects
-    .filter(({ id, type }) => (type === 'cacao' || type === 'peach_palm' || type === 'acai') && (state.flags[`forage_ready_${id}`] ?? 0) <= state.clock.hours)
+    .filter(({ id, type }) => (type === 'cacao' || type === 'peach_palm' || type === 'acai') && inFruit(state, id))
     .filter((tree) => apart(tree, from) > MORPHO.least && apart(tree, from) < MORPHO.most && !settlementAt(tree.x, tree.z))
     .sort((a, b) => apart(a, from) - apart(b, from));
   for (const tree of trees.slice(0, 3)) {

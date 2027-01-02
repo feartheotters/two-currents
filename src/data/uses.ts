@@ -88,7 +88,7 @@ export const BASKET_YIELD: Record<string, readonly string[]> = {
 };
 
 /** What lies on the trading mats at the port. There is always more of it. */
-export const TRADE_GOODS: readonly string[] = ['painted_pot', 'carry_basket', 'woven_band', 'copaiba_oil', 'dried_fish', 'farinha', 'cacao_pods', 'herbs', 'manioc_root', 'palm_fibre', 'firewood'];
+export const TRADE_GOODS: readonly string[] = ['painted_pot', 'carry_basket', 'woven_band', 'copaiba_oil', 'dried_fish', 'farinha', 'cacao_pods', 'cacao_seeds', 'herbs', 'manioc_root', 'palm_fibre', 'firewood'];
 
 export const TRADE = {
   /** Two sides of a trade are comparable when they differ by no more than this share of the larger, or by `slack`. */
