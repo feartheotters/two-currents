@@ -43,12 +43,15 @@ export const MAP_MARKS: readonly MapMark[] = [
   { type: 'copaiba', glyph: '◊', label: 'Copaíba tree, for oil', color: '#3f5a26' },
 ];
 
+/** Stands for the pin in the key, which is drawn and not written. */
+export const GOAL_PIN = 'pin';
+
 export const MAP_LEGEND: ReadonlyArray<{ glyph: string; label: string }> = [
   { glyph: '▲', label: 'You' },
   { glyph: '⚑', label: 'Your mark. Tap the map to set it, tap it again to lift it' },
   { glyph: '◆', label: 'A sign left or read' },
   { glyph: '?', label: 'Where they were last seen' },
-  { glyph: '◯', label: 'Where the story asks you to go next' },
+  { glyph: GOAL_PIN, label: 'Where your goal is. The dotted line leads to it; an arrow on the edge means it is farther that way' },
   ...MAP_MARKS.map(({ glyph, label }) => ({ glyph, label })),
   { glyph: '╌', label: 'Trail. Orange is wading, red is cut by water' },
   { glyph: '▒', label: 'Ground the flood will still take' },

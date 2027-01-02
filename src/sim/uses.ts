@@ -11,7 +11,7 @@ import { ingredientsFor, nourish, wouldHelp } from './meals';
 import { LOVERS } from '../data/residents';
 import type { HandlingId } from '../data/handling';
 import { SKILLS, type CraftStep } from '../data/skills';
-import { BASKET_YIELD, CARVINGS, USES } from '../data/uses';
+import { BASKET_YIELD, CARVINGS, carvingOf, USES } from '../data/uses';
 import { getInteraction, registerInteraction, type InteractionContext, type InteractionHandler } from './affordances';
 import { cast, strike } from './fishing';
 import { isLit } from './fires';
@@ -295,9 +295,7 @@ function helpHull(context: InteractionContext): void {
 /** Each house post tells one of the old stories. Reading them all steadies the heart. */
 function readCarving(context: InteractionContext): void {
   const { state, charId, target } = context;
-  let sum = 0;
-  for (const ch of target.id) sum += ch.charCodeAt(0);
-  const proseId = CARVINGS[sum % CARVINGS.length];
+  const proseId = carvingOf(target.id);
   doing(context, 'touch', null);
   say(context, proseId);
   if (!once(state, flagKey(charId, `read_${proseId}`))) return;
