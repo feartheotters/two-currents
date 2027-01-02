@@ -362,6 +362,11 @@ export class Batch<K extends string> {
     return geometry;
   }
 
+  /** How many corners of triangles these materials' parts come to. */
+  private trianglesOf(stuff: K[]): number {
+    return stuff.reduce((sum, material) => sum + (this.merged(material).index?.count ?? 0), 0);
+  }
+
   /** These materials' geometries as stretches of one buffer. Built once for each choice of materials. */
   private joined(stuff: K[]): Map<K, THREE.BufferGeometry> {
     const key = stuff.join();
@@ -379,6 +384,10 @@ export class Batch<K extends string> {
       for (const [name, attribute] of Object.entries(all.attributes)) geometry.setAttribute(name, attribute);
       geometry.setIndex(all.index);
       geometry.setDrawRange(start, count);
+      // Round its own stretch, not the whole buffer, or it would be drawn when only its neighbours are in view.
+      const own = this.merged(material);
+      if (!own.boundingSphere) own.computeBoundingSphere();
+      geometry.boundingSphere = own.boundingSphere?.clone() ?? null;
       if (userData.pieces) geometry.userData.pieces = (userData.pieces as LoosePart[]).map((piece) => ({ ...piece, start: piece.start + from }));
       const corner = first;
       if (userData.floats) geometry.userData.floats = (userData.floats as FloatPart[]).map((part) => ({ ...part, start: part.start + corner }));
@@ -392,13 +401,16 @@ export class Batch<K extends string> {
 
   /**
    * One mesh per material, named after it. A shadow has no material, so everything that casts one shares a buffer, and a
-   * single mesh draws the shadow of them all.
+   * single mesh draws the shadow of them all. `along` are materials that throw none but go into that buffer too.
    */
-  build(materials: Record<K, THREE.Material>, casts: (material: K) => boolean = () => true): THREE.Group {
+  build(materials: Record<K, THREE.Material>, casts: (material: K) => boolean = () => true, along: readonly K[] = []): THREE.Group {
     const group = new THREE.Group();
     // Cut-outs need their own picture in the shadow pass too.
     const plain = this.stuff().filter((material) => casts(material) && !(materials[material] as THREE.MeshStandardMaterial).alphaMap);
-    const joined = plain.length > 1 ? this.joined(plain) : null;
+    const beside = this.stuff().filter((material) => along.includes(material) && !plain.includes(material));
+    const joined = plain.length + beside.length > 1 ? this.joined([...plain, ...beside]) : null;
+    // What throws a shadow comes first in the buffer.
+    const solid = beside.length > 0 ? this.trianglesOf(plain) : Infinity;
     // Thin things are open at the back, and only a two-sided material draws both sides.
     const caster = plain.find((material) => materials[material].side === THREE.DoubleSide) ?? plain[0];
     this.parts.forEach((_, material) => {
@@ -409,11 +421,49 @@ export class Batch<K extends string> {
       mesh.receiveShadow = true;
       if (own && material === caster) {
         const { start, count } = own.drawRange;
-        mesh.onBeforeShadow = () => own.setDrawRange(0, Infinity);
+        mesh.onBeforeShadow = () => own.setDrawRange(0, solid);
         mesh.onAfterShadow = () => own.setDrawRange(start, count);
       }
       group.add(mesh);
     });
+    return group;
+  }
+
+  /**
+   * The same things from so far off that no grain shows: whatever shares a buffer in `build` as one mesh of one material,
+   * each part in the colour its own stuff has on average. The shapes are the very same buffer, so what floats off or is
+   * taken away is gone from here too.
+   */
+  distant(materials: Record<K, THREE.Material>, casts: (material: K) => boolean, along: readonly K[], tones: Partial<Record<K, THREE.Color>>, plain: THREE.Material): THREE.Group {
+    const group = this.build(materials, casts, along);
+    const joined = [...group.children].filter((child) => (child as THREE.Mesh).geometry.drawRange.count !== Infinity) as THREE.Mesh[];
+    if (joined.length === 0) return group;
+    const from = joined[0].geometry;
+    const colors = from.attributes.color.clone();
+    for (const { name, geometry } of joined) {
+      const tone = tones[name as K];
+      const { start, count } = geometry.drawRange;
+      if (!tone) continue;
+      for (const corner of new Set((from.index as THREE.BufferAttribute).array.subarray(start, start + count))) {
+        colors.setXYZ(corner, from.attributes.color.getX(corner) * tone.r, from.attributes.color.getY(corner) * tone.g, from.attributes.color.getZ(corner) * tone.b);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal']) geometry.setAttribute(name, from.attributes[name]);
+    geometry.setAttribute('color', colors);
+    geometry.setIndex(from.index);
+    geometry.computeBoundingSphere();
+    // Room for what the flood moves (afloat.ts).
+    if (geometry.boundingSphere) geometry.boundingSphere.radius += 4;
+    const mesh = new THREE.Mesh(geometry, plain);
+    mesh.name = 'distant';
+    mesh.castShadow = joined.some(({ castShadow }) => castShadow);
+    mesh.receiveShadow = true;
+    const solid = this.trianglesOf(joined.map(({ name }) => name as K).filter(casts));
+    mesh.onBeforeShadow = () => geometry.setDrawRange(0, solid);
+    mesh.onAfterShadow = () => geometry.setDrawRange(0, Infinity);
+    group.remove(...joined);
+    group.add(mesh);
     return group;
   }
 }
