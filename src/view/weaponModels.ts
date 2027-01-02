@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { ShotKind, WeaponId } from '../data/weapons';
 import { Batch, chance, pieceTag, lashing, log, mergeIndexed, tint, tube, v3 } from './geo';
+import { axeShapes } from './gear';
 import type { Materials, Stuff } from './materials';
 
 type Kit = Batch<Stuff>;
@@ -36,19 +37,9 @@ function club(kit: Kit): void {
   kit.add('timber', tint(new THREE.SphereGeometry(0.032, 8, 6).scale(1, 0.7, 1).translate(0, -0.225, 0), DARK_WOOD));
 }
 
+/** From a scan of a real one, with a longer handle. */
 function stoneAxe(kit: Kit): void {
-  kit.add('timber', log(v3(0, -0.2, 0), v3(0, 0.62, 0), 0.021, { sides: 8, bend: 0.008, color: '#6b4a30', ends: '#a8835a', seed: 4 }));
-  // Ground greenstone: thick at the poll, a curved edge in front.
-  const head = new THREE.SphereGeometry(0.1, 14, 10).scale(0.3, 0.62, 1);
-  const at = head.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < at.count; i += 1) {
-    const z = at.getZ(i);
-    const front = Math.max(0, z / 0.1);
-    at.setXYZ(i, at.getX(i) * (1 - front * 0.75), at.getY(i) * (1 + front * 0.55), z);
-  }
-  head.computeVertexNormals();
-  kit.add('rock', tint(head.translate(0, 0.53, 0.05), '#5d7462'));
-  kit.add('rope', lashing(v3(0, 0.6, 0), UP, 0.023, 0.05), lashing(v3(0, 0.45, 0), UP, 0.023, 0.06), lashing(v3(0, 0.53, 0.012), v3(0, 0.7, 0.7), 0.036, 0.05), lashing(v3(0, 0.53, 0.012), v3(0, 0.7, -0.7), 0.036, 0.05), lashing(v3(0, -0.02, 0), UP, 0.021, 0.14));
+  kit.add('gear', ...axeShapes('near'));
 }
 
 function spear(kit: Kit): void {
@@ -88,6 +79,8 @@ function blowgun(kit: Kit): void {
 
 const BUILD: Record<Exclude<WeaponId, 'fists'>, (kit: Kit) => void> = { club, stone_axe: stoneAxe, spear, bow, spear_thrower: spearThrower, blowgun };
 const kits = new Map<WeaponId, Kit>();
+/** The axe with fewer triangles, for the racks. */
+let plainAxe: Kit | null = null;
 
 export function weaponKit(id: Exclude<WeaponId, 'fists'>): Kit {
   let kit = kits.get(id);
@@ -101,7 +94,7 @@ export function weaponKit(id: Exclude<WeaponId, 'fists'>): Kit {
 
 /** One to hold. Copies share their geometry. */
 export function weaponModel(id: Exclude<WeaponId, 'fists'>, materials: Materials): THREE.Group {
-  return weaponKit(id).build(materials, (stuff) => stuff === 'timber');
+  return weaponKit(id).build(materials, (stuff) => stuff === 'timber' || stuff === 'gear');
 }
 
 /* ------------------------------- Shots ----------------------------- */
@@ -136,9 +129,11 @@ export function weaponRack(kit: Kit, seed: number): void {
     kit.add('rope', lashing(v3(x, 1.1, 0), UP, 0.04, 0.09));
   }
   kit.add('timber', log(v3(-0.96, 1.1, 0.045), v3(0.96, 1.12, 0.045), 0.024, { sides: 7, color: '#8c6f52', ends: '#c09a6a', seed }));
+  plainAxe ??= new Batch<Stuff>().add('gear', ...axeShapes('far'));
+  const axe = plainAxe;
   const lean = (id: Exclude<WeaponId, 'fists'>, x: number, y: number, turn = 0) => {
     const roll = (chance(seed + x * 7) - 0.5) * 0.12;
-    kit.place(weaponKit(id), new THREE.Matrix4().compose(v3(x, y, 0.36), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.26, turn, roll, 'XYZ')), v3(1, 1, 1)), undefined, pieceTag(id));
+    kit.place(id === 'stone_axe' ? axe : weaponKit(id), new THREE.Matrix4().compose(v3(x, y, 0.36), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.26, turn, roll, 'XYZ')), v3(1, 1, 1)), undefined, pieceTag(id));
   };
   lean('spear', -0.66, 0.77);
   lean('spear', -0.5, 0.77);

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 const TEX = new URL('../src/assets/tex/', import.meta.url);
 const GPU = new URL('../src/assets/gpu/', import.meta.url);
 /** These are loaded plain everywhere (scripts/compressTextures.mjs says why). */
-const PLAIN = ['clouds', 'flames', 'foliage_data'];
+const PLAIN = ['clouds', 'flames', 'foliage_data', 'gear_albedo', 'gear_normal'];
 
 const names = (folder: URL, kind: string): string[] => readdirSync(folder).filter((file) => file.endsWith(kind)).map((file) => file.slice(0, -kind.length)).sort();
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { BULKY, TONES } from '../src/view/furnish';
 import { Batch, tint } from '../src/view/geo';
 
 const box = (x: number) => tint(new THREE.BoxGeometry(1, 1, 1).translate(x, 0, 0), '#ffffff');
@@ -45,5 +46,9 @@ describe('things seen from far off', () => {
     const near = (close.getObjectByName('wood') as THREE.Mesh).geometry;
     expect(one.geometry.attributes.position).toBe(near.attributes.position);
     expect(one.geometry.index).toBe(near.index);
+  });
+
+  it('has a colour for every stuff with bulk, or it would turn white a few steps away', () => {
+    expect(BULKY.filter((stuff) => !TONES[stuff])).toEqual([]);
   });
 });

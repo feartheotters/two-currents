@@ -26,6 +26,7 @@ export function blankSurfaces(): Omit<Assets, 'bodies' | 'hair'> {
     fringeAlpha: blank,
     netAlpha: blank,
     pottery: blank,
+    gear: { map: blank, normalMap: blank },
     foliage: { map: blank, data: blank },
     animals: { models: new THREE.Group(), map: blank, data: blank },
     steeds: { models: new THREE.Group(), map: blank, data: blank },

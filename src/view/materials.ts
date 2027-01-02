@@ -16,6 +16,8 @@ export type Stuff =
   | 'timber'
   | 'bark'
   | 'weave'
+  /** Baskets and the stone axe, from scans. See gear.ts. */
+  | 'gear'
   | 'cloth'
   | 'pottery'
   | 'clay'
@@ -55,6 +57,7 @@ export function createMaterials(assets: Assets): Materials {
     // The bark scan is very dark; lift it so logs read in shade.
     bark: surfaceMaterial(surfaces.bark, { vertexColors: true, color: new THREE.Color(3.6, 3.3, 3.0) }),
     weave: simple('weave', { side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.5, 1.32) }),
+    gear: new THREE.MeshStandardMaterial({ map: assets.gear.map, normalMap: assets.gear.normalMap, vertexColors: true, roughness: 0.82, metalness: 0 }),
     cloth: simple('cloth', { side: THREE.DoubleSide }),
     pottery: new THREE.MeshStandardMaterial({ map: assets.pottery, normalMap: potteryGrain, normalScale: new THREE.Vector2(0.5, 0.5), vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide }),
     clay: simple('clay', { roughness: 1, side: THREE.DoubleSide }),

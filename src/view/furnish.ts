@@ -20,14 +20,16 @@ const SEEN = { open: 48, indoors: 20 } as const;
 /** Beyond this, things in the open are drawn without their grain, all in one go. */
 const PLAIN = 18;
 /** Only things with some bulk throw a shadow worth drawing. */
-const BULKY: readonly Stuff[] = ['timber', 'pottery', 'weave', 'bark', 'clay'];
+export const BULKY: readonly Stuff[] = ['timber', 'pottery', 'weave', 'gear', 'bark', 'clay'];
 /** These are drawn with them from far off. */
 const SLIGHT: readonly Stuff[] = ['rope', 'leaf'];
 /** The average colour of each material's picture, times its tint. Measured from the pictures. */
-const TONES: Partial<Record<Stuff, THREE.Color>> = {
+export const TONES: Partial<Record<Stuff, THREE.Color>> = {
   timber: new THREE.Color(0.96, 0.78, 0.61),
   pottery: new THREE.Color(0.36, 0.2, 0.1),
   weave: new THREE.Color(0.5, 0.27, 0.125),
+  // The weave of the baskets. The few axes on the racks are close enough to it.
+  gear: new THREE.Color(0.37, 0.25, 0.12),
   bark: new THREE.Color(0.44, 0.33, 0.18),
   clay: new THREE.Color(0.49, 0.46, 0.43),
   rope: new THREE.Color(0.155, 0.081, 0.022),

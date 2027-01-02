@@ -76,6 +76,17 @@ The tapir and the giant eagle have a sheet of their own, made the same way: `pyt
 
 To add an animal: write a function that returns a `Body` and a `paint` function, and give it a place on the sheet in `KINDS`. Then add its name to `AnimalModel` in `src/view/animals.ts` and a behaviour to `src/view/fauna.ts`.
 
+## The scanned axe and basket
+
+`pack_gear.py` needs only Python: `pip install numpy scipy pillow opencv-python-headless xatlas trimesh embreex fast-simplification`.
+
+| What | File at https://horrd.com/assets/files/ | SHA-256 |
+|---|---|---|
+| Stone axe (CC0) | other-mnhncl-cf8f724459a5-model.glb | 8a079d1f7ee02b93a511f9aa3f782440d77e4ed3b58341f26b4ea110ed5e0fb7 |
+| Round woven basket (CC0) | other-rileyb3d-6705801-model.glb | 4c7759e049d42c74cdc53efaa5b6c43d2c472b23bdefbf378db16f66294f762d |
+
+`python3 tools/pack_gear.py axe.glb basket.glb` writes `gear_albedo.webp`, `gear_normal.webp` and `axe.json` into `src/assets`. Then `npm run icons`. CREDITS.md links each scan's own page.
+
 ## Footsteps
 
 `src/assets/sounds/` is mixed from Kenney's Impact Sounds (CC0): `footstep_carpet`, `footstep_grass` and `footstep_wood`, five takes of each. They were taken from the npm package `game-sound-effects` 0.2.6 (SHA-256 92ac6b3f6a5920d030edf433f6a0f6b46afc01260b56679ff591ac66a5e46020), which carries Kenney's sounds trimmed and as MP3.
