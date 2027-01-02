@@ -634,7 +634,7 @@ One table, `QUALITY` in `src/view/quality.ts`, holds every difference. Each part
 | Small plants | to 30 m, half as thick again as at first | to 60 m, twice as thick as at first |
 | Shade under trees, haze and morning mist | yes | the same |
 | Fallen leaves and pebbles | to 12 m, seven in ten | to 20 m |
-| Scanned plants, in one part of the forest | to 19 m, about half of them, light version only | to 48 m, in full within 14 m |
+| Scanned plants, in one part of the forest | to 19 m, about half of them, light version only | to 48 m, in full within 11 m |
 | Stone at a slant | softer | sharp |
 | Houses and household things | | keep their detail 1.9 times as far |
 | People in full detail | 5 within 15 m | 12 within 30 m |

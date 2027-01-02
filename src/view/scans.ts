@@ -11,6 +11,7 @@ import { listDeadwood, scannedAt, SCANNED, type WoodKind } from '../sim/deadwood
 import { getLayout } from '../sim/layout';
 import { polylineDistance } from '../sim/math';
 import type { Assets } from './assets';
+import { BAND, blended, NEVER } from './blend';
 import { chance, merge } from './geo';
 import { leafMaterial, leafShadowMaterial } from './leafMaterial';
 import { leaveOut } from './leaveOut';
@@ -119,12 +120,13 @@ export class ScannedFloor {
   constructor(scene: THREE.Scene, assets: Assets) {
     const sheet = { foliage: assets.scans };
     const options = { sway: 0.02, tall: 0.8, fade: this.fade, light: new THREE.Color(1.5, 1.5, 1.45) };
-    const leaves = leafMaterial(sheet, options);
-    this.shadow = leafShadowMaterial(sheet, options);
+    const leaves = blended(leafMaterial(sheet, options));
+    this.shadow = blended(leafShadowMaterial(sheet, options));
     const bark = scannedWood(assets);
     const level = (name: 'near' | 'far') => PLANTS.map((plant) => {
       const mesh = new THREE.InstancedMesh(assets.scans.shapes.get(`${plant}_${name}`), leaves, this.plants.filter((one) => one.plant === plant).length);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.geometry.setAttribute('shown', new THREE.InstancedBufferAttribute(new Float32Array(mesh.count * 2), 2));
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
       mesh.name = `scan_${plant}_${name}`;
@@ -148,6 +150,13 @@ export class ScannedFloor {
   setQuality({ scans, leafShadows }: Quality): void {
     this.spread = scans;
     this.fade.value.set(scans.reach - 9, scans.reach - MARGIN);
+    for (const [meshes, from, to] of [[this.meshes.near, 0, scans.near], [this.meshes.far, scans.near, NEVER]] as const) {
+      for (const { geometry } of meshes) {
+        const shown = geometry.attributes.shown as THREE.InstancedBufferAttribute;
+        for (let i = 0; i < shown.count; i += 1) shown.setXY(i, from, to);
+        shown.needsUpdate = true;
+      }
+    }
     for (const mesh of this.meshes.near) {
       mesh.castShadow = leafShadows;
       mesh.customDepthMaterial = leafShadows ? this.shadow : undefined;
@@ -172,12 +181,16 @@ export class ScannedFloor {
         if (rank >= density) continue;
         const far = apart(position, { x, z });
         if (far > reach) continue;
-        const mesh = this.meshes[far < near ? 'near' : 'far'][PLANTS.indexOf(plant)];
-        mesh.setMatrixAt(mesh.count, matrix);
-        const array = mesh.instanceMatrix.array;
-        array[mesh.count * 16 + 12] = nearTo(x, position.x);
-        array[mesh.count * 16 + 14] = nearTo(z, position.z);
-        mesh.count += 1;
+        // Near the change both are drawn (blend.ts), and a little beyond, for the steps until the lists are made again.
+        for (const name of ['near', 'far'] as const) {
+          if (name === 'near' ? near === 0 || far > near * (1 + BAND) + MOVED : far < near * (1 - BAND) - MOVED) continue;
+          const mesh = this.meshes[name][PLANTS.indexOf(plant)];
+          mesh.setMatrixAt(mesh.count, matrix);
+          const array = mesh.instanceMatrix.array;
+          array[mesh.count * 16 + 12] = nearTo(x, position.x);
+          array[mesh.count * 16 + 14] = nearTo(z, position.z);
+          mesh.count += 1;
+        }
       }
     }
     for (const mesh of [...this.meshes.near, ...this.meshes.far]) {
