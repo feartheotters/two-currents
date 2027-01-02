@@ -218,9 +218,13 @@ export async function createView(canvas: HTMLCanvasElement, pick: (gpu: string) 
       skyLight.update(state.clock.hours, time, dt, settlements.indoors);
       roomLight.update(rig.camera.position, sky, lights);
       waves.update(state, state.world.waterLevel, sky.sunDir, rig.focus, dt);
+      // Nothing moves between the river's picture of the world and the view, so places are worked out once for both.
+      scene.updateMatrixWorld();
+      scene.matrixWorldAutoUpdate = false;
       mirrored?.render(scene, rig.camera, water, state.world.waterLevel, cut ? 1 : dt);
       if (contact) contact.render(scene, rig.camera, state.world.waterLevel, sky, forest);
       else renderer.render(scene, rig.camera);
+      scene.matrixWorldAutoUpdate = true;
       renderer.info.render.calls += waves.calls;
       if (mirrored) {
         renderer.info.render.calls += mirrored.drawn.calls;

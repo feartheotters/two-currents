@@ -7,6 +7,7 @@ but four times finer. view/bodyLook.ts lays it over that sheet for one person (`
 The pictures are bent until eyes, brows, nose, mouth and jaw lie on those of the model, their light is taken out, and
 their colour is brought to that of the sheet, so a person's tone still comes from the game. Hair, eyeballs and all that
 turns away from the camera are left out. The points below were set by hand for each pair of pictures.
+Someone with the old skin needs `skin` as well: the sheet whose colour the face is to match.
 Needs bpy, opencv-python, numpy and scipy.
 """
 
@@ -74,6 +75,28 @@ PEOPLE = {
         "front_mouth": ((500, 694), (84, 46)),
         "turned_eyes": [(256, 446, 38), (100, 446, 26)],
         "turned_mouth": ((155, 694), (66, 46)),
+    },
+    "yacy": {
+        "body": "fem",
+        "skin": "fem_old",
+        "eye_level": 0.838,
+        "front": both([
+            ((465, 417), (445, 387)), ((372, 400), (368, 360)), ((318, 436), (290, 388)),  # Brow
+            ((440, 455), (434, 449)), ((356, 452), (330, 443)), ((398, 434), (380, 412)), ((398, 464), (380, 453)),  # Eye
+            ((442, 580), (424, 588)), ((500, 600), (500, 612)), ((500, 455), (500, 442)), ((500, 560), (500, 562)),  # Nose
+            ((425, 668), (402, 699)), ((500, 642), (500, 676)), ((500, 722), (500, 731)), ((500, 673), (500, 698)), ((460, 642), (466, 668)),  # Mouth
+            ((500, 812), (500, 860)), ((280, 610), (252, 620)), ((340, 735), (290, 755)), ((262, 450), (244, 450)),  # Outline
+            ((500, 250), (500, 205)), ((330, 250), (325, 215)),
+        ]),
+        "turned": [
+            ((222, 455), (442, 454)), ((300, 452), (548, 447)), ((262, 434), (485, 418)), ((235, 392), (490, 362)), ((343, 438), (580, 396)),
+            ((200, 590), (440, 596)), ((107, 580), (284, 590)), ((220, 670), (468, 705)), ((112, 665), (280, 700)), ((170, 805), (395, 858)),
+            ((520, 608), (712, 635)), ((540, 470), (692, 465)), ((300, 250), (510, 208)),
+        ],
+        "front_eyes": [(398, 449, 42), (602, 449, 42)],
+        "front_mouth": ((500, 682), (88, 46)),
+        "turned_eyes": [(261, 449, 40), (110, 449, 30)],
+        "turned_mouth": ((160, 682), (70, 46)),
     },
 }
 NAME = sys.argv[3]
@@ -206,7 +229,7 @@ def main():
     cover = np.clip(weights, 0, 1) * np.clip((88 - angle) / 14, 0, 1) * np.clip(np.maximum((0.62 + out[:, :, 2]) / 0.25, (at[:, :, 2] - EYE_LEVEL + 0.042) / 0.006), 0, 1) * np.clip((at[:, :, 2] - EYE_LEVEL + 0.052) / 0.006, 0, 1) * known
     edge = np.minimum.reduce(np.meshgrid(np.r_[0:cover.shape[1] // 2, cover.shape[1] // 2:0:-1], np.r_[0:cover.shape[0] // 2, cover.shape[0] // 2:0:-1])) / 90
     cover = cv2.GaussianBlur((cover * np.clip(edge, 0, 1)).astype(np.float32), (0, 0), 3)
-    own = cv2.imread(str(ROOT / f"src/assets/bodies/{WHO['body']}_albedo.webp")).astype(np.float32) / 255
+    own = cv2.imread(str(ROOT / f"src/assets/bodies/{WHO.get('skin', WHO['body'])}_albedo.webp")).astype(np.float32) / 255
     own = cv2.resize(own[FACE[1]:FACE[1] + FACE[3], FACE[0]:FACE[0] + FACE[2]], cover.shape[::-1], interpolation=cv2.INTER_CUBIC)
     tone = (own * cover[:, :, None]).sum((0, 1)) / cover.sum()
     colour = np.clip(level * tone, 0, 1)

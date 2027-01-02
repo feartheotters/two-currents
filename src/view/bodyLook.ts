@@ -21,6 +21,8 @@ const HAIR_GREY = 0.2159;
 export interface BodyColours {
   skin: string;
   hair: THREE.ColorRepresentation;
+  /** How far the hair has gone grey, 0 to 1. `hair` has it already, but brows go grey in their own way. */
+  grey: number;
   /** The underlayer's brief and band. Null is plain cotton. */
   brief: string | null;
   band: string | null;
@@ -358,8 +360,9 @@ export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture, face: THR
   const body = bodyMaterial(skin, tints, face);
   const hair = new THREE.MeshStandardMaterial({ name: 'hair', map: hairMap, roughness: 0.6, metalness: 0, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide });
   const flow = flowing();
+  const grey = { value: 0 };
   hair.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, flow);
+    Object.assign(shader.uniforms, flow, { grey });
     shader.vertexShader = swap(
       shader.vertexShader,
       ['#include <common>', HANGING],
@@ -371,13 +374,15 @@ export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture, face: THR
     );
     shader.fragmentShader = swap(
       shader.fragmentShader,
-      ['#include <common>', '#include <common>\nvarying vec3 vStrand;\nuniform vec2 nature;\nvec3 strandAlong = vec3( 0.0 );\nfloat strandTone = 1.0;'],
+      ['#include <common>', '#include <common>\nvarying vec3 vStrand;\nuniform vec2 nature;\nuniform float grey;\nvec3 strandAlong = vec3( 0.0 );\nfloat strandTone = 1.0;'],
       ['#include <lights_physical_pars_fragment>', STRAND_LIGHT],
       ['#include <map_fragment>',
         `vec4 sampledDiffuseColor = texture2D( map, vMapUv );
   // A lash is solid, and dark whatever the hair.
-  if ( vMapUv.y > 1.5 ) sampledDiffuseColor = vec4( vec3( 0.03 ), 1.0 );
   float isHair = step( vMapUv.y, ${BROWS.toFixed(1)} );
+  if ( vMapUv.y > 1.5 ) sampledDiffuseColor = vec4( vec3( 0.03 ), 1.0 );
+  // Brows go grey later than the hair, and a grey one is soft: white strands beside black ones look drawn on.
+  else if ( isHair < 0.5 ) sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( ${HAIR_GREY} * 0.27 ), grey * 0.85 );
   // The picture has the light of its own studio in it. Set against a blurred copy of itself, only the strands are left.
   float studio = texture2D( map, vMapUv, 4.5 ).g;
   strandTone = mix( 1.0, clamp( sampledDiffuseColor.g / max( studio, 0.02 ), 0.35, 1.9 ), isHair );
@@ -408,6 +413,7 @@ export function createBodyLook(skin: SkinMaps, hairMap: THREE.Texture, face: THR
       reach(tints.briefTint, colours.brief, COTTON);
       reach(tints.bandTint, colours.band, COTTON);
       hair.color.set(colours.hair).multiplyScalar(1 / HAIR_GREY);
+      grey.value = colours.grey;
     },
     setGaze({ side, up, inward = 0 }, pupil = tints.gaze.value.w) {
       tints.gaze.value.set(side, up, inward, pupil);

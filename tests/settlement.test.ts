@@ -22,7 +22,12 @@ const SOLID = new Set(['timber', 'bark', 'rock', 'rope']);
 function triangles(mesh: THREE.Mesh, shadow = false): number {
   const { index, attributes, drawRange } = mesh.geometry;
   const all = index ? index.count : attributes.position.count;
-  return ((shadow ? all : Math.min(all, drawRange.count)) / 3) * ((mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1);
+  // Just before its shadow is drawn, a mesh may choose another stretch of its buffer.
+  const args = [] as unknown as Parameters<typeof mesh.onBeforeShadow>;
+  if (shadow) mesh.onBeforeShadow(...args);
+  const drawn = Math.min(all, drawRange.count);
+  if (shadow) mesh.onAfterShadow(...args);
+  return (drawn / 3) * ((mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1);
 }
 
 /** Share of triangles whose corners run the wrong way round for their normals. Those are invisible on one-sided materials. */
@@ -96,8 +101,9 @@ describe('settlement meshes', () => {
       }
     }
     // The world's limit is 400. People, trees, water and sky need about 120 of them.
-    expect(most.calls, JSON.stringify(most)).toBeLessThanOrEqual(260);
-    expect(most.tris, JSON.stringify(most)).toBeLessThanOrEqual(260000);
+    expect(most.calls, JSON.stringify(most)).toBeLessThanOrEqual(240);
+    // A site that is one mesh from far off is drawn whole when any of it is in view: 5,000 triangles more, for 21 draws less.
+    expect(most.tris, JSON.stringify(most)).toBeLessThanOrEqual(265000);
   });
 
   it('lays the shelter roof over its posts and rafters, thatched on top', () => {

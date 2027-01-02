@@ -63,14 +63,14 @@ describe('the load test', () => {
   const sample = (at: number, frameMs: number, sharpness: number): FrameSample => ({ at, frameMs, cpuMs: 4, gpuMs: null, sharpness, calls: 1, tris: 1, actors: 1, drawn: 1 });
   const device = { browser: 'test', gpu: 'none', screen: '1x1', cores: 1 };
   /** Runs it on a chip that takes `full` ms at a load of 1. */
-  function run(full: number, dots = 8e5) {
+  function run(full: number, dots = 8e5, beat = 1000 / 60) {
     const test = new LoadTest(dots);
     let at = 0;
     const jumps = [];
     while (test.segmentAt(at)) {
       const jump = test.jump(at);
       if (jump) jumps.push(jump);
-      const frameMs = Math.ceil((full * test.sharpness ** 2) / (1000 / 60)) * (1000 / 60);
+      const frameMs = Math.ceil((full * test.sharpness ** 2) / beat) * beat;
       at += frameMs;
       test.record(sample(at, frameMs, test.sharpness));
     }
@@ -82,6 +82,12 @@ describe('the load test', () => {
     expect(jumps).toHaveLength(2);
     expect(places.map(({ most, reachedEnd }) => [most, reachedEnd])).toEqual([[2.5, false], [2.5, false]]);
     expect(places[0].steps.at(-1)).toMatchObject({ load: 3, held: false });
+  });
+
+  it('does not take a steady 55 a second on a fast screen for 60', () => {
+    const { places } = run(6, 8e5, 1000 / 165);
+    expect(places[0].most).toBe(2);
+    expect(places[0].steps.at(-1)).toMatchObject({ load: 2.5, p95: 18.2, held: false });
   });
 
   it('stops short of filling the graphics memory of a big screen', () => {
