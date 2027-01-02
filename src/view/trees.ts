@@ -188,7 +188,7 @@ const vec = ({ x, y, z }: { x: number; y: number; z: number }): THREE.Vector3 =>
 /* ------------------------------ Hangers-on ------------------------- */
 
 /** Lianas looped from the crown to the ground, and leafy vines hung from the branches. */
-function lianas(into: { wood: THREE.BufferGeometry[]; leaves: Surface3 }, clumps: Clump[], seed: number, count: number): void {
+function lianas(into: { wood: THREE.BufferGeometry[]; leaves: Surface3; limb: (a: THREE.Vector3, b: THREE.Vector3, thick: number, thin: number, bough: null) => void }, clumps: Clump[], seed: number, count: number): void {
   for (let i = 0; i < count; i += 1) {
     const clump = clumps[Math.floor(chance(seed + i) * clumps.length)];
     const top = clump.at.clone().add(v3(0, -clump.radius * 0.4, 0));
@@ -199,7 +199,9 @@ function lianas(into: { wood: THREE.BufferGeometry[]; leaves: Surface3 }, clumps
       const loose = Math.sin(t * Math.PI);
       return top.clone().lerp(foot, t).add(v3((Math.sin(t * 9 + seed + i) * 0.28 + Math.sin(t * 3.1 + i) * 0.5) * loose, 0, (Math.cos(t * 8 + i * 2) * 0.28 + Math.cos(t * 2.7 + seed) * 0.5) * loose));
     });
-    into.wood.push(tube(points, 0.024 + chance(seed + i * 5) * 0.024, { sides: 3, seed: i, color: '#b5a68c', tile: 0.8 }));
+    const thick = 0.024 + chance(seed + i * 5) * 0.024;
+    points.slice(1).forEach((point, k) => into.limb(points[k], point, thick, thick, null));
+    into.wood.push(tube(points, thick, { sides: 3, seed: i, color: '#b5a68c', tile: 0.8 }));
   }
   for (let i = 0; i < count; i += 1) {
     const clump = clumps[Math.floor(chance(seed + i + 9) * clumps.length)];
@@ -221,6 +223,24 @@ function epiphytes(into: Surface3, shape: TrunkShape, seed: number, count: numbe
 }
 
 /* ------------------------------ Broadleaf -------------------------- */
+
+/** A straight piece of a tree's wood: its two ends, how thick it is at each, and the bough that it is part of or grows from. None for the trunk and for lianas. */
+export interface LimbLine {
+  a: THREE.Vector3;
+  b: THREE.Vector3;
+  thick: number;
+  thin: number;
+  bough: number | null;
+}
+
+/** The wood of each kind of tree that has been drawn, by its seed. The camera goes round it (clearView.ts). */
+const drawn = new Map<number, LimbLine[]>();
+
+export function limbsOf(kind: keyof typeof CROWNS): readonly LimbLine[] {
+  const { seed } = TRUNKS[kind];
+  if (!drawn.has(seed)) TREES[kind].build(true);
+  return drawn.get(seed) ?? [];
+}
 
 interface BroadleafShape {
   trunk: Omit<TrunkShape, 'sides' | 'rings'>;
@@ -295,12 +315,17 @@ function branching(shape: BroadleafShape, close: boolean, extraWood: THREE.Buffe
   const base = rgb(shape.tone);
   const wood = [trunk(full), ...extraWood];
   const surface = new Surface3();
+  const limbs: LimbLine[] = [];
+  const limb = (a: THREE.Vector3, b: THREE.Vector3, thick: number, thin: number, bough: number | null): void => void limbs.push({ a, b, thick, thin, bough });
+  for (let i = 0; i < 8; i += 1) limb(trunkLine(full, i / 8), trunkLine(full, (i + 1) / 8), full.foot + (full.top - full.foot) * Math.pow(i / 8, 0.8), full.foot + (full.top - full.foot) * Math.pow((i + 1) / 8, 0.8), null);
   boughLines(full, clumps, BOUGHS_FROM).forEach((line, c) => {
     const { t } = line;
     const [start, middle, end] = [vec(line.start), vec(line.middle), vec(line.end)];
     const { seed } = full;
     const bough = shape.branch * (1 - 0.3 * t);
     if (close || c % 2 === 0) wood.push(tube([start, middle, end], bough, { sides: close ? 5 : 3, taper: 0.4, seed: c + seed, color: full.color, tile: 1.4 }));
+    limb(start, middle, bough, bough * 0.7, c);
+    limb(middle, end, bough * 0.7, bough * 0.4, c);
     const curve = new THREE.QuadraticBezierCurve3(start, middle, end);
     const run = end.clone().sub(middle).normalize();
     const reach = clumps[c].radius;
@@ -316,6 +341,8 @@ function branching(shape: BroadleafShape, close: boolean, extraWood: THREE.Buffe
       const bend = from.clone().addScaledVector(way, long * 0.55).add(v3(0, long * 0.12, 0));
       const tip = from.clone().addScaledVector(way, long).add(v3(0, -long * habit.hang, 0));
       if (close) wood.push(twigWood(from, bend, tip, bough * 0.36, full.color, chance(k + 6)));
+      limb(from, bend, bough * 0.36, bough * 0.23, c);
+      limb(bend, tip, bough * 0.23, 0, c);
       const twig = new THREE.QuadraticBezierCurve3(from, bend, tip);
       const sprays = close ? habit.sprays : 2;
       for (let i = 0; i < sprays; i += 1) {
@@ -337,7 +364,8 @@ function branching(shape: BroadleafShape, close: boolean, extraWood: THREE.Buffe
     }
   });
   if (close) {
-    lianas({ wood, leaves: surface }, clumps, full.seed, shape.vines ?? 0);
+    drawn.set(full.seed, limbs);
+    lianas({ wood, leaves: surface, limb }, clumps, full.seed, shape.vines ?? 0);
     epiphytes(surface, full, full.seed + 4, shape.ferns ?? 0);
   }
   return { wood: mergeIndexed(wood), leaves: surface.build() };
