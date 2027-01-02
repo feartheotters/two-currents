@@ -206,7 +206,7 @@ def bake_axe(path):
     top.remove_unreferenced_vertices()
     fine = Scan(in_hand(points), places, triangles, picture)
     heads = {name: bake_head(top, fine, TRIANGLES[name], room) for name, room in (('near', HEAD), ('far', SMALL))}
-    return heads, (wood * [1.12, 1.02, 0.88], grain)
+    return heads, (wood * [1.28, 1.2, 0.95], grain)
 
 
 def bake_head(top, fine, most, room):
@@ -266,8 +266,8 @@ def bake_head(top, fine, most, room):
     lean[at] = np.stack([(facing * flat[:, 0]).sum(1), (facing * flat[:, 1]).sum(1), np.maximum(0.05, (facing * out).sum(1))], 1)
     # Ground greenstone, darker where hands and sap have been, instead of a beach stone from the coast of Chile.
     bare = np.clip((where[:, 2] - 0.062) / 0.012, 0, 1) * np.clip(1.6 - (seen.max(1) - seen.min(1)) / np.maximum(1, seen.max(1)) / 0.35, 0, 1)
-    stone = (seen.mean(1, keepdims=True) * 0.8 + 12) * [0.72, 0.86, 0.7]
-    colour[at] = seen * 1.25 * (1 - bare[:, None]) + stone * bare[:, None]
+    stone = (seen.mean(1, keepdims=True) * 1.1 + 16) * [0.72, 0.86, 0.7]
+    colour[at] = seen * 1.6 * (1 - bare[:, None]) + stone * bare[:, None]
     known[at] = True
     colour, lean = (shrink(fill(part, known), high, wide) for part in (colour, lean))
     places = (spots + [left, top_dot]) / [WIDTH, HEIGHT] * [1, -1] + [0, 1]
