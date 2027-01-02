@@ -31,6 +31,8 @@ const towards = (dirX: number, dirZ: number) => ({ dirX, dirZ, sprint: false, ju
 describe('under the pier and the stilt houses', () => {
   it('lets a swimmer go any way, whatever stands on the boards overhead', () => {
     const world = newWorld('yara');
+    // The moored canoes are solid too, and are tried in solids.test.ts.
+    world.state.canoes = {};
     const stuck: string[] = [];
     for (const level of LEVELS) {
       for (let x = -179; x <= -151; x += 2) {

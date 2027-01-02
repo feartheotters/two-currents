@@ -5,6 +5,7 @@
 /* ================================================================== */
 
 import * as THREE from 'three';
+import { gap } from '../data/planet';
 import { BLUFF, PORT, ROUTES, TRAILS } from '../data/places';
 import { WORLD_SEED } from '../data/rules';
 import { canopyKind, stretchOf } from '../sim/climb';
@@ -12,7 +13,8 @@ import { getLayout, type TreeDef } from '../sim/layout';
 import { distance, polylineDistance, roundFbm } from '../sim/math';
 import { createRng } from '../sim/rng';
 import { farTrailDistance, groundHeight } from '../sim/terrain';
-import { PATCHES, treesIn } from '../sim/woods';
+import type { Solid } from '../sim/solids';
+import { PATCHES, patchOf, treesIn } from '../sim/woods';
 import type { TreeKind } from './trees';
 
 export interface Standing {
@@ -85,7 +87,7 @@ function beside(tree: TreeDef, random: () => number, near: number, far: number):
 
 const IN_FOREST: ReadonlyArray<TreeDef['species']> = ['canopy', 'copaiba', 'samauma'];
 
-/** Young trees and palms under the tall ones, in clumps, for High. They are thin enough to push through. */
+/** Young trees and palms under the tall ones, in clumps, for High. Their stems are in the way there: see `youngStems`. */
 function understory(tree: TreeDef, random: () => number): Standing[] {
   const found: Standing[] = [];
   const thick = clump(tree.x, tree.z);
@@ -164,6 +166,29 @@ export function growPatch(across: number, down: number): { plants: Standing[]; y
     thickets.push(...layers(trees[index], more));
   }
   return { plants, young, thickets };
+}
+
+/** How thick the stem of each kind is at the knee, before its scale, and for a palm the whole clump. Leafy plants are pushed aside. */
+const STEM: Partial<Record<TreeKind, number>> = { acai: 0.3, cacao: 0.12, canopy_round: 0.42, canopy_tall: 0.42, canopy_flat: 0.42 };
+const stems = new Map<number, Solid[]>();
+
+/** The stems of the young trees within a step of a point, for whoever walks where they are drawn. Each belongs to the patch of the tree it grew beside, up to 7 metres off. */
+export function youngStems(x: number, z: number): Solid[] {
+  const found: Solid[] = [];
+  const patches = new Set([-8, 8].flatMap((dx) => [-8, 8].map((dz) => patchOf(z + dz) * PATCHES + patchOf(x + dx))));
+  for (const patch of patches) {
+    let known = stems.get(patch);
+    if (!known) {
+      known = growPatch(patch % PATCHES, Math.floor(patch / PATCHES)).young.flatMap((tree) => {
+        const r = (STEM[tree.kind] ?? 0) * tree.scale;
+        return r ? [{ ax: tree.x, az: tree.z, bx: tree.x, bz: tree.z, r, low: tree.y - 1, high: tree.y + 3 }] : [];
+      });
+      if (stems.size > 40) stems.clear();
+      stems.set(patch, known);
+    }
+    for (const stem of known) if (Math.abs(gap(stem.ax - x)) < 1.5 && Math.abs(gap(stem.az - z)) < 1.5) found.push(stem);
+  }
+  return found;
 }
 
 /** The plants of the first valley, trees first. */
